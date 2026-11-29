@@ -114,6 +114,7 @@ export function parseJackettIndexers(xml: string): NormalizedIndexer[] {
 const INDEXER_SEARCH_TIMEOUT_MS = 30_000;
 // The `all` fallback waits on every indexer at once, so it gets more room.
 const ALL_SEARCH_TIMEOUT_MS = 45_000;
+const INDEXER_LIST_TTL_MS = 60_000;
 
 function describeFetchError(err: unknown, timeoutMs: number): string {
   if (err instanceof Error && err.name === "TimeoutError") {
@@ -126,6 +127,10 @@ export class JackettAdapter implements IndexerManagerAdapter {
   readonly name = "jackett" as const;
   private readonly config: IndexerIntegrationConfig;
   private readonly indexerTimeoutMs: number;
+  private indexerList: {
+    promise: Promise<NormalizedIndexer[]>;
+    at: number;
+  } | null = null;
 
   constructor(
     config: IndexerIntegrationConfig,
@@ -143,7 +148,7 @@ export class JackettAdapter implements IndexerManagerAdapter {
    * warning naming it.
    */
   async search(params: IndexerSearchParams): Promise<SearchResult> {
-    const indexers = await this.getIndexers();
+    const indexers = await this.searchableIndexers();
     if (indexers.length === 0) {
       // No list means Jackett is down, the key is wrong or nothing is
       // configured; the `all` request reports which as a connection warning.
@@ -157,6 +162,26 @@ export class JackettAdapter implements IndexerManagerAdapter {
       releases: results.flatMap((r) => r.releases),
       indexerWarnings: results.flatMap((r) => r.indexerWarnings),
     };
+  }
+
+  /**
+   * The configured indexer list, shared by the searches a season or
+   * complete-series lookup fires at once. An empty list (Jackett unreachable)
+   * is not kept, so the next search asks again.
+   */
+  private searchableIndexers(): Promise<NormalizedIndexer[]> {
+    const cached = this.indexerList;
+    if (cached && Date.now() - cached.at < INDEXER_LIST_TTL_MS) {
+      return cached.promise;
+    }
+    const promise = this.getIndexers().then((list) => {
+      if (list.length === 0 && this.indexerList?.promise === promise) {
+        this.indexerList = null;
+      }
+      return list;
+    });
+    this.indexerList = { promise, at: Date.now() };
+    return promise;
   }
 
   private async searchIndexer(

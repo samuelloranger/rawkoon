@@ -96,3 +96,29 @@ describe("JackettAdapter.search per indexer", () => {
     ]);
   });
 });
+
+describe("JackettAdapter indexer list", () => {
+  it("fetches the list once for concurrent searches on one adapter", async () => {
+    let listCalls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get("t") === "indexers") {
+        listCalls++;
+        return new Response(INDEXERS_XML);
+      }
+      return Response.json({ Results: [], Indexers: [] });
+    }) as typeof fetch;
+
+    const adapter = new JackettAdapter({
+      website_url: BASE,
+      api_key: "k",
+    } as never);
+    await Promise.all([
+      adapter.search({ query: "a", type: "freetext" }),
+      adapter.search({ query: "b", type: "freetext" }),
+      adapter.search({ query: "c", type: "freetext" }),
+    ]);
+
+    expect(listCalls).toBe(1);
+  });
+});
