@@ -10,73 +10,8 @@ import type {
 import { parsePublishDate } from "./publishDate";
 import { httpUrlOrNull } from "./httpUrl";
 import type { IndexerIntegrationConfig } from "../../utils/integrations/types";
-import { randomUUID } from "crypto";
 import { HttpStatusError } from "@rawkoon/api/utils/describeError";
-
-const RELEASE_TTL_MS = 10 * 60 * 1000;
-
-const releasePayloads = new Map<
-  string,
-  {
-    url: string;
-    isMagnet: boolean;
-    title: string;
-    indexer: string | null;
-    sizeBytes: number | null;
-    expiresAt: number;
-  }
->();
-
-function cleanupExpired() {
-  const now = Date.now();
-  for (const [token, entry] of releasePayloads.entries()) {
-    if (entry.expiresAt <= now) releasePayloads.delete(token);
-  }
-}
-
-// Sweep on a timer too — store/take may go idle after a burst, leaving expired
-// entries pinned. unref so this never keeps the process alive.
-setInterval(cleanupExpired, RELEASE_TTL_MS).unref?.();
-
-function storeDownloadUrl(
-  url: string,
-  isMagnet: boolean,
-  title: string,
-  indexer: string | null,
-  sizeBytes: number | null,
-): string {
-  cleanupExpired();
-  const token = randomUUID();
-  releasePayloads.set(token, {
-    url,
-    isMagnet,
-    title,
-    indexer,
-    sizeBytes,
-    expiresAt: Date.now() + RELEASE_TTL_MS,
-  });
-  return token;
-}
-
-function takeDownloadUrl(token: string): {
-  url: string;
-  isMagnet: boolean;
-  title: string;
-  indexer: string | null;
-  sizeBytes: number | null;
-} | null {
-  cleanupExpired();
-  const entry = releasePayloads.get(token);
-  if (!entry) return null;
-  releasePayloads.delete(token);
-  return {
-    url: entry.url,
-    isMagnet: entry.isMagnet,
-    title: entry.title,
-    indexer: entry.indexer,
-    sizeBytes: entry.sizeBytes,
-  };
-}
+import { storeDownloadUrl, takeDownloadUrl } from "./jackettReleaseTokens";
 
 const JACKETT_PRIVACY: Record<string, string> = {
   public: "public",
@@ -109,17 +44,150 @@ export function parseJackettIndexers(xml: string): NormalizedIndexer[] {
   return indexers.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// Jackett gives each indexer its own 20-30 s budget; 30 s covers that plus the
+// hop to Jackett, so a tracker that answers slowly but correctly still counts.
+const INDEXER_SEARCH_TIMEOUT_MS = 30_000;
+// The `all` fallback waits on every indexer at once, so it gets more room.
+const ALL_SEARCH_TIMEOUT_MS = 45_000;
+const INDEXER_LIST_TTL_MS = 60_000;
+
+function describeFetchError(err: unknown, timeoutMs: number): string {
+  if (err instanceof Error && err.name === "TimeoutError") {
+    return `no answer within ${Math.round(timeoutMs / 1000)} s`;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
 export class JackettAdapter implements IndexerManagerAdapter {
   readonly name = "jackett" as const;
   private readonly config: IndexerIntegrationConfig;
+  private readonly indexerTimeoutMs: number;
+  private indexerList: {
+    promise: Promise<NormalizedIndexer[]>;
+    at: number;
+  } | null = null;
 
-  constructor(config: IndexerIntegrationConfig) {
+  constructor(
+    config: IndexerIntegrationConfig,
+    indexerTimeoutMs = INDEXER_SEARCH_TIMEOUT_MS,
+  ) {
     this.config = config;
+    this.indexerTimeoutMs = indexerTimeoutMs;
   }
 
+  /**
+   * Query each configured indexer on its own request and merge the answers.
+   * A single `indexers/all` request waits for the slowest tracker, so one dead
+   * tracker pushed the whole search past the timeout and lost every result.
+   * Per-indexer requests cost a failing tracker only its own results plus a
+   * warning naming it.
+   */
   async search(params: IndexerSearchParams): Promise<SearchResult> {
+    const indexers = await this.searchableIndexers();
+    if (indexers.length === 0) {
+      // No list means Jackett is down, the key is wrong or nothing is
+      // configured; the `all` request reports which as a connection warning.
+      return this.searchAll(params);
+    }
+
+    const results = await Promise.all(
+      indexers.map((indexer) => this.searchIndexer(indexer, params)),
+    );
+    return {
+      releases: results.flatMap((r) => r.releases),
+      indexerWarnings: results.flatMap((r) => r.indexerWarnings),
+    };
+  }
+
+  /**
+   * The configured indexer list, shared by the searches a season or
+   * complete-series lookup fires at once. An empty list (Jackett unreachable)
+   * is not kept, so the next search asks again.
+   */
+  private searchableIndexers(): Promise<NormalizedIndexer[]> {
+    const cached = this.indexerList;
+    if (cached && Date.now() - cached.at < INDEXER_LIST_TTL_MS) {
+      return cached.promise;
+    }
+    const promise = this.getIndexers().then((list) => {
+      if (list.length === 0 && this.indexerList?.promise === promise) {
+        this.indexerList = null;
+      }
+      return list;
+    });
+    this.indexerList = { promise, at: Date.now() };
+    return promise;
+  }
+
+  private async searchIndexer(
+    indexer: NormalizedIndexer,
+    params: IndexerSearchParams,
+  ): Promise<SearchResult> {
+    const { slug } = indexer;
+    const url = this.searchUrl(slug, params);
+    const warn = (error: string): SearchResult => {
+      console.warn(
+        `[JackettAdapter] search failed for indexer "${slug}": ${error}`,
+      );
+      return {
+        releases: [],
+        indexerWarnings: [{ id: slug, name: indexer.name, error }],
+      };
+    };
+
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(this.indexerTimeoutMs),
+      });
+    } catch (err) {
+      return warn(describeFetchError(err, this.indexerTimeoutMs));
+    }
+    if (!res.ok) return warn(`Jackett returned HTTP ${res.status}`);
+
+    try {
+      return this.parseSearchBody(await res.json());
+    } catch (err) {
+      return warn(describeFetchError(err, this.indexerTimeoutMs));
+    }
+  }
+
+  private async searchAll(params: IndexerSearchParams): Promise<SearchResult> {
+    const url = this.searchUrl("all", params);
+    let failure = "";
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(ALL_SEARCH_TIMEOUT_MS),
+    }).catch((err: unknown) => {
+      failure = describeFetchError(err, ALL_SEARCH_TIMEOUT_MS);
+      return null;
+    });
+
+    // Surface a whole-Jackett connectivity/auth failure as a warning so it
+    // reaches the UI instead of looking like an empty (but successful) search.
+    if (!res) {
+      console.error(
+        `[JackettAdapter] search could not reach Jackett at ${this.config.website_url}: ${failure}`,
+      );
+      return { releases: [], indexerWarnings: [this.connectionWarning(null)] };
+    }
+    if (!res.ok) {
+      console.error(
+        `[JackettAdapter] search returned HTTP ${res.status} from ${this.config.website_url}`,
+      );
+      return {
+        releases: [],
+        indexerWarnings: [this.connectionWarning(res.status)],
+      };
+    }
+
+    return this.parseSearchBody(await res.json().catch(() => null));
+  }
+
+  private searchUrl(indexerPath: string, params: IndexerSearchParams): string {
     const url = new URL(
-      "/api/v2.0/indexers/all/results",
+      `/api/v2.0/indexers/${encodeURIComponent(indexerPath)}/results`,
       this.config.website_url,
     );
     url.searchParams.set("apikey", this.config.api_key);
@@ -146,33 +214,11 @@ export class JackettAdapter implements IndexerManagerAdapter {
     if (params.tmdbId != null) {
       url.searchParams.set("tmdbid", String(params.tmdbId));
     }
+    return url.toString();
+  }
 
-    // 45 s gives Jackett enough time to collect results even when one indexer
-    // hits its own 20-30 s timeout, so we always get the Indexers error list.
-    const res = await fetch(url.toString(), {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(45_000),
-    }).catch(() => null);
-
-    // Surface a whole-Jackett connectivity/auth failure as a warning so it
-    // reaches the UI instead of looking like an empty (but successful) search.
-    if (!res) {
-      console.error(
-        `[JackettAdapter] search could not reach Jackett at ${this.config.website_url}`,
-      );
-      return { releases: [], indexerWarnings: [this.connectionWarning(null)] };
-    }
-    if (!res.ok) {
-      console.error(
-        `[JackettAdapter] search returned HTTP ${res.status} from ${this.config.website_url}`,
-      );
-      return {
-        releases: [],
-        indexerWarnings: [this.connectionWarning(res.status)],
-      };
-    }
-
-    const body = (await res.json().catch(() => null)) as unknown;
+  /** Releases plus Jackett's per-indexer errors from a results response. */
+  private parseSearchBody(body: unknown): SearchResult {
     const record =
       body && typeof body === "object" && !Array.isArray(body)
         ? (body as Record<string, unknown>)
