@@ -266,8 +266,7 @@ extension ActivityView {
     }
 
     private func loadMoreHistory() async {
-        guard historyHasMore, !loadingMoreHistory, !loadingHistory else { return }
-        guard let client = model.api() else { return }
+        guard historyHasMore, !loadingMoreHistory, !loadingHistory, let client = model.api() else { return }
         loadingMoreHistory = true
         defer { loadingMoreHistory = false }
 

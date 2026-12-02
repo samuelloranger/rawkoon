@@ -81,9 +81,9 @@ jobs:
           echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
       - run: brew install swiftlint
       # Pinned: an unpinned install picks up new default rules on release day and fails lint on unchanged code.
-      - name: Install SwiftFormat 0.63.0
+      - name: Install SwiftFormat 0.64.7
         run: |
-          curl -sSfL -o /tmp/swiftformat.zip https://github.com/nicklockwood/SwiftFormat/releases/download/0.63.0/swiftformat_linux.zip
+          curl -sSfL -o /tmp/swiftformat.zip https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.7/swiftformat_linux.zip
           unzip -q /tmp/swiftformat.zip -d /tmp/swiftformat
           install -m 0755 /tmp/swiftformat/swiftformat_linux /usr/local/bin/swiftformat
           swiftformat --version

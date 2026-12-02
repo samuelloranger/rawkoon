@@ -128,8 +128,7 @@ struct IndexerManagerIntegrationView<Extra: View>: View {
     }
 
     private func loadIndexerOptions() async {
-        guard let client = model.api() else { return }
-        guard let response = try? await client.indexerManagerIndexers(kind.path) else { return }
+        guard let client = model.api(), let response = try? await client.indexerManagerIndexers(kind.path) else { return }
         indexerOptions = response.indexers.compactMap { option in
             let value = option.slug ?? option.name
             guard let value, !value.isEmpty else { return nil }

@@ -71,8 +71,7 @@ extension ExploreView {
     /// guard that otherwise stops the automatic `onAppear` trigger from
     /// hot-looping after a failed page fetch.
     func loadMore(force: Bool = false) async {
-        guard !loadingMore, !loading, page < totalPages, force || loadMoreError == nil else { return }
-        guard let client = model.api() else { return }
+        guard !loadingMore, !loading, page < totalPages, force || loadMoreError == nil, let client = model.api() else { return }
         let generation = loadGeneration
         loadingMore = true
         loadMoreError = nil

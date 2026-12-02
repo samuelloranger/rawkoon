@@ -65,9 +65,7 @@ extension ContinueItem {
             }
         )
         for progress in audiobookProgress {
-            guard !progress.finished else { continue }
-            guard progress.positionSecs > 1, progress.totalDurationSecs > 1 else { continue }
-            guard let book = audiobooksByEdition[progress.editionId] else { continue }
+            guard !progress.finished, progress.positionSecs > 1, progress.totalDurationSecs > 1, let book = audiobooksByEdition[progress.editionId] else { continue }
             built.append(
                 .audiobook(
                     ContinueAudiobookItem(
@@ -90,9 +88,7 @@ extension ContinueItem {
             }
         )
         for progress in ebookProgress {
-            guard !progress.finished else { continue }
-            guard progress.spineIndex > 0 || progress.scrollFraction > 0.01 else { continue }
-            guard let book = ebooksByEdition[progress.editionId] else { continue }
+            guard !progress.finished, progress.spineIndex > 0 || progress.scrollFraction > 0.01, let book = ebooksByEdition[progress.editionId] else { continue }
             built.append(
                 .ebook(
                     ContinueEbookItem(

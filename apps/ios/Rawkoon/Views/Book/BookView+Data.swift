@@ -11,8 +11,7 @@ extension BookView {
     /// offer it instead of the chapter's own start. `endSecs` is exclusive — a
     /// position exactly on a boundary belongs to the chapter that begins there.
     func resumePosition(in chapter: ManifestChapter) -> Double? {
-        guard case let .resume(positionSecs) = audiobookResume else { return nil }
-        guard positionSecs >= chapter.startSecs, positionSecs < chapter.endSecs else { return nil }
+        guard case let .resume(positionSecs) = audiobookResume, positionSecs >= chapter.startSecs, positionSecs < chapter.endSecs else { return nil }
         return positionSecs
     }
 

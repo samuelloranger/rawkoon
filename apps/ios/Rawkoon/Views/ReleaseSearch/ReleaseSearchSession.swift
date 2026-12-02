@@ -298,8 +298,7 @@ final class ReleaseSearchSession {
     }
 
     private func loadGrabbedTitles(model: AppModel) async {
-        guard let client = model.api(), let libraryMediaId else { return }
-        guard let response = try? await client.downloads(libraryId: libraryMediaId) else { return }
+        guard let client = model.api(), let libraryMediaId, let response = try? await client.downloads(libraryId: libraryMediaId) else { return }
         grabbedTitles = Set(response.items.map { normalizedTitle($0.releaseTitle) })
         // Replace only exists for movies; a show's grabs are per episode or season.
         activeDownload = mediaType == "tv" ? nil : response.items.first {
