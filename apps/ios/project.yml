@@ -19,7 +19,7 @@ packages:
   # products are excluded; we do not use them.
   Readium:
     url: https://github.com/readium/swift-toolkit
-    exactVersion: 3.11.0
+    exactVersion: 3.11.1
   # Google's own SPM manifest for the Cast sender SDK. 4.8.6 asserts on a
   # CFBundleVersion whose first component exceeds six digits; ours is the CI run number.
   GoogleCast:
