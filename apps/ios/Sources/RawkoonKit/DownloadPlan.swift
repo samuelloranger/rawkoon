@@ -63,8 +63,7 @@ public struct DownloadPlan: Sendable {
                 needsFreshGrants = true
                 return
             }
-            guard (200 ... 299).contains(status) else { return fail(fileId) }
-            guard bytes == file.sizeBytes else { return fail(fileId) }
+            guard (200 ... 299).contains(status), bytes == file.sizeBytes else { return fail(fileId) }
             if let expected = file.sha256, expected != sha256 {
                 return fail(fileId)
             }

@@ -90,8 +90,7 @@ extension ProgressStore {
         )
         // The final comparison needs the loaded position, and a match is not worth
         // transcribing for a player that never becomes ready.
-        guard await waitForPlayer(editionId: audiobookEditionId) else { return nil }
-        guard handoffMemo.begin(key) else { return nil }
+        guard await waitForPlayer(editionId: audiobookEditionId), handoffMemo.begin(key) else { return nil }
 
         let positionSecs: Double
         do {
@@ -136,7 +135,7 @@ extension ProgressStore {
         var best = await journalEntries()[editionId].map { (positionSecs: $0.positionSecs, atMillis: $0.atMillis) }
         if let apiClient = session.apiClient,
            let remote = await withDeadline(seconds: 5, { try? await apiClient.getProgress() })?
-           .first(where: { $0.editionId == editionId })
+               .first(where: { $0.editionId == editionId })
         {
             let remoteMillis = Int64(remote.updatedAt.timeIntervalSince1970 * 1000)
             if remoteMillis > (best?.atMillis ?? .min) {

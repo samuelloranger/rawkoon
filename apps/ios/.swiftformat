@@ -19,5 +19,7 @@
 --disable redundantSwiftUIGroup
 
 # Same class of risk: drops a result-builder attribute and changes the
-# resulting view's static type. 2 sites in this tree.
---disable redundantViewBuilder
+# resulting view's static type. SwiftFormat 0.64 renamed this rule from
+# redundantViewBuilder to contentBuilder and still has it on by default,
+# so the old name disabled nothing; this name covers the whole tree.
+--disable contentBuilder

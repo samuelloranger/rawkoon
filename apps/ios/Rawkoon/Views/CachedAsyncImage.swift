@@ -72,8 +72,7 @@ enum PosterCache {
         if let hit = decoded.object(forKey: cacheKey) {
             return LoadedImage(image: hit)
         }
-        guard let data = await fetchData(url) else { return nil }
-        guard !Task.isCancelled, let image = downsample(data: data, maxPixel: maxPixel) else { return nil }
+        guard let data = await fetchData(url), !Task.isCancelled, let image = downsample(data: data, maxPixel: maxPixel) else { return nil }
         decoded.setObject(image, forKey: cacheKey, cost: cost(image))
         return LoadedImage(image: image)
     }

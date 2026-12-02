@@ -87,7 +87,7 @@ final class BookManifestTests: XCTestCase {
     }
 
     func testDecodesFilesArray() throws {
-        let withFiles = """
+        let withFiles = try XCTUnwrap("""
         {
           "edition_id": 65, "book_id": 9, "title": "T", "authors": ["A"],
           "total_duration_secs": 400,
@@ -102,7 +102,7 @@ final class BookManifestTests: XCTestCase {
              "file_id": 1059, "size_bytes": 500, "sha256": null, "url": "/f/1059"}
           ]
         }
-        """.data(using: .utf8)!
+        """.data(using: .utf8))
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
         let m = try d.decode(BookManifest.self, from: withFiles)

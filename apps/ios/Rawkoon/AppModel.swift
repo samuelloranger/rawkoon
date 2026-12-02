@@ -184,12 +184,10 @@ final class AppModel {
                 try? await libraryStore.reloadLibrary()
                 return
             }
-            guard !isLoggedIn else { return }
-
-            guard
-                let server = env["RAWKOON_SERVER"],
-                let email = env["RAWKOON_EMAIL"],
-                let password = env["RAWKOON_PASSWORD"]
+            guard !isLoggedIn,
+                  let server = env["RAWKOON_SERVER"],
+                  let email = env["RAWKOON_EMAIL"],
+                  let password = env["RAWKOON_PASSWORD"]
             else { return }
             await session.login(server: server, email: email, password: password)
         }

@@ -77,8 +77,7 @@ final class ReaderSession {
     }
 
     func persist(force: Bool) {
-        guard let editionId else { return }
-        guard let locator = currentLocator ?? navigator.currentLocation else { return }
+        guard let editionId, let locator = currentLocator ?? navigator.currentLocation else { return }
         // An unmoved close must not stamp a fresh time that wins the sync.
         let spot = Self.spotKey(locator)
         guard let baseline = lastSavedSpot, spot != baseline else { return }

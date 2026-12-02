@@ -78,8 +78,7 @@ extension ChapterDownloader {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error else { return }
         let nsError = error as NSError
-        guard nsError.code != NSURLErrorCancelled else { return }
-        guard let fileId = fileId(from: task.taskDescription) else { return }
+        guard nsError.code != NSURLErrorCancelled, let fileId = fileId(from: task.taskDescription) else { return }
         let lane = lane(of: session)
         let editionId = editionId
         journal.log("didCompleteWithError file=\(fileId) lane=\(lane) code=\(nsError.code)")

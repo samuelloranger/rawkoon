@@ -68,8 +68,7 @@
         }
 
         private func load() {
-            guard manifest == nil else { return }
-            guard let decoded = Self.syntheticManifest(chapterCount: chapterCount) else { return }
+            guard manifest == nil, let decoded = Self.syntheticManifest(chapterCount: chapterCount) else { return }
             manifest = decoded
             // Any resolvable host will do: the queue only needs URLs it can build
             // AVPlayerItems from, and nothing is ever played here.
