@@ -9,6 +9,10 @@ export default defineConfig({
     "Self-hosted movie, TV, and book library documentation",
   sitemap: { hostname: "https://samlo.cloud/rawkoon/" },
   cleanUrls: true,
+  // Dev instructions name local URLs (contributing.md sends you to
+  // http://localhost:5173); VitePress 2 linkifies them inside <code> and then
+  // fails the build on a "dead" page that was never a page.
+  ignoreDeadLinks: [/^https?:\/\/localhost(:\d+)?(\/|$)/],
   // docs/superpowers holds internal plans and specs. Nothing links to them, and
   // VitePress runs every page through the Vue compiler — a plain-prose `<id>`
   // placeholder in a plan reads as an unclosed HTML tag and fails the whole
