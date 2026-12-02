@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Same setup every CI job uses: pinned Bun, cached install, and the dummy
       # DATABASE_URL that the API's `prisma generate` postinstall needs.

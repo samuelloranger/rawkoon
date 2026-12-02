@@ -1,5 +1,5 @@
 # Build stage (using Bun)
-FROM oven/bun:1.4.4 AS builder
+FROM oven/bun:1.4.5 AS builder
 
 WORKDIR /app
 
@@ -31,7 +31,7 @@ RUN cd apps/web && bun run build
 # Runtime dependencies: only the API workspace, without devDependencies.
 # --omit=peer drops optional peers such as better-auth's vitest, which would pull
 # the whole Vite toolchain into the image. The client is generated here, at build.
-FROM oven/bun:1.4.4 AS prod-deps
+FROM oven/bun:1.4.5 AS prod-deps
 WORKDIR /app
 COPY bun.lock package.json bunfig.toml tsconfig.json ./
 COPY apps/api/package.json ./apps/api/
@@ -47,7 +47,7 @@ RUN find /app/node_modules /app/apps/*/node_modules -name '*.map' -delete 2>/dev
     true
 
 # Final production stage (using a slim Bun image)
-FROM oven/bun:1.4.4-slim
+FROM oven/bun:1.4.5-slim
 
 # Baked in at build time by the CI pipeline.
 # Falls back to local development values when build args are not provided.

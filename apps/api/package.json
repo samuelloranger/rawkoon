@@ -2,7 +2,7 @@
   "name": "@rawkoon/api",
   "version": "1.0.0",
   "license": "GPL-3.0-or-later",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "module": "src/index.ts",
   "type": "module",
   "exports": {
@@ -39,29 +39,29 @@
     "e2e:diff": "bun run e2e/diff.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.85",
-    "@better-auth/api-key": "1.7.17",
-    "@better-auth/passkey": "1.7.17",
+    "@ai-sdk/openai-compatible": "^3.0.98",
+    "@better-auth/api-key": "1.7.29",
+    "@better-auth/passkey": "1.7.29",
     "@hono/standard-validator": "^0.4.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@rawkoon/shared": "workspace:*",
-    "ai": "^7.0.163",
-    "better-auth": "1.7.17",
-    "bullmq": "^6.7.0",
-    "cron-parser": "5.10.3",
-    "hono": "^4.13.16",
+    "ai": "^7.0.187",
+    "better-auth": "1.7.29",
+    "bullmq": "^6.7.10",
+    "cron-parser": "5.10.7",
+    "hono": "^4.13.23",
     "hono-rate-limiter": "^0.5.4",
-    "ioredis": "^6.0.0",
+    "ioredis": "^6.1.0",
     "ipaddr.js": "^2.5.0",
     "prisma": "7.10.1",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "ua-parser-js": "^2.0.10",
     "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/web-push": "^3.6.4",
-    "bun-types": "^1.4.4"
+    "bun-types": "^1.4.5"
   }
 }
