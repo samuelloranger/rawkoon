@@ -5,10 +5,12 @@ import {
   shortReleaseTitle,
   type SearchResultViewContext,
 } from "./searchResultView";
+import type { Translate } from "@/lib/i18n/types";
 
 // Echo the key and params so the tests check which message is chosen, not its copy.
-const t = (key: string, params?: Record<string, unknown>) =>
-  params ? `${key}|${JSON.stringify(params)}` : key;
+// Cast because a hand-written stub cannot satisfy TFunction's overloads.
+const t = ((key: string, params?: Record<string, unknown>) =>
+  params ? `${key}|${JSON.stringify(params)}` : key) as unknown as Translate;
 
 const ctx = (over: Partial<SearchResultViewContext> = {}) => ({
   t,

@@ -19,13 +19,14 @@ import {
   trackSearch,
   type LiveSearchContext,
 } from "./liveSearchToast";
+import type { Translate } from "@/lib/i18n/types";
 
 const ctx = (over: Partial<LiveSearchContext> = {}): LiveSearchContext => ({
   mediaId: 7,
   title: "T",
   profileName: "HD",
   isShow: false,
-  t: (key) => key,
+  t: ((key: string) => key) as unknown as Translate,
   language: "en",
   openItem: vi.fn(),
   grabNow: vi.fn(),

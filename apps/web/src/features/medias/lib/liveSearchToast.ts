@@ -6,7 +6,9 @@ import {
   type SearchToastAction,
 } from "./searchResultView";
 
-type T = (key: string, options?: Record<string, unknown>) => string;
+import type { Translate } from "@/lib/i18n/types";
+
+type T = Translate;
 
 /** A search that has not answered by now keeps going; the grab lands as a notification. */
 export const STILL_SEARCHING_MS = 120_000;

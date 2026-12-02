@@ -1,4 +1,6 @@
-type T = (key: string, opts?: Record<string, unknown>) => string;
+import type { Translate } from "@/lib/i18n/types";
+
+type T = Translate;
 
 export function formatSeedDuration(secs: number, t: T): string {
   if (secs < 3600)

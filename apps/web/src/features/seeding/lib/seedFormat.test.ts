@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { formatSeedDuration } from "./seedFormat";
+import type { Translate } from "@/lib/i18n/types";
 
-const t = (key: string, opts?: Record<string, unknown>) =>
-  `${key}:${opts?.count ?? ""}`;
+// Cast because a hand-written stub cannot satisfy TFunction's overloads.
+const t = ((key: string, opts?: Record<string, unknown>) =>
+  `${key}:${opts?.count ?? ""}`) as unknown as Translate;
 
 describe("formatSeedDuration", () => {
   it("uses minutes, hours, then days", () => {

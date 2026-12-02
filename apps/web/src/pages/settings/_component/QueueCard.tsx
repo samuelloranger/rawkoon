@@ -21,6 +21,7 @@ import {
   Timer,
 } from "lucide-react";
 import { getStatusColor, formatDuration, timeAgo } from "./jobsUtils";
+import type { Translate } from "@/lib/i18n/types";
 
 // ---------------------------------------------------------------------------
 // Queue name display mapping
@@ -45,7 +46,7 @@ function QueueJobRow({
 }: {
   job: QueueJob;
   onRetry: (jobId: string) => void;
-  t: (key: string) => string;
+  t: Translate;
 }) {
   const [showTrace, setShowTrace] = useState(false);
   const duration =
@@ -123,13 +124,7 @@ function QueueJobRow({
 // Queue Card with inline accordion
 // ---------------------------------------------------------------------------
 
-export function QueueCard({
-  stat,
-  t,
-}: {
-  stat: QueueStat;
-  t: (key: string, opts?: Record<string, unknown>) => string;
-}) {
+export function QueueCard({ stat, t }: { stat: QueueStat; t: Translate }) {
   const fetcher = useFetcher();
   const { confirm } = useConfirm();
   const [expanded, setExpanded] = useState(false);

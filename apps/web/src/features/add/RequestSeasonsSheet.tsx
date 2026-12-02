@@ -97,7 +97,11 @@ export function RequestSeasonsSheet({
         disabled={busy || (!seasons && !failed) || !isChoiceValid(choice)}
         onClick={() => void submit()}
       >
-        {label ? t(label.key, label.values) : t("addDialog.requestAll")}
+        {label
+          ? label.values
+            ? t(label.key, label.values)
+            : t(label.key)
+          : t("addDialog.requestAll")}
       </button>
       <p className="-mt-1 text-center text-[13px] text-neutral-400">
         {t("addDialog.requestNote")}

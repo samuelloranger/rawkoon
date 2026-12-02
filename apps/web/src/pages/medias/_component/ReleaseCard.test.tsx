@@ -2,9 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import type { InteractiveReleaseItem } from "@rawkoon/shared/types";
 import { ReleaseCard } from "./ReleaseCard";
+import type { Translate } from "@/lib/i18n/types";
 
-const t = (key: string, params?: Record<string, unknown>) =>
-  params ? `${key}:${JSON.stringify(params)}` : key;
+// Cast because a hand-written stub cannot satisfy TFunction's overloads.
+const t = ((key: string, params?: Record<string, unknown>) =>
+  params ? `${key}:${JSON.stringify(params)}` : key) as unknown as Translate;
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t, i18n: { language: "en" } }),

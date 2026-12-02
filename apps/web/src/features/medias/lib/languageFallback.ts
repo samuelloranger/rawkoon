@@ -1,7 +1,9 @@
 import type { LanguageFallbackSummary } from "@rawkoon/shared/types";
 import { isFrenchFallbackTag } from "@rawkoon/shared/utils/languageFamily";
 
-type T = (key: string, options?: Record<string, unknown>) => string;
+import type { Translate } from "@/lib/i18n/types";
+
+type T = Translate;
 
 /** "VFQ", "VFQ or VF2", "VFQ, VF2 or VFI". */
 export function joinLanguages(t: T, languages: string[]): string {
