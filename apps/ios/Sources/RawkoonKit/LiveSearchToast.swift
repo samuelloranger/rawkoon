@@ -322,7 +322,7 @@ public struct LiveSearchTracker: Equatable, Sendable {
     }
 
     private static let qualityToken = try? NSRegularExpression(
-        pattern: #"\b(2160p|1080[pi]|720p|576p|480p|4K|UHD|WEB[-.]?DL|WEB[-.]?Rip|WEB|BluRay|BDRip|BDRemux|REMUX|HDTV|HDRip|DVDRip|MULTI|TRUEFRENCH|FRENCH|VFF|VFQ|VFI)\b"#,
+        pattern: #"\b(2160p|1080[pi]|720p|576p|480p|4K|UHD|WEB[-.]?DL|WEB[-.]?Rip|WEB|BluRay|BDRip|BDRemux|REMUX|HDTV|HDRip|DVDRip|MULTI|TRUEFRENCH|FRENCH|VFF|VFQ|VFI|VOF|VOQ)\b"#,
         options: [.caseInsensitive]
     )
 
