@@ -223,6 +223,15 @@ final class LiveSearchToastTests: XCTestCase {
 
     func testShortReleaseTitleTruncatesAndFallsBack() {
         XCTAssertEqual(LiveSearchTracker.shortReleaseTitle("1080p.Weird"), "1080p.Weird")
+        // VOF/VOQ are language tags, not part of the title (web's shortener drops them too).
+        XCTAssertEqual(
+            LiveSearchTracker.shortReleaseTitle("Some.Film.VOF.1080p.BluRay-GRP"),
+            "Some Film"
+        )
+        XCTAssertEqual(
+            LiveSearchTracker.shortReleaseTitle("Un.Film.VOQ.2160p.WEB-DL-GRP"),
+            "Un Film"
+        )
         let long = String(repeating: "Word ", count: 20) + "1080p"
         XCTAssertTrue(LiveSearchTracker.shortReleaseTitle(long).hasSuffix("…"))
         XCTAssertLessThanOrEqual(LiveSearchTracker.shortReleaseTitle(long).count, 44)
