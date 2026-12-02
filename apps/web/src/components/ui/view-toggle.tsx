@@ -34,7 +34,8 @@ export function ViewToggle<T extends ViewToggleMode>({
     >
       {modes.map((mode) => {
         const Icon: LucideIcon = ICONS[mode];
-        const label = t(`filters.view.${mode}`);
+        const labelKey: string = `filters.view.${mode}`;
+        const label = t(labelKey);
         return (
           <button
             key={mode}

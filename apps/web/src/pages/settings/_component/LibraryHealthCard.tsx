@@ -13,13 +13,14 @@ import {
   useLibraryHealthIgnores,
   useRestoreLibraryHealthIssue,
 } from "@/pages/settings/useLibraryHealth";
+import type { Translate } from "@/lib/i18n/types";
 
 export function LibraryHealthCard({
   latest,
   t,
 }: {
   latest: LibraryHealthLog | null;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: Translate;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { data: features } = useFeatures();
@@ -205,13 +206,7 @@ export function LibraryHealthCard({
   );
 }
 
-function IgnoredIssues({
-  count,
-  t,
-}: {
-  count: number;
-  t: (key: string, opts?: Record<string, unknown>) => string;
-}) {
+function IgnoredIssues({ count, t }: { count: number; t: Translate }) {
   const [open, setOpen] = useState(false);
   const { data } = useLibraryHealthIgnores(open);
   const restore = useRestoreLibraryHealthIssue();

@@ -5,9 +5,11 @@ import {
   ruleLabel,
   ruleSentence,
 } from "./ruleDraft";
+import type { Translate } from "@/lib/i18n/types";
 
-const t = (key: string, opts?: Record<string, unknown>) =>
-  `${key}${opts ? JSON.stringify(opts) : ""}`;
+// Cast because a hand-written stub cannot satisfy TFunction's overloads.
+const t = ((key: string, opts?: Record<string, unknown>) =>
+  `${key}${opts ? JSON.stringify(opts) : ""}`) as unknown as Translate;
 
 describe("rule drafts", () => {
   it("prefers days when the minutes divide evenly", () => {

@@ -22,6 +22,7 @@ import {
 } from "@/features/medias/lib/bestMatch";
 import { codeKey, REJECTION_CODE_KEYS } from "@/lib/i18n/scoringCodes";
 import { ScoreBreakdownPanel } from "@/pages/medias/_component/ScoreBreakdownPanel";
+import type { Translate } from "@/lib/i18n/types";
 
 /** Insert <wbr> after dots so long release titles can wrap on mobile. */
 function BreakableTitle({ text }: { text: string }) {
@@ -68,7 +69,7 @@ export function ReleaseCard({
   /** "best" pins the release a profile search would pick, with the reasons it won. */
   variant?: "row" | "best";
   profileName?: string | null;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: Translate;
 }) {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [confirmingReplace, setConfirmingReplace] = useState(false);
@@ -345,10 +346,7 @@ export function ReleaseCard({
   );
 }
 
-function reasonText(
-  reason: BestMatchReason,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
+function reasonText(reason: BestMatchReason, t: Translate): string {
   switch (reason.key) {
     case "quality":
       return t("medias.interactive.bestMatch.reasonQuality", {

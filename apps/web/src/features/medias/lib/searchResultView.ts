@@ -3,7 +3,9 @@ import { formatBytes } from "@/lib/utils/format";
 import { formatReleaseDay } from "./addToastMessage";
 import { languageFallbackMissMessage } from "./languageFallback";
 
-type T = (key: string, options?: Record<string, unknown>) => string;
+import type { Translate } from "@/lib/i18n/types";
+
+type T = Translate;
 
 export type SearchToastAction = "view" | "changeRelease" | "grabNow" | "choose";
 

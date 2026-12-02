@@ -1,4 +1,5 @@
-import webpush from "web-push";
+// web-push 4 dropped its default export; the class instance's methods are named exports.
+import { sendNotification, setVapidDetails } from "web-push";
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 
@@ -30,7 +31,7 @@ function loadVapidKeys(): VapidKeys {
 
       vapidKeys = { publicKey, privateKey };
 
-      webpush.setVapidDetails(
+      setVapidDetails(
         Bun.env.VAPID_CONTACT_EMAIL || "mailto:admin@localhost",
         publicKey,
         privateKey,
@@ -54,7 +55,7 @@ function loadVapidKeys(): VapidKeys {
 
   vapidKeys = { publicKey, privateKey };
 
-  webpush.setVapidDetails(
+  setVapidDetails(
     Bun.env.VAPID_CONTACT_EMAIL || "mailto:admin@localhost",
     publicKey,
     privateKey,
@@ -194,7 +195,7 @@ export async function sendWebPushNotification(
       },
     };
 
-    await webpush.sendNotification(normalizedSub, JSON.stringify(fullPayload), {
+    await sendNotification(normalizedSub, JSON.stringify(fullPayload), {
       TTL: 86400, // 24 hours — push services discard queued messages after this
     });
 

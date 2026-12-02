@@ -96,13 +96,11 @@ export function installExternalMocks(): void {
     QueueEvents: StubQueueEvents,
   }));
 
-  // web-push: native push send (not fetch) — stub the default export.
+  // web-push: native push send (not fetch) — v4 exports its methods by name, no default.
   mock.module("web-push", () => ({
-    default: {
-      setVapidDetails() {},
-      async sendNotification() {
-        return { statusCode: 201, body: "", headers: {} };
-      },
+    setVapidDetails() {},
+    async sendNotification() {
+      return { statusCode: 201, body: "", headers: {} };
     },
   }));
 

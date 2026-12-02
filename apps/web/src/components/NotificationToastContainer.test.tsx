@@ -27,6 +27,7 @@ import {
   resetLiveSearchToasts,
   trackSearch,
 } from "@/features/medias/lib/liveSearchToast";
+import type { Translate } from "@/lib/i18n/types";
 
 function wrap(client: QueryClient) {
   return ({ children }: { children: ReactNode }) =>
@@ -107,7 +108,7 @@ describe("NotificationToastContainer live search toast", () => {
       title: "T",
       profileName: null,
       isShow: false,
-      t: (key) => key,
+      t: ((key: string) => key) as unknown as Translate,
       language: "en",
       openItem: () => {},
       grabNow: () => {},

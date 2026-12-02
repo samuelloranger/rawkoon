@@ -1,6 +1,8 @@
 import type { SeedRule } from "@rawkoon/shared/types";
 
-type T = (key: string, opts?: Record<string, unknown>) => string;
+import type { Translate } from "@/lib/i18n/types";
+
+type T = Translate;
 type TimeUnit = "hours" | "days";
 export interface RuleDraft {
   ratio: string;
