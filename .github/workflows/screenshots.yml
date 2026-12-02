@@ -45,13 +45,13 @@ jobs:
       API_PORT: '3000'
       SCREENSHOT_URL: http://localhost:3000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.4.4'
+          bun-version: '1.4.5'
 
       - run: bun install --frozen-lockfile
 

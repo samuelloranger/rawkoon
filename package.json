@@ -2,7 +2,7 @@
   "name": "rawkoon-monorepo",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "install:all": "bun install",
     "build": "bun run build:web",
@@ -38,8 +38,8 @@
     "apps/*"
   ],
   "devDependencies": {
-    "@biomejs/biome": "^2.6.5",
-    "knip": "^6.44.1",
+    "@biomejs/biome": "^2.6.9",
+    "knip": "^6.50.0",
     "typescript": "^7.0.2",
     "vitepress": "2.0.0-alpha.21"
   },
