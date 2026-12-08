@@ -71,10 +71,12 @@ console.log(`internal group ${internal.id} "${internal.attributes?.name}"`);
 //    BUILD_NUMBER is known (CFBundleVersion), match it exactly so we never
 //    attach a stale previous build; otherwise fall back to the newest one.
 //    Apple can take 10-20 min to make a build queryable, so poll generously.
-//    A build is queryable while still PROCESSING, and the beta endpoint rejects
-//    it until processing finishes, so wait for VALID as well.
+//    /v1/builds lists a build while it is still PROCESSING, so wait for VALID
+//    and never attach an unfinished one. VALID does not mean the beta endpoint
+//    knows the build yet — step 5 retries that 404.
 let build = null;
-for (let attempt = 1; attempt <= 40 && !build; attempt++) {
+let lastState = null;
+for (let attempt = 1; attempt <= 60 && !build; attempt++) {
   // Filter to the iOS build: the macOS (Catalyst) job uploads the SAME
   // CFBundleVersion, so without the platform filter this can grab the Mac build
   // and attach it to the iOS internal group — iOS testers then get no build and
@@ -84,22 +86,26 @@ for (let attempt = 1; attempt <= 40 && !build; attempt++) {
     : `/v1/builds?filter[app]=${app.id}&filter[preReleaseVersion.platform]=IOS&sort=-uploadedDate&limit=1`;
   const found = (await api(query)).json.data?.[0] || null;
   const state = found?.attributes?.processingState;
+  if (state) lastState = state;
   if (state === "FAILED" || state === "INVALID") {
     console.error(`build #${found.attributes?.version} processing ${state}, nothing to distribute`);
     process.exit(1);
   }
   if (found && state !== "VALID") {
-    console.log(`build #${found.attributes?.version} still ${state} (attempt ${attempt}/40), waiting…`);
+    console.log(`build #${found.attributes?.version} still ${state} (attempt ${attempt}/60), waiting…`);
     await sleep(30_000);
     continue;
   }
   build = found;
   if (!build) {
-    console.log(`build ${BUILD_NUMBER ? `#${BUILD_NUMBER}` : "(latest)"} not visible yet (attempt ${attempt}/40), waiting…`);
+    console.log(`build ${BUILD_NUMBER ? `#${BUILD_NUMBER}` : "(latest)"} not visible yet (attempt ${attempt}/60), waiting…`);
     await sleep(30_000);
   }
 }
-if (!build) { console.error("Uploaded build never appeared to distribute"); process.exit(1); }
+if (!build) {
+  console.error(`Uploaded build was never distributable (last state ${lastState ?? "not visible"})`);
+  process.exit(1);
+}
 console.log(`build ${build.id} #${build.attributes?.version} state=${build.attributes?.processingState}`);
 
 // 4. What-to-Test localization (best effort; internal testing doesn't require it)
@@ -120,9 +126,8 @@ if (existing) {
 }
 
 // 5. Attach the build to the internal group. The beta endpoint lags /v1/builds
-//    by a minute or two after a build turns VALID and answers 404 for a build it
-//    has not replicated yet, so retry rather than failing the release lane.
-//    409 means it is already in the group, which is the outcome we want.
+//    after a build turns VALID and answers 404 for a build it has not replicated
+//    yet, so retry rather than failing the release lane.
 let attach;
 for (let attempt = 1; attempt <= 20; attempt++) {
   attach = await api(`/v1/betaGroups/${internal.id}/relationships/builds`, "POST", {
@@ -132,7 +137,15 @@ for (let attempt = 1; attempt <= 20; attempt++) {
   console.log(`attach 404, build not replicated to the beta service yet (attempt ${attempt}/20), waiting…`);
   await sleep(30_000);
 }
-if (!attach.ok && attach.status !== 409) {
+// 409 is documented as a generic conflict, and it also covers a build already in
+// the group — read membership instead of reporting a green lane for nothing.
+if (attach.status === 409) {
+  const members = await api(`/v1/betaGroups/${internal.id}/builds?limit=200`);
+  if ((members.json.data || []).some((b) => b.id === build.id)) {
+    attach = { ...attach, ok: true };
+  }
+}
+if (!attach.ok) {
   console.error(`Attach failed: ${attach.status} ${JSON.stringify(attach.json).slice(0, 300)}`);
   process.exit(1);
 }
