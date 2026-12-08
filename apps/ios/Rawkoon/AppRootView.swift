@@ -95,7 +95,7 @@ struct AppRootView: View {
                 }
             #endif
             if model.isLoggedIn {
-                model.registerForPushIfAuthorized()
+                model.refreshPushAuthorization()
                 model.startLiveStreams()
                 ReencodeActivityCoordinator.shared.start(model: model)
                 await model.refreshUnreadNotificationCount()
@@ -137,6 +137,7 @@ struct AppRootView: View {
             switch newPhase {
             case .active:
                 Self.configureCatalystTitlebar()
+                model.refreshPushAuthorization()
                 model.startLiveStreams()
                 model.downloads.resyncDownloads()
                 Task { await model.refreshUnreadNotificationCount() }

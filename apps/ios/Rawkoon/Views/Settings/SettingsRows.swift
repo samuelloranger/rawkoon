@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A settings row that leads somewhere: tinted icon tile, title, and an optional
 /// second line saying what the destination holds or how it is set.
@@ -38,6 +39,69 @@ struct SettingsIconTile: View {
                     .fill(Theme.apricot.opacity(0.14))
             )
             .accessibilityHidden(true)
+    }
+}
+
+/// The iPhone's notification permission, shown only while something is missing.
+/// iOS owns this switch, so the row states it and either asks once or hands the
+/// user to Settings.
+struct PushPermissionSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    private struct Notice {
+        let title: LocalizedStringKey
+        let detail: LocalizedStringKey
+        let action: LocalizedStringKey
+        let icon: String
+    }
+
+    var body: some View {
+        if let notice {
+            Section {
+                Button {
+                    if model.pushAuthorization == .denied {
+                        // The notification pane, not the app's general Settings page, is where the switch lives.
+                        let raw = UIApplication.openNotificationSettingsURLString
+                        if let url = URL(string: raw) ?? URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    } else {
+                        model.requestPushAuthorization()
+                    }
+                } label: {
+                    Label(notice.action, systemImage: notice.icon)
+                }
+                .tint(Theme.apricot)
+            } header: {
+                Text(notice.title)
+            } footer: {
+                Text(notice.detail)
+            }
+            .listRowBackground(Theme.raised)
+            .onAppear { model.refreshPushAuthorization() }
+        }
+    }
+
+    private var notice: Notice? {
+        switch model.pushAuthorization {
+        case .denied:
+            Notice(
+                title: "Notifications are off",
+                detail: "Rawkoon can't send push notifications until you allow them in Settings.",
+                action: "Open Settings",
+                icon: "gearshape"
+            )
+        case .notDetermined:
+            Notice(
+                title: "Get notified",
+                detail: "Allow notifications to hear about finished downloads, approved requests and new versions.",
+                action: "Turn on notifications",
+                icon: "bell.badge"
+            )
+        default:
+            nil
+        }
     }
 }
 

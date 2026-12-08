@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsAlertsView: View {
     var body: some View {
         Form {
+            PushPermissionSection()
+
             Section {
                 NavigationLink {
                     NotificationsSettingsView()

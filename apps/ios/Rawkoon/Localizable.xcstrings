@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Notifications are off": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications sont désactivées"
+          }
+        }
+      }
+    },
+    "Rawkoon can't send push notifications until you allow them in Settings.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rawkoon ne peut pas envoyer de notifications tant que tu ne les autorises pas dans Réglages."
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir Réglages"
+          }
+        }
+      }
+    },
+    "Get notified": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recevoir des notifications"
+          }
+        }
+      }
+    },
+    "Allow notifications to hear about finished downloads, approved requests and new versions.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorise les notifications pour être prévenu des téléchargements terminés, des demandes approuvées et des nouvelles versions."
+          }
+        }
+      }
+    },
+    "Turn on notifications": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activer les notifications"
+          }
+        }
+      }
+    },
     "Never used": {
       "localizations": {
         "fr": {

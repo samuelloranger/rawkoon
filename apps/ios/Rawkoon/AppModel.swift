@@ -3,6 +3,7 @@ import Network
 import Observation
 import RawkoonKit
 import UIKit
+import UserNotifications
 
 @MainActor
 @Observable
@@ -59,6 +60,17 @@ final class AppModel {
     /// Cellular, a personal hotspot, or Low Data Mode: background prefetching waits.
     private(set) var isOnExpensiveNetwork = false
     private let pathMonitor = NWPathMonitor()
+
+    /// The iPhone's notification permission. Only the Settings app can change
+    /// it, so it is re-read whenever the app becomes active — see
+    /// `refreshPushAuthorization`.
+    private(set) var pushAuthorization: UNAuthorizationStatus = .notDetermined
+
+    /// Records the permission iOS reports; the notification code that reads and
+    /// acts on it lives in `AppModel+Notifications`.
+    func recordPushAuthorization(_ status: UNAuthorizationStatus) {
+        pushAuthorization = status
+    }
 
     init() {
         session = SessionStore(serverStateStore: serverStateStore)
@@ -118,7 +130,7 @@ final class AppModel {
         session.reloadAfterSignIn = { [weak self] in try await self?.libraryStore.reloadLibrary() }
         session.startAfterSignIn = { [weak self] in
             guard let self else { return }
-            registerForPushIfAuthorized()
+            refreshPushAuthorization()
             startLiveStreams()
             ReencodeActivityCoordinator.shared.start(model: self)
             await refreshUnreadNotificationCount()
