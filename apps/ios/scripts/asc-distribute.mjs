@@ -126,15 +126,16 @@ if (existing) {
 }
 
 // 5. Attach the build to the internal group. The beta endpoint lags /v1/builds
-//    after a build turns VALID and answers 404 for a build it has not replicated
-//    yet, so retry rather than failing the release lane.
+//    after a build turns VALID — observed at 6.5 and 8.5 minutes — and answers
+//    404 for a build it has not replicated yet, so retry rather than failing the
+//    release lane.
 let attach;
-for (let attempt = 1; attempt <= 20; attempt++) {
+for (let attempt = 1; attempt <= 40; attempt++) {
   attach = await api(`/v1/betaGroups/${internal.id}/relationships/builds`, "POST", {
     data: [{ type: "builds", id: build.id }],
   });
   if (attach.ok || attach.status !== 404) break;
-  console.log(`attach 404, build not replicated to the beta service yet (attempt ${attempt}/20), waiting…`);
+  console.log(`attach 404, build not replicated to the beta service yet (attempt ${attempt}/40), waiting…`);
   await sleep(30_000);
 }
 // 409 is documented as a generic conflict, and it also covers a build already in
