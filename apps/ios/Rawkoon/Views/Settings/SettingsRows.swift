@@ -42,9 +42,9 @@ struct SettingsIconTile: View {
     }
 }
 
-/// The iPhone's notification permission, shown only while something is missing.
-/// iOS owns this switch, so the row states it and either asks once or hands the
-/// user to Settings.
+/// The iPhone's notification permission, stated in every state so the screen
+/// answers "will push reach me?" without sending anyone to iOS Settings. iOS
+/// owns the switch, so the row either asks once, opens Settings, or just reports.
 struct PushPermissionSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -52,55 +52,78 @@ struct PushPermissionSection: View {
     private struct Notice {
         let title: LocalizedStringKey
         let detail: LocalizedStringKey
-        let action: LocalizedStringKey
+        let row: LocalizedStringKey
         let icon: String
+        /// Nil when the row only reports the state and has nothing to do.
+        let performs: Action?
+
+        enum Action {
+            case request
+            case openSettings
+        }
     }
 
     var body: some View {
-        if let notice {
-            Section {
+        let notice = notice
+        Section {
+            if let performs = notice.performs {
                 Button {
-                    if model.pushAuthorization == .denied {
+                    switch performs {
+                    case .request:
+                        model.requestPushAuthorization()
+                    case .openSettings:
                         // The notification pane, not the app's general Settings page, is where the switch lives.
                         let raw = UIApplication.openNotificationSettingsURLString
                         if let url = URL(string: raw) ?? URL(string: UIApplication.openSettingsURLString) {
                             openURL(url)
                         }
-                    } else {
-                        model.requestPushAuthorization()
                     }
                 } label: {
-                    Label(notice.action, systemImage: notice.icon)
+                    Label(notice.row, systemImage: notice.icon)
                 }
                 .tint(Theme.apricot)
-            } header: {
-                Text(notice.title)
-            } footer: {
-                Text(notice.detail)
+            } else {
+                Label {
+                    Text(notice.row)
+                } icon: {
+                    Image(systemName: notice.icon).foregroundStyle(Theme.apricot)
+                }
             }
-            .listRowBackground(Theme.raised)
-            .onAppear { model.refreshPushAuthorization() }
+        } header: {
+            Text(notice.title)
+        } footer: {
+            Text(notice.detail)
         }
+        .listRowBackground(Theme.raised)
+        .onAppear { model.refreshPushAuthorization() }
     }
 
-    private var notice: Notice? {
+    private var notice: Notice {
         switch model.pushAuthorization {
         case .denied:
             Notice(
                 title: "Notifications are off",
                 detail: "Rawkoon can't send push notifications until you allow them in Settings.",
-                action: "Open Settings",
-                icon: "gearshape"
+                row: "Open Settings",
+                icon: "gearshape",
+                performs: .openSettings
             )
         case .notDetermined:
             Notice(
                 title: "Get notified",
                 detail: "Allow notifications to hear about finished downloads, approved requests and new versions.",
-                action: "Turn on notifications",
-                icon: "bell.badge"
+                row: "Turn on notifications",
+                icon: "bell.badge",
+                performs: .request
             )
         default:
-            nil
+            Notice(
+                title: "Notifications are on",
+                detail: "Rawkoon sends push notifications for finished downloads, approved requests and new versions.",
+                row: "Allowed",
+                icon: "checkmark.circle.fill",
+                performs: nil
+            )
         }
     }
 }
