@@ -43,8 +43,8 @@ struct SettingsIconTile: View {
 }
 
 /// The iPhone's notification permission, stated in every state so the screen
-/// answers "will push reach me?" without sending anyone to iOS Settings. iOS
-/// owns the switch, so the row either asks once, opens Settings, or just reports.
+/// always answers "will push reach me?". iOS owns the switch, so the row asks
+/// once, opens Settings, or just reports.
 struct PushPermissionSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -116,13 +116,22 @@ struct PushPermissionSection: View {
                 icon: "bell.badge",
                 performs: .request
             )
-        default:
+        case .authorized, .provisional, .ephemeral:
             Notice(
                 title: "Notifications are on",
-                detail: "Rawkoon sends push notifications for finished downloads, approved requests and new versions.",
+                detail: "Rawkoon can send push notifications for finished downloads, approved requests and new versions.",
                 row: "Allowed",
                 icon: "checkmark.circle.fill",
                 performs: nil
+            )
+        default:
+            // An unknown status is treated as off, the same way `canPush` reads it.
+            Notice(
+                title: "Notifications are off",
+                detail: "Rawkoon can't send push notifications until you allow them in Settings.",
+                row: "Open Settings",
+                icon: "gearshape",
+                performs: .openSettings
             )
         }
     }

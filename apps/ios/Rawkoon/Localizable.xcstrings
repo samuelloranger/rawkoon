@@ -18603,12 +18603,12 @@
         }
       }
     },
-    "Rawkoon sends push notifications for finished downloads, approved requests and new versions.": {
+    "Rawkoon can send push notifications for finished downloads, approved requests and new versions.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rawkoon envoie des notifications pour les téléchargements terminés, les demandes approuvées et les nouvelles versions."
+            "value": "Rawkoon peut t'envoyer des notifications pour les téléchargements terminés, les demandes approuvées et les nouvelles versions."
           }
         }
       }
