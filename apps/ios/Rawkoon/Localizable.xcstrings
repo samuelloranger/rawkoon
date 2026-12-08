@@ -18582,6 +18582,36 @@
           }
         }
       }
+    },
+    "Notifications are on": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications sont activées"
+          }
+        }
+      }
+    },
+    "Allowed": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisées"
+          }
+        }
+      }
+    },
+    "Rawkoon can send push notifications for finished downloads, approved requests and new versions.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rawkoon peut t'envoyer des notifications pour les téléchargements terminés, les demandes approuvées et les nouvelles versions."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
