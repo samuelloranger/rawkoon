@@ -108,15 +108,33 @@ extension AppModel {
         await liveUpdates.refreshUnreadCount()
     }
 
-    /// Launch and sign-in only re-register a device the user already allowed;
-    /// the prompt waits for a request or the notification settings (HIG).
-    func registerForPushIfAuthorized() {
+    /// Whether iOS currently lets Rawkoon post notifications.
+    var canPush: Bool {
+        switch pushAuthorization {
+        case .authorized, .provisional, .ephemeral: true
+        default: false
+        }
+    }
+
+    /// Re-reads what iOS decided and re-registers the device when it is allowed.
+    /// The permission only changes outside the app, so this runs on launch, on
+    /// sign-in, on every activation and when the permission row appears; a
+    /// repeated registration is an idempotent upsert that keeps the device's
+    /// app version current.
+    func refreshPushAuthorization() {
         Task {
-            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-            if status == .authorized || status == .provisional || status == .ephemeral {
+            let status = await readPushAuthorization()
+            recordPushAuthorization(status)
+            if canPush {
                 UIApplication.shared.registerForRemoteNotifications()
             }
         }
+    }
+
+    /// The permission iOS holds, read without prompting.
+    private func readPushAuthorization() async -> UNAuthorizationStatus {
+        let center = UNUserNotificationCenter.current()
+        return await center.notificationSettings().authorizationStatus
     }
 
     /// Ask for notification permission, then register for remote notifications.
@@ -136,7 +154,12 @@ extension AppModel {
             let center = UNUserNotificationCenter.current()
             let granted = await (try? center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             if granted {
+                recordPushAuthorization(.authorized)
                 UIApplication.shared.registerForRemoteNotifications()
+            } else {
+                // A decline confirms .denied, but a provisional user can answer false and still push.
+                let status = await readPushAuthorization()
+                recordPushAuthorization(status)
             }
         }
     }

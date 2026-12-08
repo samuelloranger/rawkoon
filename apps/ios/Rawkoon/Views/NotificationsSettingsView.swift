@@ -57,6 +57,8 @@ struct NotificationsSettingsView: View {
 
     var body: some View {
         Form {
+            PushPermissionSection()
+
             if isLoading {
                 Section {
                     HStack {
@@ -124,7 +126,6 @@ struct NotificationsSettingsView: View {
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            model.requestPushAuthorization()
             await loadPrefs()
         }
     }
