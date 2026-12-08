@@ -71,6 +71,8 @@ console.log(`internal group ${internal.id} "${internal.attributes?.name}"`);
 //    BUILD_NUMBER is known (CFBundleVersion), match it exactly so we never
 //    attach a stale previous build; otherwise fall back to the newest one.
 //    Apple can take 10-20 min to make a build queryable, so poll generously.
+//    A build is queryable while still PROCESSING, and the beta endpoint rejects
+//    it until processing finishes, so wait for VALID as well.
 let build = null;
 for (let attempt = 1; attempt <= 40 && !build; attempt++) {
   // Filter to the iOS build: the macOS (Catalyst) job uploads the SAME
@@ -80,7 +82,18 @@ for (let attempt = 1; attempt <= 40 && !build; attempt++) {
   const query = BUILD_NUMBER
     ? `/v1/builds?filter[app]=${app.id}&filter[version]=${encodeURIComponent(BUILD_NUMBER)}&filter[preReleaseVersion.platform]=IOS&limit=1`
     : `/v1/builds?filter[app]=${app.id}&filter[preReleaseVersion.platform]=IOS&sort=-uploadedDate&limit=1`;
-  build = (await api(query)).json.data?.[0] || null;
+  const found = (await api(query)).json.data?.[0] || null;
+  const state = found?.attributes?.processingState;
+  if (state === "FAILED" || state === "INVALID") {
+    console.error(`build #${found.attributes?.version} processing ${state}, nothing to distribute`);
+    process.exit(1);
+  }
+  if (found && state !== "VALID") {
+    console.log(`build #${found.attributes?.version} still ${state} (attempt ${attempt}/40), waiting…`);
+    await sleep(30_000);
+    continue;
+  }
+  build = found;
   if (!build) {
     console.log(`build ${BUILD_NUMBER ? `#${BUILD_NUMBER}` : "(latest)"} not visible yet (attempt ${attempt}/40), waiting…`);
     await sleep(30_000);
@@ -106,10 +119,19 @@ if (existing) {
   });
 }
 
-// 5. Attach the build to the internal group
-const attach = await api(`/v1/betaGroups/${internal.id}/relationships/builds`, "POST", {
-  data: [{ type: "builds", id: build.id }],
-});
+// 5. Attach the build to the internal group. The beta endpoint lags /v1/builds
+//    by a minute or two after a build turns VALID and answers 404 for a build it
+//    has not replicated yet, so retry rather than failing the release lane.
+//    409 means it is already in the group, which is the outcome we want.
+let attach;
+for (let attempt = 1; attempt <= 20; attempt++) {
+  attach = await api(`/v1/betaGroups/${internal.id}/relationships/builds`, "POST", {
+    data: [{ type: "builds", id: build.id }],
+  });
+  if (attach.ok || attach.status !== 404) break;
+  console.log(`attach 404, build not replicated to the beta service yet (attempt ${attempt}/20), waiting…`);
+  await sleep(30_000);
+}
 if (!attach.ok && attach.status !== 409) {
   console.error(`Attach failed: ${attach.status} ${JSON.stringify(attach.json).slice(0, 300)}`);
   process.exit(1);
