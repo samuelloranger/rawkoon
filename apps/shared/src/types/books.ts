@@ -5,11 +5,7 @@ import type { MediaRequestStatus } from "./request";
 export type BookEditionKind = "ebook" | "audiobook";
 
 type BookEditionStatus =
-  | "wanted"
-  | "downloading"
-  | "downloaded"
-  | "skipped"
-  | "upgrading";
+  "wanted" | "downloading" | "downloaded" | "skipped" | "upgrading";
 
 export type EbookFormat = "epub" | "azw3" | "mobi" | "pdf" | "cbz";
 export type AudiobookFormat = "m4b" | "mp3" | "flac" | "ogg";
@@ -300,10 +296,7 @@ export interface AuthorResponse {
 
 /** Sources in default merge order; "local" outranks remote so a tagger repair isn't reverted on refresh. */
 export type BookMetadataSource =
-  | "local"
-  | "audnexus"
-  | "googlebooks"
-  | "openlibrary";
+  "local" | "audnexus" | "googlebooks" | "openlibrary";
 
 export interface BookRefreshMetadataResponse {
   book_id: number;

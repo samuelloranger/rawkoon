@@ -1,11 +1,7 @@
 import type { ShelfRules } from "@rawkoon/shared/types";
 
 export type NameKind =
-  | "genre"
-  | "keyword"
-  | "company"
-  | "network"
-  | "collection";
+  "genre" | "keyword" | "company" | "network" | "collection";
 export type NameOf = (kind: NameKind, id: number) => string;
 
 /** The facts a reason is read from; a subset of the rows rules are evaluated on. */

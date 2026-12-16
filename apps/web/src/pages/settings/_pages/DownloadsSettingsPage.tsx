@@ -11,11 +11,7 @@ import { ArrLibraryImportPanel } from "@/pages/settings/_component/ArrLibraryImp
 import { SettingsPageShell } from "@/pages/settings/_component/SettingsPageShell";
 
 export type DownloadsView =
-  | "import"
-  | "seeding"
-  | "orphans"
-  | "history"
-  | "arr";
+  "import" | "seeding" | "orphans" | "history" | "arr";
 
 /** Everything about what the download client holds: staging, seeding, leftovers, history, and the Radarr/Sonarr import. */
 export function DownloadsSettingsPage() {

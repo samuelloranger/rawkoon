@@ -67,8 +67,7 @@ export async function createJellyfinRawkoonUser(
 }
 
 export type JellyfinResolution =
-  | { status: "ok"; user: User }
-  | { status: "no_access" };
+  { status: "ok"; user: User } | { status: "no_access" };
 
 /**
  * Maps a Jellyfin user to a Rawkoon user. Only `User.jellyfinUserId` ever ties

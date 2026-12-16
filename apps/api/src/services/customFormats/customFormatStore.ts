@@ -28,9 +28,7 @@ export async function updateCustomFormat(
 }
 
 export type DeleteCustomFormatResult =
-  | { status: "not_found" }
-  | { status: "in_use" }
-  | { status: "deleted" };
+  { status: "not_found" } | { status: "in_use" } | { status: "deleted" };
 
 export async function deleteCustomFormat(
   id: number,

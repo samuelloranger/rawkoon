@@ -5,11 +5,7 @@ import type {
 } from "@rawkoon/shared/types";
 
 export type QueueStatus =
-  | "downloading"
-  | "waiting"
-  | "importing"
-  | "stalled"
-  | "failed";
+  "downloading" | "waiting" | "importing" | "stalled" | "failed";
 
 export type QueueReason =
   | { kind: "transfer"; speed: number; etaSeconds: number | null }
@@ -22,9 +18,7 @@ export type QueueReason =
   | { kind: "alert"; alertKind: AlertQueueKind; detail: string | null };
 
 type AlertQueueKind =
-  | "download_failed"
-  | "post_process_error"
-  | "download_stuck";
+  "download_failed" | "post_process_error" | "download_stuck";
 
 /** The library attention alert behind a row, with the ids its actions need. */
 interface QueueAlert {

@@ -20,8 +20,7 @@ export const RELEASE_CHECK_JOB_NAMES = [
 type SchedulerQueue = Pick<Queue, "upsertJobScheduler">;
 
 export type ParsedReleaseCheckCron =
-  | { ok: true; cron: string }
-  | { ok: false; error: string };
+  { ok: true; cron: string } | { ok: false; error: string };
 
 /** Validates with the shared rules, then with the same parser BullMQ schedules with. */
 export function parseReleaseCheckCron(raw: string): ParsedReleaseCheckCron {

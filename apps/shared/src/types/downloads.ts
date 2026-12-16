@@ -50,10 +50,7 @@ export interface ActiveDownloadsResponse {
 }
 
 export type GrabPendingReason =
-  | "not_wanted"
-  | "already_active"
-  | "no_space"
-  | "all_failed";
+  "not_wanted" | "already_active" | "no_space" | "all_failed";
 
 export interface GrabPendingReleaseResponse {
   grabbed: boolean;

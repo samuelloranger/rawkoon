@@ -192,10 +192,7 @@ type ReadingBody = {
 };
 
 export type SaveReadingResult =
-  | "edition_not_found"
-  | "spine_out_of_range"
-  | "stale"
-  | "applied";
+  "edition_not_found" | "spine_out_of_range" | "stale" | "applied";
 
 export async function saveReadingProgress(
   userId: string,

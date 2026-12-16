@@ -12,11 +12,7 @@ export type SortDir = "asc" | "desc";
 export type FilterType = "all" | "movie" | "show";
 export type ViewMode = "grid" | "compact" | "list";
 export type FilterStatus =
-  | "all"
-  | "wanted"
-  | "downloading"
-  | "downloaded"
-  | "skipped";
+  "all" | "wanted" | "downloading" | "downloaded" | "skipped";
 
 const FILTER_TYPES: readonly FilterType[] = ["all", "movie", "show"];
 const FILTER_STATUSES: readonly FilterStatus[] = [

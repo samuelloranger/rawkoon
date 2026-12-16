@@ -21,11 +21,7 @@ const LOW_WATER = 5;
 const BATCH_LIMIT = 20;
 
 export type DiscoverStatus =
-  | "loading"
-  | "ready"
-  | "exhausted"
-  | "not_configured"
-  | "error";
+  "loading" | "ready" | "exhausted" | "not_configured" | "error";
 
 type LastAction =
   | { kind: "add"; item: DiscoverDeckItem; libraryId: Promise<number> }

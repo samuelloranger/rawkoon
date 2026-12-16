@@ -1,16 +1,9 @@
 import type { ConnectionFailure } from "@rawkoon/shared/types";
 export type DownloadClientType =
-  | "qbittorrent"
-  | "transmission"
-  | "deluge"
-  | "rdtclient";
+  "qbittorrent" | "transmission" | "deluge" | "rdtclient";
 
 export type NormalizedState =
-  | "downloading"
-  | "completed"
-  | "stalled"
-  | "error"
-  | "paused";
+  "downloading" | "completed" | "stalled" | "error" | "paused";
 
 export interface NormalizedTorrent {
   hash: string;

@@ -13,14 +13,7 @@ export type ConditionType =
   | "seeders";
 
 export type ConditionOperator =
-  | "matches"
-  | "equals"
-  | "gte"
-  | "lte"
-  | "lt"
-  | "gt"
-  | "between"
-  | "is_true";
+  "matches" | "equals" | "gte" | "lte" | "lt" | "gt" | "between" | "is_true";
 
 export interface CustomFormatCondition {
   type: ConditionType;

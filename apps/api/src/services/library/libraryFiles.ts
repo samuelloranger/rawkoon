@@ -197,10 +197,7 @@ export async function removeDownloadHistoryEntry(
 
 export type DownloadAction = "pause" | "resume" | "remove";
 export type DownloadActionResult =
-  | "ok"
-  | "not_found"
-  | "no_torrent"
-  | "no_client";
+  "ok" | "not_found" | "no_torrent" | "no_client";
 
 export async function performDownloadAction(
   mediaId: number,
@@ -275,10 +272,7 @@ export async function performDownloadAction(
 }
 
 export type PostProcessRetryCheck =
-  | "ok"
-  | "not_found"
-  | "failed"
-  | "not_completed";
+  "ok" | "not_found" | "failed" | "not_completed";
 
 export async function checkPostProcessRetryable(
   dhId: number,

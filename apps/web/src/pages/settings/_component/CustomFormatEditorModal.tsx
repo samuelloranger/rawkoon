@@ -4,9 +4,7 @@ import type { CustomFormat } from "@rawkoon/shared/types";
 import { CustomFormatForm } from "./CustomFormatForm";
 
 export type CustomFormatDraft =
-  | null
-  | { kind: "create" }
-  | { kind: "edit"; id: number };
+  null | { kind: "create" } | { kind: "edit"; id: number };
 
 function editorKeyFromDraft(draft: CustomFormatDraft, formats: CustomFormat[]) {
   if (draft?.kind !== "edit") return "new";

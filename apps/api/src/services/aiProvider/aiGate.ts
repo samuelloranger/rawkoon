@@ -10,8 +10,7 @@ import {
 export type AiGateReason = "feature_disabled" | "budget_exceeded";
 
 export type AiGateResult =
-  | { allowed: true }
-  | { allowed: false; reason: AiGateReason };
+  { allowed: true } | { allowed: false; reason: AiGateReason };
 
 const SPEND_CACHE_TTL_MS = 60_000;
 

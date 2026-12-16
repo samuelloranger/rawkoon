@@ -135,9 +135,7 @@ export const updateQualityProfile = (
   });
 
 export type DeleteQualityProfileResult =
-  | { status: "not_found" }
-  | { status: "in_use" }
-  | { status: "deleted" };
+  { status: "not_found" } | { status: "in_use" } | { status: "deleted" };
 
 export async function deleteQualityProfile(
   id: number,
