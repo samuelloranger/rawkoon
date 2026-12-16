@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import type { Hono } from "hono";
-import { serveStatic } from "hono/bun";
+import { serveStatic } from "@hono/bun";
 
 import { notFound } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";

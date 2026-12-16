@@ -15,8 +15,7 @@ export type UserProfileUpdateInput = {
 };
 
 export type UserProfileUpdateResult =
-  | { ok: true; user: User }
-  | { ok: false; status: 400 | 401; error: string };
+  { ok: true; user: User } | { ok: false; status: 400 | 401; error: string };
 
 export async function updateUserProfile(
   userId: string,

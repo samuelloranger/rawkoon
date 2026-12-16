@@ -1,12 +1,6 @@
 // Provider key. Add new members when implementing a new provider.
 export type NotificationChannelType =
-  | "ntfy"
-  | "telegram"
-  | "discord"
-  | "gotify"
-  | "pushover"
-  | "slack"
-  | "webhook";
+  "ntfy" | "telegram" | "discord" | "gotify" | "pushover" | "slack" | "webhook";
 
 export interface NtfyChannelConfig {
   url: string;

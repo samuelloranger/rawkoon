@@ -12,11 +12,7 @@ export type AiFeature = (typeof AI_FEATURES)[number];
 export type AiFeatureToggles = Partial<Record<AiFeature, boolean>>;
 
 export type AiTrigger =
-  | "rss"
-  | "scheduled"
-  | "upgrade"
-  | "interactive"
-  | "manual_search";
+  "rss" | "scheduled" | "upgrade" | "interactive" | "manual_search";
 
 export const AI_CALL_STATUSES = [
   "ok",

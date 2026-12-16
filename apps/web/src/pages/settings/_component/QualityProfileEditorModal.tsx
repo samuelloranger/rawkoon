@@ -4,9 +4,7 @@ import type { QualityProfile } from "@rawkoon/shared/types";
 import { QualityProfileForm } from "./QualityProfileForm";
 
 export type QualityProfileDraft =
-  | null
-  | { kind: "create" }
-  | { kind: "edit"; id: number };
+  null | { kind: "create" } | { kind: "edit"; id: number };
 
 function editorKeyFromDraft(
   draft: QualityProfileDraft,

@@ -20,17 +20,9 @@ export interface TranscodeJobSettings {
 }
 
 export type TranscodeJobStatus =
-  | "queued"
-  | "running"
-  | "done"
-  | "failed"
-  | "cancelled";
+  "queued" | "running" | "done" | "failed" | "cancelled";
 export type TranscodeStep =
-  | "preflight"
-  | "encode"
-  | "validate"
-  | "replace"
-  | "rescan";
+  "preflight" | "encode" | "validate" | "replace" | "rescan";
 
 export interface TranscodeCombo {
   codec: TranscodeCodec;

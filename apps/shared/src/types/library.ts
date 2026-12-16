@@ -7,11 +7,7 @@ import type { DownloadSeedState } from "./seeding";
 
 /** Acquisition lifecycle only; whether a show is still airing is `AiringState`. */
 export type LibraryMediaStatus =
-  | "wanted"
-  | "downloading"
-  | "downloaded"
-  | "skipped"
-  | "upgrading";
+  "wanted" | "downloading" | "downloaded" | "skipped" | "upgrading";
 
 /** Derived from the TMDB status; null for a movie or an unrecognised status. */
 export type AiringState = "returning" | "in_production" | "planned" | "ended";
@@ -149,10 +145,7 @@ export interface AddToLibraryRequest {
 }
 
 export type SearchSkippedReason =
-  | "setting_off"
-  | "override_off"
-  | "not_released"
-  | "not_monitored";
+  "setting_off" | "override_off" | "not_released" | "not_monitored";
 
 export interface AddToLibraryResponse {
   item: LibraryMedia;
@@ -405,11 +398,7 @@ export interface LandedArrival {
 }
 
 export type SearchOutcome =
-  | "grabbed"
-  | "delayed"
-  | "no_match"
-  | "not_released"
-  | "error";
+  "grabbed" | "delayed" | "no_match" | "not_released" | "error";
 
 /** How a finished search (automatic or "Search now") ended. */
 export interface SearchResultPayload {
@@ -492,11 +481,7 @@ export interface DownloadHistoryStatsResponse {
 }
 
 export type LibraryStatsResolution =
-  | "unknown"
-  | "480p"
-  | "720p"
-  | "1080p"
-  | "4k";
+  "unknown" | "480p" | "720p" | "1080p" | "4k";
 
 interface LibraryStatusTypeCount {
   type: "movie" | "show";

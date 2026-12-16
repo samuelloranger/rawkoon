@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { getConnInfo } from "hono/bun";
+import { getConnInfo } from "@hono/bun";
 import { rateLimiter } from "hono-rate-limiter";
 import { badRequest, ok, unauthorized } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";

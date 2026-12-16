@@ -25,11 +25,7 @@ export function defaultItemTab(opts: {
 }
 
 export type HeaderActionKind =
-  | "missing"
-  | "downloading"
-  | "downloaded"
-  | "skipped"
-  | null;
+  "missing" | "downloading" | "downloaded" | "skipped" | null;
 
 /** Which action set the item header shows; non-admins get none. */
 export function headerActionKind(

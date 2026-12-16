@@ -144,8 +144,7 @@ export function cronMinIntervalMinutes(expr: string): number | null {
 }
 
 export type ReleaseCheckCronResult =
-  | { ok: true; cron: string }
-  | { ok: false; reason: "invalid" | "tooFrequent" };
+  { ok: true; cron: string } | { ok: false; reason: "invalid" | "tooFrequent" };
 
 /** Normalizes a release-check cron and checks it parses, can fire, and is not too frequent. */
 export function validateReleaseCheckCron(expr: string): ReleaseCheckCronResult {

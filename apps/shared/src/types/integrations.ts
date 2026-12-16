@@ -30,10 +30,7 @@ export interface JackettIntegration {
 }
 
 export type DownloadClientType =
-  | "qbittorrent"
-  | "transmission"
-  | "deluge"
-  | "rdtclient";
+  "qbittorrent" | "transmission" | "deluge" | "rdtclient";
 
 export interface DownloadClientIntegration {
   type: "download-client";
@@ -197,13 +194,7 @@ export interface AiProviderIntegrationUpdateResponse {
 
 /** Why a "Test connection" failed; `message` is plain English and never carries a credential. */
 export type ConnectionCause =
-  | "dns"
-  | "refused"
-  | "timeout"
-  | "tls"
-  | "auth"
-  | "http"
-  | "unknown";
+  "dns" | "refused" | "timeout" | "tls" | "auth" | "http" | "unknown";
 
 export interface ConnectionFailure {
   cause: ConnectionCause;

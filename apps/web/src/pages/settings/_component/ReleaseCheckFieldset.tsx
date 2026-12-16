@@ -12,12 +12,7 @@ import { cronLocale } from "@/lib/utils/cron";
 import { AdvancedDisclosure } from "@/components/ui/advanced-disclosure";
 
 type PresetKind =
-  | "hourly"
-  | "every3h"
-  | "every6h"
-  | "every12h"
-  | "daily"
-  | "custom";
+  "hourly" | "every3h" | "every6h" | "every12h" | "daily" | "custom";
 
 const PRESETS: PresetKind[] = [
   "hourly",

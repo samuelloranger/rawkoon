@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { getConnInfo } from "hono/bun";
+import { getConnInfo } from "@hono/bun";
 import { rateLimiter } from "hono-rate-limiter";
 import { tooManyRequests } from "@rawkoon/api/errors";
 import {

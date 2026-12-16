@@ -4,10 +4,7 @@ import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDis
 import { upgradeFileSelect } from "@rawkoon/api/services/upgradeTargets";
 
 export type LibraryStatusValue =
-  | "wanted"
-  | "downloading"
-  | "downloaded"
-  | "skipped";
+  "wanted" | "downloading" | "downloaded" | "skipped";
 
 export async function updateLibraryStatus(
   id: number,

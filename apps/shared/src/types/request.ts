@@ -1,10 +1,7 @@
 import type { AiringState, SearchSkippedReason, SeasonMode } from "./library";
 
 export type MediaRequestStatus =
-  | "pending"
-  | "approved"
-  | "denied"
-  | "available";
+  "pending" | "approved" | "denied" | "available";
 
 export interface MediaRequest {
   id: number;

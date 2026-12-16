@@ -54,8 +54,7 @@ export type ReadAtLookupDb = {
 };
 
 export type SetBookReadResult =
-  | { ok: true; readAt: Date | null }
-  | { ok: false; reason: "not_found" };
+  { ok: true; readAt: Date | null } | { ok: false; reason: "not_found" };
 
 type ProgressWipeDb = Pick<
   SetBookReadDb,

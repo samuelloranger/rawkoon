@@ -26,9 +26,7 @@ const LAMP: Record<Tone, string> = {
 };
 
 type PipelineTarget =
-  | "/activity/queue"
-  | "/settings/health"
-  | typeof APP_PATHS.settingsReencode;
+  "/activity/queue" | "/settings/health" | typeof APP_PATHS.settingsReencode;
 
 interface RowSpec {
   key: string;

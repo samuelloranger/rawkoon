@@ -8,9 +8,7 @@ export type FileIdentity = {
 };
 
 export type DestinationClass =
-  | "absent"
-  | "same_hardlink_as_source"
-  | "collision_other_file";
+  "absent" | "same_hardlink_as_source" | "collision_other_file";
 
 export function inodeMatch(
   a: InodeParts | null,
@@ -51,9 +49,7 @@ export function judgePlacement(
 }
 
 export type TrackedFileVerdict =
-  | null
-  | "already_linked_elsewhere"
-  | "different_tracked_file";
+  null | "already_linked_elsewhere" | "different_tracked_file";
 
 /** Gated on existence, not identity, so an unidentifiable tracked file still blocks a duplicate. */
 export function judgeTrackedFile(

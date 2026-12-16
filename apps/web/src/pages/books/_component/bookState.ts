@@ -9,11 +9,7 @@
  */
 
 export type EditionState =
-  | "wanted"
-  | "downloading"
-  | "upgrading"
-  | "downloaded"
-  | "skipped";
+  "wanted" | "downloading" | "upgrading" | "downloaded" | "skipped";
 
 type StateTokens = {
   /** Left rail on a row or panel. */

@@ -39,8 +39,7 @@ const NUMERIC_OPS = new Set<ConditionOperator>([
 ]);
 
 type ValidationResult =
-  | { ok: true; conditions: FormatCondition[] }
-  | { ok: false; code: string };
+  { ok: true; conditions: FormatCondition[] } | { ok: false; code: string };
 
 function allowedOperators(type: ConditionType): Set<ConditionOperator> {
   if (REGEX_TYPES.has(type)) return new Set(["matches"]);
