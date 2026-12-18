@@ -93,11 +93,28 @@ export async function updateUserProfileFields(
   }
   // Sync `name` with the saved parts so the mapUser fallback cannot resurrect cleared names.
   if (input.first_name !== undefined || input.last_name !== undefined) {
+    // Untouched side falls back to the existing resolved parts (incl. the legacy `name` derivation) and is persisted, so a one-field save cannot lose the derived other part.
+    const existingParts = resolveUserNameParts({
+      firstName: existing.firstName,
+      lastName: existing.lastName,
+      name: existing.name,
+      email: existing.email,
+    });
+    if (input.first_name === undefined) {
+      updateData.firstName = existingParts.firstName;
+    }
+    if (input.last_name === undefined) {
+      updateData.lastName = existingParts.lastName;
+    }
     const parts = resolveUserNameParts({
       firstName:
-        input.first_name !== undefined ? input.first_name : existing.firstName,
+        input.first_name !== undefined
+          ? input.first_name
+          : existingParts.firstName,
       lastName:
-        input.last_name !== undefined ? input.last_name : existing.lastName,
+        input.last_name !== undefined
+          ? input.last_name
+          : existingParts.lastName,
       name: null,
       email: existing.email,
     });

@@ -160,7 +160,37 @@ describe("updateUserProfileFields name sync", () => {
       asUser(profileUser),
     );
     expect(updateData().name).toBe("Augusta Lovelace");
-    expect(updateData().lastName).toBeUndefined();
+    // The untouched side is persisted too so the columns stay consistent with `name`.
+    expect(updateData().lastName).toBe("Lovelace");
+  });
+
+  it("keeps the derived last name when a legacy account saves only first_name", async () => {
+    // baseProfileUser is the legacy both-null shape: name="QA Admin", first/last null.
+    const user = await updateUserProfileFields(
+      "u1",
+      { first_name: "Ada" },
+      asUser(profileUser),
+    );
+    expect(updateData().firstName).toBe("Ada");
+    expect(updateData().lastName).toBe("Admin");
+    expect(updateData().name).toBe("Ada Admin");
+    const mapped = mapUser(user);
+    expect(mapped.first_name).toBe("Ada");
+    expect(mapped.last_name).toBe("Admin");
+  });
+
+  it("keeps the derived first name when a legacy account saves only last_name", async () => {
+    const user = await updateUserProfileFields(
+      "u1",
+      { last_name: "Boss" },
+      asUser(profileUser),
+    );
+    expect(updateData().firstName).toBe("QA");
+    expect(updateData().lastName).toBe("Boss");
+    expect(updateData().name).toBe("QA Boss");
+    const mapped = mapUser(user);
+    expect(mapped.first_name).toBe("QA");
+    expect(mapped.last_name).toBe("Boss");
   });
 
   it("leaves `name` untouched when no name field is saved", async () => {
