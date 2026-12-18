@@ -5,7 +5,10 @@ import {
   getAvatarUrl,
   saveImageAndCreateThumbnail,
 } from "@rawkoon/api/services/imageService";
-import { validateImageMimeAndSize } from "@rawkoon/shared/utils";
+import {
+  resolveUserNameParts,
+  validateImageMimeAndSize,
+} from "@rawkoon/shared/utils";
 
 export type UserProfileUpdateInput = {
   first_name?: string | null;
@@ -77,6 +80,7 @@ export async function updateUserProfileFields(
   const updateData: Partial<{
     firstName: string | null;
     lastName: string | null;
+    name: string;
     locale: string | null;
     navPosition: string | null;
   }> = {};
@@ -86,6 +90,20 @@ export async function updateUserProfileFields(
   }
   if (input.last_name !== undefined) {
     updateData.lastName = input.last_name;
+  }
+  // Sync `name` with the saved parts so the mapUser fallback cannot resurrect cleared names.
+  if (input.first_name !== undefined || input.last_name !== undefined) {
+    const parts = resolveUserNameParts({
+      firstName:
+        input.first_name !== undefined ? input.first_name : existing.firstName,
+      lastName:
+        input.last_name !== undefined ? input.last_name : existing.lastName,
+      name: null,
+      email: existing.email,
+    });
+    updateData.name =
+      [parts.firstName, parts.lastName].filter(Boolean).join(" ") ||
+      existing.email;
   }
   if (input.locale !== undefined) {
     updateData.locale = input.locale;
