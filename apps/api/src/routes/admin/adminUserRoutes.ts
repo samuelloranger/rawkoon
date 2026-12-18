@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { validatePassword } from "@rawkoon/shared/utils";
+import { resolveUserNameParts, validatePassword } from "@rawkoon/shared/utils";
 import { formatIso, sanitizeInput } from "@rawkoon/api/utils";
 import {
   badGateway,
@@ -51,18 +51,26 @@ export const adminUserRoutes = new Hono<Env>()
     try {
       const allUsers = await listUsers();
 
-      const usersData = allUsers.map((u) => ({
-        id: u.id,
-        email: u.email,
-        first_name: u.firstName,
-        last_name: u.lastName,
-        is_admin: u.isAdmin,
-        locale: u.locale || "en",
-        created_at: formatIso(u.createdAt),
-        last_login: formatIso(u.lastLogin),
-        jellyfin_user_id: u.jellyfinUserId,
-        avatar_url: u.avatarUrl,
-      }));
+      const usersData = allUsers.map((u) => {
+        const nameParts = resolveUserNameParts({
+          firstName: u.firstName,
+          lastName: u.lastName,
+          name: u.name,
+          email: u.email,
+        });
+        return {
+          id: u.id,
+          email: u.email,
+          first_name: nameParts.firstName,
+          last_name: nameParts.lastName,
+          is_admin: u.isAdmin,
+          locale: u.locale || "en",
+          created_at: formatIso(u.createdAt),
+          last_login: formatIso(u.lastLogin),
+          jellyfin_user_id: u.jellyfinUserId,
+          avatar_url: u.avatarUrl,
+        };
+      });
 
       return ok({ success: true, users: usersData });
     } catch (error) {
@@ -109,14 +117,20 @@ export const adminUserRoutes = new Hono<Env>()
           locale: body.locale,
         });
 
+        const nameParts = resolveUserNameParts({
+          firstName: newUser.firstName,
+          lastName: newUser.lastName,
+          name: newUser.name,
+          email: newUser.email,
+        });
         return ok(
           {
             success: true,
             user: {
               id: newUser.id,
               email: newUser.email,
-              first_name: newUser.firstName,
-              last_name: newUser.lastName,
+              first_name: nameParts.firstName,
+              last_name: nameParts.lastName,
               is_admin: newUser.isAdmin,
               locale: newUser.locale,
               created_at: newUser.createdAt

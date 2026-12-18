@@ -25,4 +25,32 @@ describe("mapUser", () => {
     const result = mapUser({ ...baseUser, navPosition: "bottom" });
     expect(result.nav_position).toBe("bottom");
   });
+
+  it("derives first/last from `name` when both are null (first-run setup accounts)", () => {
+    const result = mapUser({
+      ...baseUser,
+      firstName: null,
+      lastName: null,
+      name: "QA Admin",
+    });
+    expect(result.first_name).toBe("QA");
+    expect(result.last_name).toBe("Admin");
+  });
+
+  it("keeps stored first/last names over `name`", () => {
+    const result = mapUser({ ...baseUser, name: "Someone Else" });
+    expect(result.first_name).toBe("A");
+    expect(result.last_name).toBe("B");
+  });
+
+  it("does not derive a first name from an email stored as `name`", () => {
+    const result = mapUser({
+      ...baseUser,
+      firstName: null,
+      lastName: null,
+      name: "a@b.com",
+    });
+    expect(result.first_name).toBe(null);
+    expect(result.last_name).toBe(null);
+  });
 });

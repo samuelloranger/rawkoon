@@ -12,8 +12,45 @@ describe("resolveFirstSignup", () => {
         name: "First",
         isAdmin: true,
         emailVerified: true,
+        firstName: "First",
+        lastName: null,
       },
     });
+  });
+
+  it("splits the entered setup name into first/last, like invitation-accept", () => {
+    const result = resolveFirstSignup(
+      { email: "qa-admin@example.test", name: "QA Admin" },
+      0,
+    );
+    expect(result.data.firstName).toBe("QA");
+    expect(result.data.lastName).toBe("Admin");
+    expect(result.data.name).toBe("QA Admin");
+  });
+
+  it("normalizes whitespace in the entered setup name", () => {
+    const result = resolveFirstSignup(
+      { email: "a@b.co", name: "  QA   Admin Joy " },
+      0,
+    );
+    expect(result.data.name).toBe("QA Admin Joy");
+    expect(result.data.firstName).toBe("QA");
+    expect(result.data.lastName).toBe("Admin Joy");
+  });
+
+  it("rejects a whitespace-only setup name server-side", () => {
+    expect(() =>
+      resolveFirstSignup({ email: "a@b.co", name: "   " }, 0),
+    ).toThrow();
+  });
+
+  it("keeps explicit first/last names when already present", () => {
+    const result = resolveFirstSignup(
+      { email: "a@b.co", name: "QA Admin", firstName: "Q", lastName: "A" },
+      0,
+    );
+    expect(result.data.firstName).toBe("Q");
+    expect(result.data.lastName).toBe("A");
   });
 
   it("preserves the incoming user fields on the first account", () => {
