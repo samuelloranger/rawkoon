@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
   DownloadClientHookConfig,
   DownloadClientHookStatus,
@@ -60,6 +60,7 @@ export function ScriptCollapse({
   step2: string;
 }) {
   const { t } = useTranslation("common");
+  const panelId = useId();
 
   return (
     <div
@@ -70,12 +71,15 @@ export function ScriptCollapse({
     >
       <button
         type="button"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         onClick={onToggle}
         disabled={disabled}
         className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-neutral-200 hover:bg-neutral-700/40 disabled:cursor-not-allowed"
       >
         <span>{title}</span>
         <ChevronDown
+          aria-hidden
           className={cn(
             "h-4 w-4 text-neutral-400 transition-transform duration-200",
             open && "rotate-180",
@@ -83,7 +87,10 @@ export function ScriptCollapse({
         />
       </button>
       {open && (
-        <div className="border-t border-neutral-700 px-4 py-3 space-y-3">
+        <div
+          id={panelId}
+          className="border-t border-neutral-700 px-4 py-3 space-y-3"
+        >
           <ol className="list-decimal list-inside space-y-1 text-xs text-neutral-400">
             <li>{step1}</li>
             <li>{step2}</li>

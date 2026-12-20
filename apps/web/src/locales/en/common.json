@@ -1307,6 +1307,9 @@
         "other": "Other",
         "authentication": "Authentication"
       },
+      "enable": "Enable {{name}}",
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}",
       "save": "Save Integration",
       "saveSuccess": "Integration saved successfully",
       "saveError": "Failed to save integration settings",

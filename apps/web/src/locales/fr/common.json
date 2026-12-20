@@ -1307,6 +1307,9 @@
         "other": "Autre",
         "authentication": "Authentification"
       },
+      "enable": "Activer {{name}}",
+      "expand": "Développer {{name}}",
+      "collapse": "Réduire {{name}}",
       "save": "Enregistrer l'intégration",
       "saveSuccess": "Intégration enregistrée avec succès",
       "saveError": "Échec de l'enregistrement de l'intégration",

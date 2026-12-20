@@ -2,6 +2,7 @@ import {
   type ReactNode,
   useState,
   useEffect,
+  useId,
   useRef,
   startTransition,
 } from "react";
@@ -42,6 +43,7 @@ export function IntegrationSectionCard({
 }: IntegrationSectionCardProps) {
   const { t } = useTranslation("common");
   const isBusy = loading || saving;
+  const panelId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const prevSaving = useRef(false);
@@ -69,6 +71,8 @@ export function IntegrationSectionCard({
       <div className="flex items-center gap-3 p-6">
         <button
           type="button"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? panelId : undefined}
           onClick={() => setIsOpen((o) => !o)}
           className="flex items-center gap-3 flex-1 text-left min-w-0 overflow-hidden"
         >
@@ -77,7 +81,7 @@ export function IntegrationSectionCard({
               loading="lazy"
               decoding="async"
               src={logoUrl}
-              alt={title}
+              alt=""
               className="w-10 h-10 rounded-xl object-contain flex-shrink-0"
               onError={(e) => {
                 e.currentTarget.style.display = "none";
@@ -104,15 +108,28 @@ export function IntegrationSectionCard({
 
         <div className="flex items-center gap-2 flex-shrink-0">
           {/* Toggle switch */}
-          <Switch checked={enabled} onCheckedChange={onEnabledChange} />
+          <Switch
+            checked={enabled}
+            onCheckedChange={onEnabledChange}
+            aria-label={t("settings.integrations.enable", { name: title })}
+          />
 
           {/* Chevron */}
           <button
             type="button"
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? panelId : undefined}
+            aria-label={t(
+              isOpen
+                ? "settings.integrations.collapse"
+                : "settings.integrations.expand",
+              { name: title },
+            )}
             onClick={() => setIsOpen((o) => !o)}
             className="p-1 text-neutral-400 hover:text-neutral-200 rounded-md transition-colors"
           >
             <ChevronDown
+              aria-hidden
               className={cn(
                 "w-4 h-4 transition-transform duration-200",
                 isOpen && "rotate-180",
@@ -124,7 +141,7 @@ export function IntegrationSectionCard({
 
       {/* Expandable content */}
       {isOpen && (
-        <div className="border-t border-neutral-700 p-6 pt-4">
+        <div id={panelId} className="border-t border-neutral-700 p-6 pt-4">
           <div className="space-y-4">{children}</div>
 
           <div className="mt-6 flex items-center gap-3">

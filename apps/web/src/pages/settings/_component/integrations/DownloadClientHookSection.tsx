@@ -190,6 +190,7 @@ function DownloadClientHookSectionImpl({
             <Switch
               checked={autoConfigure}
               onCheckedChange={setAutoConfigure}
+              aria-label={t(`${HOOK_I18N}.autoConfigure`)}
             />
           </div>
 
