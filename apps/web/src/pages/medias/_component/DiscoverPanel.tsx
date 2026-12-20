@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Settings2, TriangleAlert } from "lucide-react";
@@ -41,6 +41,7 @@ export function DiscoverPanel() {
   const hideOwned = state.hide_owned;
 
   const topRef = useRef<HTMLDivElement>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   const filterSignature = buildDiscoverFilterSignature({
     lang,
@@ -54,14 +55,16 @@ export function DiscoverPanel() {
 
   const { data: me } = useCurrentUser();
   const isAdmin = me?.is_admin === true;
-  const { data: providersData, error: providersError } = useStreamingProviders(
-    mediaType,
-    lang,
-  );
-  const { data: genresData, error: genresError } = useMediaGenres(
-    mediaType,
-    lang,
-  );
+  const {
+    data: providersData,
+    error: providersError,
+    refetch: refetchProviders,
+  } = useStreamingProviders(mediaType, lang);
+  const {
+    data: genresData,
+    error: genresError,
+    refetch: refetchGenres,
+  } = useMediaGenres(mediaType, lang);
 
   const { data, error, isError, isFetching, isPlaceholderData, refetch } =
     useDiscoverMedias({
@@ -113,6 +116,17 @@ export function DiscoverPanel() {
     setState({ lang: originalLanguage === code ? null : code, page: 1 });
   }
 
+  // Retry everything that failed so filters recover with the grid.
+  function retryDiscover() {
+    if (isRetrying || isFetching) return;
+    setIsRetrying(true);
+    void Promise.allSettled([
+      refetch(),
+      ...(genresError ? [refetchGenres()] : []),
+      ...(providersError ? [refetchProviders()] : []),
+    ]).finally(() => setIsRetrying(false));
+  }
+
   const totalPages = data?.total_pages ?? 1;
   const totalResults = data?.total_results;
   const gridKey = buildDiscoverGridKey({
@@ -124,14 +138,17 @@ export function DiscoverPanel() {
     originalLanguage,
     dataPage: data?.page,
   });
-  const showSkeletonGrid = !data && isFetching;
   // A failed discover query must explain itself instead of leaving a blank grid.
   const tmdbNotConfigured =
     isTmdbNotConfiguredError(error) ||
     isTmdbNotConfiguredError(genresError) ||
     isTmdbNotConfiguredError(providersError);
-  const showDiscoverError =
-    !data && !showSkeletonGrid && (isError || tmdbNotConfigured);
+  const hasDiscoverError = isError || tmdbNotConfigured;
+  // Keep the alert mounted through a retry: refetching clears the query
+  // error while in flight, so isRetrying carries the state until it settles.
+  const showDiscoverError = !data && (hasDiscoverError || isRetrying);
+  const showSkeletonGrid =
+    !data && isFetching && !hasDiscoverError && !isRetrying;
   // Filters the page in view: the API has no "not in library" parameter.
   const items = hideOwned
     ? data?.items.filter((item) => !item.already_exists)
@@ -204,7 +221,7 @@ export function DiscoverPanel() {
       </div>
 
       {showDiscoverError ? (
-        <div role="alert">
+        <div role="alert" aria-busy={isRetrying || undefined}>
           {tmdbNotConfigured ? (
             <EmptyState
               icon={Settings2}
@@ -236,9 +253,9 @@ export function DiscoverPanel() {
               action={
                 <button
                   type="button"
-                  onClick={() => void refetch()}
-                  disabled={isFetching}
-                  className="focus-ring rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-neutral-950 hover:bg-primary-500 disabled:opacity-50"
+                  onClick={retryDiscover}
+                  aria-disabled={isRetrying || isFetching}
+                  className={`focus-ring rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-neutral-950 hover:bg-primary-500 ${isRetrying || isFetching ? "opacity-50" : ""}`}
                 >
                   {t("common.retry")}
                 </button>

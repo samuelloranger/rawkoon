@@ -6,7 +6,10 @@ import { HttpError } from "@/lib/api/httpClient";
 
 const setState = vi.fn();
 const refetch = vi.fn();
+const refetchGenres = vi.fn();
+const refetchProviders = vi.fn();
 let isAdmin = true;
+let isFetchingDiscover = false;
 let data:
   | {
       items: { id: string; already_exists: boolean }[];
@@ -18,6 +21,7 @@ let data:
   | undefined;
 let discoverError: unknown = null;
 let genresError: unknown = null;
+let providersError: unknown = null;
 
 const tmdbNotConfigured = () =>
   new HttpError("TMDB is not configured", 400, undefined, {
@@ -60,16 +64,24 @@ vi.mock("@/features/medias/hooks/useDiscoverMedias", () => ({
     data,
     error: discoverError,
     isError: discoverError != null,
-    isFetching: false,
+    isFetching: isFetchingDiscover,
     isPlaceholderData: false,
     refetch,
   }),
 }));
 vi.mock("@/features/medias/hooks/useMediaGenres", () => ({
-  useMediaGenres: () => ({ data: { genres: [] }, error: genresError }),
+  useMediaGenres: () => ({
+    data: { genres: [] },
+    error: genresError,
+    refetch: refetchGenres,
+  }),
 }));
 vi.mock("@/features/medias/hooks/useStreamingProviders", () => ({
-  useStreamingProviders: () => ({ data: { providers: [] }, error: null }),
+  useStreamingProviders: () => ({
+    data: { providers: [] },
+    error: providersError,
+    refetch: refetchProviders,
+  }),
 }));
 vi.mock("@/pages/medias/_component/useDiscoverScrollToAnchor", () => ({
   useDiscoverScrollToAnchor: () => {},
@@ -100,10 +112,14 @@ describe("DiscoverPanel error states", () => {
   beforeEach(() => {
     setState.mockReset();
     refetch.mockReset();
+    refetchGenres.mockReset();
+    refetchProviders.mockReset();
     isAdmin = true;
+    isFetchingDiscover = false;
     data = undefined;
     discoverError = null;
     genresError = null;
+    providersError = null;
   });
 
   it("explains TMDB not configured and links an admin to Settings → Connections", () => {
@@ -164,6 +180,69 @@ describe("DiscoverPanel error states", () => {
     expect(screen.getByText("TMDB discover request failed")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetchGenres).not.toHaveBeenCalled();
+    expect(refetchProviders).not.toHaveBeenCalled();
+  });
+
+  it("refetches failed genres and providers queries on retry", () => {
+    discoverError = new HttpError(
+      "TMDB discover request failed",
+      502,
+      undefined,
+      {
+        error: "TMDB discover request failed",
+      },
+    );
+    genresError = new HttpError("Failed to fetch genres", 500);
+    providersError = new HttpError("Failed to fetch providers", 500);
+    render(<DiscoverPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetchGenres).toHaveBeenCalledTimes(1);
+    expect(refetchProviders).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the error alert visible while fetching with an error", () => {
+    discoverError = new HttpError(
+      "TMDB discover request failed",
+      502,
+      undefined,
+      {
+        error: "TMDB discover request failed",
+      },
+    );
+    isFetchingDiscover = true;
+    render(<DiscoverPanel />);
+
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText("medias.discover.loadFailedTitle")).toBeTruthy();
+    const button = screen.getByRole("button", { name: "common.retry" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+    expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the alert and retry focus mounted while a retry is in flight", () => {
+    discoverError = new HttpError(
+      "TMDB discover request failed",
+      502,
+      undefined,
+      {
+        error: "TMDB discover request failed",
+      },
+    );
+    // Never settles, so the retry stays in flight for the assertion.
+    refetch.mockReturnValueOnce(new Promise(() => {}));
+    render(<DiscoverPanel />);
+
+    const button = screen.getByRole("button", { name: "common.retry" });
+    button.focus();
+    fireEvent.click(button);
+
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button);
   });
 
   it("still renders results when discover succeeds", () => {
