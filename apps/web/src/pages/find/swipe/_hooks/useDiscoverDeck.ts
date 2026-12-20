@@ -7,6 +7,7 @@ import type {
   DiscoverDeckSource,
 } from "@rawkoon/shared/types";
 import { useFetcher } from "@/lib/api/context";
+import { isTmdbNotConfiguredError } from "@/lib/api/httpClient";
 import { MEDIAS_ENDPOINTS } from "@/lib/endpoints";
 import { useCurrentUser } from "@/lib/auth/useAuth";
 import { useAddFlow } from "@/features/add/useAddFlow";
@@ -66,13 +67,7 @@ export function useDiscoverDeck() {
       for (const item of res.items) served.current.add(item.tmdb_id);
       setStatus(res.items.length === 0 ? "exhausted" : "ready");
     } catch (err) {
-      const errStatus = (err as { status?: number })?.status;
-      const message = (err as { message?: string })?.message ?? "";
-      if (errStatus === 400 && /TMDB is not configured/i.test(message)) {
-        setStatus("not_configured");
-      } else {
-        setStatus("error");
-      }
+      setStatus(isTmdbNotConfiguredError(err) ? "not_configured" : "error");
     } finally {
       fetching.current = false;
     }

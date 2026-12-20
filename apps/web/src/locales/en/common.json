@@ -2153,7 +2153,13 @@
       "addToLibrary": "Add to library",
       "undoLastAction": "Undo last action",
       "undoFailed": "Couldn't undo that",
-      "clearFilter": "Clear filter"
+      "clearFilter": "Clear filter",
+      "tmdbNotConfiguredTitle": "Discover needs TMDB",
+      "tmdbNotConfiguredAdminDescription": "TMDB isn't connected on this server yet, so there's nothing to browse. Add your TMDB API key in Settings → Connections to turn Discover on.",
+      "tmdbNotConfiguredMemberDescription": "TMDB isn't connected on this server yet, so there's nothing to browse. Ask your admin to connect TMDB in Settings → Connections.",
+      "openConnectionsSettings": "Open Settings → Connections",
+      "loadFailedTitle": "Couldn't load Discover",
+      "loadFailedDescription": "Something went wrong reaching TMDB. Check your connection and try again."
     },
     "movie_plural": "Movies",
     "series_plural": "TV Shows",

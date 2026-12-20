@@ -2153,7 +2153,13 @@
       "addToLibrary": "Ajouter à la bibliothèque",
       "undoLastAction": "Annuler la dernière action",
       "undoFailed": "Impossible d'annuler",
-      "clearFilter": "Effacer le filtre"
+      "clearFilter": "Effacer le filtre",
+      "tmdbNotConfiguredTitle": "Découvrir a besoin de TMDB",
+      "tmdbNotConfiguredAdminDescription": "TMDB n'est pas encore connecté sur ce serveur, donc il n'y a rien à parcourir. Ajoutez votre clé API TMDB dans Paramètres → Connexions pour activer Découvrir.",
+      "tmdbNotConfiguredMemberDescription": "TMDB n'est pas encore connecté sur ce serveur, donc il n'y a rien à parcourir. Demandez à votre administrateur de connecter TMDB dans Paramètres → Connexions.",
+      "openConnectionsSettings": "Ouvrir Paramètres → Connexions",
+      "loadFailedTitle": "Impossible de charger Découvrir",
+      "loadFailedDescription": "Impossible de joindre TMDB. Vérifiez votre connexion et réessayez."
     },
     "movie_plural": "Films",
     "series_plural": "Séries TV",

@@ -1,6 +1,13 @@
-import { useRef } from "react";
-import { useSearch } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { Settings2, TriangleAlert } from "lucide-react";
+import { EmptyState } from "@/components/EmptyState";
+import { useCurrentUser } from "@/lib/auth/useAuth";
+import {
+  apiErrorMessage,
+  isTmdbNotConfiguredError,
+} from "@/lib/api/httpClient";
 import { useDiscoverMedias } from "@/features/medias/hooks/useDiscoverMedias";
 import { useMediaGenres } from "@/features/medias/hooks/useMediaGenres";
 import { useStreamingProviders } from "@/features/medias/hooks/useStreamingProviders";
@@ -34,6 +41,7 @@ export function DiscoverPanel() {
   const hideOwned = state.hide_owned;
 
   const topRef = useRef<HTMLDivElement>(null);
+  const [retryingScope, setRetryingScope] = useState<string | null>(null);
 
   const filterSignature = buildDiscoverFilterSignature({
     lang,
@@ -44,19 +52,33 @@ export function DiscoverPanel() {
     originalLanguage,
   });
   useDiscoverScrollToAnchor(topRef, filterSignature, page);
+  // A retry only applies to the filters it started from, page and hide-owned included.
+  const retryScope = `${filterSignature}|${page}|${hideOwned}`;
+  const isRetrying = retryingScope === retryScope;
 
-  const { data: providersData } = useStreamingProviders(mediaType, lang);
-  const { data: genresData } = useMediaGenres(mediaType, lang);
+  const { data: me } = useCurrentUser();
+  const isAdmin = me?.is_admin === true;
+  const {
+    data: providersData,
+    error: providersError,
+    refetch: refetchProviders,
+  } = useStreamingProviders(mediaType, lang);
+  const {
+    data: genresData,
+    error: genresError,
+    refetch: refetchGenres,
+  } = useMediaGenres(mediaType, lang);
 
-  const { data, isFetching, isPlaceholderData } = useDiscoverMedias({
-    type: mediaType,
-    provider_id: providerId,
-    genre_id: genreId,
-    sort_by: sortBy,
-    page,
-    language: lang,
-    original_language: originalLanguage,
-  });
+  const { data, error, isError, isFetching, isPlaceholderData, refetch } =
+    useDiscoverMedias({
+      type: mediaType,
+      provider_id: providerId,
+      genre_id: genreId,
+      sort_by: sortBy,
+      page,
+      language: lang,
+      original_language: originalLanguage,
+    });
 
   const visibleSorts = DISCOVER_SORTS.filter((s) => {
     if (mediaType === "tv" && s.movieOnly) return false;
@@ -97,6 +119,19 @@ export function DiscoverPanel() {
     setState({ lang: originalLanguage === code ? null : code, page: 1 });
   }
 
+  // Retry everything that failed so filters recover with the grid.
+  function retryDiscover() {
+    if (isRetrying || isFetching) return;
+    setRetryingScope(retryScope);
+    void Promise.allSettled([
+      refetch(),
+      ...(genresError ? [refetchGenres()] : []),
+      ...(providersError ? [refetchProviders()] : []),
+    ]).finally(() =>
+      setRetryingScope((current) => (current === retryScope ? null : current)),
+    );
+  }
+
   const totalPages = data?.total_pages ?? 1;
   const totalResults = data?.total_results;
   const gridKey = buildDiscoverGridKey({
@@ -108,7 +143,17 @@ export function DiscoverPanel() {
     originalLanguage,
     dataPage: data?.page,
   });
-  const showSkeletonGrid = !data && isFetching;
+  // A failed discover query must explain itself instead of leaving a blank grid.
+  const tmdbNotConfigured =
+    isTmdbNotConfiguredError(error) ||
+    isTmdbNotConfiguredError(genresError) ||
+    isTmdbNotConfiguredError(providersError);
+  const hasDiscoverError = isError || tmdbNotConfigured;
+  // Keep the alert mounted through a retry: refetching clears the query
+  // error while in flight, so isRetrying carries the state until it settles.
+  const showDiscoverError = !data && (hasDiscoverError || isRetrying);
+  const showSkeletonGrid =
+    !data && isFetching && !hasDiscoverError && !isRetrying;
   // Filters the page in view: the API has no "not in library" parameter.
   const items = hideOwned
     ? data?.items.filter((item) => !item.already_exists)
@@ -180,19 +225,64 @@ export function DiscoverPanel() {
         )}
       </div>
 
-      <DiscoverResultsGrid
-        discoverPageSize={DISCOVER_PAGE_SIZE}
-        showSkeletonGrid={showSkeletonGrid}
-        hasItems={hasItems}
-        gridKey={gridKey}
-        isPlaceholderData={isPlaceholderData}
-        items={items}
-        noResultsLabel={
-          allOwnedOnPage
-            ? t("find.allOwnedOnPage")
-            : t("medias.discover.noResults")
-        }
-      />
+      {showDiscoverError ? (
+        <div role="alert" aria-busy={isRetrying || undefined}>
+          {tmdbNotConfigured ? (
+            <EmptyState
+              icon={Settings2}
+              title={t("medias.discover.tmdbNotConfiguredTitle")}
+              description={t(
+                isAdmin
+                  ? "medias.discover.tmdbNotConfiguredAdminDescription"
+                  : "medias.discover.tmdbNotConfiguredMemberDescription",
+              )}
+              action={
+                isAdmin ? (
+                  <Link
+                    to="/settings/connections"
+                    className="focus-ring inline-block rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-neutral-950 hover:bg-primary-500"
+                  >
+                    {t("medias.discover.openConnectionsSettings")}
+                  </Link>
+                ) : undefined
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={TriangleAlert}
+              title={t("medias.discover.loadFailedTitle")}
+              description={apiErrorMessage(
+                error,
+                t("medias.discover.loadFailedDescription"),
+              )}
+              action={
+                <button
+                  type="button"
+                  onClick={retryDiscover}
+                  aria-disabled={isRetrying || isFetching}
+                  className={`focus-ring rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-neutral-950 hover:bg-primary-500 ${isRetrying || isFetching ? "opacity-50" : ""}`}
+                >
+                  {t("common.retry")}
+                </button>
+              }
+            />
+          )}
+        </div>
+      ) : (
+        <DiscoverResultsGrid
+          discoverPageSize={DISCOVER_PAGE_SIZE}
+          showSkeletonGrid={showSkeletonGrid}
+          hasItems={hasItems}
+          gridKey={gridKey}
+          isPlaceholderData={isPlaceholderData}
+          items={items}
+          noResultsLabel={
+            allOwnedOnPage
+              ? t("find.allOwnedOnPage")
+              : t("medias.discover.noResults")
+          }
+        />
+      )}
 
       {allOwnedOnPage && hasNextPage && (
         <div className="flex justify-center">

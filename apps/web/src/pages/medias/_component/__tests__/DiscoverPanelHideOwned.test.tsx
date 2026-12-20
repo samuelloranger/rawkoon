@@ -7,7 +7,15 @@ let state = { hide_owned: true, page: 1 };
 let items: { id: string; already_exists: boolean }[] = [];
 let totalPages = 3;
 
-vi.mock("@tanstack/react-router", () => ({ useSearch: () => ({}) }));
+vi.mock("@tanstack/react-router", () => ({
+  useSearch: () => ({}),
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+vi.mock("@/lib/auth/useAuth", () => ({
+  useCurrentUser: () => ({ data: { is_admin: true } }),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (k: string, o?: { count?: number }) =>
@@ -37,8 +45,11 @@ vi.mock("@/features/medias/hooks/useDiscoverMedias", () => ({
       page: 1,
       region: "CA",
     },
+    error: null,
+    isError: false,
     isFetching: false,
     isPlaceholderData: false,
+    refetch: vi.fn(),
   }),
 }));
 vi.mock("@/features/medias/hooks/useMediaGenres", () => ({
