@@ -22,6 +22,23 @@ let data:
 let discoverError: unknown = null;
 let genresError: unknown = null;
 let providersError: unknown = null;
+let pageState: {
+  type: "movie" | "tv";
+  provider: number | null;
+  genre: number | null;
+  sort: string;
+  lang: string | null;
+  hide_owned: boolean;
+  page: number;
+} = {
+  type: "movie",
+  provider: null,
+  genre: null,
+  sort: "popularity.desc",
+  lang: null,
+  hide_owned: false,
+  page: 1,
+};
 
 const tmdbNotConfigured = () =>
   new HttpError("TMDB is not configured", 400, undefined, {
@@ -47,15 +64,7 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("@/pages/medias/_component/useDiscoverPageState", () => ({
   useDiscoverPageState: () => ({
-    state: {
-      type: "movie",
-      provider: null,
-      genre: null,
-      sort: "popularity.desc",
-      lang: null,
-      hide_owned: false,
-      page: 1,
-    },
+    state: pageState,
     setState,
   }),
 }));
@@ -120,6 +129,15 @@ describe("DiscoverPanel error states", () => {
     discoverError = null;
     genresError = null;
     providersError = null;
+    pageState = {
+      type: "movie",
+      provider: null,
+      genre: null,
+      sort: "popularity.desc",
+      lang: null,
+      hide_owned: false,
+      page: 1,
+    };
   });
 
   it("explains TMDB not configured and links an admin to Settings → Connections", () => {
@@ -223,7 +241,7 @@ describe("DiscoverPanel error states", () => {
     expect(refetch).not.toHaveBeenCalled();
   });
 
-  it("keeps the alert and retry focus mounted while a retry is in flight", () => {
+  it("keeps the alert and retry focus while the refetch clears the error (TanStack pending transition)", () => {
     discoverError = new HttpError(
       "TMDB discover request failed",
       502,
@@ -232,17 +250,58 @@ describe("DiscoverPanel error states", () => {
         error: "TMDB discover request failed",
       },
     );
-    // Never settles, so the retry stays in flight for the assertion.
-    refetch.mockReturnValueOnce(new Promise(() => {}));
-    render(<DiscoverPanel />);
+    // Simulate TanStack Query refetching a dataless query: it clears the
+    // error, flips to pending/fetching, and the promise stays unsettled here.
+    refetch.mockImplementationOnce(() => {
+      discoverError = null;
+      isFetchingDiscover = true;
+      return new Promise(() => {});
+    });
+    const { rerender } = render(<DiscoverPanel />);
 
     const button = screen.getByRole("button", { name: "common.retry" });
     button.focus();
     fireEvent.click(button);
+    // The observer notification for the pending state.
+    rerender(<DiscoverPanel />);
 
     expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText("medias.discover.loadFailedTitle")).toBeTruthy();
+    expect(screen.queryByText("TMDB discover request failed")).toBeNull();
+    const retry = screen.getByRole("button", { name: "common.retry" });
+    expect(retry).toBe(button);
     expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(button);
+  });
+
+  it("drops the stale retry alert when filters change during a retry", () => {
+    discoverError = new HttpError(
+      "TMDB discover request failed",
+      502,
+      undefined,
+      {
+        error: "TMDB discover request failed",
+      },
+    );
+    refetch.mockImplementationOnce(() => {
+      discoverError = null;
+      isFetchingDiscover = true;
+      return new Promise(() => {});
+    });
+    const { rerender } = render(<DiscoverPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    rerender(<DiscoverPanel />);
+    expect(screen.getByRole("alert")).toBeTruthy();
+
+    // Same pending retry, new filters: the stale alert must give way to the
+    // new query state (the mocked grid stands in for its loading/result area).
+    pageState = { ...pageState, genre: 28 };
+    rerender(<DiscoverPanel />);
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "common.retry" })).toBeNull();
+    expect(screen.getByText("medias.discover.noResults")).toBeTruthy();
   });
 
   it("still renders results when discover succeeds", () => {

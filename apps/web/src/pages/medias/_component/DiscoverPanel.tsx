@@ -41,7 +41,7 @@ export function DiscoverPanel() {
   const hideOwned = state.hide_owned;
 
   const topRef = useRef<HTMLDivElement>(null);
-  const [isRetrying, setIsRetrying] = useState(false);
+  const [retryingScope, setRetryingScope] = useState<string | null>(null);
 
   const filterSignature = buildDiscoverFilterSignature({
     lang,
@@ -52,6 +52,9 @@ export function DiscoverPanel() {
     originalLanguage,
   });
   useDiscoverScrollToAnchor(topRef, filterSignature, page);
+  // A retry only applies to the filters it started from, page and hide-owned included.
+  const retryScope = `${filterSignature}|${page}|${hideOwned}`;
+  const isRetrying = retryingScope === retryScope;
 
   const { data: me } = useCurrentUser();
   const isAdmin = me?.is_admin === true;
@@ -119,12 +122,14 @@ export function DiscoverPanel() {
   // Retry everything that failed so filters recover with the grid.
   function retryDiscover() {
     if (isRetrying || isFetching) return;
-    setIsRetrying(true);
+    setRetryingScope(retryScope);
     void Promise.allSettled([
       refetch(),
       ...(genresError ? [refetchGenres()] : []),
       ...(providersError ? [refetchProviders()] : []),
-    ]).finally(() => setIsRetrying(false));
+    ]).finally(() =>
+      setRetryingScope((current) => (current === retryScope ? null : current)),
+    );
   }
 
   const totalPages = data?.total_pages ?? 1;
