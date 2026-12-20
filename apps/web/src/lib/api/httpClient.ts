@@ -45,6 +45,25 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   );
 }
 
+/** True when the API said TMDB isn't set up (`tmdb_not_configured`), not a failed request. */
+export function isTmdbNotConfiguredError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const data = (error as { data?: unknown }).data;
+  if (
+    data &&
+    typeof data === "object" &&
+    (data as { code?: unknown }).code === "tmdb_not_configured"
+  ) {
+    return true;
+  }
+  if ((error as { status?: unknown }).status !== 400) return false;
+  const message =
+    error instanceof HttpError
+      ? (error.apiError() ?? error.message)
+      : (error as { message?: unknown }).message;
+  return typeof message === "string" && /TMDB is not configured/i.test(message);
+}
+
 type AuthMode = "cookie" | "bearer";
 
 type TokenProvider = () => Promise<string | null> | string | null;

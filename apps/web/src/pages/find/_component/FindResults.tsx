@@ -7,7 +7,7 @@ import type {
   TmdbMediaSearchItem,
 } from "@rawkoon/shared/types";
 import { useCurrentUser } from "@/lib/auth/useAuth";
-import { HttpError } from "@/lib/api/httpClient";
+import { isTmdbNotConfiguredError } from "@/lib/api/httpClient";
 import { useQuickSearch } from "@/lib/search/useSearch";
 import { useFeatures } from "@/lib/routing/useFeatures";
 import { useTmdbMediaSearch } from "@/features/medias/hooks/useTmdbMediaSearch";
@@ -117,11 +117,7 @@ function TitlesGroup({ query }: { query: string }) {
   });
   const items = search.data?.items ?? [];
   const { data: me } = useCurrentUser();
-  const notConfigured =
-    search.error instanceof HttpError &&
-    search.error.status === 400 &&
-    (search.error.data as { code?: unknown } | undefined)?.code ===
-      "tmdb_not_configured";
+  const notConfigured = isTmdbNotConfiguredError(search.error);
 
   return (
     <Group title={t("find.groups.titles")}>

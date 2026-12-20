@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { HttpError, apiErrorMessage } from "@/lib/api/httpClient";
+import {
+  HttpError,
+  apiErrorMessage,
+  isTmdbNotConfiguredError,
+} from "@/lib/api/httpClient";
 
 describe("apiErrorMessage", () => {
   it("prefers the server's error string", () => {
@@ -12,5 +16,38 @@ describe("apiErrorMessage", () => {
       "fallback",
     );
     expect(apiErrorMessage(new Error("x"), "fallback")).toBe("fallback");
+  });
+});
+
+describe("isTmdbNotConfiguredError", () => {
+  it("matches the API's tmdb_not_configured code", () => {
+    const err = new HttpError("TMDB is not configured", 400, undefined, {
+      error: "TMDB is not configured",
+      code: "tmdb_not_configured",
+    });
+    expect(isTmdbNotConfiguredError(err)).toBe(true);
+  });
+
+  it("matches the 400 message when no code is present", () => {
+    expect(
+      isTmdbNotConfiguredError(new HttpError("TMDB is not configured", 400)),
+    ).toBe(true);
+    expect(
+      isTmdbNotConfiguredError({
+        status: 400,
+        message: "TMDB is not configured",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not match other failures", () => {
+    const err = new HttpError("TMDB discover request failed", 502, undefined, {
+      error: "TMDB discover request failed",
+    });
+    expect(isTmdbNotConfiguredError(err)).toBe(false);
+    expect(isTmdbNotConfiguredError(new HttpError("x", 500))).toBe(false);
+    expect(isTmdbNotConfiguredError(new Error("network"))).toBe(false);
+    expect(isTmdbNotConfiguredError(null)).toBe(false);
+    expect(isTmdbNotConfiguredError(undefined)).toBe(false);
   });
 });

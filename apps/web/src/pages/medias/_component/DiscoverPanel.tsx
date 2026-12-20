@@ -1,6 +1,13 @@
 import { useRef } from "react";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { Settings2, TriangleAlert } from "lucide-react";
+import { EmptyState } from "@/components/EmptyState";
+import { useCurrentUser } from "@/lib/auth/useAuth";
+import {
+  apiErrorMessage,
+  isTmdbNotConfiguredError,
+} from "@/lib/api/httpClient";
 import { useDiscoverMedias } from "@/features/medias/hooks/useDiscoverMedias";
 import { useMediaGenres } from "@/features/medias/hooks/useMediaGenres";
 import { useStreamingProviders } from "@/features/medias/hooks/useStreamingProviders";
@@ -45,18 +52,27 @@ export function DiscoverPanel() {
   });
   useDiscoverScrollToAnchor(topRef, filterSignature, page);
 
-  const { data: providersData } = useStreamingProviders(mediaType, lang);
-  const { data: genresData } = useMediaGenres(mediaType, lang);
+  const { data: me } = useCurrentUser();
+  const isAdmin = me?.is_admin === true;
+  const { data: providersData, error: providersError } = useStreamingProviders(
+    mediaType,
+    lang,
+  );
+  const { data: genresData, error: genresError } = useMediaGenres(
+    mediaType,
+    lang,
+  );
 
-  const { data, isFetching, isPlaceholderData } = useDiscoverMedias({
-    type: mediaType,
-    provider_id: providerId,
-    genre_id: genreId,
-    sort_by: sortBy,
-    page,
-    language: lang,
-    original_language: originalLanguage,
-  });
+  const { data, error, isError, isFetching, isPlaceholderData, refetch } =
+    useDiscoverMedias({
+      type: mediaType,
+      provider_id: providerId,
+      genre_id: genreId,
+      sort_by: sortBy,
+      page,
+      language: lang,
+      original_language: originalLanguage,
+    });
 
   const visibleSorts = DISCOVER_SORTS.filter((s) => {
     if (mediaType === "tv" && s.movieOnly) return false;
@@ -109,6 +125,13 @@ export function DiscoverPanel() {
     dataPage: data?.page,
   });
   const showSkeletonGrid = !data && isFetching;
+  // A failed discover query must explain itself instead of leaving a blank grid.
+  const tmdbNotConfigured =
+    isTmdbNotConfiguredError(error) ||
+    isTmdbNotConfiguredError(genresError) ||
+    isTmdbNotConfiguredError(providersError);
+  const showDiscoverError =
+    !data && !showSkeletonGrid && (isError || tmdbNotConfigured);
   // Filters the page in view: the API has no "not in library" parameter.
   const items = hideOwned
     ? data?.items.filter((item) => !item.already_exists)
@@ -180,19 +203,64 @@ export function DiscoverPanel() {
         )}
       </div>
 
-      <DiscoverResultsGrid
-        discoverPageSize={DISCOVER_PAGE_SIZE}
-        showSkeletonGrid={showSkeletonGrid}
-        hasItems={hasItems}
-        gridKey={gridKey}
-        isPlaceholderData={isPlaceholderData}
-        items={items}
-        noResultsLabel={
-          allOwnedOnPage
-            ? t("find.allOwnedOnPage")
-            : t("medias.discover.noResults")
-        }
-      />
+      {showDiscoverError ? (
+        <div role="alert">
+          {tmdbNotConfigured ? (
+            <EmptyState
+              icon={Settings2}
+              title={t("medias.discover.tmdbNotConfiguredTitle")}
+              description={t(
+                isAdmin
+                  ? "medias.discover.tmdbNotConfiguredAdminDescription"
+                  : "medias.discover.tmdbNotConfiguredMemberDescription",
+              )}
+              action={
+                isAdmin ? (
+                  <Link
+                    to="/settings/connections"
+                    className="focus-ring inline-block rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-neutral-950 hover:bg-primary-500"
+                  >
+                    {t("medias.discover.openConnectionsSettings")}
+                  </Link>
+                ) : undefined
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={TriangleAlert}
+              title={t("medias.discover.loadFailedTitle")}
+              description={apiErrorMessage(
+                error,
+                t("medias.discover.loadFailedDescription"),
+              )}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  disabled={isFetching}
+                  className="focus-ring rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-neutral-950 hover:bg-primary-500 disabled:opacity-50"
+                >
+                  {t("common.retry")}
+                </button>
+              }
+            />
+          )}
+        </div>
+      ) : (
+        <DiscoverResultsGrid
+          discoverPageSize={DISCOVER_PAGE_SIZE}
+          showSkeletonGrid={showSkeletonGrid}
+          hasItems={hasItems}
+          gridKey={gridKey}
+          isPlaceholderData={isPlaceholderData}
+          items={items}
+          noResultsLabel={
+            allOwnedOnPage
+              ? t("find.allOwnedOnPage")
+              : t("medias.discover.noResults")
+          }
+        />
+      )}
 
       {allOwnedOnPage && hasNextPage && (
         <div className="flex justify-center">
