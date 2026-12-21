@@ -31,10 +31,18 @@ export class HttpError extends Error {
     this.data = data;
   }
 
-  /** Returns the API-level `error` string from the response body, if present. */
+  /**
+   * Returns the API-level error string from the response body, if present:
+   * the `error` field (Rawkoon's own API shape), else the `message` field
+   * (better-auth bodies carry only that one).
+   */
   apiError(): string | undefined {
-    const d = this.data as { error?: unknown } | null | undefined;
-    return typeof d?.error === "string" ? d.error : undefined;
+    const d = this.data as
+      | { error?: unknown; message?: unknown }
+      | null
+      | undefined;
+    if (typeof d?.error === "string") return d.error;
+    return typeof d?.message === "string" ? d.message : undefined;
   }
 }
 
@@ -230,6 +238,9 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 
       if (!response.ok) {
         const errorData = await parseResponseData(response);
+        // `error` is Rawkoon's own API shape; `message` covers bodies that
+        // only carry that field (e.g. better-auth rejections), which would
+        // otherwise surface as the generic status text below.
         const apiErrorField =
           errorData &&
           typeof errorData === "object" &&
@@ -237,8 +248,17 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
           typeof (errorData as { error?: unknown }).error === "string"
             ? (errorData as { error: string }).error
             : undefined;
+        const apiMessageField =
+          errorData &&
+          typeof errorData === "object" &&
+          "message" in errorData &&
+          typeof (errorData as { message?: unknown }).message === "string"
+            ? (errorData as { message: string }).message
+            : undefined;
         let errorMessage: string =
-          apiErrorField || `HTTP error! status: ${response.status}`;
+          apiErrorField ||
+          apiMessageField ||
+          `HTTP error! status: ${response.status}`;
 
         if (options.prod && response.status >= 500 && !errorMessage) {
           errorMessage =

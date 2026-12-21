@@ -62,7 +62,10 @@ export function SetupForm() {
             id="name"
             type="text"
             autoComplete="name"
-            {...register("name", { required: true })}
+            {...register("name", {
+              required: true,
+              validate: (value) => value.trim().length > 0,
+            })}
             className="focus-ring appearance-none rounded-none relative block w-full px-3 py-2 border border-neutral-600 placeholder-neutral-400 text-white bg-neutral-800 rounded-t-md focus:border-primary-500 focus:z-10 sm:text-sm"
             placeholder={t("setup.name")}
           />
