@@ -41,7 +41,31 @@ describe("resolveFirstSignup", () => {
   it("rejects a whitespace-only setup name server-side", () => {
     expect(() =>
       resolveFirstSignup({ email: "a@b.co", name: "   " }, 0),
-    ).toThrow();
+    ).toThrow("Name is required");
+    expect(() => resolveFirstSignup({ email: "a@b.co", name: "" }, 0)).toThrow(
+      "Name is required",
+    );
+    expect(() =>
+      resolveFirstSignup({ email: "a@b.co", name: "\t\n" }, 0),
+    ).toThrow("Name is required");
+  });
+
+  it("rejects a sign-up with no name at all", () => {
+    // Only the public sign-up endpoint reaches this hook: Jellyfin sign-in
+    // and admin-created accounts write directly to the database, so an
+    // absent name here can only come from the public sign-up payload.
+    expect(() => resolveFirstSignup({ email: "a@b.co" }, 0)).toThrow(
+      "Name is required",
+    );
+  });
+
+  it("rejects a sign-up with a non-string name", () => {
+    expect(() => resolveFirstSignup({ email: "a@b.co", name: 42 }, 0)).toThrow(
+      "Name is required",
+    );
+    expect(() =>
+      resolveFirstSignup({ email: "a@b.co", name: null }, 0),
+    ).toThrow("Name is required");
   });
 
   it("keeps explicit first/last names when already present", () => {
@@ -54,7 +78,10 @@ describe("resolveFirstSignup", () => {
   });
 
   it("preserves the incoming user fields on the first account", () => {
-    const result = resolveFirstSignup({ email: "a@b.co", locale: "fr" }, 0);
+    const result = resolveFirstSignup(
+      { email: "a@b.co", name: "First", locale: "fr" },
+      0,
+    );
     expect(result.data.email).toBe("a@b.co");
     expect(result.data.locale).toBe("fr");
     expect(result.data.isAdmin).toBe(true);

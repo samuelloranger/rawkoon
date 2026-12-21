@@ -230,6 +230,9 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 
       if (!response.ok) {
         const errorData = await parseResponseData(response);
+        // `error` is Rawkoon's own API shape; `message` covers bodies that
+        // only carry that field (e.g. better-auth rejections), which would
+        // otherwise surface as the generic status text below.
         const apiErrorField =
           errorData &&
           typeof errorData === "object" &&
@@ -237,8 +240,17 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
           typeof (errorData as { error?: unknown }).error === "string"
             ? (errorData as { error: string }).error
             : undefined;
+        const apiMessageField =
+          errorData &&
+          typeof errorData === "object" &&
+          "message" in errorData &&
+          typeof (errorData as { message?: unknown }).message === "string"
+            ? (errorData as { message: string }).message
+            : undefined;
         let errorMessage: string =
-          apiErrorField || `HTTP error! status: ${response.status}`;
+          apiErrorField ||
+          apiMessageField ||
+          `HTTP error! status: ${response.status}`;
 
         if (options.prod && response.status >= 500 && !errorMessage) {
           errorMessage =
