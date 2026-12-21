@@ -41,6 +41,12 @@ describe("SetupForm name validation", () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
+  it("rejects a tab/newline-only name inline without calling sign-up", async () => {
+    fillAndSubmit("\t\n");
+    expect(await screen.findByText("setup.nameRequired")).toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
   it("rejects an empty name inline without calling sign-up", async () => {
     fillAndSubmit("");
     expect(await screen.findByText("setup.nameRequired")).toBeInTheDocument();

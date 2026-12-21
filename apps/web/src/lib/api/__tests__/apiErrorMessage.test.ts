@@ -11,6 +11,26 @@ describe("apiErrorMessage", () => {
     expect(apiErrorMessage(err, "fallback")).toBe("Bad URL");
   });
 
+  it("surfaces the message field when no error field is present", () => {
+    const err = new HttpError("x", 400, undefined, {
+      message: "Name is required",
+    });
+    expect(apiErrorMessage(err, "fallback")).toBe("Name is required");
+  });
+
+  it("keeps error priority over message", () => {
+    const err = new HttpError("x", 400, undefined, {
+      error: "Bad URL",
+      message: "less specific",
+    });
+    expect(apiErrorMessage(err, "fallback")).toBe("Bad URL");
+  });
+
+  it("falls back when the message field is not a string", () => {
+    const err = new HttpError("x", 400, undefined, { message: 42 });
+    expect(apiErrorMessage(err, "fallback")).toBe("fallback");
+  });
+
   it("falls back when the error carries no API message", () => {
     expect(apiErrorMessage(new HttpError("x", 500), "fallback")).toBe(
       "fallback",
