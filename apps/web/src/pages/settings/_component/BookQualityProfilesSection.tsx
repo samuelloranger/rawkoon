@@ -128,16 +128,19 @@ export function BookQualityProfilesSection() {
                     : "border-neutral-700/60 hover:border-neutral-600",
                 )}
               >
-                <div className="min-w-0 space-y-2">
+                <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium text-neutral-100">
+                    <p
+                      className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-100"
+                      title={p.name}
+                    >
                       {p.name}
                     </p>
-                    <span className="rounded-md bg-neutral-700 px-1.5 py-0.5 text-xs font-semibold tracking-wide text-neutral-300">
+                    <span className="shrink-0 rounded-md bg-neutral-700 px-1.5 py-0.5 text-xs font-semibold tracking-wide text-neutral-300">
                       {t(`settings.bookQualityProfiles.kinds.${p.kind}`)}
                     </span>
                     {p.prefer_retail && (
-                      <span className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-400">
+                      <span className="shrink-0 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-400">
                         {t("settings.bookQualityProfiles.retailPreferred")}
                       </span>
                     )}

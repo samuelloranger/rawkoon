@@ -62,13 +62,15 @@ export function PageHeader({
 
       {/* Desktop layout: title | actions */}
       <div className="hidden sm:flex items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <Heading className="font-display text-3xl font-semibold leading-none tracking-tight text-neutral-50">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Heading className="font-display text-3xl font-semibold leading-none tracking-tight text-neutral-50 break-words">
             {title}
           </Heading>
-          {subtitle && <p className="text-sm text-neutral-400">{subtitle}</p>}
+          {subtitle && (
+            <p className="text-sm text-neutral-400 break-words">{subtitle}</p>
+          )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {actions}
           {onRefresh && (
             <button
