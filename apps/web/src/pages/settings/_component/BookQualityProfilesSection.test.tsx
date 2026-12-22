@@ -42,6 +42,8 @@ describe("BookQualityProfilesSection long profile names", () => {
     const name = screen.getByText(longName);
     expect(name.className).toContain("min-w-0");
     expect(name.className).toContain("truncate");
+    // flex-1 has a zero basis: the badges would keep the line and squeeze the name away.
+    expect(name.className).not.toContain("flex-1");
     expect(name).toHaveAttribute("title", longName);
 
     const kindBadge = screen.getByText(
