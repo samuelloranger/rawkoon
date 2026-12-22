@@ -83,19 +83,35 @@ function getLogService(
   return "system";
 }
 
-function mapActivityLogToActivity(log: {
-  id: number;
-  userId: string | null;
-  type: string;
-  payload: unknown;
-  createdAt: Date;
-  user?: {
-    name?: string | null;
-    firstName: string | null;
-    lastName?: string | null;
-    email: string | null;
-  } | null;
-}): ActivityRecord {
+type LogUser = {
+  name?: string | null;
+  firstName: string | null;
+  lastName?: string | null;
+  email: string | null;
+};
+
+function activityUsername(
+  user: LogUser | null | undefined,
+  viewerIsAdmin: boolean,
+): string | undefined {
+  if (!user) return undefined;
+  const { firstName, lastName } = resolveUserNameParts(user);
+  const label = firstName || lastName || user.email || undefined;
+  // A stored name can itself be an email, so members get no label containing one.
+  return !viewerIsAdmin && label?.includes("@") ? undefined : label;
+}
+
+function mapActivityLogToActivity(
+  log: {
+    id: number;
+    userId: string | null;
+    type: string;
+    payload: unknown;
+    createdAt: Date;
+    user?: LogUser | null;
+  },
+  viewerIsAdmin: boolean,
+): ActivityRecord {
   const payload =
     log.payload &&
     typeof log.payload === "object" &&
@@ -107,10 +123,7 @@ function mapActivityLogToActivity(log: {
     id: log.id,
     user_id: log.userId ?? undefined,
     completed_at: formatIso(log.createdAt) ?? undefined,
-    username:
-      (log.user && resolveUserNameParts(log.user).firstName) ||
-      log.user?.email ||
-      undefined,
+    username: activityUsername(log.user, viewerIsAdmin),
     type: log.type,
     service: getLogService(log.type, payload),
     action: parseString(payload?.action),
@@ -186,6 +199,7 @@ export const dashboardActivitiesRoutes = new Hono<Env>()
   .use("*", requireUser)
   .get("/activities/feed", queryV(feedQuery), async (c) => {
     const query = c.req.valid("query");
+    const isAdmin = c.get("user").is_admin;
     try {
       const limit = query.limit ? parseInt(query.limit, 10) : 25;
       const safeLimit =
@@ -201,7 +215,7 @@ export const dashboardActivitiesRoutes = new Hono<Env>()
 
       const allActivities = sortActivitiesDescending(
         recentLogs
-          .map(mapActivityLogToActivity)
+          .map((log) => mapActivityLogToActivity(log, isAdmin))
           .filter((entry) => entry.completed_at),
       );
 

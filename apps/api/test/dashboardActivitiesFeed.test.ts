@@ -2,14 +2,27 @@ import { describe, expect, it, mock } from "bun:test";
 
 import { ensureAdmin } from "@rawkoon/api/middleware/ensureAdmin";
 
+let viewerIsAdmin = true;
 mock.module("@rawkoon/api/middleware/auth", () => ({
-  resolveUser: async () => ({ id: "u1", is_admin: true }),
+  resolveUser: async () => ({ id: "u1", is_admin: viewerIsAdmin }),
   ensureAdmin,
 }));
 
 const createdAt = new Date("2026-01-01T00:00:00.000Z");
 mock.module("@rawkoon/api/services/dashboard/activityLogs", () => ({
   findRecentActivityLogs: async () => [
+    ...[
+      { firstName: null, lastName: null, name: "solo@example.com" },
+      { firstName: null, lastName: null, name: "old@example.com" },
+      { firstName: null, lastName: "Lovelace", name: "solo@example.com" },
+    ].map((user, i) => ({
+      id: 10 + i,
+      userId: "u2",
+      type: "media_grab",
+      payload: {},
+      createdAt,
+      user: { ...user, email: "solo@example.com" },
+    })),
     {
       id: 2,
       userId: "u1",
@@ -78,5 +91,32 @@ describe("activity feed deletion entries", () => {
       title: "Book",
       year: 2010,
     });
+  });
+});
+
+describe("activity feed usernames", () => {
+  const usernames = async (isAdmin: boolean) => {
+    viewerIsAdmin = isAdmin;
+    const res = await dashboardActivitiesRoutes.fetch(
+      new Request("http://localhost/activities/feed"),
+    );
+    const { activities } = (await res.json()) as {
+      activities: { id: number; username?: string }[];
+    };
+    return [10, 11, 12].map(
+      (id) => activities.find((a) => a.id === id)?.username,
+    );
+  };
+
+  it("never shows members an email, current or outdated", async () => {
+    expect(await usernames(false)).toEqual([undefined, undefined, "Lovelace"]);
+  });
+
+  it("falls back to the email for admins", async () => {
+    expect(await usernames(true)).toEqual([
+      "solo@example.com",
+      "old@example.com",
+      "Lovelace",
+    ]);
   });
 });
