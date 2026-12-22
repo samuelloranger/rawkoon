@@ -15,14 +15,27 @@ const state: {
     authors: string[];
     listYear: number | null;
   }>;
-} = { booksEnabled: true, bookQueries: [], books: [] };
+  users: unknown[];
+  userQueries: unknown[];
+} = {
+  booksEnabled: true,
+  bookQueries: [],
+  books: [],
+  users: [],
+  userQueries: [],
+};
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     appSettings: {
       findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
     },
-    user: { findMany: () => Promise.resolve([]) },
+    user: {
+      findMany: (args: unknown) => {
+        state.userQueries.push(args);
+        return Promise.resolve(state.users);
+      },
+    },
     libraryMedia: { findMany: () => Promise.resolve([]) },
     libraryBook: {
       findMany: (args: unknown) => {
@@ -52,6 +65,7 @@ const call = async (
     authors: string[];
     year: number | null;
   }>;
+  users?: Array<{ id: string; name: string }>;
 }> => {
   const res = await searchRoutes.request(`/quick?q=${encodeURIComponent(q)}`);
   return res.json();
@@ -94,5 +108,27 @@ describe("GET /api/search/quick — books", () => {
 
     expect(result.books).toEqual([]);
     expect(state.bookQueries.length).toBe(0);
+  });
+});
+
+describe("GET /api/search/quick — users", () => {
+  it("names an account that only carries `name`, without searching emails", async () => {
+    state.userQueries = [];
+    state.users = [
+      {
+        id: "2",
+        name: "Ada Lovelace",
+        firstName: null,
+        lastName: null,
+        email: "ada@example.com",
+      },
+    ];
+
+    const result = await call("lovelace");
+
+    expect(result.users).toEqual([{ id: "2", name: "Ada Lovelace" }]);
+    const where = JSON.stringify(state.userQueries[0]);
+    expect(where).toContain('{"NOT":{"name":{"contains":"@"}}}');
+    expect(where).not.toContain('"email":{"contains"');
   });
 });

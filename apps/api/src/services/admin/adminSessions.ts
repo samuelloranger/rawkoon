@@ -5,7 +5,13 @@ export function listActiveSessions() {
     where: { expiresAt: { gt: new Date() } },
     include: {
       user: {
-        select: { id: true, email: true, firstName: true, lastName: true },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+        },
       },
     },
     orderBy: { createdAt: "desc" },
@@ -24,7 +30,13 @@ export function listWebPushSubscriptions() {
   return prisma.userSubscription.findMany({
     include: {
       user: {
-        select: { id: true, email: true, firstName: true, lastName: true },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+        },
       },
     },
     orderBy: { createdAt: "desc" },

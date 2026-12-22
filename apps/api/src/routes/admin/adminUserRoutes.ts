@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { resolveUserNameParts, validatePassword } from "@rawkoon/shared/utils";
+import {
+  resolveUserFullName,
+  resolveUserNameParts,
+  validatePassword,
+} from "@rawkoon/shared/utils";
 import { formatIso, sanitizeInput } from "@rawkoon/api/utils";
 import {
   badGateway,
@@ -398,9 +402,7 @@ export const adminUserRoutes = new Hono<Env>()
           accepted_at: inv.acceptedAt?.toISOString() || null,
           invited_by_email: inv.inviter?.email || "Deleted User",
           invited_by_name: inv.inviter
-            ? [inv.inviter.firstName, inv.inviter.lastName]
-                .filter(Boolean)
-                .join(" ") || null
+            ? resolveUserFullName(inv.inviter)
             : "Deleted User",
         })),
       });

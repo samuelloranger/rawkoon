@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { resolveUserFullName } from "@rawkoon/shared/utils";
 import { notFound, ok, serverError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
@@ -53,11 +54,7 @@ export const searchRoutes = new Hono<Env>()
         books,
         users: users.map((u) => ({
           id: u.id,
-          name: u.firstName
-            ? `${u.firstName}${u.lastName ? ` ${u.lastName}` : ""}`
-            : user.is_admin
-              ? u.email
-              : "User",
+          name: resolveUserFullName(u) ?? (user.is_admin ? u.email : "User"),
           ...(user.is_admin ? { email: u.email } : {}),
         })),
       });

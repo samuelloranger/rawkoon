@@ -6,6 +6,15 @@ export function searchUsers(q: string, limit: number, includeEmail: boolean) {
   const or: Prisma.UserWhereInput[] = [
     { firstName: { contains: q, mode: "insensitive" } },
     { lastName: { contains: q, mode: "insensitive" } },
+    {
+      // Older accounts only carry `name`; it can hold the email, which members must not search.
+      AND: [
+        { OR: [{ firstName: null }, { firstName: "" }] },
+        { OR: [{ lastName: null }, { lastName: "" }] },
+        { name: { contains: q, mode: "insensitive" } },
+        { NOT: { name: { contains: "@" } } },
+      ],
+    },
   ];
   if (includeEmail) {
     or.push({ email: { contains: q, mode: "insensitive" } });
@@ -13,7 +22,13 @@ export function searchUsers(q: string, limit: number, includeEmail: boolean) {
   return prisma.user.findMany({
     where: { OR: or },
     take: limit,
-    select: { id: true, firstName: true, lastName: true, email: true },
+    select: {
+      id: true,
+      name: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+    },
   });
 }
 
