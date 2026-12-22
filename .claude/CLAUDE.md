@@ -5,7 +5,7 @@
 Rawkoon's native iPhone companion: a SwiftUI client for the self-hosted
 Rawkoon server. It discovers titles, manages the download queue, and plays
 downloaded audiobooks and ebooks offline. It ships to TestFlight from GitHub
-Actions. The product is at **v1.19.3** (2026-09-06).
+Actions.
 
 There is **no behaviour freeze**. The freeze from the 2026-09-01 clean-code
 milestone was lifted on 2026-09-05 for the Dusk in Motion redesign (#96/#97).
@@ -32,8 +32,8 @@ controls are why this is native rather than a PWA.
   session must never cut a release. Never bump the version, tag, or publish a
   release to satisfy a verification gate; if a gate can only be met by
   releasing, the gate is wrong — say so and stop.
-- **Tech stack**: SwiftUI, iOS 18 deployment target, Xcode 26 SDK, XcodeGen,
-  Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Readium 3.11.0 is pinned
+- **Tech stack**: SwiftUI, iOS 26.2 deployment target, Xcode 27 SDK, XcodeGen,
+  Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Readium 3.11.1 is pinned
   (`project.yml` `exactVersion`) for the EPUB reader. No new third-party
   dependencies without an explicit ask.
 - **Build settings**: edited in `project.yml`, never in a generated `.xcodeproj`
