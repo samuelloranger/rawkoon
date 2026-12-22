@@ -47,3 +47,11 @@ export function resolveUserNameParts(input: {
   }
   return splitFullName(name);
 }
+
+/** The resolved first and last name as one string, or null when the account has no name. */
+export function resolveUserFullName(
+  input: Parameters<typeof resolveUserNameParts>[0],
+): string | null {
+  const { firstName, lastName } = resolveUserNameParts(input);
+  return [firstName, lastName].filter(Boolean).join(" ") || null;
+}

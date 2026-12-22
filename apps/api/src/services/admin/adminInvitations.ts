@@ -68,7 +68,9 @@ export const listInvitations = () =>
   prisma.invitation.findMany({
     orderBy: { createdAt: "desc" },
     include: {
-      inviter: { select: { email: true, firstName: true, lastName: true } },
+      inviter: {
+        select: { name: true, email: true, firstName: true, lastName: true },
+      },
     },
   });
 

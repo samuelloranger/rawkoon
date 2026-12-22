@@ -34,7 +34,12 @@ mock.module("@rawkoon/api/services/dashboard/activityLogs", () => ({
         torrents_released: 0,
       },
       createdAt,
-      user: { firstName: "Admin", email: null },
+      user: {
+        name: "Admin Person",
+        firstName: null,
+        lastName: null,
+        email: "admin@example.com",
+      },
     },
   ],
 }));

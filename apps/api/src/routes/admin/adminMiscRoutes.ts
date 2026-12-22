@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { UAParser } from "ua-parser-js";
+import { resolveUserFullName } from "@rawkoon/shared/utils";
 import { badRequest, ok, serverError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import {
@@ -26,10 +27,7 @@ export const adminMiscRoutes = new Hono<Env>()
             id: session.id,
             user_id: session.userId,
             user_email: session.user.email,
-            user_name:
-              [session.user.firstName, session.user.lastName]
-                .filter(Boolean)
-                .join(" ") || null,
+            user_name: resolveUserFullName(session.user),
             expires_at: session.expiresAt.toISOString(),
             created_at: session.createdAt.toISOString(),
             ip_address: session.ipAddress ?? null,
@@ -76,9 +74,7 @@ export const adminMiscRoutes = new Hono<Env>()
           id: s.id,
           user_id: s.userId,
           user_email: s.user.email,
-          user_name:
-            [s.user.firstName, s.user.lastName].filter(Boolean).join(" ") ||
-            null,
+          user_name: resolveUserFullName(s.user),
           endpoint: s.endpoint ? s.endpoint.slice(0, 40) + "..." : null,
           device_name: s.deviceName,
           os_name: s.osName,

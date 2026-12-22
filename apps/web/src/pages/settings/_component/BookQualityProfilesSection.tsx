@@ -131,7 +131,7 @@ export function BookQualityProfilesSection() {
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <p
-                      className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-100"
+                      className="min-w-0 max-w-full truncate text-sm font-medium text-neutral-100"
                       title={p.name}
                     >
                       {p.name}

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { resolveUserNameParts } from "@rawkoon/shared/utils";
 import { z } from "zod";
 import { findRecentActivityLogs } from "@rawkoon/api/services/dashboard/activityLogs";
 import { formatIso } from "@rawkoon/api/utils";
@@ -88,7 +89,12 @@ function mapActivityLogToActivity(log: {
   type: string;
   payload: unknown;
   createdAt: Date;
-  user?: { firstName: string | null; email: string | null } | null;
+  user?: {
+    name?: string | null;
+    firstName: string | null;
+    lastName?: string | null;
+    email: string | null;
+  } | null;
 }): ActivityRecord {
   const payload =
     log.payload &&
@@ -101,7 +107,10 @@ function mapActivityLogToActivity(log: {
     id: log.id,
     user_id: log.userId ?? undefined,
     completed_at: formatIso(log.createdAt) ?? undefined,
-    username: log.user?.firstName || log.user?.email || undefined,
+    username:
+      (log.user && resolveUserNameParts(log.user).firstName) ||
+      log.user?.email ||
+      undefined,
     type: log.type,
     service: getLogService(log.type, payload),
     action: parseString(payload?.action),

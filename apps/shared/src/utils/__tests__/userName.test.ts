@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { resolveUserNameParts, splitFullName } from "../userName";
+import {
+  resolveUserFullName,
+  resolveUserNameParts,
+  splitFullName,
+} from "../userName";
 
 describe("splitFullName", () => {
   it("splits at the first space, keeping the rest as the last name", () => {
@@ -106,5 +110,20 @@ describe("resolveUserNameParts", () => {
     expect(
       resolveUserNameParts({ firstName: null, lastName: null, name: "  " }),
     ).toEqual({ firstName: null, lastName: null });
+  });
+});
+
+describe("resolveUserFullName", () => {
+  it("joins stored parts, falls back to `name`, and never returns the email", () => {
+    expect(
+      resolveUserFullName({ firstName: "Ada", lastName: "Lovelace" }),
+    ).toBe("Ada Lovelace");
+    expect(resolveUserFullName({ name: "Ada Lovelace" })).toBe("Ada Lovelace");
+    expect(
+      resolveUserFullName({
+        name: "ada@example.com",
+        email: "ada@example.com",
+      }),
+    ).toBeNull();
   });
 });
