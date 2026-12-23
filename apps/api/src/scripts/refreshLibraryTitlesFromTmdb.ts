@@ -12,6 +12,8 @@
  */
 
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
 import { normalizeTmdbConfig } from "@rawkoon/api/utils/integrations/normalizers";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
@@ -82,21 +84,20 @@ async function main() {
   }
   const region = await getGlobalTmdbRegion();
 
-  const rows = await prisma.libraryMedia.findMany({
-    orderBy: { id: "asc" },
-    ...(limit != null ? { take: limit } : {}),
-    select: {
-      id: true,
-      tmdbId: true,
-      type: true,
-      title: true,
-      sortTitle: true,
-      overview: true,
-      year: true,
-      posterUrl: true,
-      digitalReleaseDate: true,
-    },
-  });
+  const rows = await db.orm.public.LibraryMedia.orderBy((r) => r.id.asc())
+    .with((q) => limit != null && q.limit(limit))
+    .select(
+      "id",
+      "tmdbId",
+      "type",
+      "title",
+      "sortTitle",
+      "overview",
+      "year",
+      "posterUrl",
+      "digitalReleaseDate",
+    )
+    .all();
 
   console.log(
     dryRun
@@ -188,17 +189,18 @@ async function main() {
         });
 
         if (!dryRun) {
-          await prisma.libraryMedia.update({
-            where: { id: row.id },
-            data: {
+          requireRow(
+            await db.orm.public.LibraryMedia.whereUnique({
+              id: row.id,
+            }).updateFirst({
               title: details.title,
               sortTitle,
               overview,
               year,
               posterUrl,
               digitalReleaseDate,
-            },
-          });
+            }),
+          );
         }
       } else if (row.type === "show") {
         const details = await tmdbFetch<{
@@ -260,16 +262,17 @@ async function main() {
         });
 
         if (!dryRun) {
-          await prisma.libraryMedia.update({
-            where: { id: row.id },
-            data: {
+          requireRow(
+            await db.orm.public.LibraryMedia.whereUnique({
+              id: row.id,
+            }).updateFirst({
               title: details.name,
               sortTitle,
               overview,
               year,
               posterUrl,
-            },
-          });
+            }),
+          );
         }
       } else {
         unchanged += 1;
@@ -318,7 +321,8 @@ async function main() {
     `Summary: ${changes.length} item(s) ${dryRun ? "would change" : "updated"}, ${unchanged} unchanged, ${errors} error(s).`,
   );
 
-  await prisma.$disconnect();
+  // Both clients: the TMDB config lookup still reaches Prisma 7 through integrationConfigCache.
+  await Promise.all([prisma.$disconnect(), db.close()]);
 }
 
 main().catch((e) => {
