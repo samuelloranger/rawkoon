@@ -108,7 +108,7 @@ async function readDownloading(
   }
   for (const row of bookRows) {
     const t = row.torrentHash && byHash.get(row.torrentHash.toLowerCase());
-    if (!t || !row.bookEdition) continue;
+    if (!t || !row.bookEdition?.book) continue;
     items.push({
       id: row.id,
       library_media_id: null,

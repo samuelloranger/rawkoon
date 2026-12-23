@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { recordingEffects } from "./mocks/outcomeEffects";
+import { fakeDb } from "./mocks/prisma8";
 
 /**
  * A fresh, non-upgrade import emits a `landed` event for Home; a skip, an
@@ -26,24 +27,29 @@ mock.module("@rawkoon/api/db", () => ({
       findUnique: async () => state.dh,
       update: async () => ({ id: 1 }),
     },
-    libraryMedia: {
-      findUnique: async () => {
-        if (state.mediaThrows) throw new Error("db down");
-        return {
-          title: "Some Show",
-          year: 2024,
-          type: "show",
-          posterUrl: "/p.jpg",
-          overrides: state.overrides,
-        };
-      },
-    },
-    libraryEpisode: {
-      findUnique: async () => ({ season: 1, episode: 4 }),
-    },
     mediaSettings: { findUnique: async () => null },
   },
 }));
+
+// The landed lookups run on the Prisma 8 client.
+const { db } = fakeDb({
+  LibraryMedia: {
+    first: async () => {
+      if (state.mediaThrows) throw new Error("db down");
+      return {
+        title: "Some Show",
+        year: 2024,
+        type: "show",
+        posterUrl: "/p.jpg",
+        overrides: state.overrides,
+      };
+    },
+  },
+  LibraryEpisode: {
+    first: async () => ({ season: 1, episode: 4 }),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async () => ({
