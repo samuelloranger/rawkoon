@@ -80,6 +80,9 @@ the tests `routes/quality-profiles/index.test.ts`, `routes/custom-formats/index.
 11. **Required to-one relations are typed nullable** in `include`. Wrap them in `requireRow(row.rel)`; do not add a fallback.
 12. **Order by a relation's field** with `(m) => m.episode.season.asc()`. NULL ordering matches Prisma 7.
 13. **An upsert with `update: {}`** keeps the existing row and returns it, as before.
+14. **An update with an empty object does nothing**: `updateAndCount({})` returns 0, where Prisma 7 returned the matched
+    count and bumped `updatedAt`. Handle data that can be empty before the call.
+15. **`onConflict: "skip"` refuses a row whose unique key has a NULL**. Insert those rows without the option.
 
 ### Tests
 
@@ -90,5 +93,9 @@ asserted call arguments (`toHaveBeenCalledWith({ where: ... })`), assert the sam
 (`q.eq`, `q.matches`, the data).
 
 ## Gates for each lane
+
+`fakeDb` does not check raw SQL. A wrong type id in `param()` or `returnsRow()` passes every test and fails in
+production, so run each raw query on a real database, through every branch that changes its SQL, and compare the result
+with the Prisma 7 version. Where a filter decides what gets deleted, compare both versions on random rows.
 
 Typecheck, lint, format, the full API suite (test count never drops), and the endpoint sweep on a real database.
