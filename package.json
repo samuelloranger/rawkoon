@@ -37,6 +37,14 @@
   "workspaces": [
     "apps/*"
   ],
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "prisma": {
+      "mysql2": "3.26.7"
+    }
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "knip": "^6.56.2",
