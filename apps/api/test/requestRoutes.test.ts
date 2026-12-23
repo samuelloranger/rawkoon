@@ -127,6 +127,7 @@ const prismaStub = {
 
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 // Admin notification targets read users through the Prisma 8 client.
+// The request list and title lookup read through the Prisma 8 client too; the join supplies requestedBy.
 const { db: userDb } = fakeDb({
   User: {
     all: (q: FakeQuery) =>
@@ -140,6 +141,23 @@ const { db: userDb } = fakeDb({
             },
           ].filter(q.matches)
         : [],
+  },
+  MediaRequest: {
+    all: (q: FakeQuery) => {
+      lastFindManyWhere = q.eq;
+      return requestRows.filter(q.matches).map((r) => ({
+        ...r,
+        requestedBy: r.requestedBy ?? { id: r.requestedById, name: null },
+      }));
+    },
+    first: (q: FakeQuery) =>
+      requestRows.find(
+        (r) => r.tmdbId === q.eq.tmdbId && r.type === q.eq.type,
+      ) ?? null,
+  },
+  LibraryMedia: {
+    first: (q: FakeQuery) =>
+      libraryRows.find((m) => m.tmdbId === q.eq.tmdbId) ?? null,
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db: userDb }));
