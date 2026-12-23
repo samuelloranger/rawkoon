@@ -1,19 +1,16 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { type FakeQuery, fakeDb } from "../../../../test/mocks/prisma8";
 
 type EditionRow = Record<string, unknown> | null;
 let ebook: EditionRow = null;
 let audiobook: EditionRow = null;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: {
-      findUnique: mock(
-        async (args: { where: { bookId_kind: { kind: string } } }) =>
-          args.where.bookId_kind.kind === "ebook" ? ebook : audiobook,
-      ),
-    },
+const { db } = fakeDb({
+  BookEdition: {
+    first: (q: FakeQuery) => (q.eq.kind === "ebook" ? ebook : audiobook),
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { buildEpubTextModel } = await import(
   "@rawkoon/api/services/books/handoff/epubTextModel"
