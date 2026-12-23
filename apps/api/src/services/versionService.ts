@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
 import { getJsonCache, setJsonCache } from "./cache";
 import { createAndQueueNotification } from "@rawkoon/api/workers/notificationService";
@@ -52,12 +52,11 @@ async function sendAppUpdateNotifications(newVersion?: string): Promise<void> {
     const version = newVersion || getAppVersion();
 
     // Standard internal notifications (Web Push, Expo Push)
-    const users = await prisma.user.findMany({
-      where: {
-        OR: [{ userSubscriptions: { some: {} } }],
-      },
-      select: { id: true, locale: true },
-    });
+    const users = await db.orm.public.User.where((u) =>
+      u.userSubscriptions.some(),
+    )
+      .select("id", "locale")
+      .all();
 
     if (users.length === 0) {
       console.log(
