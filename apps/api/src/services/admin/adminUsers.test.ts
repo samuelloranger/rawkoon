@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 type Row = Record<string, unknown>;
 const userFindFirst = mock(async (_a: unknown): Promise<Row | null> => null);
@@ -6,9 +7,12 @@ const userCount = mock(async (_a: unknown) => 0);
 const userUpdate = mock(async (a: { data: Row }) => ({ id: "u1", ...a.data }));
 const userDeleteMany = mock(async (_a: unknown) => ({ count: 1 }));
 const invitationFindFirst = mock(
-  async (_a: unknown): Promise<Row | null> => null,
+  async (_q: FakeQuery): Promise<Row | null> => null,
 );
-const invitationUpdateMany = mock(async (_a: unknown) => ({ count: 1 }));
+// updateAndCount hands the handler the data and the query, and reads a count back.
+const invitationUpdateMany = mock(
+  async (_data: unknown, _q: FakeQuery) => 1,
+);
 
 const executeRaw = mock(async (..._a: unknown[]) => 1);
 const prismaMock: Record<string, unknown> = {
@@ -23,12 +27,16 @@ mock.module("@rawkoon/api/db", () => ({
       update: userUpdate,
       deleteMany: userDeleteMany,
     },
-    invitation: {
-      findFirst: invitationFindFirst,
-      updateMany: invitationUpdateMany,
-    },
   }),
 }));
+
+const { db } = fakeDb({
+  Invitation: {
+    first: (q: FakeQuery) => invitationFindFirst(q),
+    updateAll: invitationUpdateMany,
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { setUserRole, deleteUser } = await import("./adminUsers");
 const { regenerateInvitation, revokeInvitation } = await import(
@@ -51,7 +59,7 @@ beforeEach(() => {
   userCount.mockImplementation(async () => 0);
   userDeleteMany.mockImplementation(async () => ({ count: 1 }));
   invitationFindFirst.mockImplementation(async () => null);
-  invitationUpdateMany.mockImplementation(async () => ({ count: 1 }));
+  invitationUpdateMany.mockImplementation(async () => 1);
 });
 
 describe("setUserRole", () => {
@@ -108,7 +116,7 @@ describe("invitation state changes", () => {
 
   it("reports a lost race on the guarded update", async () => {
     invitationFindFirst.mockImplementation(async () => ({ status: "pending" }));
-    invitationUpdateMany.mockImplementation(async () => ({ count: 0 }));
+    invitationUpdateMany.mockImplementation(async () => 0);
     expect(await regenerateInvitation(1)).toEqual({ kind: "raced" });
     expect(await revokeInvitation(1)).toEqual({ kind: "raced" });
   });
