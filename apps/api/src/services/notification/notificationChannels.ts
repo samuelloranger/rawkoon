@@ -1,47 +1,46 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import type { Json } from "@rawkoon/api/db/types";
 
 export function listChannels(userId: string) {
-  return prisma.notificationChannel.findMany({
-    where: { userId },
-    orderBy: { createdAt: "asc" },
-  });
+  return db.orm.public.NotificationChannel.where({ userId })
+    .orderBy((r) => r.createdAt.asc())
+    .all();
 }
 
 export function createChannel(data: {
   userId: string;
   type: string;
   label: string;
-  config: object;
+  config: Json;
 }) {
-  return prisma.notificationChannel.create({
-    data: { ...data, enabled: true },
-  });
+  return db.orm.public.NotificationChannel.create({ ...data, enabled: true });
 }
 
 export function findChannel(id: number, userId: string) {
-  return prisma.notificationChannel.findFirst({ where: { id, userId } });
+  return db.orm.public.NotificationChannel.where({ id, userId }).first();
 }
 
 export async function updateChannel(
   id: number,
   userId: string,
-  patch: { label?: string; enabled?: boolean; config?: object },
+  patch: { label?: string; enabled?: boolean; config?: Json },
 ) {
-  const result = await prisma.notificationChannel.updateMany({
-    where: { id, userId },
-    data: {
-      ...(patch.label !== undefined ? { label: patch.label } : {}),
-      ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-      ...(patch.config !== undefined ? { config: patch.config } : {}),
-    },
+  const count = await db.orm.public.NotificationChannel.where({
+    id,
+    userId,
+  }).updateAndCount({
+    ...(patch.label !== undefined ? { label: patch.label } : {}),
+    ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+    ...(patch.config !== undefined ? { config: patch.config } : {}),
   });
-  if (result.count === 0) return null;
-  return prisma.notificationChannel.findUnique({ where: { id } });
+  if (count === 0) return null;
+  return db.orm.public.NotificationChannel.whereUnique({ id }).first();
 }
 
 export async function deleteChannel(id: number, userId: string) {
-  const result = await prisma.notificationChannel.deleteMany({
-    where: { id, userId },
-  });
-  return result.count > 0;
+  const count = await db.orm.public.NotificationChannel.where({
+    id,
+    userId,
+  }).deleteAndCount();
+  return count > 0;
 }
