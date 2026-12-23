@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { buildTimeline } from "@rawkoon/api/services/books/bookTimeline";
 import { ebookChapterNames } from "@rawkoon/api/services/books/ebookChapterNames";
 import { probeAudioDuration } from "@rawkoon/api/services/books/probeAudioDuration";
@@ -61,14 +62,15 @@ const refuseChapterRegistration = async (
   editionId: number,
   reason: string,
 ): Promise<RegisterResult> => {
-  await prisma.$transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     // Stale chapters are worse than no chapters: a cached manifest cannot
     // infer that old offsets no longer match files on disk.
-    await tx.bookChapter.deleteMany({ where: { editionId } });
-    await tx.bookEdition.update({
-      where: { id: editionId },
-      data: { offlineReady: false },
-    });
+    await tx.orm.public.BookChapter.where({ editionId }).deleteAndCount();
+    requireRow(
+      await tx.orm.public.BookEdition.whereUnique({
+        id: editionId,
+      }).updateFirst({ offlineReady: false }),
+    );
   });
 
   return {
@@ -92,28 +94,30 @@ const writeChapters = async (
   editionId: number,
   rows: ChapterRow[],
 ): Promise<void> => {
-  await prisma.$transaction(async (tx) => {
-    await tx.bookChapter.deleteMany({ where: { editionId } });
+  await db.transaction(async (tx) => {
+    await tx.orm.public.BookChapter.where({ editionId }).deleteAndCount();
     for (const row of rows) {
-      await tx.bookChapter.create({
-        data: {
-          editionId,
-          bookFileId: row.bookFileId,
-          index: row.index,
-          title: row.title,
-          startSecs: row.startSecs,
-          endSecs: row.endSecs,
-        },
+      await tx.orm.public.BookChapter.create({
+        editionId,
+        bookFileId: row.bookFileId,
+        index: row.index,
+        title: row.title,
+        startSecs: row.startSecs,
+        endSecs: row.endSecs,
       });
-      await tx.bookFile.update({
-        where: { id: row.bookFileId },
-        data: { chapterIndex: row.index },
-      });
+      requireRow(
+        await tx.orm.public.BookFile.whereUnique({
+          id: row.bookFileId,
+        }).updateFirst({ chapterIndex: row.index }),
+      );
     }
-    await tx.bookEdition.update({
-      where: { id: editionId },
-      data: { offlineReady: true },
-    });
+    requireRow(
+      await tx.orm.public.BookEdition.whereUnique({
+        id: editionId,
+      }).updateFirst({
+        offlineReady: true,
+      }),
+    );
   });
 };
 
@@ -190,12 +194,15 @@ const registerSingleFileEdition = async (
           : Math.min(atom.endSecs, totalDurationSecs),
     }));
   } else {
-    const edition = await prisma.bookEdition.findUnique({
-      where: { id: editionId },
-      select: { book: { select: { title: true } } },
-    });
+    const edition = await db.orm.public.BookEdition.whereUnique({
+      id: editionId,
+    })
+      .select("id")
+      .include("book", (b) => b.select("title"))
+      .first();
     const title =
-      edition?.book.title ?? chapterTitleFromFileName(file.fileName);
+      (edition ? requireRow(edition.book).title : null) ??
+      chapterTitleFromFileName(file.fileName);
     rows = [
       {
         bookFileId: file.id,
@@ -230,10 +237,9 @@ const registerSingleFileEdition = async (
 export async function registerBookChapters(
   editionId: number,
 ): Promise<RegisterResult> {
-  const files = await prisma.bookFile.findMany({
-    where: { editionId },
-    select: { id: true, filePath: true, fileName: true },
-  });
+  const files = await db.orm.public.BookFile.where({ editionId })
+    .select("id", "filePath", "fileName")
+    .all();
 
   if (files.length === 0) {
     return refuseChapterRegistration(editionId, "Edition has no audio files");
@@ -278,31 +284,35 @@ export async function registerBookChapters(
     })),
   );
 
-  await prisma.$transaction(async (tx) => {
-    await tx.bookChapter.deleteMany({ where: { editionId } });
+  await db.transaction(async (tx) => {
+    await tx.orm.public.BookChapter.where({ editionId }).deleteAndCount();
     for (const chapter of timeline) {
       const { bookFileId } = chapterInputs[chapter.index]!;
 
-      await tx.bookChapter.create({
-        data: {
-          editionId,
-          bookFileId,
-          index: chapter.index,
-          title: chapter.title,
-          startSecs: chapter.startSecs,
-          endSecs: chapter.endSecs,
-        },
+      await tx.orm.public.BookChapter.create({
+        editionId,
+        bookFileId,
+        index: chapter.index,
+        title: chapter.title,
+        startSecs: chapter.startSecs,
+        endSecs: chapter.endSecs,
       });
-      await tx.bookFile.update({
-        where: { id: bookFileId },
-        data: { chapterIndex: chapter.index },
-      });
+      requireRow(
+        await tx.orm.public.BookFile.whereUnique({
+          id: bookFileId,
+        }).updateFirst({
+          chapterIndex: chapter.index,
+        }),
+      );
     }
 
-    await tx.bookEdition.update({
-      where: { id: editionId },
-      data: { offlineReady: true },
-    });
+    requireRow(
+      await tx.orm.public.BookEdition.whereUnique({
+        id: editionId,
+      }).updateFirst({
+        offlineReady: true,
+      }),
+    );
   });
 
   const totalDurationSecs = timeline.at(-1)?.endSecs ?? 0;

@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbModule } from "./prisma";
+import { fakeDb } from "./prisma8";
 
 // rescanBookEdition adopts files already sitting in the library. It walks real
 // directories, so these tests use a real tmpdir and mock only the database and
@@ -172,6 +173,29 @@ export async function setupRescanBookHarness() {
       },
     }),
   );
+
+  // Chapter registration (run by rescans) writes through the Prisma 8 client.
+  const { db } = fakeDb({
+    BookChapter: {
+      deleteAll: async () => {
+        state.chapterDeleteCalls += 1;
+        return 0;
+      },
+      create: async (data: Record<string, unknown>) => {
+        state.chaptersCreated.push(data);
+        return data;
+      },
+    },
+    BookFile: { updateFirst: async () => ({}) },
+    BookEdition: {
+      updateFirst: async (
+        data: Record<string, unknown>,
+        q: { eq: Record<string, unknown> },
+      ) => pushEditionUpdate({ where: { id: Number(q.eq.id) }, data }),
+    },
+  });
+  db.transaction = async (fn: (tx: typeof db) => Promise<unknown>) => fn(db);
+  mock.module("@rawkoon/api/db/client", () => ({ db }));
 
   const realMediainfo = await import(
     "@rawkoon/api/utils/medias/mediainfoScanner"

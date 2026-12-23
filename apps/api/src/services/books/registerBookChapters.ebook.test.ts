@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
+import { fakeDb } from "../../../test/mocks/prisma8";
+
 const files = [1, 2, 3].map((n) => ({
   id: n,
   filePath: `/library/Book/0${n} Same Title.mp3`,
@@ -23,18 +25,17 @@ const spawn = mock((argv: string[]) => {
 });
 const originalSpawn = Bun.spawn;
 
-const createChapter = mock(async () => ({}));
-const tx = {
-  bookChapter: { deleteMany: mock(async () => ({})), create: createChapter },
-  bookFile: { update: mock(async () => ({})) },
-  bookEdition: { update: mock(async () => ({})) },
-};
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookFile: { findMany: mock(async () => files) },
-    $transaction: mock(async (fn: (t: typeof tx) => Promise<void>) => fn(tx)),
+const createChapter = mock(async (_arg: { data: { title: string } }) => ({}));
+const { db } = fakeDb({
+  BookFile: { all: async () => files, updateFirst: async () => ({}) },
+  BookEdition: { updateFirst: async () => ({}) },
+  BookChapter: {
+    deleteAll: async () => 0,
+    create: (data: { title: string }) => createChapter({ data }),
   },
-}));
+});
+db.transaction = async (fn: (tx: typeof db) => Promise<void>) => fn(db);
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 let ebookNames: string[] | null = null;
 const ebookChapterNames = mock(async () => ebookNames);
@@ -44,10 +45,7 @@ mock.module("@rawkoon/api/services/books/ebookChapterNames", () => ({
 
 const { registerBookChapters } = await import("./registerBookChapters");
 
-const titles = () =>
-  createChapter.mock.calls.map(
-    (call) => (call as unknown as [{ data: { title: string } }])[0].data.title,
-  );
+const titles = () => createChapter.mock.calls.map(([arg]) => arg.data.title);
 
 afterAll(() => {
   (Bun as { spawn: typeof Bun.spawn }).spawn = originalSpawn;
