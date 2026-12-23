@@ -24,6 +24,8 @@
  */
 
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { reconcileBookLanguage } from "@rawkoon/shared/utils";
 import { encrypt } from "@rawkoon/api/services/crypto";
 import { invalidateIntegrationConfigCache } from "@rawkoon/api/services/integrationConfigCache";
@@ -40,30 +42,28 @@ const hasFlag = (name: string): boolean => process.argv.includes(`--${name}`);
 
 async function printStatus(): Promise<void> {
   const [app, media, integration, profiles, bookCount] = await Promise.all([
-    prisma.appSettings.findUnique({
-      where: { id: 1 },
-      select: { booksEnabled: true },
-    }),
-    prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-      select: {
-        booksLibraryPath: true,
-        audiobooksLibraryPath: true,
-        bookTemplate: true,
-        audiobookTemplate: true,
-        postProcessingEnabled: true,
-        fileOperation: true,
-      },
-    }),
-    prisma.integration.findFirst({
-      where: { type: "googlebooks" },
-      select: { enabled: true, config: true },
-    }),
-    prisma.bookQualityProfile.findMany({
-      select: { id: true, name: true, kind: true, allowedFormats: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.libraryBook.count(),
+    db.orm.public.AppSettings.whereUnique({ id: 1 })
+      .select("booksEnabled")
+      .first(),
+    db.orm.public.MediaSettings.whereUnique({ id: 1 })
+      .select(
+        "booksLibraryPath",
+        "audiobooksLibraryPath",
+        "bookTemplate",
+        "audiobookTemplate",
+        "postProcessingEnabled",
+        "fileOperation",
+      )
+      .first(),
+    db.orm.public.Integration.where({ type: "googlebooks" })
+      .select("enabled", "config")
+      .first(),
+    db.orm.public.BookQualityProfile.orderBy((r) => r.name.asc())
+      .select("id", "name", "kind", "allowedFormats")
+      .all(),
+    (
+      await db.orm.public.LibraryBook.aggregate((a) => ({ n: a.count() }))
+    ).n,
   ]);
 
   const cfg = integration?.config as { api_key?: string } | null;
@@ -107,10 +107,9 @@ async function printStatus(): Promise<void> {
  * before ingest-time reconciliation kept the bad value.
  */
 async function fixLanguages(apply: boolean): Promise<void> {
-  const books = await prisma.libraryBook.findMany({
-    select: { id: true, title: true, language: true, isbn13: true },
-    orderBy: { id: "asc" },
-  });
+  const books = await db.orm.public.LibraryBook.orderBy((r) => r.id.asc())
+    .select("id", "title", "language", "isbn13")
+    .all();
 
   let changed = 0;
   for (const b of books) {
@@ -124,10 +123,11 @@ async function fixLanguages(apply: boolean): Promise<void> {
       `${apply ? "fixed" : "would fix"}  #${b.id} ${b.title}: ${correctedFrom} -> ${language}`,
     );
     if (apply) {
-      await prisma.libraryBook.update({
-        where: { id: b.id },
-        data: { language },
-      });
+      requireRow(
+        await db.orm.public.LibraryBook.whereUnique({ id: b.id }).updateFirst({
+          language,
+        }),
+      );
     }
   }
 
@@ -162,8 +162,8 @@ async function main() {
   }
 
   if (booksPath || audiobooksPath) {
-    await prisma.mediaSettings.upsert({
-      where: { id: 1 },
+    await db.orm.public.MediaSettings.upsert({
+      conflictOn: ["id"],
       create: {
         id: 1,
         ...(booksPath ? { booksLibraryPath: booksPath } : {}),
@@ -184,24 +184,24 @@ async function main() {
     // this row, and normalizeSecret then treats the integration as unconfigured
     // rather than sending ciphertext as an API key.
     const config = { api_key: encrypt(googleKey) };
-    const existing = await prisma.integration.findFirst({
-      where: { type: "googlebooks" },
-      select: { id: true },
-    });
+    const existing = await db.orm.public.Integration.where({
+      type: "googlebooks",
+    })
+      .select("id")
+      .first();
     if (existing) {
-      await prisma.integration.update({
-        where: { id: existing.id },
-        data: { enabled: true, config, updatedAt: new Date() },
-      });
+      requireRow(
+        await db.orm.public.Integration.whereUnique({
+          id: existing.id,
+        }).updateFirst({ enabled: true, config, updatedAt: new Date() }),
+      );
     } else {
-      await prisma.integration.create({
-        data: {
-          type: "googlebooks",
-          enabled: true,
-          config,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
+      await db.orm.public.Integration.create({
+        type: "googlebooks",
+        enabled: true,
+        config,
+        createdAt: new Date(),
+        updatedAt: new Date(),
       });
     }
     invalidateIntegrationConfigCache("googlebooks");
@@ -209,8 +209,8 @@ async function main() {
   }
 
   if (enable || disable) {
-    await prisma.appSettings.upsert({
-      where: { id: 1 },
+    await db.orm.public.AppSettings.upsert({
+      conflictOn: ["id"],
       create: { id: 1, booksEnabled: enable },
       update: { booksEnabled: enable },
     });
@@ -226,4 +226,5 @@ main()
     console.error(err);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  // Both clients: the status and key paths still reach Prisma 7 through integrationConfigCache.
+  .finally(() => Promise.all([prisma.$disconnect(), db.close()]));
