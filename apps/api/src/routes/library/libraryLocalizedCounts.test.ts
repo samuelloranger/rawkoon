@@ -22,7 +22,6 @@ mock.module("@rawkoon/api/middleware/hono/auth", () => ({
 }));
 mock.module("./libraryHelpers", () => ({
   libraryMediaInclude: {},
-  includeLibraryMedia: <C>(c: C) => c,
   adminView: () => ({ isAdmin: true }),
   mapLibraryMedia: (item: { id: number }) => ({
     id: item.id,

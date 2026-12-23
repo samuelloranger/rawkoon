@@ -1,12 +1,12 @@
 import { describe, it, expect } from "bun:test";
 import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 import {
-  applyLibraryOrder,
   parseLibrarySort,
   slicePage,
   type LibrarySortBy,
   type LibrarySortDir,
 } from "./libraryListQuery";
+import { applyLibraryOrder } from "@rawkoon/api/services/library/libraryListBuilders";
 
 describe("parseLibrarySort", () => {
   it("passes through valid values", () => {

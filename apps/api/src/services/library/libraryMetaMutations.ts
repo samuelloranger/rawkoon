@@ -1,7 +1,7 @@
 import { db } from "@rawkoon/api/db/client";
 import type { Json } from "@rawkoon/api/db/types";
 import { requireRow } from "@rawkoon/api/db/errors";
-import { includeLibraryMedia } from "@rawkoon/api/routes/library/libraryHelpers";
+import { includeLibraryMedia } from "@rawkoon/api/services/library/libraryListBuilders";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 
 export type LibraryStatusValue =
