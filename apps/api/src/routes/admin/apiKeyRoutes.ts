@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MCP_SCOPES } from "@rawkoon/shared/types";
 import { badRequest, notFound, ok, serverError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { jsonV } from "@rawkoon/api/middleware/validate";
 import { parseMcpScopes } from "@rawkoon/api/services/mcp/mcpScopes";
 import {
@@ -94,7 +95,7 @@ export const adminApiKeyRoutes = new Hono<Env>()
         // `key` (the plaintext) is returned exactly once and never stored.
         return ok({ key: result.key, api_key: mapApiKey(result.row) }, 201);
       } catch (error) {
-        if ((error as { code?: string }).code === "P2002") {
+        if (isUniqueViolation(error)) {
           return badRequest("An API key with this name already exists");
         }
         console.error("Error creating API key:", error);

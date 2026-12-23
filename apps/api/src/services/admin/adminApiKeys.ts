@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { apiKeyApi } from "@rawkoon/api/lib/apiKeyApi";
 import type { McpScope } from "@rawkoon/shared/types";
 import { parseMcpScopes } from "@rawkoon/api/services/mcp/mcpScopes";
@@ -6,11 +7,11 @@ import { parseMcpScopes } from "@rawkoon/api/services/mcp/mcpScopes";
 const SECONDS_PER_DAY = 60 * 60 * 24;
 
 export function listApiKeys() {
-  return prisma.baApiKey.findMany({ orderBy: { createdAt: "desc" } });
+  return db.orm.public.BaApiKey.orderBy((r) => r.createdAt.desc()).all();
 }
 
 export async function deleteApiKey(id: string) {
-  await prisma.baApiKey.delete({ where: { id } });
+  requireRow(await db.orm.public.BaApiKey.whereUnique({ id }).deleteFirst());
 }
 
 export type CreateApiKeyResult =
@@ -23,7 +24,7 @@ export type CreateApiKeyResult =
     };
 
 function findApiKeyById(id: string) {
-  return prisma.baApiKey.findUnique({ where: { id } });
+  return db.orm.public.BaApiKey.whereUnique({ id }).first();
 }
 
 export async function createApiKey(
@@ -32,7 +33,7 @@ export async function createApiKey(
   headers: Headers,
   mcpScopes: McpScope[] = [],
 ): Promise<CreateApiKeyResult> {
-  const existing = await prisma.baApiKey.findFirst({ where: { name } });
+  const existing = await db.orm.public.BaApiKey.where({ name }).first();
   if (existing) return { status: "duplicate" };
 
   // Owned by the acting admin; the plugin generates and hashes the key.
@@ -76,9 +77,13 @@ export async function createApiKey(
  * unscoped leftover would be a silent permission downgrade, so delete it.
  */
 async function rollbackCreatedKey(id: string): Promise<void> {
-  await prisma.baApiKey.delete({ where: { id } }).catch((err) => {
+  try {
+    requireRow(
+      await db.orm.public.BaApiKey.whereUnique({ id }).deleteFirst(),
+    );
+  } catch (err) {
     console.error("Error rolling back the created API key:", err);
-  });
+  }
 }
 
 export type UpdateScopesResult =
