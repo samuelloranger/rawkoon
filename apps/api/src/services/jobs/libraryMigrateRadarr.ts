@@ -1,5 +1,7 @@
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
+import type { Json } from "@rawkoon/api/db/types";
 import {
   scanMediaInfo,
   remapPath,
@@ -70,10 +72,12 @@ export async function migrateFromRadarr(
         const poster =
           movie.images.find((i) => i.coverType === "poster")?.remoteUrl ?? null;
 
-        const existing = await prisma.libraryMedia.findUnique({
-          where: { tmdbId_type: { tmdbId: movie.tmdbId, type: "movie" } },
-          select: { id: true, status: true },
-        });
+        const existing = await db.orm.public.LibraryMedia.where({
+          tmdbId: movie.tmdbId,
+          type: "movie",
+        })
+          .select("id", "status")
+          .first();
 
         let digitalReleaseDate: Date | null = null;
         if (tmdbConfig) {
@@ -96,8 +100,8 @@ export async function migrateFromRadarr(
           }
         }
 
-        const mediaRow = await prisma.libraryMedia.upsert({
-          where: { tmdbId_type: { tmdbId: movie.tmdbId, type: "movie" } },
+        const mediaRow = await db.orm.public.LibraryMedia.upsert({
+          conflictOn: ["tmdbId", "type"],
           create: {
             tmdbId: movie.tmdbId,
             type: "movie",
@@ -144,15 +148,11 @@ export async function migrateFromRadarr(
           const fileName = filePath.split("/").pop() ?? "";
           const fnData = parseFilenameMetadata(fileName);
 
-          const existingFile = await prisma.mediaFile.findFirst({
-            where: { mediaId: mediaRow.id },
-            select: {
-              id: true,
-              resolution: true,
-              hdrFormat: true,
-              bitDepth: true,
-            },
-          });
+          const existingFile = await db.orm.public.MediaFile.where({
+            mediaId: mediaRow.id,
+          })
+            .select("id", "resolution", "hdrFormat", "bitDepth")
+            .first();
 
           const mi = filePath ? await scanMediaInfo(filePath) : null;
 
@@ -175,8 +175,8 @@ export async function migrateFromRadarr(
               hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
               resolution: mi.resolution ?? fnData.resolution,
               source: mi.source ?? fnData.source,
-              audioTracks: mi.audioTracks as object[],
-              subtitleTracks: mi.subtitleTracks as object[],
+              audioTracks: mi.audioTracks as Json[],
+              subtitleTracks: mi.subtitleTracks as Json[],
               languageTags: classifyLanguageTags(
                 mi.audioTracks as LibraryAudioTrack[],
                 null,
@@ -184,14 +184,16 @@ export async function migrateFromRadarr(
             };
             if (existingFile) {
               if (fileQualityScore(miData) >= fileQualityScore(existingFile)) {
-                await prisma.mediaFile.update({
-                  where: { id: existingFile.id },
-                  data: miData,
-                });
+                requireRow(
+                  await db.orm.public.MediaFile.whereUnique({
+                    id: existingFile.id,
+                  }).updateFirst(miData),
+                );
               }
             } else {
-              await prisma.mediaFile.create({
-                data: { mediaId: mediaRow.id, ...miData },
+              await db.orm.public.MediaFile.create({
+                mediaId: mediaRow.id,
+                ...miData,
               });
             }
           } else {
@@ -215,8 +217,8 @@ export async function migrateFromRadarr(
                 fnData.hdrFormat,
               resolution: fnData.resolution,
               source: fnData.source,
-              audioTracks: arrAudioTracks,
-              subtitleTracks: buildSubtitleTracksFromArr(arrMi),
+              audioTracks: arrAudioTracks as Json[],
+              subtitleTracks: buildSubtitleTracksFromArr(arrMi) as Json[],
               languageTags: classifyLanguageTags(
                 arrAudioTracks as LibraryAudioTrack[],
                 null,
@@ -224,14 +226,16 @@ export async function migrateFromRadarr(
             };
             if (existingFile) {
               if (fileQualityScore(arrData) >= fileQualityScore(existingFile)) {
-                await prisma.mediaFile.update({
-                  where: { id: existingFile.id },
-                  data: arrData,
-                });
+                requireRow(
+                  await db.orm.public.MediaFile.whereUnique({
+                    id: existingFile.id,
+                  }).updateFirst(arrData),
+                );
               }
             } else {
-              await prisma.mediaFile.create({
-                data: { mediaId: mediaRow.id, ...arrData },
+              await db.orm.public.MediaFile.create({
+                mediaId: mediaRow.id,
+                ...arrData,
               });
             }
           }
