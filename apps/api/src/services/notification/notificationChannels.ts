@@ -29,6 +29,8 @@ export async function updateChannel(
     id,
     userId,
   }).updateAndCount({
+    // Prisma 8 matches nothing for an empty update, so the stamp Prisma 7 set on every update is written here.
+    updatedAt: new Date(),
     ...(patch.label !== undefined ? { label: patch.label } : {}),
     ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
     ...(patch.config !== undefined ? { config: patch.config } : {}),
