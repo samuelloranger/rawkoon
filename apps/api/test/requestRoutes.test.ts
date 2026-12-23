@@ -128,6 +128,15 @@ const prismaStub = {
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 // Admin notification targets read users through the Prisma 8 client.
 const { db: userDb } = fakeDb({
+  // Request deletes and reads on the Prisma 8 client; the rows are shared with the stub above.
+  MediaRequest: {
+    first: (q: FakeQuery) => requestRows.find((r) => q.matches(r)) ?? null,
+    deleteAll: (q: FakeQuery) => {
+      const hit = requestRows.filter((r) => q.matches(r));
+      requestRows = requestRows.filter((r) => !hit.includes(r));
+      return hit;
+    },
+  },
   User: {
     all: (q: FakeQuery) =>
       injectedDbUser?.isAdmin

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 /**
@@ -44,6 +45,30 @@ function matchesTarget(
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+// Read by the active show-level grab check on the Prisma 8 client; no show-level grab here.
+const { db } = fakeDb({
+  MediaSettings: { first: async () => null },
+  DownloadHistory: {
+    all: (q: FakeQuery) =>
+      createdRows
+        .filter((row) =>
+          q.matches({
+            ...row,
+            failed: false,
+            completedAt: null,
+            postProcessDestinationPath: null,
+            postProcessSkipReason: null,
+            postProcessError: null,
+          }),
+        )
+        .map((row) => ({
+          mediaId: row.mediaId,
+          releaseTitle: row.releaseTitle,
+        })),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {

@@ -71,6 +71,13 @@ const { db } = fakeDb({
       return { id: 10 };
     },
   },
+  MediaRequest: {
+    first: async () => state.approvedRequest,
+    updateAll: (data: Record<string, unknown>, q: FakeQuery) => {
+      state.requestUpdates.push({ where: { id: q.eq.id as number }, data });
+      return 1;
+    },
+  },
   MediaSettings: {
     first: async () => ({ postProcessingEnabled: true }),
   },
