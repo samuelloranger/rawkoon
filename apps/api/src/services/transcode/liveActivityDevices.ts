@@ -1,15 +1,15 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 export async function registerLiveActivityDevice(
   installationId: string,
   userId: string,
   startToken: string,
 ): Promise<void> {
-  const existing = await prisma.liveActivityDevice.findUnique({
-    where: { installationId },
-  });
-  await prisma.liveActivityDevice.upsert({
-    where: { installationId },
+  const existing = await db.orm.public.LiveActivityDevice.where({
+    installationId,
+  }).first();
+  await db.orm.public.LiveActivityDevice.upsert({
+    conflictOn: ["installationId"],
     create: { installationId, userId, startToken },
     update: {
       userId,
@@ -34,18 +34,19 @@ export async function setLiveActivityToken(
   jobId: number,
   activityToken: string,
 ): Promise<number> {
-  const updated = await prisma.liveActivityDevice.updateMany({
-    where: { installationId, userId, currentJobId: jobId },
-    data: { activityToken, lastSentAt: null },
-  });
-  return updated.count;
+  return db.orm.public.LiveActivityDevice.where({
+    installationId,
+    userId,
+    currentJobId: jobId,
+  }).updateAndCount({ activityToken, lastSentAt: null });
 }
 
 export async function removeLiveActivityDevices(
   installationId: string,
   userId: string,
 ): Promise<void> {
-  await prisma.liveActivityDevice.deleteMany({
-    where: { installationId, userId },
-  });
+  await db.orm.public.LiveActivityDevice.where({
+    installationId,
+    userId,
+  }).deleteAndCount();
 }

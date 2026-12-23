@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import {
   governingProgress,
@@ -47,20 +49,23 @@ export interface FreeSourceDeps {
 }
 
 async function heldRows(mediaId: number, episodeId: number | null) {
-  const rows = await prisma.downloadHistory.findMany({
-    where: {
-      mediaId,
-      // A season pack row has no episode of its own; it still holds this file.
-      ...(episodeId != null
-        ? { OR: [{ episodeId }, { episodeId: null }] }
-        : {}),
-      completedAt: { not: null },
-      failed: false,
-      seedReleasedAt: null,
-      torrentHash: { not: null },
-    },
-    select: { torrentHash: true, indexer: true },
-  });
+  const rows = await db.orm.public.DownloadHistory.where((h) =>
+    and(
+      h.mediaId.eq(mediaId),
+      h.completedAt.isNotNull(),
+      h.failed.eq(false),
+      h.seedReleasedAt.isNull(),
+      h.torrentHash.isNotNull(),
+    ),
+  )
+    // A season pack row has no episode of its own; it still holds this file.
+    .with(
+      (q) =>
+        episodeId != null &&
+        q.where((h) => or(h.episodeId.eq(episodeId), h.episodeId.isNull())),
+    )
+    .select("torrentHash", "indexer")
+    .all();
   return rows.flatMap((r) =>
     r.torrentHash
       ? [{ hash: r.torrentHash.trim().toLowerCase(), indexer: r.indexer }]
@@ -70,14 +75,10 @@ async function heldRows(mediaId: number, episodeId: number | null) {
 
 const defaultFreeDeps: FreeSourceDeps = {
   loadJob: async (id) => {
-    const row = await prisma.transcodeJob.findUnique({
-      where: { id },
-      select: {
-        status: true,
-        mediaId: true,
-        mediaFile: { select: { episodeId: true } },
-      },
-    });
+    const row = await db.orm.public.TranscodeJob.whereUnique({ id })
+      .select("status", "mediaId")
+      .include("mediaFile", (f) => f.select("episodeId"))
+      .first();
     return row
       ? {
           status: row.status,
@@ -122,10 +123,11 @@ const defaultFreeDeps: FreeSourceDeps = {
   },
   release: (hash) => releaseTorrentNow(hash),
   markFreed: async (jobId) => {
-    await prisma.transcodeJob.update({
-      where: { id: jobId },
-      data: { sourceNlink: 1 },
-    });
+    requireRow(
+      await db.orm.public.TranscodeJob.whereUnique({ id: jobId }).updateFirst({
+        sourceNlink: 1,
+      }),
+    );
   },
 };
 
@@ -201,14 +203,10 @@ export interface DiscardDeps {
 
 const defaultDiscardDeps: DiscardDeps = {
   loadJob: async (id) => {
-    const row = await prisma.transcodeJob.findUnique({
-      where: { id },
-      select: {
-        status: true,
-        mediaFileId: true,
-        mediaFile: { select: { filePath: true } },
-      },
-    });
+    const row = await db.orm.public.TranscodeJob.whereUnique({ id })
+      .select("status", "mediaFileId")
+      .include("mediaFile", (f) => f.select("filePath"))
+      .first();
     return row
       ? {
           status: row.status,
@@ -221,7 +219,9 @@ const defaultDiscardDeps: DiscardDeps = {
   fs: nodeSwapFs,
   mapPath: remapPath,
   deleteRow: async (id) => {
-    await prisma.transcodeJob.delete({ where: { id } });
+    requireRow(
+      await db.orm.public.TranscodeJob.whereUnique({ id }).deleteFirst(),
+    );
   },
 };
 

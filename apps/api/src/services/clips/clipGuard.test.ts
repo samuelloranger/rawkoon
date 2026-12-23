@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 const base = await mkdtemp(join(tmpdir(), "clipguard-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -9,24 +10,19 @@ const root = join(base, "data", "clips");
 await mkdir(root, { recursive: true });
 
 let settingsRow: Record<string, unknown> | null = null;
-let fileHits: string[] = []; // startsWith prefixes that "match" a tracked file
+let fileHits: string[] = []; // tracked media file paths
 let rawHit = false;
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: { findUnique: async () => settingsRow },
-    mediaFile: {
-      findFirst: async ({
-        where,
-      }: {
-        where: { filePath: { startsWith: string } };
-      }) =>
-        fileHits.some((p) => where.filePath.startsWith.startsWith(p))
-          ? { id: 1 }
-          : null,
+const { db } = fakeDb(
+  {
+    MediaSettings: { first: () => settingsRow },
+    MediaFile: {
+      first: (q: FakeQuery) =>
+        fileHits.some((p) => q.matches({ filePath: p })) ? { id: 1 } : null,
     },
-    $queryRaw: async () => (rawHit ? [{ id: 1 }] : []),
   },
-}));
+  { query: () => (rawHit ? [{ id: 1 }] : []) },
+);
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { assertClipsRootSafe, ClipSafetyError } = await import(
   "@rawkoon/api/services/clips/clipGuard"
@@ -97,8 +93,20 @@ describe("assertClipsRootSafe", () => {
   });
 
   it("refuses when a tracked media file is inside the clips folder", async () => {
-    fileHits = [`${root}/`];
+    fileHits = [join(root, "clip.mkv")];
     await refuses();
+  });
+
+  it("reads _ and % in the folder name literally, not as LIKE wildcards", async () => {
+    Bun.env.IMAGE_STORAGE_DIR = join(base, "data_x", "images");
+    try {
+      fileHits = [join(base, "dataXx", "clips", "a.mkv")];
+      await expect(assertClipsRootSafe()).resolves.toBeUndefined();
+      fileHits = [join(base, "data_x", "clips", "a.mkv")];
+      await refuses();
+    } finally {
+      Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
+    }
   });
 
   it("refuses when a tracked media file sits directly in a directory above", async () => {

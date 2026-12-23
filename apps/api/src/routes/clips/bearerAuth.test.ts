@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it, mock } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 const base = await mkdtemp(join(tmpdir(), "clipsauth-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -33,13 +34,16 @@ mock.module("@rawkoon/api/db", () => ({
           : null;
       },
     },
-    clipSettings: {
-      upsert: async () => ({ enabled: true, paused: false }),
-      findUnique: async () => ({ enabled: true, paused: false }),
-    },
-    previewClip: { findFirst: async () => null },
   },
 }));
+const { db } = fakeDb({
+  ClipSettings: {
+    upsert: () => ({ enabled: true, paused: false }),
+    first: () => ({ enabled: true, paused: false }),
+  },
+  PreviewClip: { first: () => null },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { clipsRoutes } = await import("./index");
 afterAll(() => rm(base, { recursive: true, force: true }));

@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { link, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 const base = await mkdtemp(join(tmpdir(), "clipsroute-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -10,7 +11,7 @@ await mkdir(root, { recursive: true });
 
 let enabled = true;
 let row: { id: number } | null = { id: 3 };
-let lastWhere: Record<string, unknown> | null = null;
+let lastQuery: FakeQuery | null = null;
 let running = 0;
 let clip: { status: string } | null = { status: "done" };
 
@@ -21,24 +22,24 @@ mock.module("@rawkoon/api/services/queueService", () => ({
     resume: async () => {},
   },
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    clipSettings: {
-      upsert: async () => ({ enabled, paused: false }),
-      findUnique: async () => ({ enabled, paused: false }),
-    },
-    previewClip: {
-      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
-        lastWhere = where;
-        return row;
-      },
-      findUnique: async () => clip,
-      count: async () => running,
-      update: async () => clip,
-    },
-    mediaFile: { findUnique: async () => null },
+const { db } = fakeDb({
+  ClipSettings: {
+    upsert: () => ({ enabled, paused: false }),
+    first: () => ({ enabled, paused: false }),
   },
-}));
+  PreviewClip: {
+    // The lookup by tmdb id is the only query here without an id filter.
+    first: (q: FakeQuery) => {
+      if (q.eq.id !== undefined) return clip;
+      lastQuery = q;
+      return row;
+    },
+    count: () => running,
+    updateFirst: () => clip,
+  },
+  MediaFile: { first: () => null },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 // mock.module is process-wide, so keep every export the app imports.
 mock.module("@rawkoon/api/middleware/hono/auth", () => {
   const pass = async (
@@ -59,7 +60,7 @@ beforeEach(async () => {
   row = { id: 3 };
   clip = { status: "done" };
   running = 0;
-  lastWhere = null;
+  lastQuery = null;
   await rm(join(root, "clip-3.mp4"), { force: true });
   await writeFile(join(root, "clip-3.mp4"), "0123456789");
 });
@@ -151,13 +152,13 @@ describe("GET /file", () => {
 
   it("looks a show up by season, defaulting to the first", async () => {
     await get("tmdbId=1399&type=show");
-    expect(lastWhere).toMatchObject({
-      kind: "season",
-      seasonNumber: 1,
-      media: { tmdbId: 1399, type: "show" },
-    });
+    expect(lastQuery?.eq).toMatchObject({ kind: "season", seasonNumber: 1 });
+    // The media filter is a relation subquery; its bound values are in the state.
+    const media = JSON.stringify(lastQuery?.state.filters);
+    expect(media).toContain('"value":1399');
+    expect(media).toContain('"value":"show"');
     await get("tmdbId=1399&type=show&season=3");
-    expect(lastWhere).toMatchObject({ seasonNumber: 3 });
+    expect(lastQuery?.eq).toMatchObject({ seasonNumber: 3 });
   });
 
   it("rejects bad input, and never takes a path from the client", async () => {

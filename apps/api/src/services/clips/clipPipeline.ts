@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { detectCapabilities } from "@rawkoon/api/services/transcode/capabilities";
 import { probeFile } from "@rawkoon/api/services/transcode/probe";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
@@ -38,16 +38,17 @@ export async function pickSource(clip: {
 }): Promise<ClipSource | null> {
   const file =
     clip.kind === "movie"
-      ? await prisma.mediaFile.findFirst({
-          where: { mediaId: clip.mediaId, episodeId: null },
-          orderBy: { id: "asc" },
+      ? await db.orm.public.MediaFile.where({
+          mediaId: clip.mediaId,
+          episodeId: null,
         })
-      : await prisma.mediaFile.findFirst({
-          where: {
-            episode: { mediaId: clip.mediaId, season: clip.seasonNumber },
-          },
-          orderBy: [{ episode: { episode: "asc" } }, { id: "asc" }],
-        });
+          .orderBy((m) => m.id.asc())
+          .first()
+      : await db.orm.public.MediaFile.where((m) =>
+          m.episode.some({ mediaId: clip.mediaId, season: clip.seasonNumber }),
+        )
+          .orderBy([(m) => m.episode.episode.asc(), (m) => m.id.asc()])
+          .first();
   return file
     ? {
         mediaFileId: file.id,
@@ -109,17 +110,22 @@ export async function cutClip(
   clipId: number,
   deps: ClipDeps = defaultDeps,
 ): Promise<void> {
-  const clip = await prisma.previewClip.findUnique({ where: { id: clipId } });
+  const clip = await db.orm.public.PreviewClip.whereUnique({
+    id: clipId,
+  }).first();
   if (!clip || clip.status === "done" || clip.status === "running") return;
 
-  const settings = await prisma.clipSettings.findUnique({ where: { id: 1 } });
+  const settings = await db.orm.public.ClipSettings.whereUnique({
+    id: 1,
+  }).first();
   // Left queued: enabling again re-enqueues every queued row.
   if (!settings?.enabled) return;
 
   const fail = (error: string) =>
-    prisma.previewClip.updateMany({
-      where: { id: clipId },
-      data: { status: "failed", error, finishedAt: new Date() },
+    db.orm.public.PreviewClip.where({ id: clipId }).updateAndCount({
+      status: "failed",
+      error,
+      finishedAt: new Date(),
     });
 
   try {
@@ -135,14 +141,11 @@ export async function cutClip(
     return;
   }
 
-  await prisma.previewClip.updateMany({
-    where: { id: clipId },
-    data: {
-      status: "running",
-      error: null,
-      startedAt: new Date(),
-      finishedAt: null,
-    },
+  await db.orm.public.PreviewClip.where({ id: clipId }).updateAndCount({
+    status: "running",
+    error: null,
+    startedAt: new Date(),
+    finishedAt: null,
   });
 
   let tempName: string | null = null;
@@ -179,17 +182,14 @@ export async function cutClip(
 
     const bytes = await publish(clipId, temp.name);
     tempName = null;
-    await prisma.previewClip.updateMany({
-      where: { id: clipId },
-      data: {
-        status: "done",
-        startSec,
-        bytes,
-        error: null,
-        sourceMediaFileId: source.mediaFileId,
-        sourceKey: sourceKeyFor(source.filePath),
-        finishedAt: new Date(),
-      },
+    await db.orm.public.PreviewClip.where({ id: clipId }).updateAndCount({
+      status: "done",
+      startSec,
+      bytes,
+      error: null,
+      sourceMediaFileId: source.mediaFileId,
+      sourceKey: sourceKeyFor(source.filePath),
+      finishedAt: new Date(),
     });
   } catch (e) {
     if (tempName) await discardTemp(clipId, tempName).catch(() => undefined);

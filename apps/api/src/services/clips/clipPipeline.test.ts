@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 const base = await mkdtemp(join(tmpdir(), "clippipe-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -18,27 +19,25 @@ let source: {
 } | null;
 const updates: Record<string, unknown>[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    previewClip: {
-      findUnique: async () => clip,
-      updateMany: async ({ data }: { data: Record<string, unknown> }) => {
-        if (rowGone) return { count: 0 };
-        updates.push(data);
-        Object.assign(clip, data);
-        return { count: 1 };
-      },
+const { db } = fakeDb({
+  PreviewClip: {
+    first: () => clip,
+    updateAll: (data: Record<string, unknown>, q: FakeQuery) => {
+      if (rowGone || !q.matches(clip)) return 0;
+      updates.push(data);
+      Object.assign(clip, data);
+      return 1;
     },
-    clipSettings: { findUnique: async () => ({ enabled }) },
-    mediaSettings: { findUnique: async () => null },
-    // The guard's tracked-file probe filters on filePath; the source lookup does not.
-    mediaFile: {
-      findFirst: async ({ where }: { where: Record<string, unknown> }) =>
-        "filePath" in where ? null : source,
-    },
-    $queryRaw: async () => [],
   },
-}));
+  ClipSettings: { first: () => ({ enabled }) },
+  MediaSettings: { first: () => null },
+  // The guard's tracked-file probe filters on filePath; the source lookup filters on mediaId.
+  MediaFile: {
+    first: (q: FakeQuery) => (q.eq.mediaId === undefined ? null : source),
+  },
+});
+
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { cutClip, pickStart, clampStart, sourceKeyFor } = await import(
   "@rawkoon/api/services/clips/clipPipeline"
