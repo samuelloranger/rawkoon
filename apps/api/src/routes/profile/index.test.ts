@@ -8,6 +8,8 @@ import {
   spyOn,
 } from "bun:test";
 
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
+
 Bun.env.SECRET_KEY = "jellyfin-profile-test-secret-key-0123456789ab";
 
 type Row = Record<string, unknown>;
@@ -15,26 +17,21 @@ const integrationFindFirst = mock(
   async (_args: unknown): Promise<Row | null> => null,
 );
 const userFindUnique = mock(
-  async (_args: unknown): Promise<Row | null> => null,
+  async (_q: FakeQuery): Promise<Row | null> => null,
 );
-const userUpdate = mock(async (_args: unknown) => ({}));
-const userUpdateMany = mock(async (_args: unknown) => ({ count: 0 }));
-const passkeyCount = mock(async (_args: unknown) => 0);
-const sessionDeleteMany = mock(async (_args: unknown) => ({ count: 1 }));
+const userUpdate = mock(async (_data: unknown, _q: FakeQuery) => ({}));
+const passkeyCount = mock(async (_q: FakeQuery) => 0);
+const sessionDeleteMany = mock(async (_q: FakeQuery) => 1);
 
 mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: integrationFindFirst },
-    user: {
-      findUnique: userFindUnique,
-      update: userUpdate,
-      updateMany: userUpdateMany,
-    },
-    baPasskey: { count: passkeyCount },
-    baSession: { deleteMany: sessionDeleteMany },
-    $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
-  },
+  prisma: { integration: { findFirst: integrationFindFirst } },
 }));
+const { db } = fakeDb({
+  User: { first: userFindUnique, updateFirst: userUpdate },
+  BaPasskey: { count: passkeyCount },
+  BaSession: { deleteAll: sessionDeleteMany },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (
     c: { set: (k: string, v: unknown) => void },
@@ -111,7 +108,6 @@ beforeEach(() => {
     integrationFindFirst,
     userFindUnique,
     userUpdate,
-    userUpdateMany,
     passkeyCount,
     sessionDeleteMany,
     getSession,
@@ -136,40 +132,50 @@ afterEach(() => fetchSpy?.mockRestore());
 describe("POST /api/profile/jellyfin", () => {
   it("links the Jellyfin user and revokes Jellyfin-based sessions", async () => {
     jellyfin({ auth: () => authOk() });
-    userFindUnique.mockImplementation(async (args) =>
-      (args as { where: Row }).where.jellyfinUserId
-        ? null
-        : { id: "user-1", avatarUrl: "/mine.png" },
+    userFindUnique.mockImplementation(async (q) =>
+      q.eq.jellyfinUserId ? null : { id: "user-1", avatarUrl: "/mine.png" },
     );
     const res = await call("POST", { username: "viewer", password: "pw" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ jellyfin_name: "viewer" });
-    expect(userUpdate).toHaveBeenCalledWith({
-      where: { id: "user-1" },
-      data: { jellyfinUserId: "jf-1" },
-    });
-    expect(sessionDeleteMany).toHaveBeenCalledWith({
-      where: {
-        userId: "user-1",
-        id: { not: "session-current" },
-        OR: [
-          { providerId: "jellyfin" },
-          { userAgent: { startsWith: "Jellyfin: " } },
-        ],
-      },
-    });
+    expect(userUpdate).toHaveBeenCalledWith(
+      { jellyfinUserId: "jf-1" },
+      expect.objectContaining({ eq: { id: "user-1" } }),
+    );
+    expect(sessionDeleteMany).toHaveBeenCalledTimes(1);
+    const q = sessionDeleteMany.mock.calls[0]?.[0];
+    expect(q?.eq).toEqual({ userId: "user-1" });
+    // Jellyfin-marked sessions of user-1, except the caller's own.
+    expect(
+      q?.matches({ id: "session-current", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+    ).toBe(false);
+    expect(
+      q?.matches({ id: "other", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+    ).toBe(true);
+    expect(
+      q?.matches({ id: "other", userId: "user-1", providerId: null, userAgent: "Jellyfin: TV" }),
+    ).toBe(true);
+    expect(
+      q?.matches({ id: "other", userId: "user-1", providerId: null, userAgent: "Mozilla" }),
+    ).toBe(false);
+    expect(
+      q?.matches({ id: "other", userId: "user-2", providerId: "jellyfin", userAgent: null }),
+    ).toBe(false);
   });
 
   it("revokes every Jellyfin session when the caller has no session id", async () => {
     jellyfin({ auth: () => authOk() });
-    userFindUnique.mockImplementation(async (args) =>
-      (args as { where: Row }).where.jellyfinUserId ? null : { id: "user-1" },
+    userFindUnique.mockImplementation(async (q) =>
+      q.eq.jellyfinUserId ? null : { id: "user-1" },
     );
     getSession.mockImplementation(async () => null);
     const res = await call("POST", { username: "viewer", password: "pw" });
     expect(res.status).toBe(200);
-    const where = (sessionDeleteMany.mock.calls[0]![0] as { where: Row }).where;
-    expect(where).not.toHaveProperty("id");
+    const q = sessionDeleteMany.mock.calls[0]?.[0];
+    expect(q?.eq).toEqual({ userId: "user-1" });
+    expect(
+      q?.matches({ id: "session-current", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+    ).toBe(true);
   });
 
   it("answers 502 when the request to Jellyfin fails", async () => {
@@ -242,10 +248,10 @@ describe("DELETE /api/profile/jellyfin", () => {
     passkeyCount.mockImplementation(async () => 1);
     const res = await call("DELETE");
     expect(res.status).toBe(200);
-    expect(userUpdate).toHaveBeenCalledWith({
-      where: { id: "user-1" },
-      data: { jellyfinUserId: null },
-    });
+    expect(userUpdate).toHaveBeenCalledWith(
+      { jellyfinUserId: null },
+      expect.objectContaining({ eq: { id: "user-1" } }),
+    );
     expect(sessionDeleteMany).toHaveBeenCalledTimes(1);
   });
 
@@ -257,8 +263,11 @@ describe("DELETE /api/profile/jellyfin", () => {
       jellyfinUserId: "jf-1",
     }));
     await call("DELETE");
-    const where = (sessionDeleteMany.mock.calls[0]![0] as { where: Row }).where;
-    expect(where).not.toHaveProperty("id");
+    const q = sessionDeleteMany.mock.calls[0]?.[0];
+    expect(q?.eq).toEqual({ userId: "user-1" });
+    expect(
+      q?.matches({ id: "session-current", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+    ).toBe(true);
   });
 
   it("unlinks a user who has a password", async () => {
