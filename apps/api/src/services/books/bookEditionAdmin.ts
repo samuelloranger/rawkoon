@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
+import { or } from "@prisma/orm-postgres/orm-client";
 import type { BookEditionKind } from "@rawkoon/shared/types";
 
 export const EDITION_STATUSES = [
@@ -9,35 +11,30 @@ export const EDITION_STATUSES = [
   "upgrading",
 ];
 
-export const editionSelect = {
-  id: true,
-  kind: true,
-  status: true,
-  monitored: true,
-  bookQualityProfileId: true,
-  bookQualityProfile: { select: { id: true, name: true } },
-  narrators: true,
-  durationSecs: true,
-  searchAttempts: true,
-  lastGrabbedAt: true,
-  totalSizeBytes: true,
-  offlineReady: true,
-  files: { select: { id: true, format: true } },
-} as const;
+// The scalar columns every edition response carries.
+const editionColumns = [
+  "id",
+  "kind",
+  "status",
+  "monitored",
+  "bookQualityProfileId",
+  "narrators",
+  "durationSecs",
+  "searchAttempts",
+  "lastGrabbedAt",
+  "totalSizeBytes",
+  "offlineReady",
+] as const;
 
 export const findEditionIdByKind = (bookId: number, kind: BookEditionKind) =>
-  prisma.bookEdition.findUnique({
-    where: { bookId_kind: { bookId, kind } },
-    select: { id: true },
-  });
+  db.orm.public.BookEdition.where({ bookId, kind }).select("id").first();
 
 export const findBookQualityProfile = (id: number) =>
-  prisma.bookQualityProfile.findUnique({
-    where: { id },
-    select: { id: true, kind: true },
-  });
+  db.orm.public.BookQualityProfile.whereUnique({ id })
+    .select("id", "kind")
+    .first();
 
-export const updateEdition = (
+export const updateEdition = async (
   id: number,
   data: {
     monitored?: boolean;
@@ -45,23 +42,24 @@ export const updateEdition = (
     bookQualityProfileId?: number | null;
   },
 ) =>
-  prisma.bookEdition.update({
-    where: { id },
-    data: {
-      ...(data.monitored !== undefined ? { monitored: data.monitored } : {}),
-      ...(data.status !== undefined ? { status: data.status } : {}),
-      ...(data.bookQualityProfileId !== undefined
-        ? { bookQualityProfileId: data.bookQualityProfileId }
-        : {}),
-    },
-    select: editionSelect,
-  });
+  requireRow(
+    await db.orm.public.BookEdition.whereUnique({ id })
+      .select(...editionColumns)
+      .include("bookQualityProfile", (p) => p.select("id", "name"))
+      .include("files", (f) => f.select("id", "format"))
+      .updateFirst({
+        // @updatedAt is set on every update in Prisma 7, even an empty one; Prisma 8 skips an empty update.
+        updatedAt: new Date(),
+        ...(data.monitored !== undefined ? { monitored: data.monitored } : {}),
+        ...(data.status !== undefined ? { status: data.status } : {}),
+        ...(data.bookQualityProfileId !== undefined
+          ? { bookQualityProfileId: data.bookQualityProfileId }
+          : {}),
+      }),
+  );
 
 export const bookExists = async (id: number): Promise<boolean> =>
-  !!(await prisma.libraryBook.findUnique({
-    where: { id },
-    select: { id: true },
-  }));
+  !!(await db.orm.public.LibraryBook.whereUnique({ id }).select("id").first());
 
 export async function createEdition(
   bookId: number,
@@ -71,40 +69,42 @@ export async function createEdition(
   const profile =
     opts.bookQualityProfileId ??
     (
-      await prisma.bookQualityProfile.findFirst({
-        where: { OR: [{ kind }, { kind: "both" }] },
-        select: { id: true },
-        orderBy: { kind: "asc" },
-      })
+      await db.orm.public.BookQualityProfile.where((p) =>
+        or(p.kind.eq(kind), p.kind.eq("both")),
+      )
+        .select("id")
+        .orderBy((p) => p.kind.asc())
+        .first()
     )?.id ??
     null;
 
-  return prisma.bookEdition.create({
-    data: {
+  return db.orm.public.BookEdition.select(...editionColumns)
+    .include("bookQualityProfile", (p) => p.select("id", "name"))
+    .include("files", (f) => f.select("id", "format"))
+    .create({
       bookId,
       kind,
       monitored: opts.monitored ?? true,
       bookQualityProfileId: profile,
-    },
-    select: editionSelect,
-  });
+    });
 }
 
 export const findEditionWithFiles = (bookId: number, kind: BookEditionKind) =>
-  prisma.bookEdition.findUnique({
-    where: { bookId_kind: { bookId, kind } },
-    include: { files: { orderBy: { fileName: "asc" } } },
-  });
+  db.orm.public.BookEdition.where({ bookId, kind })
+    .include("files", (f) => f.orderBy((x) => x.fileName.asc()))
+    .first();
 
 export async function deleteEditionFile(
   bookId: number,
   fileId: number,
 ): Promise<boolean> {
-  const file = await prisma.bookFile.findFirst({
-    where: { id: fileId, edition: { bookId } },
-    select: { id: true },
-  });
+  const file = await db.orm.public.BookFile.whereUnique({ id: fileId })
+    .where((f) => f.edition.some({ bookId }))
+    .select("id")
+    .first();
   if (!file) return false;
-  await prisma.bookFile.delete({ where: { id: file.id } });
+  requireRow(
+    await db.orm.public.BookFile.whereUnique({ id: file.id }).deleteFirst(),
+  );
   return true;
 }
