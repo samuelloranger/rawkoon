@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   getBookMetadataProvider,
   BookProviderUnavailableError,
@@ -33,11 +33,10 @@ export async function resolveBookProfileId(
 ): Promise<number | null> {
   if (explicit) return explicit;
   const [profiles, settings] = await Promise.all([
-    prisma.bookQualityProfile.findMany({ select: { id: true, kind: true } }),
-    prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-      select: { defaultBookQualityProfileId: true },
-    }),
+    db.orm.public.BookQualityProfile.select("id", "kind").all(),
+    db.orm.public.MediaSettings.whereUnique({ id: 1 })
+      .select("defaultBookQualityProfileId")
+      .first(),
   ]);
   const exact = profiles.find((p) => p.kind === kind);
   if (exact) return exact.id;
@@ -98,14 +97,15 @@ export async function addBookFromVolume(opts: {
     );
   }
 
-  const existing = await prisma.libraryBook.findUnique({
-    where: { googleVolumeId: volumeId },
-    select: { id: true },
-  });
+  const existing = await db.orm.public.LibraryBook.where({
+    googleVolumeId: volumeId,
+  })
+    .select("id")
+    .first();
 
-  const bookId = await prisma.$transaction(async (tx) => {
-    const created = await tx.libraryBook.upsert({
-      where: { googleVolumeId: volumeId },
+  const bookId = await db.transaction(async (tx) => {
+    const created = await tx.orm.public.LibraryBook.upsert({
+      conflictOn: ["googleVolumeId"],
       create: {
         googleVolumeId: volumeId,
         isbn13: meta.isbn13,
@@ -138,19 +138,13 @@ export async function addBookFromVolume(opts: {
     // Authors go through the join table; the trigger refreshes
     // LibraryBook.authors from role='author' rows.
     for (const name of meta.authors) {
-      const author = await tx.author.upsert({
-        where: { googleAuthorName: name },
+      const author = await tx.orm.public.Author.upsert({
+        conflictOn: ["googleAuthorName"],
         create: { googleAuthorName: name, sortName: name },
         update: {},
       });
-      await tx.bookAuthor.upsert({
-        where: {
-          authorId_bookId_role: {
-            authorId: author.id,
-            bookId: created.id,
-            role: "author",
-          },
-        },
+      await tx.orm.public.BookAuthor.upsert({
+        conflictOn: ["authorId", "bookId", "role"],
         create: { authorId: author.id, bookId: created.id, role: "author" },
         update: {},
       });
@@ -159,8 +153,8 @@ export async function addBookFromVolume(opts: {
     // A book with no editions is invisible to every worker, so always create
     // at least one.
     for (const kind of kinds) {
-      await tx.bookEdition.upsert({
-        where: { bookId_kind: { bookId: created.id, kind } },
+      await tx.orm.public.BookEdition.upsert({
+        conflictOn: ["bookId", "kind"],
         create: {
           bookId: created.id,
           kind,
@@ -223,10 +217,9 @@ export async function addBookFromMetadata(opts: {
 
   // If the book already exists (added earlier via a real Google volume or a
   // previous metadata add), reuse it rather than creating a duplicate row.
-  const byIsbn = await prisma.libraryBook.findFirst({
-    where: { isbn13 },
-    select: { id: true },
-  });
+  const byIsbn = await db.orm.public.LibraryBook.where({ isbn13 })
+    .select("id")
+    .first();
   const syntheticId = `leslibraires:${isbn13}`;
 
   const profileByKind = new Map<BookEditionKind, number | null>();
@@ -237,14 +230,13 @@ export async function addBookFromMetadata(opts: {
     );
   }
 
-  const bookId = await prisma.$transaction(async (tx) => {
+  const bookId = await db.transaction(async (tx) => {
     const book = byIsbn
-      ? await tx.libraryBook.findUniqueOrThrow({
-          where: { id: byIsbn.id },
-          select: { id: true },
-        })
-      : await tx.libraryBook.upsert({
-          where: { googleVolumeId: syntheticId },
+      ? await tx.orm.public.LibraryBook.whereUnique({ id: byIsbn.id })
+          .select("id")
+          .firstOrThrow()
+      : await tx.orm.public.LibraryBook.upsert({
+          conflictOn: ["googleVolumeId"],
           create: {
             googleVolumeId: syntheticId,
             isbn13,
@@ -263,27 +255,21 @@ export async function addBookFromMetadata(opts: {
 
     const authorName = opts.author?.trim();
     if (authorName) {
-      const author = await tx.author.upsert({
-        where: { googleAuthorName: authorName },
+      const author = await tx.orm.public.Author.upsert({
+        conflictOn: ["googleAuthorName"],
         create: { googleAuthorName: authorName, sortName: authorName },
         update: {},
       });
-      await tx.bookAuthor.upsert({
-        where: {
-          authorId_bookId_role: {
-            authorId: author.id,
-            bookId: book.id,
-            role: "author",
-          },
-        },
+      await tx.orm.public.BookAuthor.upsert({
+        conflictOn: ["authorId", "bookId", "role"],
         create: { authorId: author.id, bookId: book.id, role: "author" },
         update: {},
       });
     }
 
     for (const kind of kinds) {
-      await tx.bookEdition.upsert({
-        where: { bookId_kind: { bookId: book.id, kind } },
+      await tx.orm.public.BookEdition.upsert({
+        conflictOn: ["bookId", "kind"],
         create: {
           bookId: book.id,
           kind,
