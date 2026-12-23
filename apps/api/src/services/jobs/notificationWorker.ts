@@ -1,5 +1,6 @@
 import type { Job } from "bullmq";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import {
   sendWebPushNotification,
   type PushSubscription,
@@ -54,12 +55,11 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
   // the notification center are unaffected.
   const subscriptions = isNightTime()
     ? []
-    : await prisma.userSubscription.findMany({
-        where: { userId },
+    : await db.orm.public.UserSubscription.where({ userId })
         // Cap fan-out: stale endpoints only self-heal on a 410, so a user with
         // many dead subscriptions shouldn't balloon every job's outbound sends.
-        take: 50,
-      });
+        .limit(50)
+        .all();
   for (const sub of subscriptions) {
     try {
       let subscriptionInfo: PushSubscription;
@@ -86,7 +86,11 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
       });
 
       if (result.expired) {
-        await prisma.userSubscription.delete({ where: { id: sub.id } });
+        requireRow(
+          await db.orm.public.UserSubscription.whereUnique({
+            id: sub.id,
+          }).deleteFirst(),
+        );
         console.log(
           `Deleted expired subscription ${sub.id} for user ${userId}`,
         );
@@ -100,7 +104,7 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
   // web push; self-heals dead tokens on a 410 / BadDeviceToken / Unregistered.
   const apnsDevices = isNightTime()
     ? []
-    : await prisma.apnsDevice.findMany({ where: { userId }, take: 50 });
+    : await db.orm.public.ApnsDevice.where({ userId }).limit(50).all();
   for (const device of apnsDevices) {
     try {
       const result = await sendPushViaRelay(device.deviceToken, {
@@ -115,7 +119,11 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
         },
       });
       if (result.expired) {
-        await prisma.apnsDevice.delete({ where: { id: device.id } });
+        requireRow(
+          await db.orm.public.ApnsDevice.whereUnique({
+            id: device.id,
+          }).deleteFirst(),
+        );
         console.log(
           `Deleted expired APNs device ${device.id} for user ${userId}`,
         );
@@ -127,11 +135,13 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
 
   // Dispatch to user-configured channels (provider-agnostic — routed by
   // dispatchToChannel, which parses `config` at the boundary)
-  const channels = await prisma.notificationChannel.findMany({
-    where: { userId, enabled: true },
-    select: { id: true, type: true, label: true, config: true },
-    take: 20,
-  });
+  const channels = await db.orm.public.NotificationChannel.where({
+    userId,
+    enabled: true,
+  })
+    .select("id", "type", "label", "config")
+    .limit(20)
+    .all();
   const absoluteUrl = toAbsoluteUrl(url);
   for (const channel of channels) {
     try {
