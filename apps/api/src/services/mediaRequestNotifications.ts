@@ -185,3 +185,25 @@ async function finalizeRequestAvailable(
     { preferenceKey: "request_available" },
   );
 }
+
+/** The "your request was approved" notification to the requester. */
+export async function notifyRequestApproved(
+  requestedById: string,
+  req: { title: string; year: number | null; posterUrl: string | null },
+  id: number,
+): Promise<void> {
+  const requester = await getNotificationTarget(requestedById);
+  const locale = requester?.locale ?? null;
+  const label = requestTitleLabel(req.title, req.year);
+
+  await createAndQueueNotification(
+    requestedById,
+    notificationCopy(locale, "requestApprovedTitle"),
+    notificationCopy(locale, "requestDecidedBodyApproved", { title: label }),
+    "request_decided",
+    APP_PATHS.activityRequests,
+    { requestId: id },
+    req.posterUrl ?? undefined,
+    { preferenceKey: "request_decided" },
+  );
+}

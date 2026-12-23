@@ -313,9 +313,86 @@ const realSearchOnAdd = {
 };
 
 /** Each test file installs these before importing the service, since bun's mock.module must precede it. */
-/** Notification targets read users through the Prisma 8 client. */
+/** The request, library, profile and user reads and writes, on the Prisma 8 client. */
 function installMediaRequestClientMock() {
+  const idRow = (id: number | undefined) => {
+    if (id == null || state.mediaStatusById[id] == null) return null;
+    return {
+      id,
+      status: state.mediaStatusById[id],
+      type:
+        state.mediaTmdbStatusById[id] != null ||
+        state.episodesByMediaId[id] != null
+          ? "show"
+          : "movie",
+      tmdbStatus: state.mediaTmdbStatusById[id] ?? null,
+    };
+  };
   const { db } = fakeDb({
+    LibraryMedia: {
+      first: (q: FakeQuery) =>
+        q.eq.tmdbId != null
+          ? (state.library.find(
+              (m) => m.tmdbId === q.eq.tmdbId && m.type === q.eq.type,
+            ) ?? null)
+          : idRow(q.eq.id as number | undefined),
+      updateFirst: (_data: unknown, q: FakeQuery) => ({ id: q.eq.id }),
+      deleteFirst: (q: FakeQuery) => {
+        state.deletedLibrary.push(`media:${q.eq.id}`);
+        return { id: q.eq.id };
+      },
+    },
+    LibraryBook: {
+      first: (q: FakeQuery) =>
+        state.libraryBooks.find(
+          (b) => b.googleVolumeId === q.eq.googleVolumeId,
+        ) ?? null,
+      deleteFirst: (q: FakeQuery) => {
+        state.deletedLibrary.push(`book:${q.eq.id}`);
+        return { id: q.eq.id };
+      },
+    },
+    QualityProfile: {
+      first: (q: FakeQuery) =>
+        state.profiles.includes(q.eq.id as number) ? { id: q.eq.id } : null,
+    },
+    BookQualityProfile: {
+      first: (q: FakeQuery) =>
+        state.bookProfiles.includes(q.eq.id as number) ? { id: q.eq.id } : null,
+    },
+    MediaRequest: {
+      first: (q: FakeQuery) => state.requests.find((r) => q.matches(r)) ?? null,
+      create: (data: Req) => {
+        const row = { ...data, id: state.requests.length + 1 };
+        state.requests.push(row);
+        state.created.push(row);
+        return row;
+      },
+      updateFirst: (data: Partial<Req>, q: FakeQuery) => {
+        const row = state.requests.find((r) => q.matches(r));
+        if (row) Object.assign(row, data);
+        return row ?? null;
+      },
+      updateAll: (data: Partial<Req>, q: FakeQuery) => {
+        const rows = state.requests.filter((r) => q.matches(r));
+        for (const r of rows) Object.assign(r, data);
+        return rows;
+      },
+      deleteAll: (q: FakeQuery) => {
+        state.beforeDeleteMany?.();
+        if (q.eq.libraryMediaId != null || q.eq.libraryBookId != null)
+          state.deletedLibrary.push("requests");
+        const rows = state.requests.filter((r) => q.matches(r));
+        state.requests = state.requests.filter((r) => !rows.includes(r));
+        return rows;
+      },
+    },
+    BookEdition: {
+      first: (q: FakeQuery) =>
+        state.bookEditionStatusByBookId[q.eq.bookId as number] === q.eq.status
+          ? { id: q.eq.bookId }
+          : null,
+    },
     User: {
       all: (q: FakeQuery) =>
         state.admins
@@ -333,7 +410,21 @@ function installMediaRequestClientMock() {
         notificationPreferences: null,
       }),
     },
+    MediaSettings: {
+      first: () => ({
+        defaultMovieQualityProfileId: state.defaultProfiles.movie,
+        defaultShowQualityProfileId: state.defaultProfiles.show,
+        ...state.settingsExtra,
+      }),
+    },
   });
+  // The Prisma 7 array transaction marked itself after its writes; keep that marker.
+  const transact = db.transaction;
+  db.transaction = async (fn: (tx: unknown) => Promise<unknown>) => {
+    const result = await transact(fn);
+    state.deletedLibrary.push("transaction");
+    return result;
+  };
   mock.module("@rawkoon/api/db/client", () => ({ db }));
 }
 
