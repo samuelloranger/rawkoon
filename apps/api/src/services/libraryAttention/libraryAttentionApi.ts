@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { LIBRARY_ATTENTION_MAX_ITEMS } from "@rawkoon/api/constants/libraryGrab";
 import type { LibraryAttentionKind } from "@rawkoon/shared/types";
 import {
@@ -6,8 +7,12 @@ import {
   type LibraryAttentionScopeType,
 } from "@rawkoon/api/services/libraryAttention/libraryAttentionTypes";
 
-export function countOpenLibraryAttention(): Promise<number> {
-  return prisma.libraryAttentionAlert.count({ where: { status: "open" } });
+export async function countOpenLibraryAttention(): Promise<number> {
+  return (
+    await db.orm.public.LibraryAttentionAlert.where({
+      status: "open",
+    }).aggregate((a) => ({ n: a.count() }))
+  ).n;
 }
 
 export async function listOpenLibraryAttentionForApi(): Promise<{
@@ -29,15 +34,14 @@ export async function listOpenLibraryAttentionForApi(): Promise<{
     updated_at: string;
   }>;
 }> {
-  const rows = await prisma.libraryAttentionAlert.findMany({
-    where: { status: "open" },
-    include: {
-      media: { select: { title: true, type: true } },
-      episode: { select: { season: true, episode: true } },
-    },
-    orderBy: { updatedAt: "desc" },
-    take: 200,
-  });
+  const rows = await db.orm.public.LibraryAttentionAlert.where({
+    status: "open",
+  })
+    .include("media", (m) => m.select("title", "type"))
+    .include("episode", (e) => e.select("season", "episode"))
+    .orderBy((r) => r.updatedAt.desc())
+    .limit(200)
+    .all();
 
   const items = rows
     .map((r) => {
@@ -81,17 +85,19 @@ export async function listOpenLibraryAttentionForApi(): Promise<{
 export async function dismissLibraryAttentionAlert(
   alertId: number,
 ): Promise<boolean> {
-  const row = await prisma.libraryAttentionAlert.findUnique({
-    where: { id: alertId },
-    select: { id: true, status: true },
-  });
+  const row = await db.orm.public.LibraryAttentionAlert.whereUnique({
+    id: alertId,
+  })
+    .select("id", "status")
+    .first();
   if (!row || row.status !== "open") return false;
-  await prisma.libraryAttentionAlert.update({
-    where: { id: alertId },
-    data: {
+  requireRow(
+    await db.orm.public.LibraryAttentionAlert.whereUnique({
+      id: alertId,
+    }).updateFirst({
       status: "dismissed",
       dismissedAt: new Date(),
-    },
-  });
+    }),
+  );
   return true;
 }

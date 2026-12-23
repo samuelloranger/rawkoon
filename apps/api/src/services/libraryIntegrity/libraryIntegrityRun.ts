@@ -1,6 +1,6 @@
-import type { Prisma } from "@prisma/client";
 import type { LibraryHealthIssue, LibraryHealthSummary } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import type { Json } from "@rawkoon/api/db/types";
 import { collectLibraryIntegrityIssues } from "@rawkoon/api/services/libraryIntegrity/libraryIntegrityCollectors";
 import {
   libraryHealthEmptySummary,
@@ -15,17 +15,22 @@ const MAX_LIBRARY_HEALTH_LOG_ROWS = 200;
 let integrityCheckRunning = false;
 
 async function pruneOldLibraryHealthLogs(): Promise<void> {
-  const total = await prisma.libraryHealthLog.count();
+  const total = (
+    await db.orm.public.LibraryHealthLog.aggregate((a) => ({ n: a.count() }))
+  ).n;
   if (total <= MAX_LIBRARY_HEALTH_LOG_ROWS) return;
   const deleteCount = total - MAX_LIBRARY_HEALTH_LOG_ROWS;
-  const stale = await prisma.libraryHealthLog.findMany({
-    orderBy: { startedAt: "asc" },
-    take: deleteCount,
-    select: { id: true },
-  });
+  const stale = await db.orm.public.LibraryHealthLog.orderBy((r) =>
+    r.startedAt.asc(),
+  )
+    .limit(deleteCount)
+    .select("id")
+    .all();
   const ids = stale.map((s) => s.id);
   if (ids.length === 0) return;
-  await prisma.libraryHealthLog.deleteMany({ where: { id: { in: ids } } });
+  await db.orm.public.LibraryHealthLog.where((r) =>
+    r.id.in(ids),
+  ).deleteAndCount();
 }
 
 async function persistLibraryRun(data: {
@@ -39,18 +44,16 @@ async function persistLibraryRun(data: {
   warnings: string[];
   error: string | null;
 }): Promise<void> {
-  await prisma.libraryHealthLog.create({
-    data: {
-      status: data.status,
-      trigger: data.trigger,
-      startedAt: data.startedAt,
-      completedAt: data.completedAt,
-      durationMs: data.durationMs,
-      summary: data.summary as unknown as Prisma.InputJsonValue,
-      issues: data.issues as unknown as Prisma.InputJsonValue,
-      warnings: data.warnings,
-      error: data.error,
-    },
+  await db.orm.public.LibraryHealthLog.create({
+    status: data.status,
+    trigger: data.trigger,
+    startedAt: data.startedAt,
+    completedAt: data.completedAt,
+    durationMs: data.durationMs,
+    summary: data.summary as unknown as Json,
+    issues: data.issues as unknown as Json,
+    warnings: data.warnings,
+    error: data.error,
   });
   await pruneOldLibraryHealthLogs();
 }

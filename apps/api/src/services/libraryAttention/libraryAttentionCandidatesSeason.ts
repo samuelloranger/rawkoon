@@ -1,11 +1,8 @@
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { LIBRARY_ATTENTION_WARN_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
-import {
-  APP_DISPLAY_TIMEZONE,
-  localDateYmd,
-  toUtcMidnightDate,
-} from "@rawkoon/shared/utils/date";
+import { APP_DISPLAY_TIMEZONE, localDateYmd } from "@rawkoon/shared/utils/date";
 import type { AttentionCandidate } from "@rawkoon/api/services/libraryAttention/libraryAttentionTypes";
 
 /** Season named by a release (pack or single episode), or null. */
@@ -14,26 +11,6 @@ export function inferSeasonFromReleaseTitle(title: string): number | null {
 }
 
 type SeasonKey = { mediaId: number; season: number };
-
-/** Extra predicate that the whole monitored season must satisfy to group as a pack. */
-function packMemberFilter(kind: "grab_skipped" | "auto_grab_stalled") {
-  if (kind === "grab_skipped") return { status: "skipped" };
-
-  const nowMinusGrace = new Date(Date.now() - 60 * 60 * 1000);
-  const cutoff = toUtcMidnightDate(
-    localDateYmd(APP_DISPLAY_TIMEZONE, nowMinusGrace),
-  );
-  return {
-    status: "wanted",
-    airDate: { lte: cutoff },
-    files: { none: {} },
-    // Match the auto_grab_stalled candidate query (this scope's only caller):
-    // stalled = attempts at/over the warn threshold with no upper bound, so a
-    // season with some cron-exhausted episodes still groups as one pack alert
-    // instead of fragmenting into per-episode alerts.
-    searchAttempts: { gte: LIBRARY_ATTENTION_WARN_ATTEMPTS },
-  };
-}
 
 /**
  * A season is "pack scope" when every monitored episode in it matches the
@@ -51,27 +28,53 @@ export async function resolveSeasonPackScopes(
   );
   if (pending.length === 0) return cache;
 
-  const scope = {
-    OR: pending.map((s) => ({ mediaId: s.mediaId, season: s.season })),
-  };
+  // Counted per season: one query for every monitored episode in scope, and one
+  // for the episodes that satisfy the kind's pack predicate.
+  const inScope = () =>
+    db.orm.public.LibraryEpisode.where({ monitored: true }).where((e) =>
+      or(
+        ...pending.map((s) =>
+          and(e.mediaId.eq(s.mediaId), e.season.eq(s.season)),
+        ),
+      ),
+    );
   const [totals, matching] = await Promise.all([
-    prisma.libraryEpisode.groupBy({
-      by: ["mediaId", "season"],
-      where: { ...scope, monitored: true },
-      _count: { _all: true },
-    }),
-    prisma.libraryEpisode.groupBy({
-      by: ["mediaId", "season"],
-      where: { ...scope, monitored: true, ...packMemberFilter(kind) },
-      _count: { _all: true },
-    }),
+    inScope()
+      .groupBy("mediaId", "season")
+      .aggregate((a) => ({ n: a.count() })),
+    inScope()
+      .with((q) =>
+        kind === "grab_skipped"
+          ? q.where({ status: "skipped" })
+          : q
+              .where({ status: "wanted" })
+              // airDate is a @db.Date column, so the cutoff is its local calendar day.
+              .where((e) =>
+                e.airDate.lte(
+                  localDateYmd(
+                    APP_DISPLAY_TIMEZONE,
+                    new Date(Date.now() - 60 * 60 * 1000),
+                  ),
+                ),
+              )
+              .where((e) => e.files.none())
+              // Match the auto_grab_stalled candidate query (this scope's only caller):
+              // stalled = attempts at/over the warn threshold with no upper bound, so a
+              // season with some cron-exhausted episodes still groups as one pack alert
+              // instead of fragmenting into per-episode alerts.
+              .where((e) =>
+                e.searchAttempts.gte(LIBRARY_ATTENTION_WARN_ATTEMPTS),
+              ),
+      )
+      .groupBy("mediaId", "season")
+      .aggregate((a) => ({ n: a.count() })),
   ]);
 
   const matchedCounts = new Map(
-    matching.map((r) => [`${r.mediaId}:${r.season}`, r._count._all]),
+    matching.map((r) => [`${r.mediaId}:${r.season}`, r.n]),
   );
   const totalCounts = new Map(
-    totals.map((r) => [`${r.mediaId}:${r.season}`, r._count._all]),
+    totals.map((r) => [`${r.mediaId}:${r.season}`, r.n]),
   );
 
   for (const s of pending) {

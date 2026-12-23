@@ -1,13 +1,13 @@
 import { describe, it, expect, afterEach, beforeEach, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
-const createCall = mock<
-  (args: { data: Record<string, unknown> }) => Promise<unknown>
->(async () => ({}));
+const createCall = mock(async (_data: Record<string, unknown>) => ({}));
 let integration: { enabled: boolean; config: unknown } | null = null;
 let blocklisted: string[] = [];
+const { db } = fakeDb({ AiCall: { create: createCall } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    aiCall: { create: createCall },
     grabBlocklist: {
       findMany: async () =>
         blocklisted.map((releaseTitle) => ({ releaseTitle })),
@@ -290,7 +290,7 @@ describe("pickBookCandidate", () => {
   it("records the ledger context", async () => {
     reply('{"release_key":"r1","reasoning":"right tome"}');
     await pickBookCandidate(edition, releases, "manual_search", describe_);
-    const row = createCall.mock.calls[0]![0].data;
+    const row = createCall.mock.calls[0]![0];
     expect(row.feature).toBe("book_release_pick");
     expect(row.trigger).toBe("manual_search");
     expect(row.bookEditionId).toBe(42);

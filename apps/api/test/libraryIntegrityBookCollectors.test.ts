@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
+import { fakeDb } from "./mocks/prisma8";
 
 // The health page is the only place that tells an admin a book is downloaded
 // but unreadable. Two behaviours matter: an edition marked downloaded with no
@@ -13,7 +14,7 @@ const state: {
     id: number;
     kind: string;
     book: { id: number; title: string };
-    _count: { files: number };
+    files: number;
   }>;
   files: Array<{
     id: number;
@@ -32,30 +33,24 @@ const state: {
   fileQueries: 0,
 };
 
-/** Paged collectors stop on an empty page; serve the rows once, then nothing. */
-function pageOnce<T>(rows: T[], args: { cursor?: unknown }): Promise<T[]> {
-  return Promise.resolve(args.cursor ? [] : rows);
-}
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: {
-      findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
-    },
-    bookEdition: {
-      findMany: (args: { cursor?: unknown }) => {
-        state.editionQueries += 1;
-        return pageOnce(state.editions, args);
-      },
-    },
-    bookFile: {
-      findMany: (args: { cursor?: unknown }) => {
-        state.fileQueries += 1;
-        return pageOnce(state.files, args);
-      },
+// Paged collectors stop on an empty page; serve the rows on the first query only.
+const { db } = fakeDb({
+  AppSettings: { first: () => ({ booksEnabled: state.booksEnabled }) },
+  BookEdition: {
+    all: () => {
+      state.editionQueries += 1;
+      return state.editionQueries === 1 ? state.editions : [];
     },
   },
-}));
+  BookFile: {
+    all: () => {
+      state.fileQueries += 1;
+      return state.fileQueries === 1 ? state.files : [];
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 function installIntegrityFsMock() {
   mock.module("node:fs/promises", () => ({
@@ -84,13 +79,13 @@ describe("collectDownloadedBookEditionsWithoutFiles", () => {
         id: 11,
         kind: "ebook",
         book: { id: 7, title: "La voisine" },
-        _count: { files: 0 },
+        files: 0,
       },
       {
         id: 12,
         kind: "audiobook",
         book: { id: 7, title: "La voisine" },
-        _count: { files: 2 },
+        files: 2,
       },
     ];
   });

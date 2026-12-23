@@ -1,26 +1,25 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
-import { nowUtc } from "@rawkoon/api/utils";
+import { db } from "@rawkoon/api/db/client";
+import type { Json } from "@rawkoon/api/db/types";
 
 export function findIntegrationRow(
   type: string,
   options: { enabledOnly?: boolean } = {},
 ) {
-  return prisma.integration.findFirst({
-    where: { type, ...(options.enabledOnly ? { enabled: true } : {}) },
-  });
+  return db.orm.public.Integration.where({ type })
+    .with((q) => options.enabledOnly === true && q.where({ enabled: true }))
+    .first();
 }
 
 export function upsertIntegrationRow(input: {
   type: string;
   enabled: boolean;
-  config: Prisma.InputJsonValue;
+  config: Json;
 }) {
-  const now = nowUtc();
+  const now = new Date();
   const { type, enabled, config } = input;
-  return prisma.integration.upsert({
-    where: { type },
-    update: { enabled, config, updatedAt: now },
+  return db.orm.public.Integration.upsert({
     create: { type, enabled, config, createdAt: now, updatedAt: now },
+    update: { enabled, config, updatedAt: now },
+    conflictOn: ["type"],
   });
 }

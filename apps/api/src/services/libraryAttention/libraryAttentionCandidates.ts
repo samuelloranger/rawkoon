@@ -1,5 +1,6 @@
 import { REPLACED_FAIL_REASON } from "@rawkoon/api/services/replacedDownload";
-import { prisma } from "@rawkoon/api/db";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
 import {
   LIBRARY_ATTENTION_ISSUE_LOOKBACK_DAYS,
   LIBRARY_ATTENTION_MAX_ITEMS,
@@ -113,26 +114,6 @@ function dhScopeFromRow(dh: DhRow): {
   return null;
 }
 
-const dhInclude = {
-  media: {
-    select: {
-      id: true,
-      title: true,
-      type: true,
-      status: true,
-    },
-  },
-  episode: {
-    select: {
-      id: true,
-      season: true,
-      episode: true,
-      status: true,
-      media: { select: { id: true, title: true, type: true, status: true } },
-    },
-  },
-} as const;
-
 export async function buildAttentionCandidates(): Promise<
   AttentionCandidate[]
 > {
@@ -152,93 +133,75 @@ export async function buildAttentionCandidates(): Promise<
     stalledMovies,
     stalledEpisodes,
   ] = await Promise.all([
-    prisma.downloadHistory.findMany({
-      where: {
-        failed: true,
-        grabbedAt: { gte: issueCutoff },
-        // A row stopped on purpose by a replace is not a failure.
-        OR: [
-          { failReason: null },
-          { failReason: { not: REPLACED_FAIL_REASON } },
-        ],
-      },
-      orderBy: { grabbedAt: "desc" },
-      take: LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE,
-      include: dhInclude,
-    }),
-    prisma.downloadHistory.findMany({
-      where: {
-        failed: false,
-        postProcessError: { not: null },
-        NOT: { postProcessError: "" },
-        grabbedAt: { gte: issueCutoff },
-      },
-      orderBy: { grabbedAt: "desc" },
-      take: LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE,
-      include: dhInclude,
-    }),
-    prisma.downloadHistory.findMany({
-      where: {
-        completedAt: null,
-        failed: false,
-        grabbedAt: { lt: staleCutoff },
-      },
-      orderBy: { grabbedAt: "asc" },
-      take: LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE,
-      include: dhInclude,
-    }),
-    prisma.libraryMedia.findMany({
-      where: { type: "movie", status: "skipped", monitored: true },
-      select: {
-        id: true,
-        title: true,
-        type: true,
-        searchAttempts: true,
-        status: true,
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE,
-    }),
-    prisma.libraryEpisode.findMany({
-      where: {
-        status: "skipped",
-        monitored: true,
-        media: { monitored: true },
-      },
-      include: {
-        media: { select: { id: true, title: true, type: true, status: true } },
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE,
-    }),
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        status: "wanted",
-        monitored: true,
-        searchAttempts: { gte: LIBRARY_ATTENTION_WARN_ATTEMPTS },
-        files: { none: {} },
-      },
-      select: {
-        id: true,
-        title: true,
-        type: true,
-        searchAttempts: true,
-        status: true,
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE,
-    }),
-    prisma.libraryEpisode.findMany({
-      where: {
-        status: "wanted",
-        monitored: true,
-        searchAttempts: { gte: LIBRARY_ATTENTION_WARN_ATTEMPTS },
-        files: { none: {} },
-        media: { type: "show", monitored: true },
-      },
-      include: {
-        media: { select: { id: true, title: true, type: true, status: true } },
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE,
-    }),
+    db.orm.public.DownloadHistory.where({ failed: true })
+      .where((d) => d.grabbedAt.gte(issueCutoff))
+      // A row stopped on purpose by a replace is not a failure.
+      .where((d) =>
+        or(d.failReason.isNull(), d.failReason.neq(REPLACED_FAIL_REASON)),
+      )
+      .orderBy((d) => d.grabbedAt.desc())
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
+      .include("media", (m) => m.select("id", "title", "type", "status"))
+      .include("episode", (e) =>
+        e
+          .select("id", "season", "episode", "status")
+          .include("media", (m) => m.select("id", "title", "type", "status")),
+      )
+      .all(),
+    db.orm.public.DownloadHistory.where({ failed: false })
+      .where((d) => d.postProcessError.isNotNull())
+      .where((d) => d.postProcessError.neq(""))
+      .where((d) => d.grabbedAt.gte(issueCutoff))
+      .orderBy((d) => d.grabbedAt.desc())
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
+      .include("media", (m) => m.select("id", "title", "type", "status"))
+      .include("episode", (e) =>
+        e
+          .select("id", "season", "episode", "status")
+          .include("media", (m) => m.select("id", "title", "type", "status")),
+      )
+      .all(),
+    db.orm.public.DownloadHistory.where({ completedAt: null, failed: false })
+      .where((d) => d.grabbedAt.lt(staleCutoff))
+      .orderBy((d) => d.grabbedAt.asc())
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
+      .include("media", (m) => m.select("id", "title", "type", "status"))
+      .include("episode", (e) =>
+        e
+          .select("id", "season", "episode", "status")
+          .include("media", (m) => m.select("id", "title", "type", "status")),
+      )
+      .all(),
+    db.orm.public.LibraryMedia.where({
+      type: "movie",
+      status: "skipped",
+      monitored: true,
+    })
+      .select("id", "title", "type", "searchAttempts", "status")
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE)
+      .all(),
+    db.orm.public.LibraryEpisode.where({ status: "skipped", monitored: true })
+      .where((e) => e.media.some({ monitored: true }))
+      .include("media", (m) => m.select("id", "title", "type", "status"))
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE)
+      .all(),
+    db.orm.public.LibraryMedia.where({
+      type: "movie",
+      status: "wanted",
+      monitored: true,
+    })
+      .where((m) => m.searchAttempts.gte(LIBRARY_ATTENTION_WARN_ATTEMPTS))
+      .where((m) => m.files.none())
+      .select("id", "title", "type", "searchAttempts", "status")
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE)
+      .all(),
+    db.orm.public.LibraryEpisode.where({ status: "wanted", monitored: true })
+      .where((e) => e.searchAttempts.gte(LIBRARY_ATTENTION_WARN_ATTEMPTS))
+      .where((e) => e.files.none())
+      .where((e) => e.media.some({ type: "show", monitored: true }))
+      .include("media", (m) => m.select("id", "title", "type", "status"))
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE)
+      .all(),
   ]);
 
   const packCache = new Map<string, boolean>();
@@ -304,15 +267,22 @@ export async function buildAttentionCandidates(): Promise<
   }
 
   await pushEpisodePackOrIndividuals(
-    skippedEpisodes.map((ep) => ({
-      id: ep.id,
-      mediaId: ep.mediaId,
-      season: ep.season,
-      episode: ep.episode,
-      searchAttempts: ep.searchAttempts,
-      status: ep.status,
-      media: ep.media,
-    })),
+    // media is required and the some() filter guarantees a row; the check only narrows the type.
+    skippedEpisodes.flatMap((ep) =>
+      ep.media
+        ? [
+            {
+              id: ep.id,
+              mediaId: ep.mediaId,
+              season: ep.season,
+              episode: ep.episode,
+              searchAttempts: ep.searchAttempts,
+              status: ep.status,
+              media: ep.media,
+            },
+          ]
+        : [],
+    ),
     "grab_skipped",
     packCache,
     out,
@@ -337,15 +307,22 @@ export async function buildAttentionCandidates(): Promise<
   }
 
   await pushEpisodePackOrIndividuals(
-    stalledEpisodes.map((ep) => ({
-      id: ep.id,
-      mediaId: ep.mediaId,
-      season: ep.season,
-      episode: ep.episode,
-      searchAttempts: ep.searchAttempts,
-      status: ep.status,
-      media: ep.media,
-    })),
+    // media is required and the some() filter guarantees a row; the check only narrows the type.
+    stalledEpisodes.flatMap((ep) =>
+      ep.media
+        ? [
+            {
+              id: ep.id,
+              mediaId: ep.mediaId,
+              season: ep.season,
+              episode: ep.episode,
+              searchAttempts: ep.searchAttempts,
+              status: ep.status,
+              media: ep.media,
+            },
+          ]
+        : [],
+    ),
     "auto_grab_stalled",
     packCache,
     out,

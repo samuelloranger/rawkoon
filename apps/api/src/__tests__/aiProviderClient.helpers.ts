@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, mock } from "bun:test";
+import { fakeDb } from "../../test/mocks/prisma8";
 
-export const createCall = mock<
-  (args: { data: Record<string, unknown> }) => Promise<unknown>
->(async () => ({}));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { aiCall: { create: createCall } },
-}));
+export const createCall = mock(async (_data: Record<string, unknown>) => ({}));
+const { db } = fakeDb({ AiCall: { create: createCall } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const { validateAiPick, pickReleaseWithAi: pickReleaseWithAiCtx } =
   await import("@rawkoon/api/services/aiProvider/client");
@@ -18,7 +17,7 @@ export const pickReleaseWithAi = (
   r: Parameters<typeof pickReleaseWithAiCtx>[2],
 ) => pickReleaseWithAiCtx(c, m, r, ctx);
 
-export const rows = () => createCall.mock.calls.map((c) => c[0].data);
+export const rows = () => createCall.mock.calls.map((c) => c[0]);
 
 export const candidates = [
   { key: "guid-a", title: "A", size_bytes: null, seeders: null, score: 100 },

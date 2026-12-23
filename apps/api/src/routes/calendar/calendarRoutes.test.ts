@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 type UserRow = {
   id: string;
@@ -7,36 +8,23 @@ type UserRow = {
 };
 let users: UserRow[] = [];
 
-const findUnique = mock(
-  async (args: { where: { id?: string; calendarToken?: string } }) => {
-    const { id, calendarToken } = args.where;
-    return (
-      users.find((u) =>
-        id !== undefined ? u.id === id : u.calendarToken === calendarToken,
-      ) ?? null
-    );
+const { db } = fakeDb({
+  User: {
+    first: (q: FakeQuery) => users.find((u) => q.matches(u)) ?? null,
+    updateAll: (data: { calendarToken: string }, q: FakeQuery) => {
+      const user = users.find((u) => q.matches(u));
+      if (user) user.calendarToken = data.calendarToken;
+      return user ? 1 : 0;
+    },
+    updateFirst: (data: { calendarToken: string }, q: FakeQuery) => {
+      const user = users.find((u) => q.matches(u));
+      if (!user) return null;
+      user.calendarToken = data.calendarToken;
+      return user;
+    },
   },
-);
-const updateMany = mock(
-  async (args: {
-    where: { id: string; calendarToken: null };
-    data: { calendarToken: string };
-  }) => {
-    const user = users.find(
-      (u) => u.id === args.where.id && u.calendarToken === null,
-    );
-    if (user) user.calendarToken = args.data.calendarToken;
-    return { count: user ? 1 : 0 };
-  },
-);
-const update = mock(
-  async (args: { where: { id: string }; data: { calendarToken: string } }) => {
-    const user = users.find((u) => u.id === args.where.id);
-    if (!user) throw new Error("not found");
-    user.calendarToken = args.data.calendarToken;
-    return user;
-  },
-);
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 const movieFindMany = mock(async () => [
   {
     id: 9,
@@ -51,7 +39,6 @@ const movieFindMany = mock(async () => [
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    user: { findUnique, updateMany, update },
     libraryEpisode: { findMany: async () => [] },
     libraryMedia: { findMany: movieFindMany },
   },

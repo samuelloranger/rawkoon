@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { libraryKey } from "@rawkoon/api/services/medias/tmdbLibraryLookup";
 import type { DashboardUpcomingItem } from "@rawkoon/api/types/dashboardUpcoming";
 import { toIsoDate } from "@rawkoon/api/utils/dashboard/tmdbUpcoming";
@@ -89,41 +89,30 @@ export const collectLibraryUpcoming = async (
   const fromDate = new Date(`${fromDateIso}T00:00:00.000Z`);
   const toDate = new Date(`${toDateIso}T23:59:59.999Z`);
 
+  // airDate is a @db.Date column: it reads and filters as "YYYY-MM-DD", so the
+  // ISO bounds compare the same days the UTC midnight and end-of-day Dates did.
   const [episodes, movies] = await Promise.all([
-    prisma.libraryEpisode.findMany({
-      where: {
-        airDate: { gte: fromDate, lte: toDate },
-        monitored: true,
-        media: { type: "show", monitored: true },
-      },
-      orderBy: { airDate: "asc" },
-      include: {
-        media: {
-          select: {
-            tmdbId: true,
-            id: true,
-            title: true,
-            posterUrl: true,
-            overview: true,
-          },
-        },
-      },
-    }),
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        monitored: true,
-        digitalReleaseDate: { gte: fromDate, lte: toDate },
-      },
-      select: {
-        tmdbId: true,
-        id: true,
-        title: true,
-        posterUrl: true,
-        overview: true,
-        digitalReleaseDate: true,
-      },
-    }),
+    db.orm.public.LibraryEpisode.where((e) => e.airDate.gte(fromDateIso))
+      .where((e) => e.airDate.lte(toDateIso))
+      .where({ monitored: true })
+      .where((e) => e.media.some({ type: "show", monitored: true }))
+      .orderBy((e) => e.airDate.asc())
+      .include("media", (m) =>
+        m.select("tmdbId", "id", "title", "posterUrl", "overview"),
+      )
+      .all(),
+    db.orm.public.LibraryMedia.where({ type: "movie", monitored: true })
+      .where((m) => m.digitalReleaseDate.gte(fromDate))
+      .where((m) => m.digitalReleaseDate.lte(toDate))
+      .select(
+        "tmdbId",
+        "id",
+        "title",
+        "posterUrl",
+        "overview",
+        "digitalReleaseDate",
+      )
+      .all(),
   ]);
 
   const byMediaDate = new Map<
@@ -134,8 +123,9 @@ export const collectLibraryUpcoming = async (
     }
   >();
   for (const ep of episodes) {
-    if (!ep.airDate) continue;
-    const releaseDateIso = toIsoDate(ep.airDate);
+    // media is required and the query's some() filter guarantees a row; the check only narrows the type.
+    if (!ep.airDate || !ep.media) continue;
+    const releaseDateIso = ep.airDate;
     const groupKey = `${ep.mediaId}:${releaseDateIso}`;
     const existing = byMediaDate.get(groupKey);
     if (existing) {
@@ -215,10 +205,11 @@ export const attachLibraryIds = async (
 
   if (tmdbIds.length === 0) return items;
 
-  const libraryRows = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: tmdbIds } },
-    select: { id: true, tmdbId: true, type: true },
-  });
+  const libraryRows = await db.orm.public.LibraryMedia.where((m) =>
+    m.tmdbId.in(tmdbIds),
+  )
+    .select("id", "tmdbId", "type")
+    .all();
   const libraryIdByKey = new Map(
     libraryRows.map((row) => [
       libraryKey(row.tmdbId, row.type === "movie" ? "movie" : "show"),

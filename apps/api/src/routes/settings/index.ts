@@ -12,9 +12,9 @@ import {
 } from "@rawkoon/api/services/settings/appSettings";
 import { normalizeTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
 
-import type { AppSettings } from "@prisma/client";
+import type { Models, Scalars } from "@rawkoon/api/db/types";
 
-function mapSettings(row: AppSettings) {
+function mapSettings(row: Scalars<Models.public_AppSettings>) {
   return {
     country_code: normalizeTmdbRegion(row.countryCode),
     upcoming_window_months: row.upcomingWindowMonths,
