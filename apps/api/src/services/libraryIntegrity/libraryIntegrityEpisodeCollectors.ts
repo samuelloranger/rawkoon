@@ -1,5 +1,5 @@
 import type { LibraryHealthIssue } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   getLibraryTmdbApiKey,
   tmdbApiFetch,
@@ -42,27 +42,18 @@ export async function collectEpisodeNumberMismatches(
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const shows = await prisma.libraryMedia.findMany({
-      take: SHOW_TMDB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { type: "show" },
-      select: {
-        id: true,
-        tmdbId: true,
-        title: true,
-        episodes: {
-          select: {
-            id: true,
-            season: true,
-            episode: true,
-            tmdbEpisodeId: true,
-            files: { select: { durationSecs: true } },
-          },
-          orderBy: [{ season: "asc" }, { episode: "asc" }],
-        },
-      },
-      orderBy: { id: "asc" },
-    });
+    const shows = await db.orm.public.LibraryMedia.where({ type: "show" })
+      .select("id", "tmdbId", "title")
+      .include("episodes", (e) =>
+        e
+          .select("id", "season", "episode", "tmdbEpisodeId")
+          .include("files", (f) => f.select("durationSecs"))
+          .orderBy([(x) => x.season.asc(), (x) => x.episode.asc()]),
+      )
+      .orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .limit(SHOW_TMDB_PAGE_SIZE)
+      .all();
 
     if (shows.length === 0) break;
 

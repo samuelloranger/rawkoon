@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import type { LibraryHealthIssue } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
 import { collectEpisodeNumberMismatches } from "@rawkoon/api/services/libraryIntegrity/libraryIntegrityEpisodeCollectors";
 
 const STALE_TMDB_STATUS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -23,24 +24,20 @@ async function collectDownloadedMediaWithoutFiles(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.libraryMedia.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { status: "downloaded" },
-      select: {
-        id: true,
-        tmdbId: true,
-        type: true,
-        title: true,
-        _count: { select: { files: true } },
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db.orm.public.LibraryMedia.where({
+      status: "downloaded",
+    })
+      .select("id", "tmdbId", "type", "title")
+      .include("files", (f) => f.count())
+      .orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .limit(DB_PAGE_SIZE)
+      .all();
 
     if (rows.length === 0) break;
 
     for (const row of rows) {
-      if (row._count.files === 0) {
+      if (row.files === 0) {
         issues.push({
           kind: "downloaded_media_without_files",
           media_id: row.id,
@@ -65,25 +62,22 @@ async function collectDownloadedEpisodesWithoutFiles(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.libraryEpisode.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { status: "downloaded" },
-      select: {
-        id: true,
-        season: true,
-        episode: true,
-        tmdbEpisodeId: true,
-        media: { select: { id: true, tmdbId: true, title: true } },
-        _count: { select: { files: true } },
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db.orm.public.LibraryEpisode.where({
+      status: "downloaded",
+    })
+      .select("id", "season", "episode", "tmdbEpisodeId")
+      .include("media", (m) => m.select("id", "tmdbId", "title"))
+      .include("files", (f) => f.count())
+      .orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .limit(DB_PAGE_SIZE)
+      .all();
 
     if (rows.length === 0) break;
 
+    // media is required and never null; the check only narrows the type.
     for (const row of rows) {
-      if (row._count.files === 0) {
+      if (row.files === 0 && row.media) {
         issues.push({
           kind: "downloaded_episode_without_files",
           media_id: row.media.id,
@@ -110,24 +104,15 @@ async function collectMissingFilePaths(): Promise<LibraryHealthIssue[]> {
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const files = await prisma.mediaFile.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      select: {
-        id: true,
-        filePath: true,
-        media: { select: { id: true, tmdbId: true, title: true, type: true } },
-        episode: {
-          select: {
-            id: true,
-            season: true,
-            episode: true,
-            tmdbEpisodeId: true,
-          },
-        },
-      },
-      orderBy: { id: "asc" },
-    });
+    const files = await db.orm.public.MediaFile.select("id", "filePath")
+      .include("media", (m) => m.select("id", "tmdbId", "title", "type"))
+      .include("episode", (e) =>
+        e.select("id", "season", "episode", "tmdbEpisodeId"),
+      )
+      .orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .limit(DB_PAGE_SIZE)
+      .all();
 
     if (files.length === 0) break;
 
@@ -171,26 +156,25 @@ async function collectStaleTmdbStatuses(): Promise<LibraryHealthIssue[]> {
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.libraryMedia.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: {
-        type: "show",
-        OR: [
-          { tmdbStatusRefreshedAt: null },
-          { tmdbStatusRefreshedAt: { lt: cutoff } },
-        ],
-      },
-      select: {
-        id: true,
-        tmdbId: true,
-        title: true,
-        type: true,
-        tmdbStatus: true,
-        tmdbStatusRefreshedAt: true,
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db.orm.public.LibraryMedia.where({ type: "show" })
+      .where((r) =>
+        or(
+          r.tmdbStatusRefreshedAt.isNull(),
+          r.tmdbStatusRefreshedAt.lt(cutoff),
+        ),
+      )
+      .select(
+        "id",
+        "tmdbId",
+        "title",
+        "type",
+        "tmdbStatus",
+        "tmdbStatusRefreshedAt",
+      )
+      .orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .limit(DB_PAGE_SIZE)
+      .all();
 
     if (rows.length === 0) break;
 
@@ -220,10 +204,9 @@ async function collectStaleTmdbStatuses(): Promise<LibraryHealthIssue[]> {
  * pages for.
  */
 async function booksEnabled(): Promise<boolean> {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
+  const settings = await db.orm.public.AppSettings.whereUnique({ id: 1 })
+    .select("booksEnabled")
+    .first();
   return settings?.booksEnabled === true;
 }
 
@@ -241,23 +224,20 @@ export async function collectDownloadedBookEditionsWithoutFiles(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.bookEdition.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { status: "downloaded" },
-      select: {
-        id: true,
-        kind: true,
-        book: { select: { id: true, title: true } },
-        _count: { select: { files: true } },
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db.orm.public.BookEdition.where({ status: "downloaded" })
+      .select("id", "kind")
+      .include("book", (b) => b.select("id", "title"))
+      .include("files", (f) => f.count())
+      .orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .limit(DB_PAGE_SIZE)
+      .all();
 
     if (rows.length === 0) break;
 
+    // book is required and never null; the check only narrows the type.
     for (const row of rows) {
-      if (row._count.files === 0) {
+      if (row.files === 0 && row.book) {
         issues.push({
           kind: "downloaded_book_edition_without_files",
           book_id: row.book.id,
@@ -285,22 +265,14 @@ export async function collectMissingBookFilePaths(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const files = await prisma.bookFile.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      select: {
-        id: true,
-        filePath: true,
-        edition: {
-          select: {
-            id: true,
-            kind: true,
-            book: { select: { id: true, title: true } },
-          },
-        },
-      },
-      orderBy: { id: "asc" },
-    });
+    const files = await db.orm.public.BookFile.select("id", "filePath")
+      .include("edition", (e) =>
+        e.select("id", "kind").include("book", (b) => b.select("id", "title")),
+      )
+      .orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .limit(DB_PAGE_SIZE)
+      .all();
 
     if (files.length === 0) break;
 
@@ -312,8 +284,9 @@ export async function collectMissingBookFilePaths(): Promise<
           exists: await fileExists(file.filePath),
         })),
       );
+      // edition and book are required; the check only narrows the type.
       for (const { file, exists } of results) {
-        if (!exists) {
+        if (!exists && file.edition?.book) {
           missing.push({
             kind: "missing_book_file_path",
             book_id: file.edition.book.id,
