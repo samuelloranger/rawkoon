@@ -1,19 +1,20 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { PendingReleaseItem } from "@rawkoon/shared/types";
 
 export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
-  const rows = await prisma.pendingRelease.findMany({
-    orderBy: [{ grabAfter: "asc" }, { score: "desc" }],
-    include: { media: { select: { title: true, posterUrl: true } } },
-  });
+  const rows = await db.orm.public.PendingRelease.orderBy([
+    (r) => r.grabAfter.asc(),
+    (r) => r.score.desc(),
+  ])
+    .include("media", (m) => m.select("title", "posterUrl"))
+    .all();
   const episodeIds = [
     ...new Set(rows.flatMap((r) => (r.episodeId == null ? [] : [r.episodeId]))),
   ];
   const episodes = episodeIds.length
-    ? await prisma.libraryEpisode.findMany({
-        where: { id: { in: episodeIds } },
-        select: { id: true, season: true, episode: true },
-      })
+    ? await db.orm.public.LibraryEpisode.where((r) => r.id.in(episodeIds))
+        .select("id", "season", "episode")
+        .all()
     : [];
   const episodeById = new Map(episodes.map((e) => [e.id, e]));
 
@@ -28,8 +29,8 @@ export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
     byTarget.set(r.targetKey, {
       target_key: r.targetKey,
       media_id: r.mediaId,
-      media_title: r.media.title,
-      poster_url: r.media.posterUrl,
+      media_title: r.media!.title,
+      poster_url: r.media!.posterUrl,
       season: ep?.season ?? r.season,
       episode: ep?.episode ?? null,
       release_title: r.releaseTitle,
@@ -50,9 +51,7 @@ export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
 
 /** Pulls the hold window forward; returns how many candidates matched. */
 export async function releaseHeldTarget(targetKey: string): Promise<number> {
-  const moved = await prisma.pendingRelease.updateMany({
-    where: { targetKey },
-    data: { grabAfter: new Date() },
+  return db.orm.public.PendingRelease.where({ targetKey }).updateAndCount({
+    grabAfter: new Date(),
   });
-  return moved.count;
 }
