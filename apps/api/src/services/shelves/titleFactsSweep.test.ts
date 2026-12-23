@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 type Row = {
   id: number;
@@ -16,31 +17,34 @@ const failures = new Map<number, number>();
 let key: string | null = "k";
 let autoJoinCalls = 0;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findMany: async (args: {
-        where: { factsFetchedAt: null | { lt: Date } };
-        take: number;
-      }) => {
-        const lt = args.where.factsFetchedAt;
-        return rows
-          .filter((r) =>
-            lt === null
-              ? r.factsFetchedAt === null
-              : r.factsFetchedAt !== null && r.factsFetchedAt < lt.lt,
-          )
-          .slice(0, args.take);
-      },
-      update: async (args: { where: { id: number }; data: Partial<Row> }) => {
-        Object.assign(
-          rows.find((r) => r.id === args.where.id) as Row,
-          args.data,
-        );
-      },
+const ordered = (found: Row[], q: FakeQuery): Row[] =>
+  [...found].sort((a, b) => {
+    for (const { field, dir } of q.orderBy) {
+      const key = (r: Row) => {
+        const v = r[field as keyof Row];
+        return v instanceof Date ? v.getTime() : (v as number);
+      };
+      const av = key(a);
+      const bv = key(b);
+      if (av === bv) continue;
+      const order = av < bv ? -1 : 1;
+      return dir === "desc" ? -order : order;
+    }
+    return 0;
+  });
+
+const { db } = fakeDb({
+  LibraryMedia: {
+    all: (q: FakeQuery) => ordered(rows.filter(q.matches), q).slice(0, q.limit),
+    updateFirst: (data: Partial<Row>, q: FakeQuery) => {
+      const row = rows.find(q.matches);
+      if (!row) return null;
+      Object.assign(row, data);
+      return row;
     },
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => ({
   getLibraryTmdbApiKey: async () => key,
   tmdbApiFetch: async (path: string) => {

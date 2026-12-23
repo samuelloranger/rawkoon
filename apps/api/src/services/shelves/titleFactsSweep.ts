@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
 import { shelfTypeOf } from "./shelfMapping";
@@ -125,34 +126,41 @@ export async function runTitleFactsSweep(
 
   // shortcut: a title that fails every night (not 404/429) stays at the head of this
   // queue; if hundreds ever do, add an attempted-at column to rotate past them
-  const fresh = await prisma.libraryMedia.findMany({
-    where: { factsFetchedAt: null },
-    orderBy: { id: "asc" },
-    take: maxTitles,
-    select: { id: true, tmdbId: true, type: true },
-  });
+  const fresh = await db.orm.public.LibraryMedia.where((r) =>
+    r.factsFetchedAt.isNull(),
+  )
+    .orderBy((r) => r.id.asc())
+    .limit(maxTitles)
+    .select("id", "tmdbId", "type")
+    .all();
   await processTargets(
     fresh,
     country,
     apiKey,
     opts,
     async (target, facts) => {
-      await prisma.libraryMedia.update({
-        where: { id: target.id },
-        data: { ...(facts ?? EMPTY_FACTS), factsFetchedAt: new Date() },
-      });
+      requireRow(
+        await db.orm.public.LibraryMedia.whereUnique({
+          id: target.id,
+        }).updateFirst({
+          ...(facts ?? EMPTY_FACTS),
+          factsFetchedAt: new Date(),
+        }),
+      );
     },
     result,
     "filled",
   );
 
   if (!result.rateLimited) {
-    const stale = await prisma.libraryMedia.findMany({
-      where: { factsFetchedAt: { lt: new Date(Date.now() - STALE_AFTER_MS) } },
-      orderBy: { factsFetchedAt: "asc" },
-      take: maxTitles,
-      select: { id: true, tmdbId: true, type: true },
-    });
+    const staleBefore = new Date(Date.now() - STALE_AFTER_MS);
+    const stale = await db.orm.public.LibraryMedia.where((r) =>
+      r.factsFetchedAt.lt(staleBefore),
+    )
+      .orderBy((r) => r.factsFetchedAt.asc())
+      .limit(maxTitles)
+      .select("id", "tmdbId", "type")
+      .all();
     await processTargets(
       stale,
       country,
@@ -161,16 +169,19 @@ export async function runTitleFactsSweep(
       async (target, facts) => {
         // Genres and keywords rarely change; votes do. Only they are refreshed.
         // A title TMDB dropped keeps the numbers it had
-        await prisma.libraryMedia.update({
-          where: { id: target.id },
-          data: facts
-            ? {
-                voteCount: facts.voteCount,
-                voteAverage: facts.voteAverage,
-                factsFetchedAt: new Date(),
-              }
-            : { factsFetchedAt: new Date() },
-        });
+        requireRow(
+          await db.orm.public.LibraryMedia.whereUnique({
+            id: target.id,
+          }).updateFirst(
+            facts
+              ? {
+                  voteCount: facts.voteCount,
+                  voteAverage: facts.voteAverage,
+                  factsFetchedAt: new Date(),
+                }
+              : { factsFetchedAt: new Date() },
+          ),
+        );
       },
       result,
       "refreshed",
