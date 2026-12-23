@@ -1,5 +1,4 @@
-import { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 type Options = {
   minutes: number;
@@ -81,38 +80,31 @@ const percentile = (values: number[], p: number) => {
 
 const options = parseArgs();
 const since = new Date(Date.now() - options.minutes * 60_000);
-const filters: Prisma.Sql[] = [Prisma.sql`"created_at" >= ${since}`];
-
-if (options.endpoint) {
-  filters.push(Prisma.sql`"endpoint" = ${options.endpoint}`);
-}
-
-if (options.errorsOnly) {
-  filters.push(Prisma.sql`"ok" = false`);
-}
-
-const rows = await prisma.$queryRaw<QbittorrentRequestLogRow[]>(Prisma.sql`
-  SELECT
-    "id",
-    "method",
-    "endpoint",
-    "request_path" AS "requestPath",
-    "status_code" AS "statusCode",
-    "ok",
-    "duration_ms" AS "durationMs",
-    "response_bytes" AS "responseBytes",
-    "auth_retried" AS "authRetried",
-    "rid",
-    "full_update" AS "fullUpdate",
-    "item_count" AS "itemCount",
-    "removed_count" AS "removedCount",
-    "error_message" AS "errorMessage",
-    "created_at" AS "createdAt"
-  FROM "qbittorrent_request_logs"
-  WHERE ${Prisma.join(filters, " AND ")}
-  ORDER BY "created_at" DESC
-  LIMIT ${options.limit}
-`);
+// The optional filters are added only when set, as the SQL did; the rows come back in the same order.
+const rows: QbittorrentRequestLogRow[] =
+  await db.orm.public.QbittorrentRequestLog.where((r) => r.createdAt.gte(since))
+    .with((q) => options.endpoint && q.where({ endpoint: options.endpoint }))
+    .with((q) => options.errorsOnly && q.where({ ok: false }))
+    .orderBy((r) => r.createdAt.desc())
+    .limit(options.limit)
+    .select(
+      "id",
+      "method",
+      "endpoint",
+      "requestPath",
+      "statusCode",
+      "ok",
+      "durationMs",
+      "responseBytes",
+      "authRetried",
+      "rid",
+      "fullUpdate",
+      "itemCount",
+      "removedCount",
+      "errorMessage",
+      "createdAt",
+    )
+    .all();
 
 const byEndpoint = new Map<
   string,
@@ -203,4 +195,4 @@ if (rows.length > 0) {
   }
 }
 
-await prisma.$disconnect();
+await db.close();

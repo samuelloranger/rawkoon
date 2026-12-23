@@ -9,6 +9,7 @@
 
 import { runLibraryIntegrityCheck } from "@rawkoon/api/services/libraryIntegrity/libraryIntegrityRun";
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 async function main() {
   const persist = process.argv.includes("--persist");
@@ -56,5 +57,6 @@ main()
     process.exit(1);
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
+    await Promise.all([prisma.$disconnect(), db.close()]);
   });

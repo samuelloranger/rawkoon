@@ -10,6 +10,7 @@
  */
 
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { runTitleFactsSweep } from "@rawkoon/api/services/shelves/titleFactsSweep";
 
 const argValue = (name: string): string | null => {
@@ -41,4 +42,5 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
+  .finally(() => Promise.all([prisma.$disconnect(), db.close()]));

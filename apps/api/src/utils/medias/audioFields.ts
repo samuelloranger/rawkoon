@@ -39,7 +39,7 @@ export function audioFormatFromTracks(
  */
 export function missingAudioFields(row: {
   audioTracks: unknown;
-  languageTags: string[];
+  languageTags: readonly string[];
   audioFormat: string | null;
 }): { languageTags?: string[]; audioFormat?: string } {
   const tracks = tracksOf(row.audioTracks);

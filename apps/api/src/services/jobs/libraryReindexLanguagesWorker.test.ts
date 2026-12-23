@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 const rows = [
   {
@@ -41,22 +42,17 @@ const updates: Array<{ where: { id: number }; data: Record<string, unknown> }> =
   [];
 const scanMediaInfo = mock(async () => null);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: {
-      count: async () => rows.length,
-      findMany: async ({ cursor }: { cursor?: unknown }) =>
-        cursor ? [] : rows,
-      update: async (a: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        updates.push(a);
-        return {};
-      },
+const { db } = fakeDb({
+  MediaFile: {
+    count: () => rows.length,
+    all: () => rows,
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      updates.push({ where: q.eq as { id: number }, data });
+      return {};
     },
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("node:fs/promises", () => ({
   stat: async () => ({
     isFile: () => true,

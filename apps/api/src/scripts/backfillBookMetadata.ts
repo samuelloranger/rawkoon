@@ -1,4 +1,6 @@
+import { and } from "@prisma/orm-postgres/orm-client";
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { refreshBookMetadata } from "@rawkoon/api/services/books/refreshBookMetadata";
 
 /**
@@ -35,30 +37,30 @@ async function main() {
   const only = arg("book");
   const limit = Number(arg("limit") ?? "0");
 
-  const where = only
-    ? { id: Number(only) }
-    : onlyMissing
-      ? // A book with no narrators, no genres and no publisher has never been
-        // enriched by any source worth re-asking.
-        {
-          narrators: { isEmpty: true },
-          genres: { isEmpty: true },
-          publisher: null,
-        }
-      : {};
-
-  const books = await prisma.libraryBook.findMany({
-    where,
-    select: { id: true, title: true },
-    orderBy: { id: "asc" },
-    ...(limit > 0 ? { take: limit } : {}),
-  });
+  const books = await db.orm.public.LibraryBook.with((q) => {
+    if (only) return q.where({ id: Number(only) });
+    // A book with no narrators, no genres and no publisher has never been
+    // enriched by any source worth re-asking.
+    if (onlyMissing)
+      return q.where((r, { fns }) =>
+        and(
+          r.publisher.isNull(),
+          fns.raw`cardinality(${r.narrators}) = 0`.returns("pg/bool@1"),
+          fns.raw`cardinality(${r.genres}) = 0`.returns("pg/bool@1"),
+        ),
+      );
+    return undefined;
+  })
+    .with((q) => limit > 0 && q.limit(limit))
+    .orderBy((r) => r.id.asc())
+    .select("id", "title")
+    .all();
 
   console.log(
     `[backfill] ${books.length} book(s)${dryRun ? " — dry run, no writes" : ""}`,
   );
   if (books.length === 0) {
-    await prisma.$disconnect();
+    await Promise.all([prisma.$disconnect(), db.close()]);
     return;
   }
 
@@ -127,7 +129,8 @@ async function main() {
       `[backfill] ${source} was unavailable for ${count} book(s) — re-run to pick those up`,
     );
   }
-  await prisma.$disconnect();
+  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
+  await Promise.all([prisma.$disconnect(), db.close()]);
 }
 
 void main();

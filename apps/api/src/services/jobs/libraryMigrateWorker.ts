@@ -1,5 +1,5 @@
 import type { Job } from "bullmq";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
 import { normalizeTmdbConfig } from "@rawkoon/api/utils/integrations/normalizers";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
@@ -41,9 +41,9 @@ async function runLibraryMigrate(
     ? normalizeTmdbConfig(tmdbIntegration.config)
     : null;
 
-  const mediaSettings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-  });
+  const mediaSettings = await db.orm.public.MediaSettings.whereUnique({
+    id: 1,
+  }).first();
   const defaultMovieQualityProfileId =
     mediaSettings?.defaultMovieQualityProfileId ?? null;
   const defaultShowQualityProfileId =

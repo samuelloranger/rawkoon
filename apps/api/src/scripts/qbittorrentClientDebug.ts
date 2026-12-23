@@ -1,4 +1,5 @@
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   getQbittorrentIntegrationConfig,
   invalidateQbittorrentIntegrationConfigCache,
@@ -112,25 +113,26 @@ const printRows = (label: string, rows: LogRow[]) => {
   }
 };
 
-const fetchRecentLogs = async (since: Date) =>
-  prisma.$queryRaw<LogRow[]>`
-    SELECT
-      "created_at" AS "createdAt",
-      "request_path" AS "requestPath",
-      "status_code" AS "statusCode",
-      "auth_retried" AS "authRetried",
+const fetchRecentLogs = async (since: Date): Promise<LogRow[]> =>
+  await db.orm.public.QbittorrentRequestLog.where({
+    endpoint: "/api/v2/sync/maindata",
+  })
+    .where((r) => r.createdAt.gte(since))
+    .orderBy((r) => r.createdAt.asc())
+    .select(
+      "createdAt",
+      "requestPath",
+      "statusCode",
+      "authRetried",
       "rid",
-      "full_update" AS "fullUpdate",
-      "item_count" AS "itemCount",
-      "removed_count" AS "removedCount",
-      "duration_ms" AS "durationMs",
-      "response_bytes" AS "responseBytes",
-      "error_message" AS "errorMessage"
-    FROM "qbittorrent_request_logs"
-    WHERE "endpoint" = '/api/v2/sync/maindata'
-      AND "created_at" >= ${since}
-    ORDER BY "created_at" ASC
-  `;
+      "fullUpdate",
+      "itemCount",
+      "removedCount",
+      "durationMs",
+      "responseBytes",
+      "errorMessage",
+    )
+    .all();
 
 const runClientMode = async (
   iterations: number,
@@ -228,4 +230,5 @@ if (!enabled || !config) {
   printRows("Generated maindata request logs", rows);
 }
 
-await prisma.$disconnect();
+// shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
+await Promise.all([prisma.$disconnect(), db.close()]);

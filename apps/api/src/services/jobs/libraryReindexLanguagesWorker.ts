@@ -1,6 +1,8 @@
 import type { Job } from "bullmq";
 import { stat } from "node:fs/promises";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
+import type { Json, Models, Scalars } from "@rawkoon/api/db/types";
 import {
   fileUnchanged,
   fingerprintDbFields,
@@ -46,7 +48,9 @@ const DB_PAGE_SIZE = 500;
 export async function processLibraryReindexLanguagesJob(
   job: Job,
 ): Promise<LibraryReindexLanguagesResult> {
-  const total = await prisma.mediaFile.count();
+  const total = (
+    await db.orm.public.MediaFile.aggregate((a) => ({ n: a.count() }))
+  ).n;
 
   const progress: LibraryReindexLanguagesProgress = {
     current: 0,
@@ -60,15 +64,19 @@ export async function processLibraryReindexLanguagesJob(
 
   type PendingWrite = {
     id: number;
-    data: Record<string, unknown>;
+    data: Partial<Scalars<Models.public_MediaFile>>;
   };
   const pendingWrites: PendingWrite[] = [];
 
   const flushWrites = async () => {
     if (pendingWrites.length === 0) return;
     const batch = pendingWrites.splice(0, pendingWrites.length);
-    await mapPool(batch, DB_WRITE_CONCURRENCY, (w) =>
-      prisma.mediaFile.update({ where: { id: w.id }, data: w.data }),
+    await mapPool(batch, DB_WRITE_CONCURRENCY, async (w) =>
+      requireRow(
+        await db.orm.public.MediaFile.whereUnique({ id: w.id }).updateFirst(
+          w.data,
+        ),
+      ),
     );
   };
 
@@ -89,7 +97,7 @@ export async function processLibraryReindexLanguagesJob(
     sizeBytes: bigint;
     fileMtimeMs: bigint | null;
     audioTracks: unknown;
-    languageTags: string[];
+    languageTags: readonly string[];
     audioFormat: string | null;
   }) => {
     try {
@@ -139,8 +147,8 @@ export async function processLibraryReindexLanguagesJob(
           id: file.id,
           data: {
             ...fingerprintDbFields(fp),
-            audioTracks: mi.audioTracks as object[],
-            subtitleTracks: mi.subtitleTracks as object[],
+            audioTracks: mi.audioTracks as Json[],
+            subtitleTracks: mi.subtitleTracks as Json[],
             languageTags: tags,
             ...(file.audioFormat == null
               ? { audioFormat: audioFormatFromTracks(mi.audioTracks) }
@@ -165,20 +173,19 @@ export async function processLibraryReindexLanguagesJob(
   // for the lifetime of the job.
   let cursor: { id: number } | undefined;
   for (;;) {
-    const batch = await prisma.mediaFile.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      select: {
-        id: true,
-        filePath: true,
-        sizeBytes: true,
-        fileMtimeMs: true,
-        audioTracks: true,
-        languageTags: true,
-        audioFormat: true,
-      },
-      orderBy: { id: "asc" },
-    });
+    const batch = await db.orm.public.MediaFile.orderBy((r) => r.id.asc())
+      .with((q) => cursor !== undefined && q.cursor({ id: cursor.id }))
+      .select(
+        "id",
+        "filePath",
+        "sizeBytes",
+        "fileMtimeMs",
+        "audioTracks",
+        "languageTags",
+        "audioFormat",
+      )
+      .limit(DB_PAGE_SIZE)
+      .all();
     if (batch.length === 0) break;
 
     await mapPool(batch, SCAN_CONCURRENCY, scanFile);
