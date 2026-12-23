@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { isUniqueViolation, requireRow } from "@rawkoon/api/db/errors";
 
 export type BookQualityProfileInput = {
   name: string;
@@ -17,53 +18,51 @@ export type BookQualityProfileInput = {
 export type BookQualityProfilePatch = Partial<BookQualityProfileInput>;
 
 export const listBookQualityProfiles = () =>
-  prisma.bookQualityProfile.findMany({ orderBy: { name: "asc" } });
+  db.orm.public.BookQualityProfile.orderBy((p) => p.name.asc()).all();
 
 export const findBookQualityProfile = (id: number) =>
-  prisma.bookQualityProfile.findUnique({ where: { id } });
+  db.orm.public.BookQualityProfile.whereUnique({ id }).first();
 
 export const bookQualityProfileIdExists = async (id: number) =>
-  (await prisma.bookQualityProfile.findUnique({
-    where: { id },
-    select: { id: true },
-  })) !== null;
+  (await db.orm.public.BookQualityProfile.whereUnique({ id })
+    .select("id")
+    .first()) !== null;
 
 export const createBookQualityProfile = async (
   name: string,
   body: BookQualityProfileInput,
 ) => {
   try {
-    const profile = await prisma.bookQualityProfile.create({
-      data: {
-        name,
-        kind: body.kind,
-        allowedFormats: body.allowed_formats,
-        cutoffFormat: body.cutoff_format ?? null,
-        preferRetail: body.prefer_retail ?? true,
-        maxSizeMb: body.max_size_mb ?? null,
-        minSeeders: body.min_seeders ?? 0,
-        minAudioBitrate: body.min_audio_bitrate ?? null,
-        preferredLanguages: body.preferred_languages ?? [],
-        prioritizedTrackers: body.prioritized_trackers ?? [],
-        preferTrackerOverQuality: body.prefer_tracker_over_quality ?? false,
-      },
+    const profile = await db.orm.public.BookQualityProfile.create({
+      name,
+      kind: body.kind,
+      allowedFormats: body.allowed_formats,
+      cutoffFormat: body.cutoff_format ?? null,
+      preferRetail: body.prefer_retail ?? true,
+      maxSizeMb: body.max_size_mb ?? null,
+      minSeeders: body.min_seeders ?? 0,
+      minAudioBitrate: body.min_audio_bitrate ?? null,
+      preferredLanguages: body.preferred_languages ?? [],
+      prioritizedTrackers: body.prioritized_trackers ?? [],
+      preferTrackerOverQuality: body.prefer_tracker_over_quality ?? false,
     });
     return { created: true as const, profile };
   } catch (e) {
-    if ((e as { code?: string }).code === "P2002") {
+    if (isUniqueViolation(e)) {
       return { created: false as const, reason: "duplicate_name" as const };
     }
     throw e;
   }
 };
 
-export const updateBookQualityProfile = (
+export const updateBookQualityProfile = async (
   id: number,
   body: BookQualityProfilePatch,
 ) =>
-  prisma.bookQualityProfile.update({
-    where: { id },
-    data: {
+  requireRow(
+    await db.orm.public.BookQualityProfile.whereUnique({ id }).updateFirst({
+      // @updatedAt is set on every update in Prisma 7, even an empty one; Prisma 8 skips an empty update.
+      updatedAt: new Date(),
       ...(body.name !== undefined ? { name: body.name.trim() } : {}),
       ...(body.kind !== undefined ? { kind: body.kind } : {}),
       ...(body.allowed_formats !== undefined
@@ -93,9 +92,11 @@ export const updateBookQualityProfile = (
       ...(body.prefer_tracker_over_quality !== undefined
         ? { preferTrackerOverQuality: body.prefer_tracker_over_quality }
         : {}),
-    },
-  });
+    }),
+  );
 
 export const deleteBookQualityProfile = async (id: number) => {
-  await prisma.bookQualityProfile.delete({ where: { id } });
+  requireRow(
+    await db.orm.public.BookQualityProfile.whereUnique({ id }).deleteFirst(),
+  );
 };
