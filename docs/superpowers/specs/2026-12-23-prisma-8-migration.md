@@ -9,7 +9,7 @@ one database until every query is converted. Prisma 7 is supported until June 20
 |---|---|---|
 | 1 | Prisma 7 moves to the `prisma7` command and `prisma7.config.ts` | done |
 | 2 | Prisma 8 client (`src/db/client.ts`), contract, list-column migration, error helpers, test fake | done |
-| 3 | Convert queries, lane by lane | in progress |
+| 3 | Convert queries, lane by lane | in progress: library, books, import and grab, workers, jobs, scripts and shared services remain |
 | 4 | better-auth moves to `@prisma/orm-better-auth`; Prisma 8 owns migrations | to do |
 | 5 | Remove Prisma 7 | to do |
 
