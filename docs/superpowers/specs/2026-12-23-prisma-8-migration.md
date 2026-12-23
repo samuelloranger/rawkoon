@@ -75,6 +75,11 @@ the tests `routes/quality-profiles/index.test.ts`, `routes/custom-formats/index.
    `@prisma/orm-postgres/runtime`. `Prisma.join(ids)` has no equivalent: prefer the ORM's `.in(ids)`. Use `"pg/int8number@1"`
    for a count read as a number and `"pg/int8@1"` for a bigint.
 9. **Lists and JSON are read-only types.** Widen the consumer's parameter to `readonly string[]`; do not cast.
+10. **`whereUnique` refuses some `@unique` fields** (for example `User.jellyfinUserId`, `OidcProvider.slug`), because the
+    contract sees a unique index rather than a unique key. Use `.where({ x }).first()`. `conflictOn: ["x"]` still works.
+11. **Required to-one relations are typed nullable** in `include`. Wrap them in `requireRow(row.rel)`; do not add a fallback.
+12. **Order by a relation's field** with `(m) => m.episode.season.asc()`. NULL ordering matches Prisma 7.
+13. **An upsert with `update: {}`** keeps the existing row and returns it, as before.
 
 ### Tests
 
