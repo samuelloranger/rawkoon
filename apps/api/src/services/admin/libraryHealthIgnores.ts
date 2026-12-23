@@ -1,5 +1,5 @@
 import type { LibraryHealthIgnore, LibraryHealthIssue } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { libraryHealthIssueKey } from "@rawkoon/api/services/libraryIntegrity/libraryHealthIgnoreFilter";
 import { formatIso } from "@rawkoon/api/utils";
 
@@ -24,18 +24,16 @@ function toIgnore(row: IgnoreRow): LibraryHealthIgnore {
 }
 
 export async function listIgnoredIssueKeys(): Promise<Set<string>> {
-  const rows = await prisma.libraryHealthIgnore.findMany({
-    select: { issueKey: true },
-  });
+  const rows = await db.orm.public.LibraryHealthIgnore.select("issueKey").all();
   return new Set(rows.map((row) => row.issueKey));
 }
 
 export async function listLibraryHealthIgnores(): Promise<
   LibraryHealthIgnore[]
 > {
-  const rows = await prisma.libraryHealthIgnore.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  const rows = await db.orm.public.LibraryHealthIgnore.orderBy((r) =>
+    r.createdAt.desc(),
+  ).all();
   return rows.map(toIgnore);
 }
 
@@ -45,20 +43,20 @@ export async function ignoreLibraryHealthIssue(
 ): Promise<
   { kind: "ok"; ignore: LibraryHealthIgnore } | { kind: "not_found" }
 > {
-  const latest = await prisma.libraryHealthLog.findFirst({
-    orderBy: { startedAt: "desc" },
-    select: { issues: true },
-  });
+  const latest = await db.orm.public.LibraryHealthLog.orderBy((r) =>
+    r.startedAt.desc(),
+  )
+    .select("issues")
+    .first();
   const issues = Array.isArray(latest?.issues)
-    ? (latest.issues as unknown as LibraryHealthIssue[])
+    ? (latest.issues as LibraryHealthIssue[])
     : [];
   const issue = issues.find(
     (candidate) => libraryHealthIssueKey(candidate) === issueKey,
   );
   if (!issue) return { kind: "not_found" };
 
-  const row = await prisma.libraryHealthIgnore.upsert({
-    where: { issueKey },
+  const row = await db.orm.public.LibraryHealthIgnore.upsert({
     create: {
       issueKey,
       kind: issue.kind,
@@ -66,14 +64,15 @@ export async function ignoreLibraryHealthIssue(
       detail: issue.detail,
     },
     update: {},
+    conflictOn: ["issueKey"],
   });
   return { kind: "ok", ignore: toIgnore(row) };
 }
 
 /** Counts the issue again; false when there was no such ignore. */
 export async function restoreLibraryHealthIssue(id: number): Promise<boolean> {
-  const { count } = await prisma.libraryHealthIgnore.deleteMany({
-    where: { id },
-  });
+  const count = await db.orm.public.LibraryHealthIgnore.where({
+    id,
+  }).deleteAndCount();
   return count > 0;
 }
