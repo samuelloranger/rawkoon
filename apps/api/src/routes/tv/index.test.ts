@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 const jellyfinConfig = { website_url: "http://jellyfin.test", api_key: "k" };
 
 let currentUser: Record<string, unknown> | null = null;
-const findUnique = mock(async () => currentUser);
 const getJellyfinConfig = mock(
   async (): Promise<typeof jellyfinConfig | null> => jellyfinConfig,
 );
@@ -17,9 +17,13 @@ const getIntegrationConfigRecord = mock(
   }),
 );
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique } },
-}));
+const { db } = fakeDb({
+  User: {
+    first: (q: FakeQuery) =>
+      currentUser !== null && q.matches(currentUser) ? currentUser : null,
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (
     c: { set: (key: string, value: unknown) => void },

@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 export const findTvUser = (id: string) =>
-  prisma.user.findUnique({ where: { id } });
+  db.orm.public.User.whereUnique({ id }).first();
