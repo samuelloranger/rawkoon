@@ -1,6 +1,5 @@
 import { db } from "@rawkoon/api/db/client";
 import { requireRow } from "@rawkoon/api/db/errors";
-import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 
 // The scalar columns every author response carries.
 const authorColumns = [
@@ -45,9 +44,7 @@ export const listAuthors = async () =>
 
 export const searchAuthorsByName = async (q: string) =>
   (
-    await db.orm.public.Author.where((a) =>
-      a.googleAuthorName.ilike(`%${ilikeExactPattern(q)}%`),
-    )
+    await db.orm.public.Author.where((a) => a.googleAuthorName.ilike(`%${q}%`))
       .select(...authorColumns)
       .include("bookLinks", (l) => l.count())
       .orderBy((a, { fns }) =>
