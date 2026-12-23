@@ -109,10 +109,8 @@ EXPOSE 3000
 RUN chmod +x entrypoint.sh
 
 # Run as the non-root "bun" user (uid/gid 1000, pre-created in the base image).
-# The app tree is copied in already owned by bun (a recursive chown would
-# duplicate every file into a new layer); prisma generate/migrate at runtime write
-# into /app/node_modules. The data + vapid_keys dirs are pre-created so named
-# volumes inherit bun ownership.
+# Pre-create writable directories so named volumes inherit bun ownership.
+# Compose user overrides need matching permissions on the mounted directories.
 RUN mkdir -p /app/data/images /app/vapid_keys /app/apps/api/data/images \
     && chown bun:bun /app /app/data /app/data/images /app/vapid_keys /app/apps/api/data /app/apps/api/data/images
 # Relative default would land in /app/apps/api/data, outside the /app/data volume.

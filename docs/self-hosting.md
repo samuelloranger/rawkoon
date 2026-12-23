@@ -17,7 +17,7 @@ Create a dedicated folder for Rawkoon on your server:
 mkdir rawkoon && cd rawkoon
 ```
 
-The container runs as the `bun` user (uid 1000), so the `data` and `vapid_keys` folders it bind-mounts must be owned by that uid:
+The container runs as `bun` (UID/GID `1000:1000`) by default. Prepare the `data` and `vapid_keys` bind mounts for that user:
 ```bash
 mkdir -p data vapid_keys && sudo chown -R 1000:1000 data vapid_keys
 ```
@@ -32,6 +32,10 @@ services:
   rawkoon:
     image: ghcr.io/samuelloranger/rawkoon:latest
     container_name: rawkoon
+    # Optional: match the download client's non-root UID:GID for hardlinks.
+    # user: "911:911"
+    # environment:
+    #   IMAGE_STORAGE_DIR: /app/data/images
     env_file:
       - .env
     volumes:
@@ -39,7 +43,7 @@ services:
       - ./vapid_keys:/app/vapid_keys
       # Mount your media under ONE parent so downloads and the library share a
       # filesystem (needed for hardlinks), e.g. /data/downloads and /data/media.
-      # The container user is uid 1000 and needs write access to the library.
+      # The container user needs write access to the library.
       # - /path/to/data:/data
     restart: unless-stopped
     # Optional: GPU re-encoding (VA-API). See the GPU section of docs/self-hosting.md.
@@ -108,7 +112,11 @@ volumes:
   valkey_data:
 ```
 
-Downloads and the library must be on the same mount inside the container for hardlinks to work, so mount a single parent such as `/data:/data` and point both the download client and Rawkoon at paths under it. The container runs as uid 1000, which needs write access to the library folders.
+Downloads and the library must be on the same mount inside the container for hardlinks to work, so mount a single parent such as `/data:/data` and point both the download client and Rawkoon at paths under it. Rawkoon needs write access to the library folders.
+
+If hardlinks still fail with `Operation not permitted`, check the numeric owner of a completed download with `stat -c '%u:%g %a' /data/downloads/file`. On Linux, protected hardlinks can prevent a different UID from linking a file with mode `0644`, even when the destination is writable. Set `user:` on the **rawkoon** service to match the download client's non-root UID and GID (for example, `911:911`).
+
+Use those IDs instead of `1000:1000` when preparing `data` and `vapid_keys`. Check permissions on existing volumes too; changing `user:` does not change file ownership. If your `.env` sets a relative `IMAGE_STORAGE_DIR`, override it with `/app/data/images` so images go to the writable data mount, not the application directory.
 
 ---
 
