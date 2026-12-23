@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import {
   type OutcomeEffects,
@@ -28,100 +29,108 @@ export async function revertToWantedIfNoActiveGrabs(
 ): Promise<void> {
   // Books first: a book row has no mediaId, so a failed book download would stay "downloading".
   if (dh.bookEditionId != null) {
-    const otherBookPending = await prisma.downloadHistory.count({
-      where: {
-        id: { not: dh.id },
-        failed: false,
-        completedAt: null,
-        bookEditionId: dh.bookEditionId,
-      },
-    });
+    const otherBookPending = (
+      await db.orm.public.DownloadHistory.where((r) => r.id.neq(dh.id))
+        .where({
+          failed: false,
+          completedAt: null,
+          bookEditionId: dh.bookEditionId,
+        })
+        .aggregate((a) => ({ n: a.count() }))
+    ).n;
     if (otherBookPending > 0) return;
 
-    await prisma.bookEdition.updateMany({
-      where: { id: dh.bookEditionId, status: "downloading" },
-      data: { status: "wanted" },
-    });
-    await prisma.bookEdition.updateMany({
-      where: { id: dh.bookEditionId, status: "upgrading" },
-      data: { status: "downloaded" },
-    });
+    await db.orm.public.BookEdition.where({
+      id: dh.bookEditionId,
+      status: "downloading",
+    }).updateAndCount({ status: "wanted" });
+    await db.orm.public.BookEdition.where({
+      id: dh.bookEditionId,
+      status: "upgrading",
+    }).updateAndCount({ status: "downloaded" });
 
-    const reverted = await prisma.bookEdition.findUnique({
-      where: { id: dh.bookEditionId },
-      select: { bookId: true },
-    });
+    const reverted = await db.orm.public.BookEdition.whereUnique({
+      id: dh.bookEditionId,
+    })
+      .select("bookId")
+      .first();
     if (reverted) effects.bookChanged(reverted.bookId);
     return;
   }
 
   if (dh.episodeId == null && dh.mediaId == null) return;
 
-  const otherPending = await prisma.downloadHistory.count({
-    where: {
-      id: { not: dh.id },
-      failed: false,
-      completedAt: null,
-      ...(dh.episodeId != null
-        ? { episodeId: dh.episodeId }
-        : { mediaId: dh.mediaId, episodeId: null }),
-    },
-  });
+  const otherPending = (
+    await db.orm.public.DownloadHistory.where((r) => r.id.neq(dh.id))
+      .where({ failed: false, completedAt: null })
+      .where(
+        dh.episodeId != null
+          ? { episodeId: dh.episodeId }
+          : { mediaId: dh.mediaId, episodeId: null },
+      )
+      .aggregate((a) => ({ n: a.count() }))
+  ).n;
   if (otherPending > 0) return;
 
   if (dh.episodeId != null) {
-    await prisma.libraryEpisode.updateMany({
-      where: { id: dh.episodeId, status: "downloading" },
-      data: {
-        status: await reopenedStatus({
-          mediaId: dh.mediaId,
-          episodeId: dh.episodeId,
-        }),
-      },
+    await db.orm.public.LibraryEpisode.where({
+      id: dh.episodeId,
+      status: "downloading",
+    }).updateAndCount({
+      status: await reopenedStatus({
+        mediaId: dh.mediaId,
+        episodeId: dh.episodeId,
+      }),
     });
-    await prisma.libraryEpisode.updateMany({
-      where: { id: dh.episodeId, status: "upgrading" },
-      data: { status: "downloaded" },
-    });
+    await db.orm.public.LibraryEpisode.where({
+      id: dh.episodeId,
+      status: "upgrading",
+    }).updateAndCount({ status: "downloaded" });
   } else if (dh.mediaId != null) {
-    await prisma.libraryMedia.updateMany({
-      where: { id: dh.mediaId, status: "downloading" },
-      data: {
-        status: await reopenedStatus({
-          mediaId: dh.mediaId,
-          episodeId: null,
-        }),
-      },
+    await db.orm.public.LibraryMedia.where({
+      id: dh.mediaId,
+      status: "downloading",
+    }).updateAndCount({
+      status: await reopenedStatus({
+        mediaId: dh.mediaId,
+        episodeId: null,
+      }),
     });
-    await prisma.libraryMedia.updateMany({
-      where: { id: dh.mediaId, status: "upgrading" },
-      data: { status: "downloaded" },
-    });
+    await db.orm.public.LibraryMedia.where({
+      id: dh.mediaId,
+      status: "upgrading",
+    }).updateAndCount({ status: "downloaded" });
   }
 }
 
 /** DB half of a completion. */
 async function applyCompletionTransition(dh: DownloadRef): Promise<void> {
   const completedAt = new Date();
-  await prisma.downloadHistory.update({
-    where: { id: dh.id },
-    data: { completedAt },
-  });
+  requireRow(
+    await db.orm.public.DownloadHistory.whereUnique({ id: dh.id }).updateFirst({
+      completedAt,
+    }),
+  );
 
   if (dh.episodeId != null) {
-    await prisma.libraryEpisode.update({
-      where: { id: dh.episodeId },
-      data: {
+    requireRow(
+      await db.orm.public.LibraryEpisode.whereUnique({
+        id: dh.episodeId,
+      }).updateFirst({
         status: "downloaded",
         downloadedAt: completedAt,
         searchAttempts: 0,
-      },
-    });
+      }),
+    );
   } else if (dh.mediaId != null) {
-    await prisma.libraryMedia.update({
-      where: { id: dh.mediaId },
-      data: { status: "downloaded", searchAttempts: 0 },
-    });
+    requireRow(
+      await db.orm.public.LibraryMedia.whereUnique({
+        id: dh.mediaId,
+      }).updateFirst({
+        status: "downloaded",
+        searchAttempts: 0,
+      }),
+    );
   }
 }
 
@@ -154,10 +163,9 @@ export async function completeDownload(
       `[downloadOutcome] failed to queue post-process dh=${dh.id}:`,
       e,
     );
-    await prisma.downloadHistory
-      .update({
-        where: { id: dh.id },
-        data: { postProcessError: `could not queue post-processing: ${msg}` },
+    await db.orm.public.DownloadHistory.whereUnique({ id: dh.id })
+      .updateFirst({
+        postProcessError: `could not queue post-processing: ${msg}`,
       })
       .catch(() => {});
   }
@@ -172,16 +180,21 @@ export async function completeDownloadByHash(
   const normalizedHash = hash.toLowerCase().trim();
   if (!normalizedHash) return null;
 
-  const pending = await prisma.downloadHistory.findFirst({
-    where: { torrentHash: normalizedHash, completedAt: null, failed: false },
-    orderBy: { id: "desc" },
-  });
+  const pending = await db.orm.public.DownloadHistory.where({
+    torrentHash: normalizedHash,
+    completedAt: null,
+    failed: false,
+  })
+    .orderBy((r) => r.id.desc())
+    .first();
   if (pending) return completeDownload(pending, effects);
 
-  const completed = await prisma.downloadHistory.findFirst({
-    where: { torrentHash: normalizedHash, failed: false },
-    orderBy: { id: "desc" },
-  });
+  const completed = await db.orm.public.DownloadHistory.where({
+    torrentHash: normalizedHash,
+    failed: false,
+  })
+    .orderBy((r) => r.id.desc())
+    .first();
   if (!completed) return null;
   // A kept row whose library item was removed only seeds; there is nothing to import.
   if (completed.mediaId == null && completed.bookEditionId == null) return null;
@@ -197,10 +210,12 @@ export async function failDownload(
   reason: string,
   effects: OutcomeEffects = productionOutcomeEffects,
 ): Promise<void> {
-  await prisma.downloadHistory.update({
-    where: { id: dh.id },
-    data: { failed: true, failReason: reason },
-  });
+  requireRow(
+    await db.orm.public.DownloadHistory.whereUnique({ id: dh.id }).updateFirst({
+      failed: true,
+      failReason: reason,
+    }),
+  );
   await revertToWantedIfNoActiveGrabs(dh, effects);
   if (dh.mediaId != null) {
     effects.libraryChanged(dh.mediaId);
@@ -242,17 +257,16 @@ export async function adoptDownload(ctx: {
   const { dh, torrentHash, completed, isUpgrade } = ctx;
   const effects = ctx.effects ?? productionOutcomeEffects;
 
-  await prisma.downloadHistory.update({
-    where: { id: dh.id },
-    data: {
+  requireRow(
+    await db.orm.public.DownloadHistory.whereUnique({ id: dh.id }).updateFirst({
       torrentHash,
       failed: false,
       failReason: null,
       // The user added this torrent; Rawkoon imports it but never removes it.
       seedReleasedAt: new Date(),
       seedReleaseReason: "adopted",
-    },
-  });
+    }),
+  );
 
   if (completed) {
     await completeDownload(dh, effects);
@@ -261,22 +275,30 @@ export async function adoptDownload(ctx: {
 
   const nextStatus = isUpgrade ? "upgrading" : "downloading";
   if (dh.bookEditionId != null) {
-    const edition = await prisma.bookEdition.update({
-      where: { id: dh.bookEditionId },
-      data: { status: nextStatus, searchAttempts: 0 },
-      select: { bookId: true },
-    });
+    const edition = requireRow(
+      await db.orm.public.BookEdition.whereUnique({ id: dh.bookEditionId })
+        .select("bookId")
+        .updateFirst({ status: nextStatus, searchAttempts: 0 }),
+    );
     effects.bookChanged(edition.bookId);
   } else if (dh.episodeId != null) {
-    await prisma.libraryEpisode.update({
-      where: { id: dh.episodeId },
-      data: { status: nextStatus, searchAttempts: 0 },
-    });
+    requireRow(
+      await db.orm.public.LibraryEpisode.whereUnique({
+        id: dh.episodeId,
+      }).updateFirst({
+        status: nextStatus,
+        searchAttempts: 0,
+      }),
+    );
   } else if (dh.mediaId != null) {
-    await prisma.libraryMedia.update({
-      where: { id: dh.mediaId },
-      data: { status: nextStatus, searchAttempts: 0 },
-    });
+    requireRow(
+      await db.orm.public.LibraryMedia.whereUnique({
+        id: dh.mediaId,
+      }).updateFirst({
+        status: nextStatus,
+        searchAttempts: 0,
+      }),
+    );
   }
 }
 
@@ -294,10 +316,9 @@ export async function enqueuePostProcess(
   downloadHistoryId: number,
   opts: { force?: boolean } = {},
 ): Promise<boolean> {
-  const settings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { postProcessingEnabled: true },
-  });
+  const settings = await db.orm.public.MediaSettings.whereUnique({ id: 1 })
+    .select("postProcessingEnabled")
+    .first();
   if (!settings?.postProcessingEnabled) return false;
 
   const jobId = postProcessJobId(downloadHistoryId, opts);

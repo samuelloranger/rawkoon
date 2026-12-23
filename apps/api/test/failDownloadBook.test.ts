@@ -1,25 +1,29 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { recordingEffects } from "./mocks/outcomeEffects";
+import { fakeDb } from "./mocks/prisma8";
 
+const { db } = fakeDb({
+  DownloadHistory: {
+    updateFirst: async () => ({ id: 5 }),
+    count: async () => 0,
+  },
+  LibraryMedia: {
+    updateAll: async () => 0,
+    updateFirst: async () => ({ id: 42 }),
+  },
+  LibraryEpisode: {
+    updateAll: async () => 0,
+    updateFirst: async () => ({ id: 1 }),
+  },
+  BookEdition: {
+    updateAll: async () => 1,
+    first: async () => ({ bookId: 3 }),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    downloadHistory: {
-      update: async () => ({}),
-      count: async () => 0,
-    },
     mediaFile: { findMany: async () => [] },
-    libraryMedia: {
-      updateMany: async () => ({ count: 0 }),
-      update: async () => ({}),
-    },
-    libraryEpisode: {
-      updateMany: async () => ({ count: 0 }),
-      update: async () => ({}),
-    },
-    bookEdition: {
-      updateMany: async () => ({ count: 1 }),
-      findUnique: async () => ({ bookId: 3 }),
-    },
   },
 }));
 mock.module("@rawkoon/api/services/downloads/downloadJanitor", () => ({

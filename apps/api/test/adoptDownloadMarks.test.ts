@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // An adopted torrent was added by the user, not Rawkoon; the seeding lifecycle must never remove it.
 const updates: Array<Record<string, unknown>> = [];
@@ -9,19 +10,18 @@ mock.module("@rawkoon/api/services/queueService", () => ({
   addJob: () => Promise.resolve({}),
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      update: (args: { data: Record<string, unknown> }) => {
-        updates.push(args.data);
-        return Promise.resolve({ id: 1 });
-      },
+const { db } = fakeDb({
+  DownloadHistory: {
+    updateFirst: (data: Record<string, unknown>) => {
+      updates.push(data);
+      return { id: 1 };
     },
-    libraryMedia: { update: () => Promise.resolve({}) },
-    libraryEpisode: { update: () => Promise.resolve({}) },
-    bookEdition: { update: () => Promise.resolve({ bookId: 1 }) },
   },
-}));
+  LibraryMedia: { updateFirst: () => ({ id: 5 }) },
+  LibraryEpisode: { updateFirst: () => ({ id: 9 }) },
+  BookEdition: { updateFirst: () => ({ bookId: 1 }) },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { adoptDownload } = await import(
   "@rawkoon/api/services/downloads/downloadOutcome"
