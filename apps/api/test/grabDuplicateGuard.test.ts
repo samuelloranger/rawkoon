@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 /**
@@ -44,46 +45,63 @@ function matchesTarget(
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: {
+      first: async () => mediaRow,
+      updateFirst: async () => mediaRow,
+    },
+    LibraryEpisode: {
+      first: async () => ({ season: episodeSeason }),
+      updateFirst: async () => ({ id: 1 }),
+    },
+    GrabBlocklist: {
+      first: async () => null,
+    },
+    DownloadHistory: {
+      first: async (q: FakeQuery) => {
+        findFirstWhere.push(q.eq);
+        if (activeGrab) return activeGrab;
+        const found = createdRows.find((row) => matchesTarget(row, q.eq));
+        return found ? { id: found.id } : null;
+      },
+      create: async (data: Record<string, unknown>) => {
+        createCalls.push(data);
+        if (createError) throw createError;
+        const row: HistoryRow = {
+          id: nextHistoryId++,
+          mediaId: data.mediaId as number,
+          episodeId: (data.episodeId as number | null) ?? null,
+          season: (data.season as number | null) ?? null,
+          releaseTitle: data.releaseTitle as string,
+        };
+        createdRows.push(row);
+        return { id: row.id };
+      },
+      updateFirst: async () => ({ id: 9001 }),
+      // Season- and episode-level rows in flight for one show.
+      all: async (q: FakeQuery) =>
+        createdRows
+          .filter(
+            (row) =>
+              row.mediaId === q.eq.mediaId &&
+              (row.episodeId !== null || row.season !== null),
+          )
+          .map((row) => ({
+            season: row.season,
+            episode: row.episodeId ? { season: episodeSeason } : null,
+          })),
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      libraryMedia: {
-        findUnique: async () => mediaRow,
-        update: async () => mediaRow,
-      },
-      libraryEpisode: {
-        findUnique: async () => ({ season: episodeSeason }),
-        update: async () => ({ id: 1 }),
-      },
-      grabBlocklist: {
-        findFirst: async () => null,
-      },
       downloadHistory: {
-        findFirst: async (args: { where: Record<string, unknown> }) => {
-          findFirstWhere.push(args.where);
-          if (activeGrab) return activeGrab;
-          const found = createdRows.find((row) =>
-            matchesTarget(row, args.where),
-          );
-          return found ? { id: found.id } : null;
-        },
         findMany: async (args: {
           where: { mediaId: number | { in: number[] } };
         }) => {
           const ids = args.where.mediaId;
-          if (typeof ids === "number") {
-            // Season- and episode-level rows in flight for one show.
-            return createdRows
-              .filter(
-                (row) =>
-                  row.mediaId === ids &&
-                  (row.episodeId !== null || row.season !== null),
-              )
-              .map((row) => ({
-                season: row.season,
-                episode: row.episodeId ? { season: episodeSeason } : null,
-              }));
-          }
           return createdRows
             .filter(
               (row) =>
@@ -96,20 +114,6 @@ mock.module("@rawkoon/api/db", () =>
               releaseTitle: row.releaseTitle,
             }));
         },
-        create: async (args: { data: Record<string, unknown> }) => {
-          createCalls.push(args.data);
-          if (createError) throw createError;
-          const row: HistoryRow = {
-            id: nextHistoryId++,
-            mediaId: args.data.mediaId as number,
-            episodeId: (args.data.episodeId as number | null) ?? null,
-            season: (args.data.season as number | null) ?? null,
-            releaseTitle: args.data.releaseTitle as string,
-          };
-          createdRows.push(row);
-          return { id: row.id };
-        },
-        update: async () => ({ id: 9001 }),
       },
       activityLog: {
         create: async () => ({ id: 1 }),

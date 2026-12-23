@@ -1,7 +1,8 @@
-import { prisma } from "@rawkoon/api/db";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
 import {
   activeShowGrabCover,
-  inFlightGrabWhere,
+  inFlightGrabCondition,
   SHOW_GRAB_ACTIVE_PREFIX,
 } from "@rawkoon/api/services/activeShowGrab";
 import { isMultiSeasonRelease } from "@rawkoon/api/utils/medias/completeSeries";
@@ -50,11 +51,11 @@ export async function findGrabConflict(
   releaseTitle: string,
 ): Promise<GrabResult | null> {
   const { mediaId } = target;
-  const activeGrab = await prisma.downloadHistory.findFirst({
-    where: { ...target, completedAt: null, failed: false },
-    select: { id: true },
-    orderBy: { id: "desc" },
-  });
+  const activeGrab = await db.orm.public.DownloadHistory.where(target)
+    .where({ completedAt: null, failed: false })
+    .select("id")
+    .orderBy((r) => r.id.desc())
+    .first();
   if (activeGrab) {
     return {
       grabbed: false,
@@ -70,17 +71,14 @@ export async function findGrabConflict(
     isMultiSeasonRelease(releaseTitle)
   ) {
     const span = parseReleaseSeasonSpan(releaseTitle);
+    const inFlight = await inFlightGrabCondition();
     const inside = (
-      await prisma.downloadHistory.findMany({
-        where: {
-          ...(await inFlightGrabWhere()),
-          mediaId,
-          AND: [
-            { OR: [{ episodeId: { not: null } }, { season: { not: null } }] },
-          ],
-        },
-        select: { season: true, episode: { select: { season: true } } },
-      })
+      await db.orm.public.DownloadHistory.where(inFlight)
+        .where({ mediaId })
+        .where((r) => or(r.episodeId.isNotNull(), r.season.isNotNull()))
+        .select("season")
+        .include("episode", (e) => e.select("season"))
+        .all()
     ).some((r) => {
       const s = r.season ?? r.episode?.season;
       return span == null || s == null || (s >= span.from && s <= span.to);
@@ -101,10 +99,11 @@ export async function findGrabConflict(
       const episodeSeason =
         target.episodeId != null
           ? (
-              await prisma.libraryEpisode.findUnique({
-                where: { id: target.episodeId },
-                select: { season: true },
+              await db.orm.public.LibraryEpisode.whereUnique({
+                id: target.episodeId,
               })
+                .select("season")
+                .first()
             )?.season
           : target.season;
       if (episodeSeason == null || cover(episodeSeason)) {

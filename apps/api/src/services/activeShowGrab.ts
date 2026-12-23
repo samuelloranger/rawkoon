@@ -1,5 +1,8 @@
+import type { Condition, ModelAccessor } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { prisma } from "@rawkoon/api/db";
 import { parseReleaseSeasonSpan } from "@rawkoon/shared/utils/releaseStructure";
+import type { Contract } from "../db/contract/contract.d.ts";
 
 export const SHOW_GRAB_ACTIVE_PREFIX =
   "A complete-series download is already active";
@@ -47,6 +50,36 @@ export async function inFlightGrabWhere() {
         : []),
     ],
   };
+}
+
+type DownloadHistoryFields = ModelAccessor<
+  Contract,
+  "DownloadHistory",
+  "public"
+>;
+
+/** Prisma 8 sibling of `inFlightGrabWhere`: the same condition, for `where()` on DownloadHistory. */
+export async function inFlightGrabCondition(): Promise<
+  (r: DownloadHistoryFields) => Condition<Contract>
+> {
+  const windowMs = await importWindowMs();
+  return (r) =>
+    and(
+      r.failed.eq(false),
+      or(
+        r.completedAt.isNull(),
+        ...(windowMs > 0
+          ? [
+              and(
+                r.completedAt.gte(new Date(Date.now() - windowMs)),
+                r.postProcessDestinationPath.isNull(),
+                r.postProcessSkipReason.isNull(),
+                r.postProcessError.isNull(),
+              ),
+            ]
+          : []),
+      ),
+    );
 }
 
 /** A ranged pack ("S01-S03") carries only its seasons; a complete-series label carries them all. */
