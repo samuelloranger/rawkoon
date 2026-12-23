@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/client";
-import type { Json } from "@rawkoon/api/db/types";
 
 export function listChannels(userId: string) {
   return db.orm.public.NotificationChannel.where({ userId })
@@ -11,9 +10,13 @@ export function createChannel(data: {
   userId: string;
   type: string;
   label: string;
-  config: Json;
+  config: object;
 }) {
-  return db.orm.public.NotificationChannel.create({ ...data, enabled: true });
+  return db.orm.public.NotificationChannel.create({
+    ...data,
+    config: JSON.parse(JSON.stringify(data.config)),
+    enabled: true,
+  });
 }
 
 export function findChannel(id: number, userId: string) {
@@ -23,7 +26,7 @@ export function findChannel(id: number, userId: string) {
 export async function updateChannel(
   id: number,
   userId: string,
-  patch: { label?: string; enabled?: boolean; config?: Json },
+  patch: { label?: string; enabled?: boolean; config?: object },
 ) {
   const count = await db.orm.public.NotificationChannel.where({
     id,
@@ -33,7 +36,9 @@ export async function updateChannel(
     updatedAt: new Date(),
     ...(patch.label !== undefined ? { label: patch.label } : {}),
     ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-    ...(patch.config !== undefined ? { config: patch.config } : {}),
+    ...(patch.config !== undefined
+      ? { config: JSON.parse(JSON.stringify(patch.config)) }
+      : {}),
   });
   if (count === 0) return null;
   return db.orm.public.NotificationChannel.whereUnique({ id }).first();

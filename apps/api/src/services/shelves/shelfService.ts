@@ -1,6 +1,5 @@
 import { db } from "@rawkoon/api/db/client";
 import { requireRow } from "@rawkoon/api/db/errors";
-import type { Json } from "@rawkoon/api/db/types";
 import type { Contract } from "../../db/contract/contract.d.ts";
 import type { MutationUpdateInput } from "@prisma/orm-postgres/orm-client";
 import type {
@@ -286,7 +285,7 @@ export async function createShelf(
       visibleFrom: input.visibleFrom ?? seed?.visibleFrom ?? null,
       visibleTo: input.visibleTo ?? seed?.visibleTo ?? null,
       seedKey: seed?.key ?? null,
-      rules: (seed?.rules as Json | undefined) ?? null,
+      rules: seed?.rules ? JSON.parse(JSON.stringify(seed.rules)) : null,
       autoJoin: false,
       position,
     });
@@ -372,7 +371,7 @@ export async function updateShelf(
     const autoJoin = patch.autoJoin ?? current.autoJoin;
     if (patch.autoJoin && !ruled) return "auto_join_needs_rules";
     if (patch.rules !== undefined) {
-      data.rules = ruled ? (patch.rules as Json) : null;
+      data.rules = ruled ? JSON.parse(JSON.stringify(patch.rules)) : null;
     }
     // Clearing the rules switches auto-join off: nothing is left to match
     if (autoJoin !== current.autoJoin || !ruled)

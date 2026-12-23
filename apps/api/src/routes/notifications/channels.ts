@@ -25,7 +25,6 @@ import {
 } from "@rawkoon/api/utils/notifications/channelDispatchers";
 import { getBaseUrl } from "@rawkoon/api/config";
 import type { NotificationChannel } from "@rawkoon/shared";
-import type { Json } from "@rawkoon/api/db/types";
 
 // Add new provider keys here when implementing them.
 const VALID_TYPES = [
@@ -120,7 +119,7 @@ export const notificationChannelsRoutes = new Hono<Env>()
         userId: user.id,
         type: body.type,
         label: body.label,
-        config: body.config as Json,
+        config: body.config as object,
       });
       return ok({ channel: mapChannel(channel) });
     } catch {
@@ -145,7 +144,7 @@ export const notificationChannelsRoutes = new Hono<Env>()
       const channel = await updateChannel(id, user.id, {
         label: body.label,
         enabled: body.enabled,
-        config: body.config as Json | undefined,
+        config: body.config as object | undefined,
       });
       if (!channel) return notFound("Channel not found");
       return ok({ channel: mapChannel(channel) });
