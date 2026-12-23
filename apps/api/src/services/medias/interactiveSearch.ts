@@ -4,6 +4,7 @@ import type {
   ScoreBreakdownDto,
 } from "@rawkoon/shared/types";
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager";
 import {
   profileToScoreInput,
@@ -23,22 +24,23 @@ import { scoreReleaseDetailed } from "@rawkoon/api/utils/medias/releaseScorer";
 export async function findEpisodeMediaId(
   episodeId: number,
 ): Promise<number | undefined> {
-  const episode = await prisma.libraryEpisode.findUnique({
-    where: { id: episodeId },
-    select: { mediaId: true },
-  });
+  const episode = await db.orm.public.LibraryEpisode.whereUnique({
+    id: episodeId,
+  })
+    .select("mediaId")
+    .first();
   return episode?.mediaId;
 }
 
 /** The library item's type, or null when it does not exist. */
 export async function findLibraryMediaType(id: number): Promise<string | null> {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id },
-    select: { type: true },
-  });
+  const media = await db.orm.public.LibraryMedia.whereUnique({ id })
+    .select("type")
+    .first();
   return media?.type ?? null;
 }
 
+// Stays on Prisma 7: its profile row feeds mediaGrabberHelpers' Prisma 7 types.
 export function findMediaWithQualityProfile(id: number) {
   return prisma.libraryMedia.findUnique({
     where: { id },
