@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { and } from "@prisma/orm-postgres/orm-client";
 
 import { prisma } from "@rawkoon/api/db";
