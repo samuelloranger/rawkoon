@@ -23,13 +23,12 @@ export const publicAuthRoutes = new Hono<Env>()
       return ok({ valid: false, error: "Token is required" }, 400);
     }
 
-    const invitation = await db.orm.public.Invitation.where(
-      (r) =>
-        and(
-          r.token.in([...opaqueTokenCandidates(token)]),
-          r.status.eq("pending"),
-          r.expiresAt.gt(new Date()),
-        ),
+    const invitation = await db.orm.public.Invitation.where((r) =>
+      and(
+        r.token.in([...opaqueTokenCandidates(token)]),
+        r.status.eq("pending"),
+        r.expiresAt.gt(new Date()),
+      ),
     ).first();
 
     if (!invitation) {
@@ -63,13 +62,12 @@ export const publicAuthRoutes = new Hono<Env>()
         return ok({ error: passwordError }, 400);
       }
 
-      const invitation = await db.orm.public.Invitation.where(
-        (r) =>
-          and(
-            r.token.in([...opaqueTokenCandidates(token)]),
-            r.status.eq("pending"),
-            r.expiresAt.gt(new Date()),
-          ),
+      const invitation = await db.orm.public.Invitation.where((r) =>
+        and(
+          r.token.in([...opaqueTokenCandidates(token)]),
+          r.status.eq("pending"),
+          r.expiresAt.gt(new Date()),
+        ),
       ).first();
       if (!invitation) {
         return ok({ error: "Invalid or expired invitation" }, 400);

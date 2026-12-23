@@ -16,9 +16,7 @@ type Row = Record<string, unknown>;
 const integrationFindFirst = mock(
   async (_args: unknown): Promise<Row | null> => null,
 );
-const userFindUnique = mock(
-  async (_q: FakeQuery): Promise<Row | null> => null,
-);
+const userFindUnique = mock(async (_q: FakeQuery): Promise<Row | null> => null);
 const userUpdate = mock(async (_data: unknown, _q: FakeQuery) => ({}));
 const passkeyCount = mock(async (_q: FakeQuery) => 0);
 const sessionDeleteMany = mock(async (_q: FakeQuery) => 1);
@@ -147,19 +145,44 @@ describe("POST /api/profile/jellyfin", () => {
     expect(q?.eq).toEqual({ userId: "user-1" });
     // Jellyfin-marked sessions of user-1, except the caller's own.
     expect(
-      q?.matches({ id: "session-current", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+      q?.matches({
+        id: "session-current",
+        userId: "user-1",
+        providerId: "jellyfin",
+        userAgent: null,
+      }),
     ).toBe(false);
     expect(
-      q?.matches({ id: "other", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+      q?.matches({
+        id: "other",
+        userId: "user-1",
+        providerId: "jellyfin",
+        userAgent: null,
+      }),
     ).toBe(true);
     expect(
-      q?.matches({ id: "other", userId: "user-1", providerId: null, userAgent: "Jellyfin: TV" }),
+      q?.matches({
+        id: "other",
+        userId: "user-1",
+        providerId: null,
+        userAgent: "Jellyfin: TV",
+      }),
     ).toBe(true);
     expect(
-      q?.matches({ id: "other", userId: "user-1", providerId: null, userAgent: "Mozilla" }),
+      q?.matches({
+        id: "other",
+        userId: "user-1",
+        providerId: null,
+        userAgent: "Mozilla",
+      }),
     ).toBe(false);
     expect(
-      q?.matches({ id: "other", userId: "user-2", providerId: "jellyfin", userAgent: null }),
+      q?.matches({
+        id: "other",
+        userId: "user-2",
+        providerId: "jellyfin",
+        userAgent: null,
+      }),
     ).toBe(false);
   });
 
@@ -174,7 +197,12 @@ describe("POST /api/profile/jellyfin", () => {
     const q = sessionDeleteMany.mock.calls[0]?.[0];
     expect(q?.eq).toEqual({ userId: "user-1" });
     expect(
-      q?.matches({ id: "session-current", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+      q?.matches({
+        id: "session-current",
+        userId: "user-1",
+        providerId: "jellyfin",
+        userAgent: null,
+      }),
     ).toBe(true);
   });
 
@@ -266,7 +294,12 @@ describe("DELETE /api/profile/jellyfin", () => {
     const q = sessionDeleteMany.mock.calls[0]?.[0];
     expect(q?.eq).toEqual({ userId: "user-1" });
     expect(
-      q?.matches({ id: "session-current", userId: "user-1", providerId: "jellyfin", userAgent: null }),
+      q?.matches({
+        id: "session-current",
+        userId: "user-1",
+        providerId: "jellyfin",
+        userAgent: null,
+      }),
     ).toBe(true);
   });
 

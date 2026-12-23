@@ -60,7 +60,9 @@ export async function linkJellyfinUser(
       );
       // Sessions minted from a previous link must not outlive it.
       await jellyfinSessionsOf(tx, userId)
-        .with((q) => currentSessionId && q.where((r) => r.id.neq(currentSessionId)))
+        .with(
+          (q) => currentSessionId && q.where((r) => r.id.neq(currentSessionId)),
+        )
         .deleteAndCount();
     });
   } catch (error) {

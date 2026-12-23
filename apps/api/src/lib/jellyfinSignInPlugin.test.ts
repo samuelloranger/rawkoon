@@ -16,9 +16,7 @@ type Row = Record<string, unknown>;
 const integrationFindFirst = mock(
   async (_args: unknown): Promise<Row | null> => null,
 );
-const userFindUnique = mock(
-  async (_q: FakeQuery): Promise<Row | null> => null,
-);
+const userFindUnique = mock(async (_q: FakeQuery): Promise<Row | null> => null);
 const userCreate = mock(
   async (_data: unknown, _q?: FakeQuery): Promise<Row> => ({}),
 );

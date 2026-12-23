@@ -13,9 +13,7 @@ const invitationFindFirst = mock(
   async (_q: FakeQuery): Promise<Row | null> => null,
 );
 // updateAndCount hands the handler the data and the query, and reads a count back.
-const invitationUpdateMany = mock(
-  async (_data: unknown, _q: FakeQuery) => 1,
-);
+const invitationUpdateMany = mock(async (_data: unknown, _q: FakeQuery) => 1);
 // The advisory lock is the one raw statement; it arrives as (sql, params).
 const executeRaw = mock(async (..._a: unknown[]) => 1);
 

@@ -37,9 +37,7 @@ export const findUsersLinkedToJellyfin = (jellyfinUserIds: string[]) =>
 export async function isJellyfinUserLinked(
   jellyfinUserId: string,
 ): Promise<boolean> {
-  return Boolean(
-    await db.orm.public.User.where({ jellyfinUserId }).first(),
-  );
+  return Boolean(await db.orm.public.User.where({ jellyfinUserId }).first());
 }
 
 export type SetJellyfinLinkResult =
@@ -96,7 +94,9 @@ export async function setUserRole(
     if (!userToUpdate) return { kind: "not_found" };
 
     if (isAdmin === false && userToUpdate.isAdmin) {
-      const { n: adminCount } = await tx.orm.public.User.where({ isAdmin: true })
+      const { n: adminCount } = await tx.orm.public.User.where({
+        isAdmin: true,
+      })
         .where((r) => r.id.neq(userId))
         .aggregate((a) => ({ n: a.count() }));
       if (adminCount === 0) return { kind: "last_admin" };

@@ -91,16 +91,36 @@ describe("syncJellyfinUsers", () => {
     expect(q?.eq).toEqual({});
     // Jellyfin-marked sessions of the disabled and missing users only.
     expect(
-      q?.matches({ id: "a", userId: "u-off", providerId: "jellyfin", userAgent: null }),
+      q?.matches({
+        id: "a",
+        userId: "u-off",
+        providerId: "jellyfin",
+        userAgent: null,
+      }),
     ).toBe(true);
     expect(
-      q?.matches({ id: "b", userId: "u-gone", providerId: null, userAgent: "Jellyfin: TV" }),
+      q?.matches({
+        id: "b",
+        userId: "u-gone",
+        providerId: null,
+        userAgent: "Jellyfin: TV",
+      }),
     ).toBe(true);
     expect(
-      q?.matches({ id: "c", userId: "u-ok", providerId: "jellyfin", userAgent: null }),
+      q?.matches({
+        id: "c",
+        userId: "u-ok",
+        providerId: "jellyfin",
+        userAgent: null,
+      }),
     ).toBe(false);
     expect(
-      q?.matches({ id: "d", userId: "u-off", providerId: null, userAgent: "Mozilla" }),
+      q?.matches({
+        id: "d",
+        userId: "u-off",
+        providerId: null,
+        userAgent: "Mozilla",
+      }),
     ).toBe(false);
   });
 

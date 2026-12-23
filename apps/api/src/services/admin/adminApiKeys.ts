@@ -78,9 +78,7 @@ export async function createApiKey(
  */
 async function rollbackCreatedKey(id: string): Promise<void> {
   try {
-    requireRow(
-      await db.orm.public.BaApiKey.whereUnique({ id }).deleteFirst(),
-    );
+    requireRow(await db.orm.public.BaApiKey.whereUnique({ id }).deleteFirst());
   } catch (err) {
     console.error("Error rolling back the created API key:", err);
   }
