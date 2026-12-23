@@ -1,4 +1,8 @@
-import { Prisma } from "@prisma/client";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
+import type { Json } from "@rawkoon/api/db/types";
+import type { Contract } from "../../db/contract/contract.d.ts";
+import type { MutationUpdateInput } from "@prisma/orm-postgres/orm-client";
 import type {
   ShelfCoverStyle,
   ShelfDetail,
@@ -10,7 +14,6 @@ import type {
   ShelfSeedSummary,
   ShelfSummary,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import {
   libraryArtwork,
@@ -31,7 +34,7 @@ import {
 } from "./shelfTmdb";
 import { deleteShelfCover } from "./shelfCoverService";
 import { findSeed, listSeeds, type SeedLanguage } from "./seeds";
-import { entryRowSelect, key, shelfRowSelect } from "./shelfRows";
+import { entryRowFields, key, shelfRowFields } from "./shelfRows";
 import { isVisibleNow } from "./shelfVisibility";
 import { ruleNameMap } from "./shelfLookups";
 import { hasRules } from "./shelfRules";
@@ -100,10 +103,11 @@ async function summariesOf(
   now = new Date(),
 ): Promise<ShelfSummary[]> {
   if (!shelves.length) return [];
-  const found = (await prisma.shelfEntry.findMany({
-    where: { shelfId: { in: shelves.map((s) => s.id) } },
-    select: entryRowSelect,
-  })) as ShelfEntryRow[];
+  const found = (await db.orm.public.ShelfEntry.where((r) =>
+    r.shelfId.in(shelves.map((s) => s.id)),
+  )
+    .select(...entryRowFields)
+    .all()) as ShelfEntryRow[];
   // An excluded entry is off the shelf for everyone: it never counts or shows in a cover
   const entries = found.filter((e) => !e.excluded);
   const refs = await loadLibraryRefs(entries);
@@ -142,10 +146,12 @@ export async function listShelves(
   includeOutsideWindow: boolean,
   origin: string,
 ): Promise<ShelfSummary[]> {
-  const shelves = (await prisma.shelf.findMany({
-    orderBy: [{ position: "asc" }, { id: "asc" }],
-    select: shelfRowSelect,
-  })) as ShelfRow[];
+  const shelves = (await db.orm.public.Shelf.orderBy([
+    (r) => r.position.asc(),
+    (r) => r.id.asc(),
+  ])
+    .select(...shelfRowFields)
+    .all()) as ShelfRow[];
   // Skip shelves outside their window before mapping, not after
   const now = new Date();
   return summariesOf(
@@ -165,18 +171,16 @@ export async function getShelfDetail(
   /** The editor's view: also the entries an admin removed, flagged `excluded`. */
   withExcluded = false,
 ): Promise<ShelfDetail | null> {
-  const shelf = (await prisma.shelf.findUnique({
-    where: { id },
-    select: shelfRowSelect,
-  })) as ShelfRow | null;
+  const shelf = (await db.orm.public.Shelf.whereUnique({ id })
+    .select(...shelfRowFields)
+    .first()) as ShelfRow | null;
   if (!shelf) return null;
   // A shelf outside its window is for admins only, as in the list
   if (!isAdmin && !isVisibleNow(shelf.visibleFrom, shelf.visibleTo))
     return null;
-  const entries = (await prisma.shelfEntry.findMany({
-    where: { shelfId: id },
-    select: entryRowSelect,
-  })) as ShelfEntryRow[];
+  const entries = (await db.orm.public.ShelfEntry.where({ shelfId: id })
+    .select(...entryRowFields)
+    .all()) as ShelfEntryRow[];
   const refs = await loadLibraryRefs(entries);
   const seasons = await loadLibrarySeasons(entries);
   const views = mapShelfEntries(
@@ -215,10 +219,9 @@ export function seedSummaries(language: SeedLanguage): ShelfSeedSummary[] {
 }
 
 async function nextShelfPosition(): Promise<number> {
-  const last = await prisma.shelf.findFirst({
-    orderBy: { position: "desc" },
-    select: { position: true },
-  });
+  const last = await db.orm.public.Shelf.orderBy((r) => r.position.desc())
+    .select("position")
+    .first();
   return (last?.position ?? -1) + 1;
 }
 
@@ -267,48 +270,50 @@ export async function createShelf(
   const name = input.name?.trim() || seed?.name[language] || "";
   const position = await nextShelfPosition();
   // The shelf and its entries land together, so a failure never leaves a half-filled shelf
-  const created = await prisma.$transaction(async (tx) => {
-    const created = await tx.shelf.create({
-      data: {
-        name,
-        description:
-          input.description !== undefined
-            ? input.description
-            : (seed?.description[language] ?? null),
-        orderMode: input.orderMode ?? seed?.orderMode ?? "manual",
-        coverStyle: input.coverStyle ?? "mosaic",
-        coverTmdbId: input.coverTmdbId ?? null,
-        coverType: input.coverType ?? null,
-        coverUrl: input.coverUrl ?? null,
-        homeRow: input.homeRow ?? seed?.homeRow ?? false,
-        visibleFrom: input.visibleFrom ?? seed?.visibleFrom ?? null,
-        visibleTo: input.visibleTo ?? seed?.visibleTo ?? null,
-        seedKey: seed?.key ?? null,
-        rules:
-          (seed?.rules as Prisma.InputJsonObject | undefined) ??
-          Prisma.JsonNull,
-        autoJoin: false,
-        position,
-      },
-      select: { id: true },
+  const created = await db.transaction(async (tx) => {
+    const created = await tx.orm.public.Shelf.select("id").create({
+      name,
+      description:
+        input.description !== undefined
+          ? input.description
+          : (seed?.description[language] ?? null),
+      orderMode: input.orderMode ?? seed?.orderMode ?? "manual",
+      coverStyle: input.coverStyle ?? "mosaic",
+      coverTmdbId: input.coverTmdbId ?? null,
+      coverType: input.coverType ?? null,
+      coverUrl: input.coverUrl ?? null,
+      homeRow: input.homeRow ?? seed?.homeRow ?? false,
+      visibleFrom: input.visibleFrom ?? seed?.visibleFrom ?? null,
+      visibleTo: input.visibleTo ?? seed?.visibleTo ?? null,
+      seedKey: seed?.key ?? null,
+      rules: (seed?.rules as Json | undefined) ?? null,
+      autoJoin: false,
+      position,
     });
 
     if (Array.isArray(seedEntries)) {
-      await tx.shelfEntry.createMany({
-        data: seedEntries.map((entry, index) => ({
-          shelfId: created.id,
-          tmdbId: entry.tmdbId,
-          type: entry.type,
-          season: entry.season,
-          position: index,
-          groupLabel: entry.groupLabel,
-          source: "manual",
-          title: entry.title,
-          year: entry.year,
-          posterPath: entry.posterPath,
-        })),
-        skipDuplicates: true,
-      });
+      // Entries go in one at a time, in order. A title without a season cannot
+      // collide with the unique key (a NULL season never matches), so only the
+      // rest asks for the skip that createMany's skipDuplicates gave.
+      for (const [index, entry] of seedEntries.entries()) {
+        await tx.orm.public.ShelfEntry.createAndCount(
+          [
+            {
+              shelfId: created.id,
+              tmdbId: entry.tmdbId,
+              type: entry.type,
+              season: entry.season,
+              position: index,
+              groupLabel: entry.groupLabel,
+              source: "manual",
+              title: entry.title,
+              year: entry.year,
+              posterPath: entry.posterPath,
+            },
+          ],
+          entry.season != null ? { onConflict: "skip" } : undefined,
+        );
+      }
     }
     return created;
   });
@@ -327,10 +332,9 @@ export async function createShelf(
 
 /** Whether the shelf has an uploaded cover file, which the "upload" style needs. */
 export async function shelfHasCoverFile(id: number): Promise<boolean> {
-  const row = await prisma.shelf.findUnique({
-    where: { id },
-    select: { coverFile: true },
-  });
+  const row = await db.orm.public.Shelf.whereUnique({ id })
+    .select("coverFile")
+    .first();
   return !!row?.coverFile;
 }
 
@@ -340,7 +344,7 @@ export async function updateShelf(
   id: number,
   patch: ShelfPatch,
 ): Promise<UpdateShelfResult> {
-  const data: Record<string, unknown> = {};
+  const data: MutationUpdateInput<Contract, "Shelf", "public"> = {};
   if (patch.name !== undefined) data.name = patch.name;
   if (patch.description !== undefined) data.description = patch.description;
   if (patch.orderMode !== undefined) data.orderMode = patch.orderMode;
@@ -358,10 +362,9 @@ export async function updateShelf(
   if (patch.visibleFrom !== undefined) data.visibleFrom = patch.visibleFrom;
   if (patch.visibleTo !== undefined) data.visibleTo = patch.visibleTo;
   if (patch.rules !== undefined || patch.autoJoin !== undefined) {
-    const current = (await prisma.shelf.findUnique({
-      where: { id },
-      select: { rules: true, autoJoin: true },
-    })) as { rules: unknown; autoJoin: boolean } | null;
+    const current = (await db.orm.public.Shelf.whereUnique({ id })
+      .select("rules", "autoJoin")
+      .first()) as { rules: unknown; autoJoin: boolean } | null;
     if (!current) return "not_found";
     const rules =
       patch.rules !== undefined ? patch.rules : rulesOf(current.rules);
@@ -369,9 +372,7 @@ export async function updateShelf(
     const autoJoin = patch.autoJoin ?? current.autoJoin;
     if (patch.autoJoin && !ruled) return "auto_join_needs_rules";
     if (patch.rules !== undefined) {
-      data.rules = ruled
-        ? (patch.rules as Prisma.InputJsonObject)
-        : Prisma.JsonNull;
+      data.rules = ruled ? (patch.rules as Json) : null;
     }
     // Clearing the rules switches auto-join off: nothing is left to match
     if (autoJoin !== current.autoJoin || !ruled)
@@ -381,15 +382,14 @@ export async function updateShelf(
   const previous =
     "coverFile" in data
       ? (
-          await prisma.shelf.findUnique({
-            where: { id },
-            select: { coverFile: true },
-          })
+          await db.orm.public.Shelf.whereUnique({ id })
+            .select("coverFile")
+            .first()
         )?.coverFile
       : null;
-  const result = await prisma.shelf.updateMany({ where: { id }, data });
+  const count = await db.orm.public.Shelf.where({ id }).updateAndCount(data);
   await deleteShelfCover(previous ?? null);
-  return result.count > 0 ? "ok" : "not_found";
+  return count > 0 ? "ok" : "not_found";
 }
 
 /** Makes an uploaded file a shelf's cover. */
@@ -398,46 +398,40 @@ export async function setShelfCoverFile(
   file: string,
 ): Promise<boolean> {
   const previous = (
-    await prisma.shelf.findUnique({
-      where: { id },
-      select: { coverFile: true },
-    })
+    await db.orm.public.Shelf.whereUnique({ id }).select("coverFile").first()
   )?.coverFile;
-  const result = await prisma.shelf.updateMany({
-    where: { id },
-    data: {
-      coverStyle: "upload",
-      coverFile: file,
-      coverTmdbId: null,
-      coverType: null,
-      coverUrl: null,
-    },
+  const count = await db.orm.public.Shelf.where({ id }).updateAndCount({
+    coverStyle: "upload",
+    coverFile: file,
+    coverTmdbId: null,
+    coverType: null,
+    coverUrl: null,
   });
   if (previous && previous !== file) await deleteShelfCover(previous);
-  return result.count > 0;
+  return count > 0;
 }
 
 export async function deleteShelf(id: number): Promise<boolean> {
-  const row = await prisma.shelf.findUnique({
-    where: { id },
-    select: { coverFile: true },
-  });
-  const result = await prisma.shelf.deleteMany({ where: { id } });
+  const row = await db.orm.public.Shelf.whereUnique({ id })
+    .select("coverFile")
+    .first();
+  const count = await db.orm.public.Shelf.where({ id }).deleteAndCount();
   await deleteShelfCover(row?.coverFile ?? null);
-  return result.count > 0;
+  return count > 0;
 }
 
 /** Move shelves into the given order; every id must exist. */
 export async function reorderShelves(ids: number[]): Promise<boolean> {
-  const rows = await prisma.shelf.findMany({
-    where: { id: { in: ids } },
-    select: { id: true },
-  });
+  const rows = await db.orm.public.Shelf.where((r) => r.id.in(ids))
+    .select("id")
+    .all();
   if (rows.length !== new Set(ids).size) return false;
-  await prisma.$transaction(
-    ids.map((id, position) =>
-      prisma.shelf.update({ where: { id }, data: { position } }),
-    ),
-  );
+  await db.transaction(async (tx) => {
+    for (const [position, id] of ids.entries()) {
+      requireRow(
+        await tx.orm.public.Shelf.whereUnique({ id }).updateFirst({ position }),
+      );
+    }
+  });
   return true;
 }
