@@ -119,7 +119,7 @@ USER bun
 
 # Probe /api/health (SELECT 1 + redis.ping). start-period covers migrate-on-boot.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:3000/api/health || exit 1
+  CMD curl -fsS "http://127.0.0.1:${API_PORT:-3000}/api/health" || exit 1
 
 # Run migrations then start the application
 CMD ["./entrypoint.sh"]
