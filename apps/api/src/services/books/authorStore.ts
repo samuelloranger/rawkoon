@@ -1,19 +1,26 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 
-export const authorSelect = {
-  id: true,
-  googleAuthorName: true,
-  sortName: true,
-  imageUrl: true,
-  bio: true,
-  monitored: true,
-  monitorFrom: true,
-  monitorEditionKinds: true,
-  monitorLanguages: true,
-  bookQualityProfileId: true,
-  lastCheckedAt: true,
-  _count: { select: { bookLinks: true } },
-} as const;
+// The scalar columns every author response carries.
+const authorColumns = [
+  "id",
+  "googleAuthorName",
+  "sortName",
+  "imageUrl",
+  "bio",
+  "monitored",
+  "monitorFrom",
+  "monitorEditionKinds",
+  "monitorLanguages",
+  "bookQualityProfileId",
+  "lastCheckedAt",
+] as const;
+
+// Keeps the Prisma 7 `_count.bookLinks` shape the author route maps from.
+const withBookCount = <T extends { bookLinks: number }>({
+  bookLinks,
+  ...row
+}: T) => ({ ...row, _count: { bookLinks } });
 
 export type AuthorMonitoringUpdate = {
   monitored?: boolean;
@@ -23,49 +30,63 @@ export type AuthorMonitoringUpdate = {
   bookQualityProfileId?: number | null;
 };
 
-export const listAuthors = () =>
-  prisma.author.findMany({
-    select: authorSelect,
-    // Monitored first — the list's job is to show what is being watched.
-    orderBy: [{ monitored: "desc" }, { sortName: "asc" }],
-  });
+export const listAuthors = async () =>
+  (
+    await db.orm.public.Author.select(...authorColumns)
+      .include("bookLinks", (l) => l.count())
+      // Monitored first — the list's job is to show what is being watched.
+      .orderBy((a, { fns }) =>
+        fns.raw`${a.monitored}`.returns("pg/bool@1").desc(),
+      )
+      .orderBy((a) => a.sortName.asc())
+      .all()
+  ).map(withBookCount);
 
-export const searchAuthorsByName = (q: string) =>
-  prisma.author.findMany({
-    where: { googleAuthorName: { contains: q, mode: "insensitive" } },
-    select: authorSelect,
-    orderBy: [{ monitored: "desc" }, { sortName: "asc" }],
-    take: 50,
-  });
+export const searchAuthorsByName = async (q: string) =>
+  (
+    await db.orm.public.Author.where((a) => a.googleAuthorName.ilike(`%${q}%`))
+      .select(...authorColumns)
+      .include("bookLinks", (l) => l.count())
+      .orderBy((a, { fns }) =>
+        fns.raw`${a.monitored}`.returns("pg/bool@1").desc(),
+      )
+      .orderBy((a) => a.sortName.asc())
+      .limit(50)
+      .all()
+  ).map(withBookCount);
 
 export const findAuthorMonitorState = (id: number) =>
-  prisma.author.findUnique({
-    where: { id },
-    select: { id: true, monitored: true, monitorFrom: true },
-  });
+  db.orm.public.Author.whereUnique({ id })
+    .select("id", "monitored", "monitorFrom")
+    .first();
 
-export const updateAuthorMonitoring = (
+export const updateAuthorMonitoring = async (
   id: number,
   update: AuthorMonitoringUpdate,
 ) =>
-  prisma.author.update({
-    where: { id },
-    data: {
-      ...(update.monitored !== undefined
-        ? { monitored: update.monitored }
-        : {}),
-      ...(update.monitorFrom !== undefined
-        ? { monitorFrom: update.monitorFrom }
-        : {}),
-      ...(update.monitorEditionKinds !== undefined
-        ? { monitorEditionKinds: update.monitorEditionKinds }
-        : {}),
-      ...(update.monitorLanguages !== undefined
-        ? { monitorLanguages: update.monitorLanguages }
-        : {}),
-      ...(update.bookQualityProfileId !== undefined
-        ? { bookQualityProfileId: update.bookQualityProfileId }
-        : {}),
-    },
-    select: authorSelect,
-  });
+  withBookCount(
+    requireRow(
+      await db.orm.public.Author.whereUnique({ id })
+        .select(...authorColumns)
+        .include("bookLinks", (l) => l.count())
+        .updateFirst({
+          // @updatedAt is set on every update in Prisma 7, even an empty one; Prisma 8 skips an empty update.
+          updatedAt: new Date(),
+          ...(update.monitored !== undefined
+            ? { monitored: update.monitored }
+            : {}),
+          ...(update.monitorFrom !== undefined
+            ? { monitorFrom: update.monitorFrom }
+            : {}),
+          ...(update.monitorEditionKinds !== undefined
+            ? { monitorEditionKinds: update.monitorEditionKinds }
+            : {}),
+          ...(update.monitorLanguages !== undefined
+            ? { monitorLanguages: update.monitorLanguages }
+            : {}),
+          ...(update.bookQualityProfileId !== undefined
+            ? { bookQualityProfileId: update.bookQualityProfileId }
+            : {}),
+        }),
+    ),
+  );

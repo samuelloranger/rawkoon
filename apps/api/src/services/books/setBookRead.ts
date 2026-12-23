@@ -6,78 +6,33 @@
  * Unmarking drops the badge only — wiped progress is not restored.
  */
 
-export type SetBookReadDb = {
-  libraryBook: {
-    findUnique: (args: {
-      where: { id: number };
-      select: { id: true };
-    }) => Promise<{ id: number } | null>;
-  };
-  bookEdition: {
-    findMany: (args: {
-      where: { bookId: number };
-      select: { id: true };
-    }) => Promise<{ id: number }[]>;
-  };
-  bookReadState: {
-    upsert: (args: {
-      where: { userId_bookId: { userId: string; bookId: number } };
-      create: { userId: string; bookId: number; readAt: Date };
-      update: { readAt: Date };
-    }) => Promise<{ readAt: Date }>;
-    deleteMany: (args: {
-      where: { userId: string; bookId: number };
-    }) => Promise<unknown>;
-  };
-  bookListeningProgress: {
-    deleteMany: (args: {
-      where: { userId: string; editionId: { in: number[] } };
-    }) => Promise<unknown>;
-  };
-  bookReadingProgress: {
-    deleteMany: (args: {
-      where: { userId: string; editionId: { in: number[] } };
-    }) => Promise<unknown>;
-  };
-  $transaction: <T>(
-    fn: (tx: Omit<SetBookReadDb, "libraryBook" | "$transaction">) => Promise<T>,
-  ) => Promise<T>;
-};
+import type { db } from "@rawkoon/api/db/client";
 
-export type ReadAtLookupDb = {
-  bookReadState: {
-    findMany: (args: {
-      where: { userId: string; bookId: { in: number[] } };
-      select: { bookId: true; readAt: true };
-    }) => Promise<{ bookId: number; readAt: Date }[]>;
-  };
-};
+export type SetBookReadDb = Pick<typeof db, "orm" | "transaction">;
+
+export type ReadAtLookupDb = Pick<typeof db, "orm">;
 
 export type SetBookReadResult =
   { ok: true; readAt: Date | null } | { ok: false; reason: "not_found" };
 
-type ProgressWipeDb = Pick<
-  SetBookReadDb,
-  "bookEdition" | "bookListeningProgress" | "bookReadingProgress"
->;
+type ProgressWipeDb = Pick<typeof db, "orm">;
 
 async function wipeEditionProgress(
   tx: ProgressWipeDb,
   userId: string,
   bookId: number,
 ): Promise<void> {
-  const editions = await tx.bookEdition.findMany({
-    where: { bookId },
-    select: { id: true },
-  });
+  const editions = await tx.orm.public.BookEdition.where({ bookId })
+    .select("id")
+    .all();
   const editionIds = editions.map((e) => e.id);
   if (editionIds.length === 0) return;
-  await tx.bookListeningProgress.deleteMany({
-    where: { userId, editionId: { in: editionIds } },
-  });
-  await tx.bookReadingProgress.deleteMany({
-    where: { userId, editionId: { in: editionIds } },
-  });
+  await tx.orm.public.BookListeningProgress.where({ userId })
+    .where((r) => r.editionId.in(editionIds))
+    .deleteAndCount();
+  await tx.orm.public.BookReadingProgress.where({ userId })
+    .where((r) => r.editionId.in(editionIds))
+    .deleteAndCount();
 }
 
 /** Clears this user's ebook and audiobook progress without touching the read flag. */
@@ -85,12 +40,13 @@ export async function resetBookProgress(
   db: SetBookReadDb,
   opts: { userId: string; bookId: number },
 ): Promise<SetBookReadResult> {
-  const book = await db.libraryBook.findUnique({
-    where: { id: opts.bookId },
-    select: { id: true },
-  });
+  const book = await db.orm.public.LibraryBook.whereUnique({
+    id: opts.bookId,
+  })
+    .select("id")
+    .first();
   if (!book) return { ok: false, reason: "not_found" };
-  await db.$transaction((tx) =>
+  await db.transaction((tx) =>
     wipeEditionProgress(tx, opts.userId, opts.bookId),
   );
   return { ok: true, readAt: null };
@@ -100,27 +56,29 @@ export async function setBookRead(
   db: SetBookReadDb,
   opts: { userId: string; bookId: number; read: boolean },
 ): Promise<SetBookReadResult> {
-  const book = await db.libraryBook.findUnique({
-    where: { id: opts.bookId },
-    select: { id: true },
-  });
+  const book = await db.orm.public.LibraryBook.whereUnique({
+    id: opts.bookId,
+  })
+    .select("id")
+    .first();
   if (!book) return { ok: false, reason: "not_found" };
 
   if (!opts.read) {
-    await db.$transaction(async (tx) => {
-      await tx.bookReadState.deleteMany({
-        where: { userId: opts.userId, bookId: opts.bookId },
-      });
+    await db.transaction(async (tx) => {
+      await tx.orm.public.BookReadState.where({
+        userId: opts.userId,
+        bookId: opts.bookId,
+      }).deleteAndCount();
     });
     return { ok: true, readAt: null };
   }
 
   const now = new Date();
-  const row = await db.$transaction(async (tx) => {
-    const saved = await tx.bookReadState.upsert({
-      where: { userId_bookId: { userId: opts.userId, bookId: opts.bookId } },
+  const row = await db.transaction(async (tx) => {
+    const saved = await tx.orm.public.BookReadState.upsert({
       create: { userId: opts.userId, bookId: opts.bookId, readAt: now },
       update: { readAt: now },
+      conflictOn: ["userId", "bookId"],
     });
     await wipeEditionProgress(tx, opts.userId, opts.bookId);
     return saved;
@@ -135,9 +93,9 @@ export async function loadReadAtByBookId(
   bookIds: number[],
 ): Promise<Map<number, Date>> {
   if (bookIds.length === 0) return new Map();
-  const rows = await db.bookReadState.findMany({
-    where: { userId, bookId: { in: bookIds } },
-    select: { bookId: true, readAt: true },
-  });
+  const rows = await db.orm.public.BookReadState.where({ userId })
+    .where((r) => r.bookId.in(bookIds))
+    .select("bookId", "readAt")
+    .all();
   return new Map(rows.map((r) => [r.bookId, r.readAt]));
 }

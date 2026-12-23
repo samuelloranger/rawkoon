@@ -36,7 +36,7 @@ export function bookFormatsForKind(kind: BookProfileKind): BookFormat[] {
  */
 export function validateBookProfileFormats(
   kind: string,
-  formats: string[],
+  formats: readonly string[],
   cutoff: string | null,
 ): string | null {
   const valid: string[] = bookFormatsForKind(kind as BookProfileKind);

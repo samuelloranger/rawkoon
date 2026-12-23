@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { htmlToText } from "@rawkoon/api/services/books/handoff/epubTextModel";
 import { parseOpfMetadata } from "@rawkoon/api/utils/books/ebookMetadata";
 import {
@@ -244,15 +244,19 @@ export async function ebookChapterNames(
   durations: number[],
 ): Promise<string[] | null> {
   try {
-    const audiobook = await prisma.bookEdition.findUnique({
-      where: { id: audiobookEditionId },
-      select: { bookId: true },
-    });
+    const audiobook = await db.orm.public.BookEdition.whereUnique({
+      id: audiobookEditionId,
+    })
+      .select("bookId")
+      .first();
     if (!audiobook) return null;
-    const ebook = await prisma.bookEdition.findUnique({
-      where: { bookId_kind: { bookId: audiobook.bookId, kind: "ebook" } },
-      select: { files: { select: { filePath: true, format: true } } },
-    });
+    const ebook = await db.orm.public.BookEdition.where({
+      bookId: audiobook.bookId,
+      kind: "ebook",
+    })
+      .select("id")
+      .include("files", (f) => f.select("filePath", "format"))
+      .first();
     const epub = ebook?.files.find((f) => f.format.toLowerCase() === "epub");
     if (!epub) return null;
 

@@ -7,27 +7,29 @@ import { cors } from "hono/cors";
 import { parseByteRange } from "@rawkoon/shared/utils";
 import { loadConfig } from "@rawkoon/api/config";
 import { signGrant } from "@rawkoon/api/services/books/downloadGrant";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 const TEST_SECRET = loadConfig().SECRET_KEY;
 
 let fixturePath = "";
 let fixtureSize = 0;
 
-const findUnique = mock(async (args: { where: { id: number } }) => {
-  if (args.where.id !== 1) return null;
-  return {
-    filePath: fixturePath,
-    sizeBytes: BigInt(fixtureSize),
-  };
+const { db } = fakeDb({
+  BookFile: {
+    first: async (q: FakeQuery) => {
+      if (q.eq.id !== 1) return null;
+      return {
+        filePath: fixturePath,
+        sizeBytes: BigInt(fixtureSize),
+      };
+    },
+  },
 });
-
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     oidcProvider: {
       findMany: async () => [],
-    },
-    bookFile: {
-      findUnique,
     },
   },
 }));
@@ -62,7 +64,6 @@ const grantFor = (fileId: number) =>
   );
 
 beforeEach(async () => {
-  findUnique.mockClear();
   const bytes = new Uint8Array(4096);
   for (let index = 0; index < bytes.length; index += 1) {
     bytes[index] = index % 251;

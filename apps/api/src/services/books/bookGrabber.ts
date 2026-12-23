@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { getActiveIndexerManager } from "@rawkoon/api/services/indexerManager";
 import type { GrabResult } from "@rawkoon/api/services/mediaGrabber/mediaGrabberConflicts";
 import { grabTarget } from "@rawkoon/api/services/grab/grabPipeline";
@@ -60,55 +61,51 @@ export type EditionContext = {
 export async function loadEditionContext(
   editionId: number,
 ): Promise<EditionContext | null> {
-  const edition = await prisma.bookEdition.findUnique({
-    where: { id: editionId },
-    include: {
-      book: {
-        select: {
-          title: true,
-          authors: true,
-          language: true,
-          overrides: true,
-          seriesName: true,
-          seriesPosition: true,
-        },
-      },
-      bookQualityProfile: true,
-    },
-  });
+  const edition = await db.orm.public.BookEdition.whereUnique({ id: editionId })
+    .include("book", (b) =>
+      b.select(
+        "title",
+        "authors",
+        "language",
+        "overrides",
+        "seriesName",
+        "seriesPosition",
+      ),
+    )
+    .include("bookQualityProfile")
+    .first();
   if (!edition) return null;
+  const book = requireRow(edition.book);
 
   const kind = edition.kind as BookEditionKind;
   const p = edition.bookQualityProfile;
   const profile: BookScoreProfile = p
     ? {
-        allowedFormats: p.allowedFormats,
+        allowedFormats: [...p.allowedFormats],
         cutoffFormat: p.cutoffFormat,
         preferRetail: p.preferRetail,
         maxSizeMb: p.maxSizeMb,
         minSeeders: p.minSeeders,
         minAudioBitrate: p.minAudioBitrate,
-        preferredLanguages: p.preferredLanguages,
-        prioritizedTrackers: p.prioritizedTrackers,
+        preferredLanguages: [...p.preferredLanguages],
+        prioritizedTrackers: [...p.prioritizedTrackers],
         preferTrackerOverQuality: p.preferTrackerOverQuality,
       }
     : DEFAULT_PROFILE[kind];
 
   // The book's own language is always a preference, even when the profile lists none.
-  const preferredLanguages = profile.preferredLanguages.includes(
-    edition.book.language,
-  )
+  const preferredLanguages = profile.preferredLanguages.includes(book.language)
     ? profile.preferredLanguages
-    : [...profile.preferredLanguages, edition.book.language];
+    : [...profile.preferredLanguages, book.language];
 
   return {
     editionId,
     kind,
-    bookTitle: edition.book.title,
-    authors: edition.book.authors,
-    bookLanguage: edition.book.language,
-    seriesName: edition.book.seriesName ?? null,
-    seriesPosition: edition.book.seriesPosition ?? null,
+    bookTitle: book.title,
+    authors: [...book.authors],
+    bookLanguage: book.language,
+    seriesName: book.seriesName ?? null,
+    seriesPosition: book.seriesPosition ?? null,
     profile: { ...profile, preferredLanguages },
   };
 }
@@ -255,15 +252,14 @@ export async function grabBookRelease(opts: {
       category: qbCategoryForEditionKind(ctx.kind),
       spaceKind: ctx.kind,
       findConflict: async () => {
-        const activeGrab = await prisma.downloadHistory.findFirst({
-          where: {
-            bookEditionId: opts.editionId,
-            completedAt: null,
-            failed: false,
-          },
-          select: { id: true },
-          orderBy: { id: "desc" },
-        });
+        const activeGrab = await db.orm.public.DownloadHistory.where({
+          bookEditionId: opts.editionId,
+          completedAt: null,
+          failed: false,
+        })
+          .select("id")
+          .orderBy((d) => d.id.desc())
+          .first();
         return activeGrab
           ? {
               grabbed: false,
@@ -286,16 +282,16 @@ export async function grabBookRelease(opts: {
           isUpgrade: opts.isUpgrade,
         })),
       markGrabbed: async () => {
-        const updated = await prisma.bookEdition.update({
-          where: { id: opts.editionId },
-          data: {
-            // An upgrade keeps its old file; revertToWantedIfNoActiveGrabs relies on this to restore downloaded, not wanted.
-            status: opts.isUpgrade ? "upgrading" : "downloading",
-            // Kept (media resets to 0): nothing resets it on revert-to-wanted, so this caps a grab-then-fail loop at MAX_CRON_GRAB_ATTEMPTS.
-            searchAttempts: { increment: 1 },
-          },
-          select: { bookId: true },
-        });
+        const updated = requireRow(
+          await db.orm.public.BookEdition.whereUnique({ id: opts.editionId })
+            .select("bookId")
+            .updateFirst((e, { fns }) => ({
+              // An upgrade keeps its old file; revertToWantedIfNoActiveGrabs relies on this to restore downloaded, not wanted.
+              status: opts.isUpgrade ? "upgrading" : "downloading",
+              // Kept (media resets to 0): nothing resets it on revert-to-wanted, so this caps a grab-then-fail loop at MAX_CRON_GRAB_ATTEMPTS.
+              searchAttempts: fns.add(e.searchAttempts, 1),
+            })),
+        );
         emitBookUpdate(updated.bookId);
       },
       announce: async (dhRowId) => {

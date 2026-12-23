@@ -1,19 +1,10 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import {
   AUTO_SYNC_DEVICE_ID,
   scheduleProgressSync,
 } from "@rawkoon/api/services/books/progressAutoSync";
 import { applyListeningCredit } from "@rawkoon/api/services/books/listeningStats";
-
-const progressBookSelect = {
-  edition: {
-    select: {
-      book: {
-        select: { id: true, title: true, authors: true, coverUrl: true },
-      },
-    },
-  },
-} as const;
 
 /**
  * A client timestamp is trusted backwards but not forwards.
@@ -27,84 +18,99 @@ export const clampClientTimestamp = (clientIso: string, now: Date): Date => {
   return parsed.getTime() > now.getTime() ? now : parsed;
 };
 
-export const findManifestEdition = (id: number) =>
-  prisma.bookEdition.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      offlineReady: true,
-      book: {
-        select: {
-          id: true,
-          title: true,
-          authors: true,
-        },
-      },
-      chapters: {
-        orderBy: { index: "asc" },
-        select: {
-          index: true,
-          title: true,
-          startSecs: true,
-          endSecs: true,
-          bookFile: {
-            select: {
-              id: true,
-              sizeBytes: true,
-              sha256: true,
-              filePath: true,
-            },
-          },
-        },
-      },
-    },
-  });
+export const findManifestEdition = async (id: number) => {
+  const edition = await db.orm.public.BookEdition.whereUnique({ id })
+    .select("id", "offlineReady")
+    .include("book", (b) => b.select("id", "title", "authors"))
+    .include("chapters", (c) =>
+      c
+        .select("index", "title", "startSecs", "endSecs")
+        .orderBy((ch) => ch.index.asc())
+        .include("bookFile", (f) =>
+          f.select("id", "sizeBytes", "sha256", "filePath"),
+        ),
+    )
+    .first();
+  if (!edition) return null;
+  return {
+    ...edition,
+    book: requireRow(edition.book),
+    chapters: edition.chapters.map((c) => ({
+      ...c,
+      bookFile: requireRow(c.bookFile),
+    })),
+  };
+};
 
 export const findBookFilePath = (id: number) =>
-  prisma.bookFile.findUnique({
-    where: { id },
-    select: {
-      filePath: true,
-    },
-  });
+  db.orm.public.BookFile.whereUnique({ id }).select("filePath").first();
 
-export const listListeningProgress = (userId: string) =>
-  prisma.bookListeningProgress.findMany({
-    where: { userId: userId },
-    select: {
-      editionId: true,
-      positionSecs: true,
-      totalDurationSecs: true,
-      finished: true,
-      updatedAt: true,
-      ...progressBookSelect,
-    },
-    orderBy: { updatedAt: "desc" },
-  });
+// The edition's book as the progress lists return it: { book: {...} }, no edition id.
+const progressEdition = (
+  edition: {
+    book: {
+      id: number;
+      title: string;
+      authors: readonly string[];
+      coverUrl: string | null;
+    } | null;
+  } | null,
+) => ({ book: requireRow(requireRow(edition).book) });
 
-export const listReadingProgress = (userId: string) =>
-  prisma.bookReadingProgress.findMany({
-    where: { userId: userId },
-    select: {
-      editionId: true,
-      fileId: true,
-      spineIndex: true,
-      spinePath: true,
-      spineCount: true,
-      scrollFraction: true,
-      locator: true,
-      finished: true,
-      updatedAt: true,
-      ...progressBookSelect,
-    },
-    orderBy: { updatedAt: "desc" },
-  });
+export const listListeningProgress = async (userId: string) =>
+  (
+    await db.orm.public.BookListeningProgress.where({ userId })
+      .select(
+        "editionId",
+        "positionSecs",
+        "totalDurationSecs",
+        "finished",
+        "updatedAt",
+      )
+      .include("edition", (e) =>
+        e
+          .select("id")
+          .include("book", (b) =>
+            b.select("id", "title", "authors", "coverUrl"),
+          ),
+      )
+      .orderBy((p) => p.updatedAt.desc())
+      .all()
+  ).map(({ edition, ...row }) => ({
+    ...row,
+    edition: progressEdition(edition),
+  }));
+
+export const listReadingProgress = async (userId: string) =>
+  (
+    await db.orm.public.BookReadingProgress.where({ userId })
+      .select(
+        "editionId",
+        "fileId",
+        "spineIndex",
+        "spinePath",
+        "spineCount",
+        "scrollFraction",
+        "locator",
+        "finished",
+        "updatedAt",
+      )
+      .include("edition", (e) =>
+        e
+          .select("id")
+          .include("book", (b) =>
+            b.select("id", "title", "authors", "coverUrl"),
+          ),
+      )
+      .orderBy((p) => p.updatedAt.desc())
+      .all()
+  ).map(({ edition, ...row }) => ({
+    ...row,
+    edition: progressEdition(edition),
+  }));
 
 const findEditionForProgress = (id: number) =>
-  prisma.bookEdition.findUnique({
-    where: { id },
-    select: { id: true, bookId: true },
-  });
+  db.orm.public.BookEdition.whereUnique({ id }).select("id", "bookId").first();
 
 type ListeningBody = {
   position_secs: number;
@@ -127,12 +133,12 @@ export async function saveListeningProgress(
   const now = new Date();
   const updatedAt = clampClientTimestamp(body.updated_at, now);
 
-  const existing = await prisma.bookListeningProgress.findUnique({
-    where: {
-      userId_editionId: { userId, editionId },
-    },
-    select: { updatedAt: true, positionSecs: true, receivedAt: true },
-  });
+  const existing = await db.orm.public.BookListeningProgress.where({
+    userId,
+    editionId,
+  })
+    .select("updatedAt", "positionSecs", "receivedAt")
+    .first();
   if (existing && existing.updatedAt > updatedAt) return "stale";
 
   const baseData = {
@@ -148,10 +154,8 @@ export async function saveListeningProgress(
     ...(body.finished === undefined ? {} : { finished: body.finished }),
   };
 
-  await prisma.bookListeningProgress.upsert({
-    where: {
-      userId_editionId: { userId, editionId },
-    },
+  await db.orm.public.BookListeningProgress.upsert({
+    conflictOn: ["userId", "editionId"],
     update: updateData,
     create: {
       ...baseData,
@@ -209,12 +213,12 @@ export async function saveReadingProgress(
   const now = new Date();
   const updatedAt = clampClientTimestamp(body.updated_at, now);
 
-  const existing = await prisma.bookReadingProgress.findUnique({
-    where: {
-      userId_editionId: { userId, editionId },
-    },
-    select: { updatedAt: true },
-  });
+  const existing = await db.orm.public.BookReadingProgress.where({
+    userId,
+    editionId,
+  })
+    .select("updatedAt")
+    .first();
   if (existing && existing.updatedAt > updatedAt) return "stale";
 
   const baseData = {
@@ -231,10 +235,8 @@ export async function saveReadingProgress(
     deviceId: body.device_id ?? null,
   };
 
-  await prisma.bookReadingProgress.upsert({
-    where: {
-      userId_editionId: { userId, editionId },
-    },
+  await db.orm.public.BookReadingProgress.upsert({
+    conflictOn: ["userId", "editionId"],
     update: {
       ...baseData,
       ...(body.finished === undefined ? {} : { finished: body.finished }),

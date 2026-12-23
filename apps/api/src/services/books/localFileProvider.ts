@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   readEbookMetadata,
   type EbookMetadata,
@@ -54,13 +54,12 @@ class LocalFileProvider implements BookMetadataProvider {
   readonly source = "local" as const;
 
   async enrich(book: BookMatchInput): Promise<ProviderFields> {
-    const editions = await prisma.bookEdition.findMany({
-      where: { bookId: book.bookId },
-      select: {
-        narrators: true,
-        files: { select: { filePath: true, format: true } },
-      },
-    });
+    const editions = await db.orm.public.BookEdition.where({
+      bookId: book.bookId,
+    })
+      .select("narrators")
+      .include("files", (f) => f.select("filePath", "format"))
+      .all();
 
     const editionNarrators = [...new Set(editions.flatMap((e) => e.narrators))];
     const epub = editions

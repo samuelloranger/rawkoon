@@ -1,4 +1,5 @@
 import { beforeEach, mock } from "bun:test";
+import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 
 /**
  * refreshBookMetadata orchestrates: read the book, ask every enabled provider,
@@ -61,74 +62,62 @@ export const bookFixture = () => ({
   ratingCount: null as number | null,
 });
 
-const tx = {
-  libraryBook: {
-    update: (args: { data: Record<string, unknown> }) => {
-      if (state.raceVolumeConflict && "googleVolumeId" in args.data) {
-        state.raceVolumeConflict = false;
-        return Promise.reject(
-          Object.assign(new Error("Unique constraint failed"), {
-            code: "P2002",
-          }),
-        );
+const { db } = fakeDb({
+  LibraryBook: {
+    // The clash check filters by volume id; the book read filters by id.
+    first: (q: FakeQuery) => {
+      if (q.eq.googleVolumeId === undefined) return state.book;
+      if (
+        state.volumeConflictId &&
+        q.eq.googleVolumeId === state.volumeConflictId
+      ) {
+        return { id: 99 };
       }
-      state.updates.push(args.data);
-      return Promise.resolve({ id: 1 });
+      return null;
+    },
+    updateFirst: (data: Record<string, unknown>) => {
+      if (state.raceVolumeConflict && "googleVolumeId" in data) {
+        state.raceVolumeConflict = false;
+        throw Object.assign(new Error("Unique constraint failed"), {
+          code: "P2002",
+        });
+      }
+      state.updates.push(data);
+      return { id: 1 };
     },
   },
-  bookExternalId: {
+  MediaSettings: {
+    first: () => ({ bookMetadataSourceOrder: state.sourceOrder }),
+  },
+  Author: {
+    first: () => state.author,
+    updateFirst: (data: Record<string, unknown>) => {
+      state.authorUpdates.push(data);
+      return { id: 1 };
+    },
+  },
+  BookExternalId: {
     upsert: (args: Record<string, unknown>) => {
       state.externalIdUpserts.push(args);
-      return Promise.resolve({});
+      return {};
     },
-    deleteMany: (args: Record<string, unknown>) => {
-      state.externalIdDeletes.push(args);
-      return Promise.resolve({ count: 1 });
+    deleteAll: (q: FakeQuery) => {
+      state.externalIdDeletes.push({ where: q.eq });
+      return 1;
     },
   },
-  bookMetadataField: {
-    deleteMany: () => {
+  BookMetadataField: {
+    deleteAll: () => {
       state.provenanceDeletes++;
-      return Promise.resolve({ count: 0 });
+      return 0;
     },
-    createMany: (args: { data: Record<string, unknown>[] }) => {
-      state.provenanceRows.push(...args.data);
-      return Promise.resolve({ count: args.data.length });
+    createAll: (rows: Record<string, unknown>[]) => {
+      state.provenanceRows.push(...rows);
+      return rows;
     },
   },
-};
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryBook: {
-      findUnique: () => Promise.resolve(state.book),
-      findFirst: (args: {
-        where: { googleVolumeId: string; NOT?: { id: number } };
-      }) => {
-        // Conflict check for ISBN rebind: another book already owns the volume.
-        if (
-          state.volumeConflictId &&
-          args.where.googleVolumeId === state.volumeConflictId
-        ) {
-          return Promise.resolve({ id: 99 });
-        }
-        return Promise.resolve(null);
-      },
-    },
-    mediaSettings: {
-      findUnique: () =>
-        Promise.resolve({ bookMetadataSourceOrder: state.sourceOrder }),
-    },
-    author: {
-      findUnique: () => Promise.resolve(state.author),
-      update: (args: { data: Record<string, unknown> }) => {
-        state.authorUpdates.push(args.data);
-        return Promise.resolve({});
-      },
-    },
-    $transaction: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
-  },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 export const { refreshBookMetadata } = await import(
   "@rawkoon/api/services/books/refreshBookMetadata"

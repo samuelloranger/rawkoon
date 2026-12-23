@@ -8,6 +8,7 @@
 import { describe, expect, mock, test, beforeEach } from "bun:test";
 import { Hono } from "hono";
 import { dbModule } from "../../../test/mocks/prisma";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 const EPOCH = new Date(0);
 
@@ -32,35 +33,37 @@ let existingProgress: {
   receivedAt: Date;
 } | null = null;
 let creditThrows = false;
-const dailyUpserts: Array<{
-  create: { seconds: number };
-  update: { seconds: { increment: number } };
-}> = [];
+// Each daily credit is one raw INSERT ... ON CONFLICT: params are [userId, day, seconds].
+const dailyUpserts: Array<{ sql: string; params: unknown[] }> = [];
 let progressUpsertCount = 0;
+
+const { db } = fakeDb(
+  {
+    BookEdition: {
+      first: (q: { eq: { id?: number } }) => (q.eq.id === 1 ? { id: 1 } : null),
+    },
+    BookListeningProgress: {
+      first: () => existingProgress,
+      upsert: () => {
+        progressUpsertCount += 1;
+        return {};
+      },
+    },
+  },
+  {
+    execute: (sql: string, params: unknown[]) => {
+      dailyUpserts.push({ sql, params });
+      if (creditThrows) throw new Error("disk full");
+      return 1;
+    },
+  },
+);
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const prismaStub = {
   oidcProvider: { findMany: async () => [] },
   user: {
     findUnique: mock(async () => injectedDbUser),
-  },
-  bookEdition: {
-    findUnique: mock(async (args: { where: { id: number } }) =>
-      args.where.id === 1 ? { id: 1 } : null,
-    ),
-  },
-  bookListeningProgress: {
-    findUnique: mock(async () => existingProgress),
-    upsert: mock(async () => {
-      progressUpsertCount += 1;
-      return {};
-    }),
-  },
-  bookListeningDaily: {
-    upsert: mock(async (args: (typeof dailyUpserts)[number]) => {
-      dailyUpserts.push(args);
-      if (creditThrows) throw new Error("disk full");
-      return {};
-    }),
   },
 };
 
@@ -117,9 +120,6 @@ describe.serial("PUT /api/books/editions/:id/progress listening credit", () => {
     creditThrows = false;
     dailyUpserts.length = 0;
     progressUpsertCount = 0;
-    prismaStub.bookListeningProgress.findUnique.mockClear();
-    prismaStub.bookListeningProgress.upsert.mockClear();
-    prismaStub.bookListeningDaily.upsert.mockClear();
     prismaStub.user.findUnique.mockClear();
   });
 
@@ -140,8 +140,8 @@ describe.serial("PUT /api/books/editions/:id/progress listening credit", () => {
     expect(await res.json()).toEqual({ applied: true });
     expect(progressUpsertCount).toBe(1);
     expect(dailyUpserts).toHaveLength(1);
-    expect(dailyUpserts[0].create.seconds).toBe(12);
-    expect(dailyUpserts[0].update.seconds.increment).toBe(12);
+    expect(dailyUpserts[0]!.sql).toContain("ON CONFLICT (user_id, day)");
+    expect(dailyUpserts[0]!.params[2]).toBe(12);
   });
 
   test("LWW loser returns applied false and does not credit", async () => {

@@ -20,14 +20,14 @@ type ProfileRow = {
   id: number;
   name: string;
   kind: string;
-  allowedFormats: string[];
+  allowedFormats: readonly string[];
   cutoffFormat: string | null;
   preferRetail: boolean;
   maxSizeMb: number | null;
   minSeeders: number;
   minAudioBitrate: number | null;
-  preferredLanguages: string[];
-  prioritizedTrackers: string[];
+  preferredLanguages: readonly string[];
+  prioritizedTrackers: readonly string[];
   preferTrackerOverQuality: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -43,8 +43,8 @@ const mapProfile = (p: ProfileRow): BookQualityProfile => ({
   max_size_mb: p.maxSizeMb,
   min_seeders: p.minSeeders,
   min_audio_bitrate: p.minAudioBitrate,
-  preferred_languages: p.preferredLanguages,
-  prioritized_trackers: p.prioritizedTrackers,
+  preferred_languages: [...p.preferredLanguages],
+  prioritized_trackers: [...p.prioritizedTrackers],
   prefer_tracker_over_quality: p.preferTrackerOverQuality,
   created_at: p.createdAt.toISOString(),
   updated_at: p.updatedAt.toISOString(),

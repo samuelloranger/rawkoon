@@ -1,4 +1,5 @@
 import { describe, expect, it, mock, beforeEach } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 const resolveIsbn = mock(async (isbn: string) =>
   isbn === "9780000000001"
@@ -21,18 +22,13 @@ const resolveIsbn = mock(async (isbn: string) =>
 mock.module("@rawkoon/api/services/books", () => ({
   getBookMetadataProvider: async () => ({ resolveIsbn }),
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryBook: {
-      findMany: async () => [{ isbn13: "9780000000001" }],
-    },
-    mediaRequest: {
-      findMany: async () => [
-        { id: 7, status: "pending", googleVolumeId: "vol-1" },
-      ],
-    },
+const { db } = fakeDb({
+  LibraryBook: { all: async () => [{ isbn13: "9780000000001" }] },
+  MediaRequest: {
+    all: async () => [{ id: 7, status: "pending", googleVolumeId: "vol-1" }],
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/services/cache", () => ({
   getJsonCache: async () => null,
   setJsonCache: async () => {},

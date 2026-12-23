@@ -24,8 +24,8 @@ type AuthorRow = {
   bio: string | null;
   monitored: boolean;
   monitorFrom: Date | null;
-  monitorEditionKinds: string[];
-  monitorLanguages: string[];
+  monitorEditionKinds: readonly string[];
+  monitorLanguages: readonly string[];
   bookQualityProfileId: number | null;
   lastCheckedAt: Date | null;
   _count?: { bookLinks: number };
@@ -42,7 +42,7 @@ const mapAuthor = (row: AuthorRow): Author => ({
   monitor_edition_kinds: row.monitorEditionKinds.filter(
     (k): k is BookEditionKind => KINDS.includes(k as BookEditionKind),
   ),
-  monitor_languages: row.monitorLanguages,
+  monitor_languages: [...row.monitorLanguages],
   book_quality_profile_id: row.bookQualityProfileId,
   last_checked_at: row.lastCheckedAt?.toISOString() ?? null,
   book_count: row._count?.bookLinks ?? 0,

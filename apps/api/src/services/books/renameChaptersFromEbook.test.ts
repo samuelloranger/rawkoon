@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 type Chapter = {
   id: number;
@@ -8,17 +9,19 @@ type Chapter = {
 };
 
 let audiobook: { id: number; chapters: Chapter[] } | null = null;
-const findUnique = mock(async () => audiobook);
-const updateChapter = mock((args: unknown) => args);
-const transaction = mock(async (ops: unknown[]) => ops);
+const findAudiobook = mock(async () => audiobook);
+const updateChapter = mock((_data: unknown, _q: FakeQuery) => ({ id: 1 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: { findUnique },
-    bookChapter: { update: updateChapter },
-    $transaction: transaction,
+const { db } = fakeDb({
+  BookEdition: { first: () => findAudiobook() },
+  BookChapter: {
+    updateFirst: (data: unknown, q: FakeQuery) => updateChapter(data, q),
   },
-}));
+});
+const runTransaction = db.transaction;
+const transaction = mock((fn: (tx: unknown) => unknown) => runTransaction(fn));
+db.transaction = transaction;
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 let ebookNames: string[] | null = null;
 const ebookChapterNames = mock(async () => ebookNames);
@@ -61,7 +64,7 @@ describe("hasPlaceholderTitles", () => {
 
 describe("renameAudiobookChaptersFromEbook", () => {
   beforeEach(() => {
-    findUnique.mockClear();
+    findAudiobook.mockClear();
     updateChapter.mockClear();
     transaction.mockClear();
     ebookChapterNames.mockClear();
@@ -73,11 +76,13 @@ describe("renameAudiobookChaptersFromEbook", () => {
 
     expect(await renameAudiobookChaptersFromEbook(5)).toBe(true);
     expect(ebookChapterNames).toHaveBeenCalledWith(9, [100, 110, 120, 130]);
-    expect(updateChapter.mock.calls.map((c) => c[0])).toEqual([
-      { where: { id: 100 }, data: { title: "Chapitre 1" } },
-      { where: { id: 101 }, data: { title: "Chapitre 2" } },
-      { where: { id: 102 }, data: { title: "Chapitre 3" } },
-      { where: { id: 103 }, data: { title: "Épilogue" } },
+    expect(
+      updateChapter.mock.calls.map(([data, q]) => ({ id: q.eq.id, data })),
+    ).toEqual([
+      { id: 100, data: { title: "Chapitre 1" } },
+      { id: 101, data: { title: "Chapitre 2" } },
+      { id: 102, data: { title: "Chapitre 3" } },
+      { id: 103, data: { title: "Épilogue" } },
     ]);
     expect(transaction).toHaveBeenCalledTimes(1);
   });

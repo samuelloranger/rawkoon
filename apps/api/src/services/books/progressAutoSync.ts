@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db as prismaDb } from "@rawkoon/api/db/client";
 import { valkey } from "@rawkoon/api/db/valkey";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import {
@@ -54,28 +54,8 @@ type EditionRow = {
   files: Array<{ format: string }>;
 };
 
-type ProgressRow = {
-  updatedAt: Date;
-  finished: boolean;
-  positionSecs: number;
-  spineIndex: number;
-  spineCount: number;
-  spinePath: string;
-  scrollFraction: number;
-} | null;
-
-/** The slice of prisma this module uses, so tests can pass a fake. */
-export interface SyncDb {
-  bookEdition: { findMany(args: unknown): Promise<EditionRow[]> };
-  bookListeningProgress: {
-    findUnique(args: unknown): Promise<ProgressRow>;
-    upsert(args: unknown): Promise<unknown>;
-  };
-  bookReadingProgress: {
-    findUnique(args: unknown): Promise<ProgressRow>;
-    upsert(args: unknown): Promise<unknown>;
-  };
-}
+/** The slice of the Prisma 8 client this module uses, so tests can pass a fake. */
+export type SyncDb = Pick<typeof prismaDb, "orm">;
 
 type LastSynced = {
   positionSecs?: number;
@@ -95,7 +75,7 @@ export interface SyncDeps {
 }
 
 const defaultDeps: SyncDeps = {
-  db: prisma as unknown as SyncDb,
+  db: prismaDb,
   handoffToEbook: handoffToEbookDetailed,
   handoffToAudiobook: handoffToAudiobookDetailed,
   getLast: (key) => getJsonCache<LastSynced>(key),
@@ -111,11 +91,14 @@ const defaultDeps: SyncDeps = {
       .bookPositionSyncQueue as unknown as DebounceQueue,
 };
 
-const loadEditions = (db: SyncDb, bookId: number) =>
-  db.bookEdition.findMany({
-    where: { bookId },
-    select: { id: true, kind: true, files: { select: { format: true } } },
-  });
+const loadEditions = async (
+  db: SyncDb,
+  bookId: number,
+): Promise<EditionRow[]> =>
+  db.orm.public.BookEdition.where({ bookId })
+    .select("id", "kind")
+    .include("files", (f) => f.select("format"))
+    .all();
 
 function pairOf(editions: EditionRow[]) {
   const ebook = editions.find((e) => e.kind === "ebook");
@@ -174,7 +157,7 @@ const skipped = (reason: string): SyncOutcome => ({
 
 /** Transcription takes seconds; a client may have written the target meanwhile. */
 async function targetCaughtUp(
-  load: () => Promise<ProgressRow>,
+  load: () => Promise<{ updatedAt: Date } | null>,
   sourceAt: Date,
 ): Promise<boolean> {
   const row = await load();
@@ -201,12 +184,14 @@ export async function runProgressSync(
   if (!hasEpub) return skipped("no_epub");
 
   const [listening, reading] = await Promise.all([
-    db.bookListeningProgress.findUnique({
-      where: { userId_editionId: { userId, editionId: audiobook.id } },
-    }),
-    db.bookReadingProgress.findUnique({
-      where: { userId_editionId: { userId, editionId: ebook.id } },
-    }),
+    db.orm.public.BookListeningProgress.where({
+      userId,
+      editionId: audiobook.id,
+    }).first(),
+    db.orm.public.BookReadingProgress.where({
+      userId,
+      editionId: ebook.id,
+    }).first(),
   ]);
   const lastKey = `book-sync:last:${direction}:${userId}:${bookId}`;
 
@@ -238,10 +223,12 @@ export async function runProgressSync(
     if (
       await targetCaughtUp(
         () =>
-          db.bookReadingProgress.findUnique({
-            where: { userId_editionId: { userId, editionId: ebook.id } },
-            select: { updatedAt: true },
-          }),
+          db.orm.public.BookReadingProgress.where({
+            userId,
+            editionId: ebook.id,
+          })
+            .select("updatedAt")
+            .first(),
         listening.updatedAt,
       )
     )
@@ -258,8 +245,8 @@ export async function runProgressSync(
       receivedAt: new Date(),
       deviceId: AUTO_SYNC_DEVICE_ID,
     };
-    await db.bookReadingProgress.upsert({
-      where: { userId_editionId: { userId, editionId: ebook.id } },
+    await db.orm.public.BookReadingProgress.upsert({
+      conflictOn: ["userId", "editionId"],
       update: fields,
       create: { ...fields, userId, editionId: ebook.id },
     });
@@ -308,10 +295,12 @@ export async function runProgressSync(
   if (
     await targetCaughtUp(
       () =>
-        db.bookListeningProgress.findUnique({
-          where: { userId_editionId: { userId, editionId: audiobook.id } },
-          select: { updatedAt: true },
-        }),
+        db.orm.public.BookListeningProgress.where({
+          userId,
+          editionId: audiobook.id,
+        })
+          .select("updatedAt")
+          .first(),
       reading.updatedAt,
     )
   )
@@ -325,8 +314,8 @@ export async function runProgressSync(
     receivedAt: new Date(),
     deviceId: AUTO_SYNC_DEVICE_ID,
   };
-  await db.bookListeningProgress.upsert({
-    where: { userId_editionId: { userId, editionId: audiobook.id } },
+  await db.orm.public.BookListeningProgress.upsert({
+    conflictOn: ["userId", "editionId"],
     update: fields,
     create: { ...fields, userId, editionId: audiobook.id },
   });

@@ -10,7 +10,7 @@ export function bookIdentityFromEdition(
     book: {
       id: number;
       title: string;
-      authors: string[];
+      authors: readonly string[];
       coverUrl: string | null;
     };
   } | null,
@@ -19,7 +19,7 @@ export function bookIdentityFromEdition(
   return {
     book_id: edition.book.id,
     title: edition.book.title,
-    authors: edition.book.authors,
+    authors: [...edition.book.authors],
     cover_url: edition.book.coverUrl,
   };
 }

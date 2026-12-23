@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { isUniqueViolation, requireRow } from "@rawkoon/api/db/errors";
+import type { Models, Scalars } from "@rawkoon/api/db/types";
 import type { BookMetadataSource } from "@rawkoon/shared/types";
 import { normalizeSourceOrder } from "@rawkoon/shared/utils";
 import { getAudnexusProvider } from "./audnexusProvider";
@@ -30,6 +32,8 @@ export type RefreshMetadataOutcome =
     }
   | { ok: false; reason: string };
 
+type BookWrite = Partial<Scalars<Models.public_LibraryBook>>;
+
 /** Only an operator override may re-point identity; the provider-written isbn13 column drifts to other editions. */
 function effectiveIsbn(
   overrides: Record<string, unknown> | null,
@@ -56,13 +60,12 @@ async function rebindIdentityFromIsbn(
   }
   if (!resolved || resolved.volumeId === book.googleVolumeId) return null;
 
-  const clash = await prisma.libraryBook.findFirst({
-    where: {
-      googleVolumeId: resolved.volumeId,
-      NOT: { id: book.id },
-    },
-    select: { id: true },
-  });
+  const clash = await db.orm.public.LibraryBook.where({
+    googleVolumeId: resolved.volumeId,
+  })
+    .where((b) => b.id.neq(book.id))
+    .select("id")
+    .first();
   if (clash) {
     console.warn(
       `[books] ISBN ${isbn} resolves to volume ${resolved.volumeId}, already used by book ${clash.id} — keeping current identity`,
@@ -143,41 +146,39 @@ export async function refreshBookMetadata(
     clearedOverrides?: string[];
   },
 ): Promise<RefreshMetadataOutcome> {
-  const book = await prisma.libraryBook.findUnique({
-    where: { id: bookId },
-    select: {
-      id: true,
-      googleVolumeId: true,
-      title: true,
-      authors: true,
-      language: true,
-      overrides: true,
-      externalIds: { select: { source: true, externalId: true } },
-      // Provenance owners, to protect a failing source's fields.
-      metadataFields: { select: { field: true, source: true } },
+  const book = await db.orm.public.LibraryBook.whereUnique({ id: bookId })
+    .select(
+      "id",
+      "googleVolumeId",
+      "title",
+      "authors",
+      "language",
+      "overrides",
       // Current values, so only real differences are written.
-      subtitle: true,
-      narrators: true,
-      genres: true,
-      publisher: true,
-      pageCount: true,
-      publishedDate: true,
-      publishedYear: true,
-      isbn13: true,
-      coverUrl: true,
-      overview: true,
-      seriesName: true,
-      seriesPosition: true,
-      rating: true,
-      ratingCount: true,
-    },
-  });
+      "subtitle",
+      "narrators",
+      "genres",
+      "publisher",
+      "pageCount",
+      "publishedDate",
+      "publishedYear",
+      "isbn13",
+      "coverUrl",
+      "overview",
+      "seriesName",
+      "seriesPosition",
+      "rating",
+      "ratingCount",
+    )
+    // Provenance owners, to protect a failing source's fields.
+    .include("metadataFields", (m) => m.select("field", "source"))
+    .include("externalIds", (e) => e.select("source", "externalId"))
+    .first();
   if (!book) return { ok: false, reason: "Book not found" };
 
-  const settings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { bookMetadataSourceOrder: true },
-  });
+  const settings = await db.orm.public.MediaSettings.whereUnique({ id: 1 })
+    .select("bookMetadataSourceOrder")
+    .first();
   const order = normalizeSourceOrder(settings?.bookMetadataSourceOrder);
 
   const overrides =
@@ -197,7 +198,7 @@ export async function refreshBookMetadata(
   const input: BookMatchInput = {
     bookId: book.id,
     title: book.title,
-    authors: book.authors,
+    authors: [...book.authors],
     language: book.language,
     isbn13: book.isbn13,
     googleVolumeId: book.googleVolumeId,
@@ -288,7 +289,8 @@ export async function refreshBookMetadata(
   const current = book as unknown as Record<string, unknown>;
 
   const unrestoredFields: string[] = [];
-  const data: Record<string, unknown> = {};
+  // shortcut: columns are chosen by name from MERGEABLE_FIELDS, so each value is written unchecked against its column type; upgrade: a typed per-field map when MERGEABLE_FIELDS is typed.
+  const data: BookWrite = {};
   for (const field of MERGEABLE_FIELDS) {
     const writable =
       BOOK_COLUMNS.has(field) ||
@@ -303,7 +305,8 @@ export async function refreshBookMetadata(
         ? new Date(value)
         : value;
     // Write only differences, or every refresh reports changes and churns updatedAt.
-    if (!sameValue(current[field], next)) data[field] = next;
+    if (!sameValue(current[field], next))
+      Object.assign(data, { [field]: next });
   }
 
   // A cleared override no source replaces must be emptied, or the column keeps a value no longer marked as manual.
@@ -318,7 +321,7 @@ export async function refreshBookMetadata(
     }
     const empty = EMPTY_VALUE[field] ?? null;
     if (sameValue(current[field], empty)) continue;
-    data[field] = empty;
+    Object.assign(data, { [field]: empty });
   }
 
   // Empty columns whose supplier answered but stopped claiming them; failing or disabled sources keep theirs.
@@ -330,7 +333,7 @@ export async function refreshBookMetadata(
     if (field in merged) continue;
     const empty = EMPTY_VALUE[field] ?? null;
     if (sameValue(current[field], empty)) continue;
-    data[field] = empty;
+    Object.assign(data, { [field]: empty });
   }
 
   // Provenance only for mapped columns, plus untouched rows of failing sources.
@@ -347,8 +350,8 @@ export async function refreshBookMetadata(
   );
 
   /** Title and language follow a rebind unless overridden; built per attempt so a lost volume-id race can drop them. */
-  const identityWrites = (reb: ProviderBook): Record<string, unknown> => {
-    const out: Record<string, unknown> = { googleVolumeId: reb.volumeId };
+  const identityWrites = (reb: ProviderBook): BookWrite => {
+    const out: BookWrite = { googleVolumeId: reb.volumeId };
     if (!overridden.has("title") && !sameValue(book.title, reb.title)) {
       out.title = reb.title;
       out.sortTitle = reb.title;
@@ -362,23 +365,24 @@ export async function refreshBookMetadata(
     return out;
   };
 
-  const runWrites = async (
-    reb: ProviderBook | null,
-  ): Promise<Record<string, unknown>> => {
-    const write = reb ? { ...data, ...identityWrites(reb) } : data;
-    await prisma.$transaction(async (tx) => {
+  const runWrites = async (reb: ProviderBook | null): Promise<BookWrite> => {
+    const write: BookWrite = reb ? { ...data, ...identityWrites(reb) } : data;
+    await db.transaction(async (tx) => {
       if (Object.keys(write).length > 0) {
-        await tx.libraryBook.update({ where: { id: book.id }, data: write });
+        requireRow(
+          await tx.orm.public.LibraryBook.whereUnique({
+            id: book.id,
+          }).updateFirst(write),
+        );
       }
       if (reb) {
         // The previous edition's ASIN must not keep winning narrators/series.
-        await tx.bookExternalId.deleteMany({
-          where: { bookId: book.id, source: "audnexus" },
-        });
-        await tx.bookExternalId.upsert({
-          where: {
-            bookId_source: { bookId: book.id, source: "googlebooks" },
-          },
+        await tx.orm.public.BookExternalId.where({
+          bookId: book.id,
+          source: "audnexus",
+        }).deleteAndCount();
+        await tx.orm.public.BookExternalId.upsert({
+          conflictOn: ["bookId", "source"],
           create: {
             bookId: book.id,
             source: "googlebooks",
@@ -388,16 +392,18 @@ export async function refreshBookMetadata(
         });
       }
       for (const { source, externalId } of resolvedIds) {
-        await tx.bookExternalId.upsert({
-          where: { bookId_source: { bookId: book.id, source } },
+        await tx.orm.public.BookExternalId.upsert({
+          conflictOn: ["bookId", "source"],
           create: { bookId: book.id, source, externalId },
           update: { externalId, fetchedAt: new Date() },
         });
       }
       // Replaced wholesale so a field that no longer resolves loses its stale provenance row.
-      await tx.bookMetadataField.deleteMany({ where: { bookId: book.id } });
+      await tx.orm.public.BookMetadataField.where({
+        bookId: book.id,
+      }).deleteAndCount();
       if (provenanceRows.length > 0) {
-        await tx.bookMetadataField.createMany({ data: provenanceRows });
+        await tx.orm.public.BookMetadataField.createAndCount(provenanceRows);
       }
     });
     return write;
@@ -408,14 +414,14 @@ export async function refreshBookMetadata(
   try {
     written = await runWrites(rebound);
   } catch (e) {
-    if (!rebound || (e as { code?: string }).code !== "P2002") throw e;
+    if (!rebound || !isUniqueViolation(e)) throw e;
     console.warn(
       `[books] volume ${rebound.volumeId} was claimed by another book while refreshing book ${book.id} — keeping current identity`,
     );
     written = await runWrites(null);
   }
 
-  await enrichPrimaryAuthor(book.authors, providers);
+  await enrichPrimaryAuthor([...book.authors], providers);
 
   return {
     ok: true,
@@ -435,10 +441,9 @@ async function enrichPrimaryAuthor(
   const name = authors[0];
   if (!name) return;
 
-  const author = await prisma.author.findUnique({
-    where: { googleAuthorName: name },
-    select: { id: true, bio: true, imageUrl: true },
-  });
+  const author = await db.orm.public.Author.where({ googleAuthorName: name })
+    .select("id", "bio", "imageUrl")
+    .first();
   if (!author) return;
   if (author.bio && author.imageUrl) return;
 
@@ -459,5 +464,9 @@ async function enrichPrimaryAuthor(
     imageUrl: fields.authorImageUrl,
   });
   if (Object.keys(patch).length === 0) return;
-  await prisma.author.update({ where: { id: author.id }, data: patch });
+  requireRow(
+    await db.orm.public.Author.whereUnique({ id: author.id }).updateFirst(
+      patch,
+    ),
+  );
 }

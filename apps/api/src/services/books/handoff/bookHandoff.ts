@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { gateAiCall } from "@rawkoon/api/services/aiProvider/aiGate";
 import { loadEnabledAiProviderConfig } from "@rawkoon/api/services/aiProvider/client";
 import type { AiGateResult } from "@rawkoon/api/services/aiProvider/aiGate";
@@ -66,27 +67,19 @@ async function resolveSources(
   bookId: number,
 ): Promise<Sources | { ok: false; code: HandoffErrorCode }> {
   const [ebook, audiobook] = await Promise.all([
-    prisma.bookEdition.findUnique({
-      where: { bookId_kind: { bookId, kind: "ebook" } },
-      select: {
-        files: { select: { id: true, filePath: true, format: true } },
-      },
-    }),
-    prisma.bookEdition.findUnique({
-      where: { bookId_kind: { bookId, kind: "audiobook" } },
-      select: {
-        id: true,
-        durationSecs: true,
-        chapters: {
-          orderBy: { index: "asc" },
-          select: {
-            startSecs: true,
-            endSecs: true,
-            bookFile: { select: { id: true, filePath: true } },
-          },
-        },
-      },
-    }),
+    db.orm.public.BookEdition.where({ bookId, kind: "ebook" })
+      .select("id")
+      .include("files", (f) => f.select("id", "filePath", "format"))
+      .first(),
+    db.orm.public.BookEdition.where({ bookId, kind: "audiobook" })
+      .select("id", "durationSecs")
+      .include("chapters", (c) =>
+        c
+          .select("startSecs", "endSecs")
+          .orderBy((ch) => ch.index.asc())
+          .include("bookFile", (b) => b.select("id", "filePath")),
+      )
+      .first(),
   ]);
   if (!ebook) return { ok: false, code: "no_ebook_edition" };
   if (!audiobook) return { ok: false, code: "no_audiobook_edition" };
@@ -102,7 +95,11 @@ async function resolveSources(
     epubPath: epub.filePath,
     epubFileId: epub.id,
     audioEditionId: audiobook.id,
-    chapters: audiobook.chapters,
+    chapters: audiobook.chapters.map((c) => ({
+      startSecs: c.startSecs,
+      endSecs: c.endSecs,
+      bookFile: requireRow(c.bookFile),
+    })),
     durationSecs: chapterEnd > 0 ? chapterEnd : (audiobook.durationSecs ?? 0),
   };
 }

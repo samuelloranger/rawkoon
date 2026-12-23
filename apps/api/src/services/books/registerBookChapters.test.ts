@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
+
 type MockBookFile = { id: number; filePath: string; fileName: string };
 type CreatedChapterData = {
   editionId: number;
@@ -63,46 +65,41 @@ let editionBookTitle: string | null = null;
 const findUniqueEdition = mock(async () =>
   editionBookTitle === null ? null : { book: { title: editionBookTitle } },
 );
-const updateEdition = mock(async () => ({}));
-const deleteChapters = mock(async () => ({ count: 0 }));
-const createChapter = mock(async () => ({}));
-const updateBookFile = mock(async () => ({}));
-const transaction = mock(
-  async (
-    fn: (tx: {
-      bookChapter: {
-        deleteMany: typeof deleteChapters;
-        create: typeof createChapter;
-      };
-      bookFile: { update: typeof updateBookFile };
-      bookEdition: { update: typeof updateEdition };
-    }) => Promise<void>,
-  ) =>
-    await fn({
-      bookChapter: { deleteMany: deleteChapters, create: createChapter },
-      bookFile: { update: updateBookFile },
-      bookEdition: { update: updateEdition },
-    }),
+// Each write keeps the Prisma 7 argument shape the assertions below check.
+type WriteArg = { where: { id: number }; data: Record<string, unknown> };
+const updateEdition = mock(async (_arg: WriteArg) => ({}));
+const updateBookFile = mock(async (_arg: WriteArg) => ({}));
+const deleteChapters = mock(
+  async (_arg: { where: { editionId: number } }) => 0,
 );
+const createChapter = mock(async (_arg: { data: CreatedChapterData }) => ({}));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookFile: { findMany },
-    bookEdition: { update: updateEdition, findUnique: findUniqueEdition },
-    $transaction: transaction,
+const { db } = fakeDb({
+  BookFile: {
+    all: () => findMany(),
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) =>
+      updateBookFile({ where: { id: Number(q.eq.id) }, data }),
   },
-}));
+  BookEdition: {
+    first: () => findUniqueEdition(),
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) =>
+      updateEdition({ where: { id: Number(q.eq.id) }, data }),
+  },
+  BookChapter: {
+    deleteAll: (q: FakeQuery) =>
+      deleteChapters({ where: { editionId: Number(q.eq.editionId) } }),
+    create: (data: CreatedChapterData) => createChapter({ data }),
+  },
+});
+const transaction = mock(
+  async (fn: (tx: typeof db) => Promise<void>) => await fn(db),
+);
+db.transaction = transaction;
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { registerBookChapters } = await import("./registerBookChapters");
 
-const chapterCreateCalls = () =>
-  createChapter.mock.calls.map((call) => {
-    const arg = call.at(0);
-    if (!arg || typeof arg !== "object" || !("data" in arg)) {
-      throw new Error("bookChapter.create called without data");
-    }
-    return arg as { data: CreatedChapterData };
-  });
+const chapterCreateCalls = () => createChapter.mock.calls.map(([arg]) => arg);
 
 afterAll(() => {
   (Bun as { spawn: typeof Bun.spawn }).spawn = originalSpawn;

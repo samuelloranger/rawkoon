@@ -27,7 +27,7 @@ type MappableEdition = {
   monitored: boolean;
   bookQualityProfileId: number | null;
   bookQualityProfile: { id: number; name: string } | null;
-  narrators: string[];
+  narrators: readonly string[];
   durationSecs: number | null;
   searchAttempts: number;
   lastGrabbedAt: Date | null;
@@ -45,13 +45,13 @@ type MappableBook = {
   subtitle: string | null;
   overview: string | null;
   coverUrl: string | null;
-  authors: string[];
+  authors: readonly string[];
   language: string;
   publishedYear: number | null;
   seriesName: string | null;
   seriesPosition: number | null;
-  narrators: string[];
-  genres: string[];
+  narrators: readonly string[];
+  genres: readonly string[];
   publisher: string | null;
   pageCount: number | null;
   publishedDate: Date | null;
@@ -102,7 +102,7 @@ export function mapBookEdition(e: MappableEdition): BookEdition {
     monitored: e.monitored,
     book_quality_profile_id: e.bookQualityProfileId,
     book_quality_profile: e.bookQualityProfile,
-    narrators: e.narrators,
+    narrators: [...e.narrators],
     duration_secs: e.durationSecs,
     search_attempts: e.searchAttempts,
     last_grabbed_at: e.lastGrabbedAt?.toISOString() ?? null,
@@ -133,13 +133,13 @@ export function mapBook(
     subtitle: b.subtitle,
     overview: b.overview,
     cover_url: b.coverUrl,
-    authors: b.authors,
+    authors: [...b.authors],
     language: b.language,
     published_year: b.publishedYear,
     series_name: b.seriesName,
     series_position: b.seriesPosition,
-    narrators: b.narrators,
-    genres: b.genres,
+    narrators: [...b.narrators],
+    genres: [...b.genres],
     publisher: b.publisher,
     page_count: b.pageCount,
     published_date: b.publishedDate?.toISOString() ?? null,
