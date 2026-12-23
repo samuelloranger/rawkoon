@@ -1,8 +1,8 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { jellyfinSessionsOf } from "@rawkoon/api/services/jellyfin/jellyfinProfileLink";
 import { copyJellyfinAvatars } from "@rawkoon/api/services/jellyfin/jellyfinSignIn";
 import {
   getJellyfinConfig,
-  jellyfinSessionWhere,
   listJellyfinUsers,
 } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 
@@ -21,10 +21,11 @@ export async function syncJellyfinUsers(
   const config = await getJellyfinConfig();
   if (!config) return nothing;
 
-  const linked = await prisma.user.findMany({
-    where: { jellyfinUserId: { not: null } },
-    select: { id: true, jellyfinUserId: true, avatarUrl: true },
-  });
+  const linked = await db.orm.public.User.where((r) =>
+    r.jellyfinUserId.isNotNull(),
+  )
+    .select("id", "jellyfinUserId", "avatarUrl")
+    .all();
   if (linked.length === 0) return nothing;
 
   let jellyfinUsers;
@@ -61,10 +62,7 @@ export async function syncJellyfinUsers(
     .map((u) => u.id);
   let revoked = 0;
   if (revokedIds.length > 0) {
-    const { count } = await prisma.baSession.deleteMany({
-      where: jellyfinSessionWhere(revokedIds),
-    });
-    revoked = count;
+    revoked = await jellyfinSessionsOf(db, revokedIds).deleteAndCount();
   }
 
   if (missingAvatars.length > 0) await copyAvatars(config, missingAvatars);

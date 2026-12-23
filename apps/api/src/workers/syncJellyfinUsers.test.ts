@@ -8,23 +8,26 @@ import {
   spyOn,
 } from "bun:test";
 
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
+
 Bun.env.SECRET_KEY = "jellyfin-sync-test-secret-key-0123456789abc";
 
 type Row = Record<string, unknown>;
 const integrationFindFirst = mock(
   async (_args: unknown): Promise<Row | null> => null,
 );
-const userFindMany = mock(async (_args: unknown): Promise<Row[]> => []);
-const sessionDeleteMany = mock(async (_args: unknown) => ({ count: 2 }));
+const userFindMany = mock(async (_q: FakeQuery): Promise<Row[]> => []);
+const sessionDeleteMany = mock(async (_q: FakeQuery) => 2);
 const copyAvatars = mock(async (_config: unknown, _pairs: unknown) => {});
 
 mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: integrationFindFirst },
-    user: { findMany: userFindMany },
-    baSession: { deleteMany: sessionDeleteMany },
-  },
+  prisma: { integration: { findFirst: integrationFindFirst } },
 }));
+const { db } = fakeDb({
+  User: { all: userFindMany },
+  BaSession: { deleteAll: sessionDeleteMany },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { encrypt } = await import("@rawkoon/api/services/crypto");
 const { invalidateIntegrationConfigCache } = await import(
@@ -60,7 +63,7 @@ const jf = (id: string, disabled = false, picture = true) => ({
 
 beforeEach(() => {
   invalidateIntegrationConfigCache();
-  sessionDeleteMany.mockImplementation(async () => ({ count: 2 }));
+  sessionDeleteMany.mockImplementation(async () => 2);
   copyAvatars.mockImplementation(async () => {});
   for (const m of [
     integrationFindFirst,
@@ -84,15 +87,21 @@ describe("syncJellyfinUsers", () => {
     jellyfinUsers(() => usersResponse([jf("jf-ok"), jf("jf-off", true)]));
     const result = await syncJellyfinUsers(copyAvatars);
     expect(result.revoked).toBe(2);
-    expect(sessionDeleteMany).toHaveBeenCalledWith({
-      where: {
-        userId: { in: ["u-off", "u-gone"] },
-        OR: [
-          { providerId: "jellyfin" },
-          { userAgent: { startsWith: "Jellyfin: " } },
-        ],
-      },
-    });
+    const q = sessionDeleteMany.mock.calls[0]?.[0];
+    expect(q?.eq).toEqual({});
+    // Jellyfin-marked sessions of the disabled and missing users only.
+    expect(
+      q?.matches({ id: "a", userId: "u-off", providerId: "jellyfin", userAgent: null }),
+    ).toBe(true);
+    expect(
+      q?.matches({ id: "b", userId: "u-gone", providerId: null, userAgent: "Jellyfin: TV" }),
+    ).toBe(true);
+    expect(
+      q?.matches({ id: "c", userId: "u-ok", providerId: "jellyfin", userAgent: null }),
+    ).toBe(false);
+    expect(
+      q?.matches({ id: "d", userId: "u-off", providerId: null, userAgent: "Mozilla" }),
+    ).toBe(false);
   });
 
   it("still runs when sign-in is off", async () => {
@@ -161,7 +170,7 @@ describe("syncJellyfinUsers", () => {
     const order: string[] = [];
     sessionDeleteMany.mockImplementation(async () => {
       order.push("revoke");
-      return { count: 1 };
+      return 1;
     });
     copyAvatars.mockImplementation(async () => {
       order.push("copy");
