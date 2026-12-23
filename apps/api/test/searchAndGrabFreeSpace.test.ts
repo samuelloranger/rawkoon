@@ -78,40 +78,41 @@ mock.module("@rawkoon/api/db/client", () => ({
         showsLibraryPath: null,
       }),
     },
+    LibraryMedia: {
+      first: async () => ({
+        id: 42,
+        type: "movie",
+        title: "Some Movie",
+        year: 2026,
+        searchTitle: null,
+        originalTitle: null,
+      }),
+      updateFirst: async () => ({}),
+    },
+    LibraryEpisode: {
+      first: async () => null,
+      updateFirst: async () => ({}),
+    },
+    QualityProfile: { first: async () => null },
+    GrabBlocklist: {
+      all: async () => [],
+      first: async () => null,
+      create: async (a: unknown) => {
+        blocklistWrites.push(a);
+        return {};
+      },
+    },
+    DownloadHistory: {
+      first: async () => null,
+      all: async () => [],
+      create: async () => ({ id: 9001 }),
+      updateFirst: async () => ({ id: 9001 }),
+    },
   }).db,
 }));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      libraryMedia: {
-        findUnique: async () => ({
-          id: 42,
-          type: "movie",
-          title: "Some Movie",
-          year: 2026,
-          searchTitle: null,
-          originalTitle: null,
-        }),
-        update: async () => ({}),
-      },
-      libraryEpisode: {
-        findUnique: async () => null,
-        update: async () => ({}),
-      },
-      qualityProfile: { findUnique: async () => null },
-      grabBlocklist: {
-        findMany: async () => [],
-        findFirst: async () => null,
-        create: async (a: unknown) => {
-          blocklistWrites.push(a);
-          return {};
-        },
-      },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: async () => ({ id: 9001 }),
-        update: async () => ({ id: 9001 }),
-      },
       activityLog: { create: async () => ({ id: 1 }) },
     },
   }),

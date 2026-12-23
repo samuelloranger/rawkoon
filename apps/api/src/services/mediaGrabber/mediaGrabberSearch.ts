@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { AiTrigger, LanguageFallbackSummary } from "@rawkoon/shared/types";
 import type { AiProviderConfig } from "@rawkoon/api/utils/integrations/types";
 import { loadEnabledAiProviderConfig } from "@rawkoon/api/services/aiProvider/client";
@@ -25,8 +25,8 @@ import {
 import { scoreRelease } from "@rawkoon/api/utils/medias/releaseScorer";
 import type { QualityProfileScoreInput } from "@rawkoon/api/utils/medias/releaseScorer";
 import {
+  loadProfileWithFormats8,
   profileToScoreInput,
-  qualityProfileFormatsInclude,
   type CandidateRow,
 } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import {
@@ -120,10 +120,9 @@ export async function searchAndGrab(opts: {
     const { completeSeasons } = opts;
     const tmdbId = completeSeasons
       ? ((
-          await prisma.libraryMedia.findUnique({
-            where: { id: mediaId },
-            select: { tmdbId: true },
-          })
+          await db.orm.public.LibraryMedia.whereUnique({ id: mediaId })
+            .select("tmdbId")
+            .first()
         )?.tmdbId ?? null)
       : null;
     const { releases } = completeSeasons
@@ -146,16 +145,9 @@ export async function searchAndGrab(opts: {
 
     // Guard against indexers returning releases for a different show/episode
     // when the freetext query contains a short/common word (e.g. "FROM").
-    const media = await prisma.libraryMedia.findUnique({
-      where: { id: mediaId },
-      select: {
-        title: true,
-        year: true,
-        type: true,
-        searchTitle: true,
-        originalTitle: true,
-      },
-    });
+    const media = await db.orm.public.LibraryMedia.whereUnique({ id: mediaId })
+      .select("title", "year", "type", "searchTitle", "originalTitle")
+      .first();
     const { matchTitles } = resolveSearchTitles({
       title: media?.title ?? "",
       searchTitle: media?.searchTitle ?? null,
@@ -164,10 +156,11 @@ export async function searchAndGrab(opts: {
     let expectedSeason: number | null = null;
     let expectedEpisode: number | null = null;
     if (episodeId != null) {
-      const ep = await prisma.libraryEpisode.findUnique({
-        where: { id: episodeId },
-        select: { season: true, episode: true },
-      });
+      const ep = await db.orm.public.LibraryEpisode.whereUnique({
+        id: episodeId,
+      })
+        .select("season", "episode")
+        .first();
       if (ep) {
         expectedSeason = ep.season;
         expectedEpisode = ep.episode;
@@ -185,10 +178,7 @@ export async function searchAndGrab(opts: {
     let profileInput: QualityProfileScoreInput | null = null;
     let delaySettings = delaySettingsOf(null);
     if (qualityProfileId != null) {
-      const prof = await prisma.qualityProfile.findUnique({
-        where: { id: qualityProfileId },
-        include: qualityProfileFormatsInclude,
-      });
+      const prof = await loadProfileWithFormats8(qualityProfileId);
       if (prof) {
         profileInput = profileToScoreInput(prof);
         delaySettings = delaySettingsOf(prof);

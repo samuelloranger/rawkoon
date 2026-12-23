@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // A space refusal must leave the item wanted: no attempt bump, no skip, no
 // notification. Any other failure still counts as an attempt.
@@ -45,6 +46,23 @@ mock.module("@rawkoon/api/workers/notifyLibraryEvents", () => ({
 mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => new Date("2020-01-01"),
+}));
+// The counted misses write through the Prisma 8 client.
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: {
+      updateFirst: async (data: Record<string, unknown>) => {
+        if (!("lastSearchAt" in data)) mediaUpdates.push(data);
+        return {};
+      },
+    },
+    LibraryEpisode: {
+      updateFirst: async (data: Record<string, unknown>) => {
+        episodeUpdates.push(data);
+        return {};
+      },
+    },
+  }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
