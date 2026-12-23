@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { checkAudioLanguages } from "@rawkoon/api/utils/medias/audioLanguageCheck";
 import type { LibraryAudioTrack } from "@rawkoon/shared";
 
@@ -16,23 +17,23 @@ export async function syncAudioLanguageAlert(opts: {
   tracks: readonly LibraryAudioTrack[] | null;
 }): Promise<void> {
   if (opts.episodeId != null) {
-    const episode = await prisma.libraryEpisode.findUnique({
-      where: { id: opts.episodeId },
-      select: { season: true },
-    });
+    const episode = await db.orm.public.LibraryEpisode.whereUnique({
+      id: opts.episodeId,
+    })
+      .select("season")
+      .first();
     // An open season alert owns this episode: recompute it rather than add a second alert.
     const seasonAlert =
       episode &&
-      (await prisma.libraryAttentionAlert.findFirst({
-        where: {
-          mediaId: opts.mediaId,
-          scopeType: "season_pack",
-          season: episode.season,
-          status: "open",
-          kind: { in: KINDS },
-        },
-        select: { id: true },
-      }));
+      (await db.orm.public.LibraryAttentionAlert.where({
+        mediaId: opts.mediaId,
+        scopeType: "season_pack",
+        season: episode.season,
+        status: "open",
+      })
+        .where((a) => a.kind.in(KINDS))
+        .select("id")
+        .first());
     if (episode && seasonAlert) {
       await syncSeasonAudioLanguageAlert({
         mediaId: opts.mediaId,
@@ -46,24 +47,17 @@ export async function syncAudioLanguageAlert(opts: {
     episodeId: opts.episodeId,
     scopeType: opts.episodeId == null ? "movie" : "episode",
   };
-  const open = { ...scope, status: "open", kind: { in: KINDS } };
   const resolveOpen = () =>
-    prisma.libraryAttentionAlert.updateMany({
-      where: open,
-      data: { status: "resolved_auto", resolvedAt: new Date() },
+    openAlerts(scope).updateAndCount({
+      status: "resolved_auto",
+      resolvedAt: new Date(),
     });
   if (!opts.tracks) {
     await resolveOpen();
     return;
   }
 
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: opts.mediaId },
-    select: {
-      title: true,
-      qualityProfile: { select: { preferredLanguages: true } },
-    },
-  });
+  const media = await mediaWithProfile(opts.mediaId);
   const preferred = media?.qualityProfile?.preferredLanguages ?? [];
   const result = checkAudioLanguages(opts.tracks, preferred);
 
@@ -89,33 +83,56 @@ type Scope = {
   season?: number;
 };
 
+/** The media's title and profile languages; null when the media is gone. */
+const mediaWithProfile = (mediaId: number) =>
+  db.orm.public.LibraryMedia.whereUnique({ id: mediaId })
+    .select("title")
+    .include("qualityProfile", (q) => q.select("preferredLanguages"))
+    .first();
+
+/** Open audio-language alerts in a scope; an undefined season is no filter. */
+const openAlerts = (scope: Scope) =>
+  db.orm.public.LibraryAttentionAlert.where({
+    mediaId: scope.mediaId,
+    episodeId: scope.episodeId,
+    scopeType: scope.scopeType,
+    status: "open",
+  })
+    .where((a) => a.kind.in(KINDS))
+    .with(
+      (q) => scope.season !== undefined && q.where({ season: scope.season }),
+    );
+
 async function upsertAlert(scope: Scope, kind: string, detail: string) {
-  const open = { ...scope, status: "open", kind: { in: KINDS } };
   const data = { detail, kind, libraryStatusSnapshot: "downloaded" };
-  const existing = await prisma.libraryAttentionAlert.findFirst({
-    where: open,
-    select: { id: true },
-  });
+  const existing = await openAlerts(scope).select("id").first();
   if (existing) {
-    await prisma.libraryAttentionAlert.update({
-      where: { id: existing.id },
-      data,
-    });
+    requireRow(
+      await db.orm.public.LibraryAttentionAlert.whereUnique({
+        id: existing.id,
+      }).updateFirst(data),
+    );
   } else {
     // A re-import must not resurrect a dismissed alert; a season's detail carries
     // counts that change, so only its kind identifies it.
-    const dismissed = await prisma.libraryAttentionAlert.findFirst({
-      where: {
-        ...scope,
-        kind,
-        ...(scope.scopeType === "season_pack" ? {} : { detail }),
-        status: "dismissed",
-      },
-      select: { id: true },
-    });
+    const dismissed = await db.orm.public.LibraryAttentionAlert.where({
+      mediaId: scope.mediaId,
+      episodeId: scope.episodeId,
+      scopeType: scope.scopeType,
+      status: "dismissed",
+    })
+      .where({ kind })
+      .with(
+        (q) => scope.season !== undefined && q.where({ season: scope.season }),
+      )
+      .with((q) => scope.scopeType !== "season_pack" && q.where({ detail }))
+      .select("id")
+      .first();
     if (dismissed) return;
-    await prisma.libraryAttentionAlert.create({
-      data: { ...scope, ...data, status: "open" },
+    await db.orm.public.LibraryAttentionAlert.create({
+      ...scope,
+      ...data,
+      status: "open",
     });
   }
 }
@@ -138,17 +155,11 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   };
 
   const [media, files] = await Promise.all([
-    prisma.libraryMedia.findUnique({
-      where: { id: opts.mediaId },
-      select: {
-        title: true,
-        qualityProfile: { select: { preferredLanguages: true } },
-      },
-    }),
-    prisma.mediaFile.findMany({
-      where: { mediaId: opts.mediaId, episode: { season: episode.season } },
-      select: { episodeId: true, audioTracks: true },
-    }),
+    mediaWithProfile(opts.mediaId),
+    db.orm.public.MediaFile.where({ mediaId: opts.mediaId })
+      .where((f) => f.episode.some({ season: episode.season }))
+      .select("episodeId", "audioTracks")
+      .all(),
   ]);
   const preferred = media?.qualityProfile?.preferredLanguages ?? [];
 
@@ -156,16 +167,14 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   const episodeIds = files.flatMap((f) =>
     f.episodeId == null ? [] : [f.episodeId],
   );
-  await prisma.libraryAttentionAlert.updateMany({
-    where: {
-      mediaId: opts.mediaId,
-      scopeType: "episode",
-      episodeId: { in: episodeIds },
-      status: "open",
-      kind: { in: KINDS },
-    },
-    data: { status: "resolved_auto", resolvedAt: new Date() },
-  });
+  await db.orm.public.LibraryAttentionAlert.where({
+    mediaId: opts.mediaId,
+    scopeType: "episode",
+    status: "open",
+  })
+    .where((a) => a.episodeId.in(episodeIds))
+    .where((a) => a.kind.in(KINDS))
+    .updateAndCount({ status: "resolved_auto", resolvedAt: new Date() });
 
   const flagged: { status: "mismatch" | "warn"; languages: string[] }[] = [];
   let judged = 0;
@@ -180,9 +189,9 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   }
 
   if (flagged.length === 0) {
-    await prisma.libraryAttentionAlert.updateMany({
-      where: { ...scope, status: "open", kind: { in: KINDS } },
-      data: { status: "resolved_auto", resolvedAt: new Date() },
+    await openAlerts(scope).updateAndCount({
+      status: "resolved_auto",
+      resolvedAt: new Date(),
     });
     return;
   }

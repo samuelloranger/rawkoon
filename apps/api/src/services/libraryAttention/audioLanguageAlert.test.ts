@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { prismaMock, clearPrismaMocks } from "../../../test/mocks/prisma";
+import { forwardingDb } from "../../../test/mocks/prismaForward";
+import type { FakeQuery } from "../../../test/mocks/prisma8";
 
 mock.module("@rawkoon/api/db", () => ({ prisma: prismaMock }));
+mock.module("@rawkoon/api/db/client", () => ({
+  db: forwardingDb(
+    ["LibraryAttentionAlert", "LibraryMedia", "LibraryEpisode", "MediaFile"],
+    ["LibraryMedia", "LibraryEpisode"],
+  ),
+}));
 
 const run = async (
   tracks: { language: string; title?: string | null }[] | null,
@@ -40,16 +48,15 @@ describe("syncAudioLanguageAlert", () => {
   it("creates a mismatch alert naming title, file and preferred languages", async () => {
     withProfile(["VFF"]);
     await run([{ language: "eng" }]);
-    const arg = prismaMock.libraryAttentionAlert.create.mock.calls[0]![0] as {
-      data: Record<string, unknown>;
-    };
-    expect(arg.data).toMatchObject({
+    const arg = prismaMock.libraryAttentionAlert.create.mock
+      .calls[0]![0] as Record<string, unknown>;
+    expect(arg).toMatchObject({
       mediaId: 7,
       scopeType: "movie",
       kind: "audio_language_mismatch",
       status: "open",
     });
-    expect(arg.data.detail).toBe(
+    expect(arg.detail).toBe(
       '"Some Movie": file audio is eng; profile prefers VFF.',
     );
   });
@@ -57,10 +64,9 @@ describe("syncAudioLanguageAlert", () => {
   it("raises the soft kind for France-French audio under a VFQ profile", async () => {
     withProfile(["VFQ"]);
     await run([{ language: "fre", title: "VFF" }], 3);
-    const arg = prismaMock.libraryAttentionAlert.create.mock.calls[0]![0] as {
-      data: Record<string, unknown>;
-    };
-    expect(arg.data).toMatchObject({
+    const arg = prismaMock.libraryAttentionAlert.create.mock
+      .calls[0]![0] as Record<string, unknown>;
+    expect(arg).toMatchObject({
       scopeType: "episode",
       episodeId: 3,
       kind: "audio_language_warn",
@@ -99,12 +105,9 @@ describe("syncAudioLanguageAlert", () => {
       .mockImplementationOnce(async () => ({ id: 9 }));
     await run([{ language: "eng" }]);
     expect(prismaMock.libraryAttentionAlert.create).not.toHaveBeenCalled();
-    const where = (
-      prismaMock.libraryAttentionAlert.findFirst.mock.calls[1]![0] as {
-        where: Record<string, unknown>;
-      }
-    ).where;
-    expect(where).toMatchObject({
+    const query = prismaMock.libraryAttentionAlert.findFirst.mock
+      .calls[1]![0] as FakeQuery;
+    expect(query.eq).toMatchObject({
       status: "dismissed",
       kind: "audio_language_mismatch",
     });
@@ -150,17 +153,16 @@ describe("syncSeasonAudioLanguageAlert", () => {
     ]);
     await sync();
     expect(prismaMock.libraryAttentionAlert.create).toHaveBeenCalledTimes(1);
-    const arg = prismaMock.libraryAttentionAlert.create.mock.calls[0]![0] as {
-      data: Record<string, unknown>;
-    };
-    expect(arg.data).toMatchObject({
+    const arg = prismaMock.libraryAttentionAlert.create.mock
+      .calls[0]![0] as Record<string, unknown>;
+    expect(arg).toMatchObject({
       mediaId: 7,
       episodeId: null,
       season: 2,
       scopeType: "season_pack",
       kind: "audio_language_mismatch",
     });
-    expect(arg.data.detail).toBe(
+    expect(arg.detail).toBe(
       '"Some Movie" season 2: 2 of 3 episodes have audio that is eng; profile prefers VFF.',
     );
   });
@@ -169,11 +171,16 @@ describe("syncSeasonAudioLanguageAlert", () => {
     seed([{ episodeId: 1, language: "eng" }]);
     await sync();
     const first = prismaMock.libraryAttentionAlert.updateMany.mock
-      .calls[0]![0] as { where: Record<string, unknown> };
-    expect(first.where).toMatchObject({
+      .calls[0]![0] as FakeQuery;
+    expect(first.eq).toMatchObject({ scopeType: "episode" });
+    const alert = {
+      mediaId: 7,
       scopeType: "episode",
-      episodeId: { in: [1] },
-    });
+      status: "open",
+      kind: "audio_language_mismatch",
+    };
+    expect(first.matches({ ...alert, episodeId: 1 })).toBe(true);
+    expect(first.matches({ ...alert, episodeId: 2 })).toBe(false);
   });
 
   it("resolves the season alert once every file passes", async () => {
@@ -181,8 +188,8 @@ describe("syncSeasonAudioLanguageAlert", () => {
     await sync();
     expect(prismaMock.libraryAttentionAlert.create).not.toHaveBeenCalled();
     const resolve = prismaMock.libraryAttentionAlert.updateMany.mock
-      .calls[1]![0] as { where: Record<string, unknown> };
-    expect(resolve.where).toMatchObject({
+      .calls[1]![0] as FakeQuery;
+    expect(resolve.eq).toMatchObject({
       scopeType: "season_pack",
       season: 2,
       status: "open",
@@ -207,13 +214,10 @@ describe("syncSeasonAudioLanguageAlert", () => {
       .mockImplementationOnce(async () => ({ id: 9 }));
     await sync();
     expect(prismaMock.libraryAttentionAlert.create).not.toHaveBeenCalled();
-    const where = (
-      prismaMock.libraryAttentionAlert.findFirst.mock.calls[1]![0] as {
-        where: Record<string, unknown>;
-      }
-    ).where;
-    expect(where).toMatchObject({ status: "dismissed", season: 2 });
-    expect(where).not.toHaveProperty("detail");
+    const query = prismaMock.libraryAttentionAlert.findFirst.mock
+      .calls[1]![0] as FakeQuery;
+    expect(query.eq).toMatchObject({ status: "dismissed", season: 2 });
+    expect(query.eq).not.toHaveProperty("detail");
   });
 });
 
@@ -237,7 +241,7 @@ describe("episode import under an open season alert", () => {
     ]);
     await run([{ language: "fre" }], 1);
     const created = prismaMock.libraryAttentionAlert.create.mock.calls.map(
-      (c) => (c[0] as { data: { scopeType: string } }).data.scopeType,
+      (c) => (c[0] as { scopeType: string }).scopeType,
     );
     expect(created).not.toContain("episode");
     expect(prismaMock.mediaFile.findMany).toHaveBeenCalledTimes(1);

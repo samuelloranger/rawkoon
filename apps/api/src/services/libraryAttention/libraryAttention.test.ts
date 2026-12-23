@@ -1,7 +1,17 @@
 import { describe, expect, it, beforeEach, mock } from "bun:test";
 import { prismaMock, clearPrismaMocks } from "../../../test/mocks/prisma";
+import { forwardingDb } from "../../../test/mocks/prismaForward";
+import type { FakeQuery } from "../../../test/mocks/prisma8";
 
 mock.module("@rawkoon/api/db", () => ({ prisma: prismaMock }));
+mock.module("@rawkoon/api/db/client", () => ({
+  db: forwardingDb([
+    "DownloadHistory",
+    "LibraryMedia",
+    "LibraryEpisode",
+    "LibraryAttentionAlert",
+  ]),
+}));
 
 const importTypes = async () =>
   await import("@rawkoon/api/services/libraryAttention/libraryAttentionTypes");
@@ -103,7 +113,7 @@ describe("syncLibraryAttentionAlerts state machine", () => {
         type: "movie",
         monitored: true,
         searchAttempts: 3,
-        _count: { files: 0 },
+        files: 0,
       },
     ]);
 
@@ -140,12 +150,11 @@ describe("syncLibraryAttentionAlerts state machine", () => {
     const { syncLibraryAttentionAlerts } = await importSync();
     const r = await syncLibraryAttentionAlerts();
 
-    expect(prismaMock.libraryAttentionAlert.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: { in: [99] } },
-        data: expect.objectContaining({ status: "resolved_auto" }),
-      }),
-    );
+    const [query, data] = prismaMock.libraryAttentionAlert.updateMany.mock
+      .calls[0] as [FakeQuery, Record<string, unknown>];
+    expect(query.matches({ id: 99 })).toBe(true);
+    expect(query.matches({ id: 100 })).toBe(false);
+    expect(data).toMatchObject({ status: "resolved_auto" });
     expect(r.resolved).toBe(1);
   });
 
@@ -176,21 +185,23 @@ describe("syncLibraryAttentionAlerts state machine", () => {
   it("includes capped (>= MAX_CRON_GRAB_ATTEMPTS) items as auto_grab_stalled", async () => {
     prismaMock.libraryMedia.findMany
       .mockImplementationOnce(async () => [])
-      .mockImplementationOnce(async (args: unknown) => {
-        const a = args as {
-          where: { searchAttempts?: { gte?: number; lt?: number } };
-        };
-        const lt = a.where.searchAttempts?.lt;
-        const gte = a.where.searchAttempts?.gte ?? 0;
+      // Stalled movies: the candidate query filters on type, status and monitored.
+      .mockImplementationOnce(async (...args: unknown[]) => {
+        const q = args[0] as FakeQuery;
+        expect(q.eq).toMatchObject({
+          type: "movie",
+          status: "wanted",
+          monitored: true,
+        });
         return [
           {
             id: 9,
             title: "Stuck Movie",
             type: "movie",
-            searchAttempts: lt == null ? 30 : Math.min(30, lt - 1),
+            searchAttempts: 30,
             status: "wanted",
           },
-        ].filter((m) => m.searchAttempts >= gte);
+        ];
       });
 
     const { syncLibraryAttentionAlerts } = await importSync();
@@ -198,10 +209,11 @@ describe("syncLibraryAttentionAlerts state machine", () => {
 
     expect(prismaMock.libraryAttentionAlert.create).toHaveBeenCalledTimes(1);
     const args = prismaMock.libraryAttentionAlert.create.mock.calls[0]?.[0] as {
-      data: { kind: string; mediaId: number };
+      kind: string;
+      mediaId: number;
     };
-    expect(args.data.kind).toBe("auto_grab_stalled");
-    expect(args.data.mediaId).toBe(9);
+    expect(args.kind).toBe("auto_grab_stalled");
+    expect(args.mediaId).toBe(9);
     expect(r.created).toBe(1);
   });
 });
