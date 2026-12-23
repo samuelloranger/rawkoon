@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 let media: { id: number; type: string; status: string } | null = null;
 const grabRelease = mock(async () => ({
@@ -25,12 +26,12 @@ const searchLibraryTarget = mock(async (..._args: unknown[]) => ({
   payload: {},
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: async () => media },
-    libraryEpisode: { findFirst: async () => null, findMany: async () => [] },
-  },
-}));
+const { db } = fakeDb({
+  LibraryMedia: { first: async () => media },
+  LibraryEpisode: { first: async () => null, all: async () => [] },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireAdmin: async (_c: unknown, next: () => Promise<void>) => next(),
 }));

@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 let dhRows: Array<{
   id: number;
@@ -18,6 +19,12 @@ let qbEnabled = true;
 
 const EPOCH = new Date("2026-06-20T00:00:00Z");
 
+const { db } = fakeDb({
+  LibraryMedia: { first: async () => ({ id: 1 }) },
+  DownloadHistory: { all: async () => dhRows },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     user: {
@@ -35,8 +42,6 @@ mock.module("@rawkoon/api/db", () => ({
         navPosition: null,
       }),
     },
-    libraryMedia: { findUnique: async () => ({ id: 1 }) },
-    downloadHistory: { findMany: async () => dhRows },
   },
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({

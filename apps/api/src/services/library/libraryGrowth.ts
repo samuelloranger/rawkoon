@@ -1,5 +1,6 @@
 import { loadConfig } from "@rawkoon/api/config";
-import { prisma } from "@rawkoon/api/db";
+import { param } from "@prisma/orm-postgres/runtime";
+import { db } from "@rawkoon/api/db/client";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import { calendarDateInTz } from "@rawkoon/api/services/books/listeningStatsMath";
 import {
@@ -15,19 +16,35 @@ import type { LibraryGrowth, LibraryGrowthBucket } from "@rawkoon/shared/types";
 const CACHE_TTL_SECONDS = 600;
 const DAY_MS = 86_400_000;
 
-type RawRow = { t: Date; bytes: bigint; kind: GrowthKind };
+type RawRow = { t: Date; bytes: bigint; kind: string };
+
+const GROWTH_KINDS: readonly GrowthKind[] = [
+  "movie",
+  "episode",
+  "book",
+  "upgrade",
+];
+
+/** The SQL only emits these four literals; anything else is a query bug. */
+function growthKindOf(kind: string): GrowthKind {
+  const found = GROWTH_KINDS.find((k) => k === kind);
+  if (found === undefined) throw new Error(`Unknown growth kind: ${kind}`);
+  return found;
+}
 
 /**
  * One row per landed item since `lower`. Episodes and movies are counted once
  * with all their files' bytes; books carry their edition files' bytes.
  * ::bigint casts keep SUM from coming back as a Decimal.
  */
-function queryLanded(lower: Date): Promise<RawRow[]> {
-  return prisma.$queryRaw<RawRow[]>`
+async function queryLanded(lower: Date): Promise<RawRow[]> {
+  const lowerParam = param(lower, { codecId: "pg/timestamp-date@1" });
+  return db.query(
+    db.raw.sql`
     SELECT e.downloaded_at AS t, SUM(f.size_bytes)::bigint AS bytes, 'episode' AS kind
       FROM library_episodes e
       JOIN media_files f ON f.episode_id = e.id
-     WHERE e.downloaded_at >= ${lower}
+     WHERE e.downloaded_at >= ${lowerParam}
      GROUP BY e.id
     UNION ALL
     SELECT d.done AS t, SUM(f.size_bytes)::bigint AS bytes, 'movie' AS kind
@@ -40,7 +57,7 @@ function queryLanded(lower: Date): Promise<RawRow[]> {
            AND episode_id IS NULL AND book_edition_id IS NULL
          GROUP BY media_id
       ) d ON d.media_id = m.id
-     WHERE m.type = 'movie' AND d.done >= ${lower}
+     WHERE m.type = 'movie' AND d.done >= ${lowerParam}
      GROUP BY m.id, d.done
     UNION ALL
     SELECT h.completed_at AS t,
@@ -48,18 +65,26 @@ function queryLanded(lower: Date): Promise<RawRow[]> {
                       WHERE bf.edition_id = h.book_edition_id), 0)::bigint AS bytes,
            'book' AS kind
       FROM download_history h
-     WHERE NOT h.failed AND h.completed_at >= ${lower}
+     WHERE NOT h.failed AND h.completed_at >= ${lowerParam}
        AND h.book_edition_id IS NOT NULL
     UNION ALL
     SELECT h.completed_at AS t, 0::bigint AS bytes, 'upgrade' AS kind
       FROM download_history h
-     WHERE NOT h.failed AND h.completed_at >= ${lower} AND h.is_upgrade
-  `;
+     WHERE NOT h.failed AND h.completed_at >= ${lowerParam} AND h.is_upgrade
+  `
+      .returnsRow({
+        t: "pg/timestamp-date@1",
+        bytes: "pg/int8@1",
+        kind: "pg/text@1",
+      })
+      .build(),
+  );
 }
 
 /** Earliest landing of any kind, over all history. */
 async function queryFirstLanding(): Promise<Date | null> {
-  const rows = await prisma.$queryRaw<{ first: Date | null }[]>`
+  const rows = await db.query(
+    db.raw.sql`
     SELECT LEAST(
       (SELECT MIN(e.downloaded_at) FROM library_episodes e
         WHERE EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.id)),
@@ -77,7 +102,12 @@ async function queryFirstLanding(): Promise<Date | null> {
         WHERE NOT failed AND completed_at IS NOT NULL
           AND (book_edition_id IS NOT NULL OR is_upgrade))
     ) AS first
-  `;
+  `
+      .returnsRow({
+        first: { codecId: "pg/timestamp-date@1", nullable: true },
+      })
+      .build(),
+  );
   return rows[0]?.first ?? null;
 }
 
@@ -110,7 +140,7 @@ export async function computeLibraryGrowth(
   const rows: GrowthRow[] = raw.map((r) => ({
     t: new Date(r.t),
     bytes: Number(r.bytes),
-    kind: r.kind,
+    kind: growthKindOf(r.kind),
   }));
   const b = bucketGrowthRows(rows, windows);
 

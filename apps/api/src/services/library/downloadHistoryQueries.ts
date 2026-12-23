@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 export type DownloadHistoryListQuery = {
   page?: number;
@@ -12,31 +12,33 @@ export async function listDownloadHistory(query: DownloadHistoryListQuery) {
   const limit = Math.min(100, Math.max(1, query.limit ?? 25));
   const { status, days } = query;
 
-  const where: Record<string, unknown> = {};
-  if (status === "completed") {
-    Object.assign(where, { completedAt: { not: null }, failed: false });
-  } else if (status === "failed") {
-    where.failed = true;
-  } else if (status === "active") {
-    Object.assign(where, { completedAt: null, failed: false });
-  }
-  if (days && days > 0) {
-    where.grabbedAt = {
-      gte: new Date(Date.now() - days * 86_400_000),
-    };
-  }
+  const since =
+    days && days > 0 ? new Date(Date.now() - days * 86_400_000) : null;
+  // Each optional filter applies only when it is set; the count reuses the same filters.
+  const filtered = () =>
+    db.orm.public.DownloadHistory.with(
+      (q) =>
+        status === "completed" &&
+        q.where((d) => d.completedAt.isNotNull()).where({ failed: false }),
+    )
+      .with((q) => status === "failed" && q.where({ failed: true }))
+      .with(
+        (q) =>
+          status === "active" &&
+          q.where((d) => d.completedAt.isNull()).where({ failed: false }),
+      )
+      .with((q) => since !== null && q.where((d) => d.grabbedAt.gte(since)));
 
   const [items, total] = await Promise.all([
-    prisma.downloadHistory.findMany({
-      where,
-      skip: (page - 1) * limit,
-      take: limit,
-      orderBy: { grabbedAt: "desc" },
-      include: {
-        media: { select: { id: true, title: true, type: true } },
-      },
-    }),
-    prisma.downloadHistory.count({ where }),
+    filtered()
+      .orderBy((d) => d.grabbedAt.desc())
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .include("media", (m) => m.select("id", "title", "type"))
+      .all(),
+    filtered()
+      .aggregate((a) => ({ n: a.count() }))
+      .then((r) => r.n),
   ]);
 
   return {
@@ -68,21 +70,30 @@ export async function getDownloadHistoryStats() {
   const fourteenDaysAgo = new Date(Date.now() - 14 * 86_400_000);
 
   const [total, completed, failed, byIndexer, recentGrabs] = await Promise.all([
-    prisma.downloadHistory.count(),
-    prisma.downloadHistory.count({
-      where: { completedAt: { not: null }, failed: false },
-    }),
-    prisma.downloadHistory.count({ where: { failed: true } }),
-    prisma.downloadHistory.groupBy({
-      by: ["indexer"],
-      _count: { id: true },
-      orderBy: { _count: { id: "desc" } },
-      take: 5,
-    }),
-    prisma.downloadHistory.findMany({
-      where: { grabbedAt: { gte: fourteenDaysAgo } },
-      select: { grabbedAt: true },
-    }),
+    db.orm.public.DownloadHistory.aggregate((a) => ({ n: a.count() })).then(
+      (r) => r.n,
+    ),
+    db.orm.public.DownloadHistory.where((d) => d.completedAt.isNotNull())
+      .where({ failed: false })
+      .aggregate((a) => ({ n: a.count() }))
+      .then((r) => r.n),
+    db.orm.public.DownloadHistory.where({ failed: true })
+      .aggregate((a) => ({ n: a.count() }))
+      .then((r) => r.n),
+    // The ORM cannot sort groups by a count, so the top-5 query stays SQL.
+    db.query(
+      db.raw.sql`
+    SELECT indexer, COUNT(id) AS n FROM download_history
+    GROUP BY indexer ORDER BY n DESC LIMIT 5`
+        .returnsRow({
+          indexer: { codecId: "pg/text@1", nullable: true },
+          n: "pg/int8number@1",
+        })
+        .build(),
+    ),
+    db.orm.public.DownloadHistory.where((d) => d.grabbedAt.gte(fourteenDaysAgo))
+      .select("grabbedAt")
+      .all(),
   ]);
 
   const active = Math.max(0, total - completed - failed);
@@ -109,7 +120,7 @@ export async function getDownloadHistoryStats() {
     success_rate: successRate,
     top_indexers: byIndexer.map((r) => ({
       name: r.indexer ?? "Unknown",
-      count: r._count.id,
+      count: r.n,
     })),
     grabs_by_day: Array.from(dayMap.entries()).map(([date, count]) => ({
       date,

@@ -1,6 +1,6 @@
 import { statfs } from "node:fs/promises";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 import type { AiringState } from "@rawkoon/shared/types";
 import { buildLibraryStatsResponse } from "@rawkoon/api/routes/library/libraryStats";
@@ -14,7 +14,9 @@ async function readDiskUsage(): Promise<{
   disk_total_bytes: number | null;
   disk_free_bytes: number | null;
 }> {
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settings = await db.orm.public.MediaSettings.whereUnique({
+    id: 1,
+  }).first();
   const path =
     settings?.moviesLibraryPath?.trim() || settings?.showsLibraryPath?.trim();
   if (!path) return { disk_total_bytes: null, disk_free_bytes: null };
@@ -73,24 +75,38 @@ export async function getLibraryStatsWithDisk(): Promise<
     Awaited<ReturnType<typeof readDiskUsage>>
 > {
   const [typeStatusRows, tmdbStatusRows, files, disk] = await Promise.all([
-    prisma.libraryMedia.groupBy({
-      by: ["type", "status", "tmdbStatus"],
-      _count: true,
-    }),
-    prisma.libraryMedia.groupBy({
-      by: ["tmdbStatus"],
-      where: { type: "show" },
-      _count: true,
-    }),
+    db.orm.public.LibraryMedia.groupBy("type", "status", "tmdbStatus")
+      .aggregate((a) => ({ n: a.count() }))
+      .then((rows) =>
+        rows.map((r) => ({
+          type: r.type,
+          status: r.status,
+          tmdbStatus: r.tmdbStatus,
+          _count: r.n,
+        })),
+      ),
+    db.orm.public.LibraryMedia.where({ type: "show" })
+      .groupBy("tmdbStatus")
+      .aggregate((a) => ({ n: a.count() }))
+      .then((rows) =>
+        rows.map((r) => ({ tmdbStatus: r.tmdbStatus, _count: r.n })),
+      ),
     // ::bigint — SUM(bigint) yields NUMERIC, which Prisma maps to Decimal;
     // Decimal leaking into buildLibraryStatsResponse's bigint arithmetic
     // corrupts the storage total (digit concatenation, then the
     // MAX_SAFE_INTEGER clamp shows ~8192 TB).
-    prisma.$queryRaw<{ resolution: number | null; size_bytes: bigint }[]>`
+    db.query(
+      db.raw.sql`
       SELECT resolution, SUM(size_bytes)::bigint AS size_bytes
       FROM media_files
       GROUP BY resolution
-    `,
+    `
+        .returnsRow({
+          resolution: db.sql.public.media_files.columns.resolution,
+          size_bytes: "pg/int8@1",
+        })
+        .build(),
+    ),
     readDiskUsage(),
   ]);
 
@@ -110,9 +126,11 @@ export async function getLibraryStatsWithDisk(): Promise<
 }
 
 export async function listLanguageTags(): Promise<string[]> {
-  const rows = await prisma.$queryRaw<
-    { tag: string }[]
-  >`SELECT DISTINCT UNNEST(language_tags) AS tag FROM media_files`;
+  const rows = await db.query(
+    db.raw.sql`SELECT DISTINCT UNNEST(language_tags) AS tag FROM media_files`
+      .returnsRow({ tag: "pg/text@1" })
+      .build(),
+  );
   const tags = rows.map((r) => r.tag).filter(Boolean);
   const order: Record<string, number> = {
     EN: 0,

@@ -38,39 +38,32 @@ let torrentList: Array<Record<string, unknown>> = [];
 // The revert's status writes and its active-grab count run on the Prisma 8 client.
 const { db } = fakeDb({
   DownloadHistory: {
+    first: () => dhRow,
     count: (q: FakeQuery) => {
+      if (q.eq.torrentHash) return sameHashRows;
       dhCountCalls.push(q);
       return 0;
     },
+    deleteFirst: (q: FakeQuery) => {
+      deleted.push(q.eq.id as number);
+      return {};
+    },
   },
-  LibraryMedia: { updateAll: async () => 0 },
+  LibraryAttentionAlert: { updateAll: async () => 0 },
+  MediaFile: { all: async () => [] },
+  LibraryMedia: { first: async () => ({ id: 1 }), updateAll: async () => 0 },
   LibraryEpisode: { updateAll: async () => 0 },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    mediaFile: { findMany: async () => [] },
     libraryMedia: {
-      findUnique: async () => ({ id: 1 }),
       updateMany: async () => ({ count: 0 }),
     },
     libraryEpisode: {
       updateMany: async () => ({ count: 0 }),
     },
-    downloadHistory: {
-      findFirst: async () => dhRow,
-      count: async (args: { where?: { torrentHash?: string } }) => {
-        if (args.where?.torrentHash) return sameHashRows;
-        dhCountCalls.push(args);
-        return 0;
-      },
-      delete: async ({ where }: { where: { id: number } }) => {
-        deleted.push(where.id);
-        return {};
-      },
-    },
-    libraryAttentionAlert: { updateMany: async () => ({ count: 0 }) },
     $transaction: async (ops: unknown[]) =>
       Promise.all(ops as Promise<unknown>[]),
     user: {

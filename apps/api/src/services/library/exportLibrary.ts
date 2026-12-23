@@ -1,78 +1,76 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { ExportLibraryResponse, ExportMedia } from "@rawkoon/shared/types";
 
 export async function buildLibraryExport(
   page: number,
   limit: number,
 ): Promise<ExportLibraryResponse> {
-  const rows = await prisma.libraryMedia.findMany({
-    where: { files: { some: {} } },
-    orderBy: { id: "asc" },
-    skip: (page - 1) * limit,
+  const rows = await db.orm.public.LibraryMedia.where((m) => m.files.some())
+    .orderBy((m) => m.id.asc())
+    .offset((page - 1) * limit)
     // One extra row tells us whether another page exists.
-    take: limit + 1,
-    select: {
-      id: true,
-      tmdbId: true,
-      type: true,
-      title: true,
-      originalTitle: true,
-      originalLanguage: true,
-      year: true,
-      overview: true,
-      posterUrl: true,
-      overrides: true,
-      updatedAt: true,
-      files: {
-        orderBy: { id: "asc" },
-        select: {
-          id: true,
-          episodeId: true,
-          filePath: true,
-          fileName: true,
-          sizeBytes: true,
-          durationSecs: true,
-          releaseGroup: true,
-          source: true,
-          resolution: true,
-          videoCodec: true,
-          videoProfile: true,
-          hdrFormat: true,
-          bitDepth: true,
-          width: true,
-          height: true,
-          frameRate: true,
-          audioFormat: true,
-          audioTracks: true,
-          subtitleTracks: true,
-          languageTags: true,
-          episode: { select: { season: true, episode: true } },
-        },
-      },
-      episodes: {
-        orderBy: [{ season: "asc" }, { episode: "asc" }],
-        select: {
-          id: true,
-          season: true,
-          episode: true,
-          airDate: true,
-          status: true,
-        },
-      },
-      downloadHistories: {
-        where: { completedAt: { not: null }, failed: false },
-        orderBy: { completedAt: "desc" },
-        select: {
-          releaseTitle: true,
-          torrentHash: true,
-          indexer: true,
-          season: true,
-          episodeId: true,
-          completedAt: true,
-        },
-      },
-    },
-  });
+    .limit(limit + 1)
+    .select(
+      "id",
+      "tmdbId",
+      "type",
+      "title",
+      "originalTitle",
+      "originalLanguage",
+      "year",
+      "overview",
+      "posterUrl",
+      "overrides",
+      "updatedAt",
+    )
+    .include("files", (f) =>
+      f
+        .orderBy((x) => x.id.asc())
+        .select(
+          "id",
+          "episodeId",
+          "filePath",
+          "fileName",
+          "sizeBytes",
+          "durationSecs",
+          "releaseGroup",
+          "source",
+          "resolution",
+          "videoCodec",
+          "videoProfile",
+          "hdrFormat",
+          "bitDepth",
+          "width",
+          "height",
+          "frameRate",
+          "audioFormat",
+          "audioTracks",
+          "subtitleTracks",
+          "languageTags",
+        )
+        .include("episode", (e) => e.select("season", "episode")),
+    )
+    .include("episodes", (e) =>
+      e
+        .orderBy((x) => x.season.asc())
+        .orderBy((x) => x.episode.asc())
+        .select("id", "season", "episode", "airDate", "status"),
+    )
+    .include("downloadHistories", (d) =>
+      d
+        .where((x) => x.completedAt.isNotNull())
+        .where({ failed: false })
+        .orderBy((x) => x.completedAt.desc())
+        .select(
+          "releaseTitle",
+          "torrentHash",
+          "indexer",
+          "season",
+          "episodeId",
+          "completedAt",
+        ),
+    )
+    .all();
 
   const hasMore = rows.length > limit;
   const items: ExportMedia[] = rows.slice(0, limit).map((row) => {
@@ -111,7 +109,7 @@ export async function buildLibraryExport(
         audio_format: f.audioFormat,
         audio_tracks: f.audioTracks,
         subtitle_tracks: f.subtitleTracks,
-        language_tags: f.languageTags,
+        language_tags: [...f.languageTags],
       })),
       episodes:
         row.type === "show"
@@ -119,7 +117,7 @@ export async function buildLibraryExport(
               id: e.id,
               season: e.season,
               episode: e.episode,
-              air_date: e.airDate?.toISOString().slice(0, 10) ?? null,
+              air_date: e.airDate,
               status: e.status,
             }))
           : [],
