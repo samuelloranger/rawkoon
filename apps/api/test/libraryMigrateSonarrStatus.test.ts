@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // Re-running the Sonarr migration refreshes a downloaded show's status from
 // its files, whether or not TMDB still lists the show as airing.
@@ -6,9 +7,13 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 let existing: { id: number; status: string; tmdbStatus?: string } | null;
 const upsert = mock(async (_args: unknown) => ({ id: 1 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findUnique: async () => existing, upsert } },
-}));
+const { db } = fakeDb({
+  LibraryMedia: {
+    first: () => existing,
+    upsert: (args) => upsert(args),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const realArrHelpers = await import(
   "@rawkoon/api/services/jobs/libraryMigrateArrHelpers"
