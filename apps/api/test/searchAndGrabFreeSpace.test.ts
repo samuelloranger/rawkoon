@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { tmpdir } from "node:os";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 // Real statfs on a real directory; sizes force each outcome.
@@ -67,17 +68,21 @@ mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    MediaSettings: {
+      first: async () => ({
+        minFreeSpaceGb: 1,
+        downloadsPath: tmpdir(),
+        moviesLibraryPath: null,
+        showsLibraryPath: null,
+      }),
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      mediaSettings: {
-        findUnique: async () => ({
-          minFreeSpaceGb: 1,
-          downloadsPath: tmpdir(),
-          moviesLibraryPath: null,
-          showsLibraryPath: null,
-        }),
-      },
       libraryMedia: {
         findUnique: async () => ({
           id: 42,

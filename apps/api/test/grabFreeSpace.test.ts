@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { tmpdir } from "node:os";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 // Real statfs on a real directory: the free-space figure is the machine's, so
@@ -20,10 +21,12 @@ const addedTorrents: unknown[] = [];
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({ MediaSettings: { first: async () => settings } }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      mediaSettings: { findUnique: async () => settings },
       libraryMedia: {
         findUnique: async () => ({
           id: 42,
