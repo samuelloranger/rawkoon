@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
+import type { Models, Scalars } from "@rawkoon/api/db/types";
 import {
   generateOpaqueToken,
   hashOpaqueToken,
@@ -19,24 +21,23 @@ export type CreateInvitationResult =
   | {
       kind: "created";
       token: string;
-      invitation: Awaited<ReturnType<typeof prisma.invitation.create>>;
+      invitation: Scalars<Models.public_Invitation>;
     };
 
 export async function createInvitation(
   input: CreateInvitationInput,
 ): Promise<CreateInvitationResult> {
-  const existingUser = await prisma.user.findFirst({
-    where: { email: input.email },
-  });
+  const existingUser = await db.orm.public.User.where({
+    email: input.email,
+  }).first();
   if (existingUser) return { kind: "user_exists" };
 
-  const existingInvitation = await prisma.invitation.findFirst({
-    where: {
-      email: input.email,
-      status: "pending",
-      expiresAt: { gt: new Date() },
-    },
-  });
+  const existingInvitation = await db.orm.public.Invitation.where({
+    email: input.email,
+    status: "pending",
+  })
+    .where((r) => r.expiresAt.gt(new Date()))
+    .first();
   if (existingInvitation) return { kind: "pending_exists" };
 
   const token = generateOpaqueToken();
@@ -44,20 +45,18 @@ export async function createInvitation(
   const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
 
   try {
-    const invitation = await prisma.invitation.create({
-      data: {
-        email: input.email,
-        token: hashOpaqueToken(token),
-        status: "pending",
-        expiresAt,
-        invitedBy: input.invitedBy,
-        locale,
-        isAdmin: input.isAdmin || false,
-      },
+    const invitation = await db.orm.public.Invitation.create({
+      email: input.email,
+      token: hashOpaqueToken(token),
+      status: "pending",
+      expiresAt,
+      invitedBy: input.invitedBy,
+      locale,
+      isAdmin: input.isAdmin || false,
     });
     return { kind: "created", token, invitation };
   } catch (error) {
-    if ((error as { code?: string }).code === "P2002") {
+    if (isUniqueViolation(error)) {
       return { kind: "pending_exists" };
     }
     throw error;
@@ -65,14 +64,11 @@ export async function createInvitation(
 }
 
 export const listInvitations = () =>
-  prisma.invitation.findMany({
-    orderBy: { createdAt: "desc" },
-    include: {
-      inviter: {
-        select: { name: true, email: true, firstName: true, lastName: true },
-      },
-    },
-  });
+  db.orm.public.Invitation.include("inviter", (i) =>
+    i.select("name", "email", "firstName", "lastName"),
+  )
+    .orderBy((r) => r.createdAt.desc())
+    .all();
 
 export type PendingInvitationChange =
   | { kind: "not_found" }
@@ -83,32 +79,32 @@ export type PendingInvitationChange =
 export async function regenerateInvitation(
   id: number,
 ): Promise<PendingInvitationChange | { kind: "ok"; token: string }> {
-  const invitation = await prisma.invitation.findFirst({ where: { id } });
+  const invitation = await db.orm.public.Invitation.where({ id }).first();
   if (!invitation) return { kind: "not_found" };
   if (invitation.status !== "pending") return { kind: "not_pending" };
 
   const token = generateOpaqueToken();
   const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
 
-  const result = await prisma.invitation.updateMany({
-    where: { id, status: "pending" },
-    data: { token: hashOpaqueToken(token), expiresAt },
-  });
-  if (result.count === 0) return { kind: "raced" };
+  const count = await db.orm.public.Invitation.where({
+    id,
+    status: "pending",
+  }).updateAndCount({ token: hashOpaqueToken(token), expiresAt });
+  if (count === 0) return { kind: "raced" };
   return { kind: "ok", token };
 }
 
 export async function revokeInvitation(
   id: number,
 ): Promise<PendingInvitationChange | { kind: "ok" }> {
-  const invitation = await prisma.invitation.findFirst({ where: { id } });
+  const invitation = await db.orm.public.Invitation.where({ id }).first();
   if (!invitation) return { kind: "not_found" };
   if (invitation.status !== "pending") return { kind: "not_pending" };
 
-  const result = await prisma.invitation.updateMany({
-    where: { id, status: "pending" },
-    data: { status: "revoked" },
-  });
-  if (result.count === 0) return { kind: "raced" };
+  const count = await db.orm.public.Invitation.where({
+    id,
+    status: "pending",
+  }).updateAndCount({ status: "revoked" });
+  if (count === 0) return { kind: "raced" };
   return { kind: "ok" };
 }

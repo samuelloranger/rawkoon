@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 const createdAt = new Date("2026-06-16T00:00:00Z");
 
@@ -15,7 +16,7 @@ const row = {
   createdAt,
 };
 
-const del = mock(async () => ({}));
+const del = mock(async (_q: FakeQuery) => ({}));
 const createApiKey = mock(async () => ({
   id: "key-1",
   key: "rwk_secret_plaintext",
@@ -28,13 +29,24 @@ const updateApiKey = mock(
   },
 );
 
-const findMany = mock(async () => [row]);
-const findUnique = mock(async (): Promise<typeof row | null> => row);
-const findFirst = mock(async () => null);
+const findMany = mock(async (_q: FakeQuery) => [row]);
+const findUnique = mock(
+  async (_q: FakeQuery): Promise<typeof row | null> => row,
+);
+const findFirst = mock(async (_q: FakeQuery) => null);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { baApiKey: { findMany, findUnique, findFirst, delete: del } },
-}));
+// findFirst({ where: { name } }) and findUnique({ where: { id } }) both reach
+// the model's `first` handler; the name filter tells them apart.
+const { db } = fakeDb({
+  BaApiKey: {
+    all: findMany,
+    first: (q: FakeQuery) =>
+      q.eq.name !== undefined ? findFirst(q) : findUnique(q),
+    deleteFirst: del,
+  },
+});
+
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 // Mock the narrow apiKeyApi seam (its own module) — avoids colliding with the
 // many tests that mock @rawkoon/api/lib/auth.
@@ -69,6 +81,9 @@ describe("admin api-keys routes", () => {
     expect(res.status).toBe(200);
     const json = (await res.json()) as any;
     expect(json.api_keys).toHaveLength(1);
+    expect(findMany.mock.calls[0]?.[0].orderBy).toEqual([
+      { field: "createdAt", dir: "desc" },
+    ]);
     expect(json.api_keys[0]).toMatchObject({
       id: "key-1",
       name: "Labby",
@@ -138,7 +153,9 @@ describe("admin api-keys routes", () => {
     });
     const res = await post({ name: "Labby", mcp_scopes: ["read"] });
     expect(res.status).toBe(500);
-    expect(del).toHaveBeenCalledWith({ where: { id: "key-1" } });
+    expect(del).toHaveBeenCalledWith(
+      expect.objectContaining({ eq: { id: "key-1" } }),
+    );
   });
 
   it("rejects an unknown MCP scope", async () => {
@@ -164,7 +181,9 @@ describe("admin api-keys routes", () => {
       new Request("http://localhost/api-keys/key-1", { method: "DELETE" }),
     );
     expect(res.status).toBe(200);
-    expect(del).toHaveBeenCalledWith({ where: { id: "key-1" } });
+    expect(del).toHaveBeenCalledWith(
+      expect.objectContaining({ eq: { id: "key-1" } }),
+    );
   });
 
   it("edits the MCP scopes of an existing key", async () => {

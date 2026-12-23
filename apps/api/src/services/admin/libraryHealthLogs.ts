@@ -1,8 +1,7 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 export function listRecentLibraryHealthLogs(limit: number) {
-  return prisma.libraryHealthLog.findMany({
-    orderBy: { startedAt: "desc" },
-    take: limit,
-  });
+  return db.orm.public.LibraryHealthLog.orderBy((r) => r.startedAt.desc())
+    .limit(limit)
+    .all();
 }

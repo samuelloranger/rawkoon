@@ -1,14 +1,15 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { nowUtc } from "@rawkoon/api/utils";
 
 export const listOidcProviders = () =>
-  prisma.oidcProvider.findMany({ orderBy: { createdAt: "asc" } });
+  db.orm.public.OidcProvider.orderBy((r) => r.createdAt.asc()).all();
 
 export const findOidcProviderBySlug = (slug: string) =>
-  prisma.oidcProvider.findUnique({ where: { slug } });
+  db.orm.public.OidcProvider.where({ slug }).first();
 
 export const findOidcProviderById = (id: string) =>
-  prisma.oidcProvider.findUnique({ where: { id } });
+  db.orm.public.OidcProvider.whereUnique({ id }).first();
 
 export function createOidcProvider(data: {
   slug: string;
@@ -19,13 +20,15 @@ export function createOidcProvider(data: {
   enabled: boolean;
   iconUrl: string | null;
 }) {
-  const now = nowUtc();
-  return prisma.oidcProvider.create({
-    data: { ...data, createdAt: now, updatedAt: now },
+  const now = new Date(nowUtc());
+  return db.orm.public.OidcProvider.create({
+    ...data,
+    createdAt: now,
+    updatedAt: now,
   });
 }
 
-export function updateOidcProvider(
+export async function updateOidcProvider(
   id: string,
   data: {
     name: string;
@@ -36,11 +39,16 @@ export function updateOidcProvider(
     iconUrl?: string | null;
   },
 ) {
-  return prisma.oidcProvider.update({
-    where: { id },
-    data: { ...data, updatedAt: nowUtc() },
-  });
+  return requireRow(
+    await db.orm.public.OidcProvider.whereUnique({ id }).updateFirst({
+      ...data,
+      updatedAt: new Date(nowUtc()),
+    }),
+  );
 }
 
-export const deleteOidcProvider = (id: string) =>
-  prisma.oidcProvider.delete({ where: { id } });
+export async function deleteOidcProvider(id: string) {
+  return requireRow(
+    await db.orm.public.OidcProvider.whereUnique({ id }).deleteFirst(),
+  );
+}

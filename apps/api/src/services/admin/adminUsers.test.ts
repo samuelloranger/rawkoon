@@ -1,34 +1,38 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 type Row = Record<string, unknown>;
-const userFindFirst = mock(async (_a: unknown): Promise<Row | null> => null);
-const userCount = mock(async (_a: unknown) => 0);
-const userUpdate = mock(async (a: { data: Row }) => ({ id: "u1", ...a.data }));
-const userDeleteMany = mock(async (_a: unknown) => ({ count: 1 }));
-const invitationFindFirst = mock(
-  async (_a: unknown): Promise<Row | null> => null,
-);
-const invitationUpdateMany = mock(async (_a: unknown) => ({ count: 1 }));
-
-const executeRaw = mock(async (..._a: unknown[]) => 1);
-const prismaMock: Record<string, unknown> = {
-  $executeRaw: executeRaw,
-  $transaction: async (fn: (tx: unknown) => unknown) => fn(prismaMock),
-};
-mock.module("@rawkoon/api/db", () => ({
-  prisma: Object.assign(prismaMock, {
-    user: {
-      findFirst: userFindFirst,
-      count: userCount,
-      update: userUpdate,
-      deleteMany: userDeleteMany,
-    },
-    invitation: {
-      findFirst: invitationFindFirst,
-      updateMany: invitationUpdateMany,
-    },
-  }),
+const userFindFirst = mock(async (_q: FakeQuery): Promise<Row | null> => null);
+const userCount = mock(async (_q: FakeQuery) => 0);
+const userUpdate = mock(async (data: Row, _q: FakeQuery) => ({
+  id: "u1",
+  ...data,
 }));
+const userDeleteMany = mock(async (_q: FakeQuery) => 1);
+const invitationFindFirst = mock(
+  async (_q: FakeQuery): Promise<Row | null> => null,
+);
+// updateAndCount hands the handler the data and the query, and reads a count back.
+const invitationUpdateMany = mock(async (_data: unknown, _q: FakeQuery) => 1);
+// The advisory lock is the one raw statement; it arrives as (sql, params).
+const executeRaw = mock(async (..._a: unknown[]) => 1);
+
+const { db } = fakeDb(
+  {
+    User: {
+      first: (q: FakeQuery) => userFindFirst(q),
+      count: userCount,
+      updateFirst: userUpdate,
+      deleteAll: userDeleteMany,
+    },
+    Invitation: {
+      first: (q: FakeQuery) => invitationFindFirst(q),
+      updateAll: invitationUpdateMany,
+    },
+  },
+  { execute: executeRaw },
+);
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { setUserRole, deleteUser } = await import("./adminUsers");
 const { regenerateInvitation, revokeInvitation } = await import(
@@ -49,9 +53,9 @@ beforeEach(() => {
   }
   userFindFirst.mockImplementation(async () => null);
   userCount.mockImplementation(async () => 0);
-  userDeleteMany.mockImplementation(async () => ({ count: 1 }));
+  userDeleteMany.mockImplementation(async () => 1);
   invitationFindFirst.mockImplementation(async () => null);
-  invitationUpdateMany.mockImplementation(async () => ({ count: 1 }));
+  invitationUpdateMany.mockImplementation(async () => 1);
 });
 
 describe("setUserRole", () => {
@@ -86,7 +90,7 @@ describe("deleteUser", () => {
       id: "u1",
       email: "a@b.c",
     }));
-    userDeleteMany.mockImplementation(async () => ({ count: 0 }));
+    userDeleteMany.mockImplementation(async () => 0);
     expect(await deleteUser("u1")).toEqual({ kind: "not_found" });
   });
 
@@ -108,7 +112,7 @@ describe("invitation state changes", () => {
 
   it("reports a lost race on the guarded update", async () => {
     invitationFindFirst.mockImplementation(async () => ({ status: "pending" }));
-    invitationUpdateMany.mockImplementation(async () => ({ count: 0 }));
+    invitationUpdateMany.mockImplementation(async () => 0);
     expect(await regenerateInvitation(1)).toEqual({ kind: "raced" });
     expect(await revokeInvitation(1)).toEqual({ kind: "raced" });
   });

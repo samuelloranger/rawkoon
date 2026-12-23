@@ -8,19 +8,22 @@ import {
   spyOn,
 } from "bun:test";
 
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
+
 const realImageService = await import("@rawkoon/api/services/imageService");
 
 type Row = Record<string, unknown>;
-const findUnique = mock(async (_args: unknown): Promise<Row | null> => null);
+const findUnique = mock(async (_q: FakeQuery): Promise<Row | null> => null);
 const create = mock(
-  async (_args: unknown): Promise<Row> => ({ id: "new-user" }),
+  async (_data: unknown, _q?: FakeQuery): Promise<Row> => ({ id: "new-user" }),
 );
-const updateMany = mock(async (_args: unknown) => ({ count: 1 }));
+const updateMany = mock(async (_data: unknown, _q: FakeQuery) => 1);
 const saveImage = mock(async (_file: File) => "saved.jpg");
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique, create, updateMany } },
-}));
+const { db } = fakeDb({
+  User: { first: findUnique, create, updateAll: updateMany },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/services/imageService", () => ({
   ...realImageService,
   saveImageAndCreateThumbnail: saveImage,
@@ -60,9 +63,9 @@ describe("resolveOrCreateJellyfinRawkoonUser", () => {
     findUnique.mockImplementation(async () => ({ id: "u1" }));
     const res = await resolveOrCreateJellyfinRawkoonUser(jf, base);
     expect(res as unknown).toEqual({ status: "ok", user: { id: "u1" } });
-    expect(findUnique).toHaveBeenCalledWith({
-      where: { jellyfinUserId: "jf-1" },
-    });
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ eq: { jellyfinUserId: "jf-1" } }),
+    );
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -94,7 +97,7 @@ describe("resolveOrCreateJellyfinRawkoonUser", () => {
     fetchImage(() => new Response(null, { status: 404 }));
     const res = await resolveOrCreateJellyfinRawkoonUser(jf, open);
     expect(res.status).toBe("ok");
-    const data = (create.mock.calls[0]![0] as { data: Row }).data;
+    const data = create.mock.calls[0]![0] as Row;
     expect(data).toMatchObject({
       name: "viewer",
       firstName: "viewer",
@@ -107,10 +110,9 @@ describe("resolveOrCreateJellyfinRawkoonUser", () => {
 
   it("never matches an existing account by name or email", async () => {
     // Only the jellyfinUserId lookup may resolve a user.
-    findUnique.mockImplementation(async (args) => {
-      const where = (args as { where: Row }).where;
-      return where.jellyfinUserId ? null : { id: "existing-admin" };
-    });
+    findUnique.mockImplementation(async (q) =>
+      q.eq.jellyfinUserId ? null : { id: "existing-admin" },
+    );
     const closed = await resolveOrCreateJellyfinRawkoonUser(
       { ...jf, name: "admin" },
       base,
@@ -163,10 +165,10 @@ describe("copyJellyfinAvatar", () => {
     await copyJellyfinAvatar(base, "jf-1", "u1");
     expect(saveImage).toHaveBeenCalledTimes(1);
     expect(saveImage.mock.calls[0]![0].name).toBe("jellyfin.jpg");
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { id: "u1", avatarUrl: null },
-      data: { avatarUrl: "/avatars/saved.jpg" },
-    });
+    expect(updateMany).toHaveBeenCalledWith(
+      { avatarUrl: "/avatars/saved.jpg" },
+      expect.objectContaining({ eq: { id: "u1", avatarUrl: null } }),
+    );
     expect(String(fetchSpy!.mock.calls[0]![0])).toBe(
       "http://jellyfin.test/Users/jf-1/Images/Primary",
     );
