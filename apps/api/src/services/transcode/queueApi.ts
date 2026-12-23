@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
 import type {
   TranscodeExcludedFile,
   TranscodeJob,
@@ -9,7 +8,10 @@ import type {
   TranscodeSelection,
   TranscodeSummary,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
+import type { Models, Scalars } from "@rawkoon/api/db/types";
 import { roughEstimate } from "@rawkoon/api/services/transcode/estimate";
 import { transcodeDispatcher } from "@rawkoon/api/services/transcode/index";
 import {
@@ -20,7 +22,9 @@ import {
 import { loadQueueSettings } from "@rawkoon/api/services/transcode/repo";
 import { resolveEligible } from "@rawkoon/api/services/transcode/estimateService";
 
-type Row = Prisma.TranscodeJobGetPayload<{ include: typeof withPoster }>;
+type Row = Scalars<Models.public_TranscodeJob> & {
+  media: { posterUrl: string | null } | null;
+};
 
 function toJob(r: Row): TranscodeJob {
   return {
@@ -49,35 +53,30 @@ function toJob(r: Row): TranscodeJob {
   };
 }
 
-const withPoster = { media: { select: { posterUrl: true } } } as const;
-
 export async function enqueueSelection(
   sel: TranscodeSelection,
   settings: TranscodeJobSettings,
 ) {
   const { eligible, excluded } = await resolveEligible(sel, settings);
   const batchId = randomUUID();
-  const tail = await prisma.transcodeJob.aggregate({
-    where: { status: "queued" },
-    _max: { position: true },
-  });
-  let pos = tail._max.position ?? 0;
+  const tail = await db.orm.public.TranscodeJob.where({
+    status: "queued",
+  }).aggregate((a) => ({ position: a.max("position") }));
+  let pos = tail.position ?? 0;
   const created: number[] = [];
   const skipped: TranscodeExcludedFile[] = [...excluded];
   for (const { file, probe } of eligible) {
     pos += 1;
     try {
-      const row = await prisma.transcodeJob.create({
-        data: {
-          mediaFileId: file.id,
-          mediaId: file.mediaId,
-          batchId,
-          title: file.title,
-          position: pos,
-          settings: settings as object,
-          sourceBytes: file.sizeBytes,
-          estimatedBytes: roughEstimate(probe, settings).totalBytes,
-        },
+      const row = await db.orm.public.TranscodeJob.create({
+        mediaFileId: file.id,
+        mediaId: file.mediaId,
+        batchId,
+        title: file.title,
+        position: pos,
+        settings: { ...settings },
+        sourceBytes: file.sizeBytes,
+        estimatedBytes: roughEstimate(probe, settings).totalBytes,
       });
       created.push(row.id);
     } catch {
@@ -96,130 +95,134 @@ export async function listJobs(
   statuses: TranscodeJobStatus[],
   since?: Date,
 ): Promise<TranscodeJob[]> {
-  const rows = await prisma.transcodeJob.findMany({
-    where: {
-      status: { in: statuses },
-      ...(since
-        ? { OR: [{ finishedAt: null }, { finishedAt: { gte: since } }] }
-        : {}),
-    },
-    include: withPoster,
-    orderBy: statuses.every((s) => s === "queued" || s === "running")
-      ? { position: "asc" }
-      : { finishedAt: "desc" },
-    take: 1000,
-  });
+  const rows = await db.orm.public.TranscodeJob.where((j) =>
+    j.status.in(statuses),
+  )
+    .with(
+      (q) =>
+        since &&
+        q.where((j) => or(j.finishedAt.isNull(), j.finishedAt.gte(since))),
+    )
+    .include("media", (m) => m.select("posterUrl"))
+    .orderBy((j) =>
+      statuses.every((s) => s === "queued" || s === "running")
+        ? j.position.asc()
+        : j.finishedAt.desc(),
+    )
+    .limit(1000)
+    .all();
   return rows.map(toJob);
 }
 
 export async function cancelOrRemove(
   id: number,
 ): Promise<"cancelled" | "removed" | "not_found" | "finished"> {
-  const row = await prisma.transcodeJob.findUnique({
-    where: { id },
-    select: { status: true },
-  });
+  const row = await db.orm.public.TranscodeJob.whereUnique({ id })
+    .select("status")
+    .first();
   if (!row) return "not_found";
   if (row.status === "running")
     return transcodeDispatcher.cancel(id) ? "cancelled" : "not_found";
   if (row.status !== "queued") return "finished";
   // Conditional so a claim that lands between the read and this write is not overwritten.
-  const r = await prisma.transcodeJob.updateMany({
-    where: { id, status: "queued" },
-    data: { status: "cancelled", finishedAt: new Date() },
-  });
-  if (r.count === 1) return "removed";
+  const r = await db.orm.public.TranscodeJob.where({
+    id,
+    status: "queued",
+  }).updateAndCount({ status: "cancelled", finishedAt: new Date() });
+  if (r === 1) return "removed";
   return transcodeDispatcher.cancel(id) ? "cancelled" : "finished";
 }
 
 export async function removeBatch(batchId: string): Promise<number> {
-  const r = await prisma.transcodeJob.updateMany({
-    where: { batchId, status: "queued" },
-    data: { status: "cancelled", finishedAt: new Date() },
-  });
-  return r.count;
+  return db.orm.public.TranscodeJob.where({
+    batchId,
+    status: "queued",
+  }).updateAndCount({ status: "cancelled", finishedAt: new Date() });
 }
 
 export async function moveJob(
   id: number,
   body: { top?: true; before_id?: number; after_id?: number },
 ): Promise<boolean> {
-  const row = await prisma.transcodeJob.findUnique({
-    where: { id },
-    select: { status: true },
-  });
+  const row = await db.orm.public.TranscodeJob.whereUnique({ id })
+    .select("status")
+    .first();
   if (row?.status !== "queued") return false;
   let pos: number;
   if (body.top) {
-    const min = await prisma.transcodeJob.aggregate({
-      where: { status: "queued" },
-      _min: { position: true },
-    });
-    pos = positionBetween(null, min._min.position ?? 1);
+    const min = await db.orm.public.TranscodeJob.where({
+      status: "queued",
+    }).aggregate((a) => ({ position: a.min("position") }));
+    pos = positionBetween(null, min.position ?? 1);
   } else {
     const anchorId = (body.before_id ?? body.after_id)!;
-    const anchor = await prisma.transcodeJob.findUnique({
-      where: { id: anchorId },
-      select: { position: true, status: true },
-    });
+    const anchor = await db.orm.public.TranscodeJob.whereUnique({
+      id: anchorId,
+    })
+      .select("position", "status")
+      .first();
     if (anchor?.status !== "queued") return false;
-    const neighbour = await prisma.transcodeJob.findFirst({
-      where: {
-        status: "queued",
-        id: { not: id },
-        position: body.before_id
-          ? { lt: anchor.position }
-          : { gt: anchor.position },
-      },
-      orderBy: { position: body.before_id ? "desc" : "asc" },
-      select: { position: true },
-    });
+    const neighbour = await db.orm.public.TranscodeJob.where((j) =>
+      and(
+        j.status.eq("queued"),
+        j.id.neq(id),
+        body.before_id
+          ? j.position.lt(anchor.position)
+          : j.position.gt(anchor.position),
+      ),
+    )
+      .orderBy((j) => (body.before_id ? j.position.desc() : j.position.asc()))
+      .select("position")
+      .first();
     pos = body.before_id
       ? positionBetween(neighbour?.position ?? null, anchor.position)
       : positionBetween(anchor.position, neighbour?.position ?? null);
   }
-  await prisma.transcodeJob.update({ where: { id }, data: { position: pos } });
+  requireRow(
+    await db.orm.public.TranscodeJob.whereUnique({ id }).updateFirst({
+      position: pos,
+    }),
+  );
   return true;
 }
 
 export async function moveBatchTop(batchId: string): Promise<number> {
-  const rows = await prisma.transcodeJob.findMany({
-    where: { batchId, status: "queued" },
-    orderBy: { position: "asc" },
-    select: { id: true },
+  const rows = await db.orm.public.TranscodeJob.where({
+    batchId,
+    status: "queued",
+  })
+    .orderBy((j) => j.position.asc())
+    .select("id")
+    .all();
+  const min = await db.orm.public.TranscodeJob.where({
+    status: "queued",
+  }).aggregate((a) => ({ position: a.min("position") }));
+  const positions = blockToTop(min.position ?? null, rows.length);
+  await db.transaction(async (tx) => {
+    for (const [i, r] of rows.entries()) {
+      requireRow(
+        await tx.orm.public.TranscodeJob.whereUnique({ id: r.id }).updateFirst({
+          position: positions[i],
+        }),
+      );
+    }
   });
-  const min = await prisma.transcodeJob.aggregate({
-    where: { status: "queued" },
-    _min: { position: true },
-  });
-  const positions = blockToTop(min._min.position ?? null, rows.length);
-  await prisma.$transaction(
-    rows.map((r, i) =>
-      prisma.transcodeJob.update({
-        where: { id: r.id },
-        data: { position: positions[i] },
-      }),
-    ),
-  );
   return rows.length;
 }
 
 export async function retryJob(id: number): Promise<boolean> {
-  const row = await prisma.transcodeJob.findUnique({
-    where: { id },
-    select: { status: true },
-  });
+  const row = await db.orm.public.TranscodeJob.whereUnique({ id })
+    .select("status")
+    .first();
   if (row?.status !== "failed" && row?.status !== "cancelled") return false;
-  const tail = await prisma.transcodeJob.aggregate({
-    where: { status: "queued" },
-    _max: { position: true },
-  });
+  const tail = await db.orm.public.TranscodeJob.where({
+    status: "queued",
+  }).aggregate((a) => ({ position: a.max("position") }));
   try {
-    await prisma.transcodeJob.update({
-      where: { id },
-      data: {
+    requireRow(
+      await db.orm.public.TranscodeJob.whereUnique({ id }).updateFirst({
         status: "queued",
-        position: (tail._max.position ?? 0) + 1,
+        position: (tail.position ?? 0) + 1,
         error: null,
         step: null,
         progress: null,
@@ -228,8 +231,8 @@ export async function retryJob(id: number): Promise<boolean> {
         outputBytes: null,
         ssimAvg: null,
         ssimMin: null,
-      },
-    });
+      }),
+    );
     return true;
   } catch {
     return false;
@@ -237,29 +240,24 @@ export async function retryJob(id: number): Promise<boolean> {
 }
 
 export async function clearHistory(): Promise<number> {
-  const r = await prisma.transcodeJob.deleteMany({
-    where: { status: { in: ["done", "failed", "cancelled"] } },
-  });
-  return r.count;
+  return db.orm.public.TranscodeJob.where((j) =>
+    j.status.in(["done", "failed", "cancelled"]),
+  ).deleteAndCount();
 }
 
 export async function purgeOldHistory(): Promise<void> {
   const cutoff = new Date(Date.now() - 30 * 86_400_000);
-  await prisma.transcodeJob.deleteMany({
-    where: {
-      status: { in: ["done", "failed", "cancelled"] },
-      finishedAt: { lt: cutoff },
-    },
-  });
+  await db.orm.public.TranscodeJob.where((j) =>
+    and(j.status.in(["done", "failed", "cancelled"]), j.finishedAt.lt(cutoff)),
+  ).deleteAndCount();
 }
 
 export async function updateQueueSettings(
   p: Partial<TranscodeQueueSettings>,
 ): Promise<TranscodeQueueSettings> {
   await loadQueueSettings();
-  await prisma.transcodeSettings.update({
-    where: { id: 1 },
-    data: {
+  requireRow(
+    await db.orm.public.TranscodeSettings.whereUnique({ id: 1 }).updateFirst({
       paused: p.paused,
       windowEnabled: p.window_enabled,
       windowStart: p.window_start,
@@ -267,8 +265,8 @@ export async function updateQueueSettings(
       ssimThreshold: p.ssim_threshold,
       ssimClipMin: p.ssim_clip_min,
       cpuThreads: p.cpu_threads,
-    },
-  });
+    }),
+  );
   // Unpausing or lifting the run window should start work now, not on the next 10 s tick.
   if (p.paused === false || p.window_enabled === false) {
     void transcodeDispatcher.tick();
@@ -282,19 +280,23 @@ export async function buildSummary(): Promise<TranscodeSummary> {
   const since30 = new Date(Date.now() - 30 * 86_400_000);
   const since24 = new Date(Date.now() - 86_400_000);
   const [active, done, failedCount, recent] = await Promise.all([
-    prisma.transcodeJob.findMany({
-      where: { status: { in: ["running", "queued"] } },
-      include: withPoster,
-      orderBy: { position: "asc" },
-    }),
-    prisma.transcodeJob.findMany({
-      where: { status: "done", finishedAt: { gte: since30 } },
-      select: { sourceBytes: true, outputBytes: true, sourceNlink: true },
-    }),
-    prisma.transcodeJob.count({
-      where: { status: "failed", finishedAt: { gte: since30 } },
-    }),
-    prisma.transcodeJob.count({ where: { finishedAt: { gte: since24 } } }),
+    db.orm.public.TranscodeJob.where((j) => j.status.in(["running", "queued"]))
+      .include("media", (m) => m.select("posterUrl"))
+      .orderBy((j) => j.position.asc())
+      .all(),
+    db.orm.public.TranscodeJob.where((j) =>
+      and(j.status.eq("done"), j.finishedAt.gte(since30)),
+    )
+      .select("sourceBytes", "outputBytes", "sourceNlink")
+      .all(),
+    db.orm.public.TranscodeJob.where((j) =>
+      and(j.status.eq("failed"), j.finishedAt.gte(since30)),
+    )
+      .aggregate((a) => ({ n: a.count() }))
+      .then((c) => c.n),
+    db.orm.public.TranscodeJob.where((j) => j.finishedAt.gte(since24))
+      .aggregate((a) => ({ n: a.count() }))
+      .then((c) => c.n),
   ]);
   const running = active.find((j) => j.status === "running") ?? null;
   const queued = active.filter((j) => j.status === "queued");

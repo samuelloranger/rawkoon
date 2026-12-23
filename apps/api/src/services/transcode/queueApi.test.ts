@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 let status = "queued";
 const cancelled: number[] = [];
@@ -12,29 +13,26 @@ const settingsRow = {
   ssimClipMin: 0.95,
   cpuThreads: null,
 };
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    transcodeJob: {
-      findUnique: async () => ({ status }),
-      // The dispatcher claims the row between our read and our write.
-      updateMany: async ({ where }: { where: { status: string } }) => {
-        status = "running";
-        return { count: where.status === status ? 1 : 0 };
-      },
-      update: async () => {
-        throw new Error("unconditional update must not be used");
-      },
-    },
-    transcodeSettings: {
-      upsert: async () => settingsRow,
-      update: async ({ data }: { data: Partial<typeof settingsRow> }) => {
-        for (const [k, v] of Object.entries(data))
-          if (v !== undefined) Object.assign(settingsRow, { [k]: v });
-        return settingsRow;
-      },
+const { db } = fakeDb({
+  TranscodeJob: {
+    first: () => ({ status }),
+    // The dispatcher claims the row between our read and our write.
+    updateAll: (_data: unknown, q: FakeQuery) => {
+      status = "running";
+      return q.matches({ id: 5, status }) ? 1 : 0;
     },
   },
-}));
+  TranscodeSettings: {
+    upsert: () => settingsRow,
+    updateFirst: (data: Partial<typeof settingsRow>) => {
+      for (const [k, v] of Object.entries(data))
+        if (v !== undefined) Object.assign(settingsRow, { [k]: v });
+      return settingsRow;
+    },
+  },
+});
+
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/services/transcode/index", () => ({
   transcodeDispatcher: {
     cancel: (id: number) => {
