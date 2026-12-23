@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 
 // Registering the chapter timeline is what makes an audiobook offline-ready.
 // If the download import skips it, every manifest request 400s until someone
@@ -19,43 +20,42 @@ const state: { kind: string; registered: number[]; renamed: number[] } = {
   renamed: [],
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      bookEdition: {
-        findUnique: () =>
-          Promise.resolve({
-            id: 7,
-            bookId: 3,
-            kind: state.kind,
-            book: {
-              title: "A Quiet Harbour",
-              authors: ["Camille Rousseau"],
-              language: "fr",
-              publishedYear: 2019,
-            },
-            bookQualityProfile: { allowedFormats: ["mp3", "m4b", "epub"] },
-          }),
-        update: () => Promise.resolve({ bookId: 3 }),
-      },
-      mediaSettings: {
-        upsert: () =>
-          Promise.resolve({
-            booksLibraryPath: booksRoot,
-            audiobooksLibraryPath: audiobooksRoot,
-            bookTemplate: "{author}/{title} ({year})/{title} ({year})",
-            audiobookTemplate: "{author}/{title} ({year})/{title}",
-          }),
-      },
-      bookFile: {
-        findMany: () => Promise.resolve([]),
-        deleteMany: () => Promise.resolve({ count: 0 }),
-        create: (args: { data: Record<string, unknown> }) =>
-          Promise.resolve({ id: 1, ...args.data }),
-      },
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    BookEdition: {
+      first: () =>
+        Promise.resolve({
+          id: 7,
+          bookId: 3,
+          kind: state.kind,
+          book: {
+            title: "A Quiet Harbour",
+            authors: ["Camille Rousseau"],
+            language: "fr",
+            publishedYear: 2019,
+          },
+          bookQualityProfile: { allowedFormats: ["mp3", "m4b", "epub"] },
+        }),
+      updateFirst: () => Promise.resolve({ bookId: 3 }),
     },
-  }),
-);
+    MediaSettings: {
+      upsert: () =>
+        Promise.resolve({
+          booksLibraryPath: booksRoot,
+          audiobooksLibraryPath: audiobooksRoot,
+          bookTemplate: "{author}/{title} ({year})/{title} ({year})",
+          audiobookTemplate: "{author}/{title} ({year})/{title}",
+        }),
+    },
+    BookFile: {
+      all: () => Promise.resolve([]),
+      deleteAll: () => Promise.resolve(0),
+      create: (data: Record<string, unknown>) =>
+        Promise.resolve({ id: 1, ...data }),
+    },
+  }).db,
+}));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const realRegister = await import(
   "@rawkoon/api/services/books/registerBookChapters"

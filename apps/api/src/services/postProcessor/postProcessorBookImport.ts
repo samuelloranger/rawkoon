@@ -3,7 +3,8 @@ import { mkdir, stat } from "node:fs/promises";
 import { fingerprintFromStats } from "@rawkoon/api/utils/medias/fileFingerprint";
 import { basename, extname, join } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { registerBookChapters } from "@rawkoon/api/services/books/registerBookChapters";
 import { renameAudiobookChaptersFromEbook } from "@rawkoon/api/services/books/renameChaptersFromEbook";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -73,7 +74,7 @@ const failure = (
 function selectKeepers(
   candidates: string[],
   kind: BookEditionKind,
-  allowedFormats: string[],
+  allowedFormats: readonly string[],
   skipped: string[],
 ): BookKeeper[] {
   const keepers: BookKeeper[] = [];
@@ -111,7 +112,7 @@ function selectKeepers(
  */
 function pickBestFormat(
   keepers: BookKeeper[],
-  allowedFormats: string[],
+  allowedFormats: readonly string[],
 ): BookFormat {
   if (allowedFormats.length === 0) return keepers[0].format;
   return (
@@ -178,24 +179,22 @@ async function recordKeeper(
 
   // Idempotent: re-importing the same destination replaces its row rather
   // than accumulating duplicates, since a retried post-process is normal.
-  await prisma.bookFile.deleteMany({ where: { filePath: dst } });
-  await prisma.bookFile.create({
-    data: {
-      editionId,
-      filePath: dst,
-      fileName: basename(dst),
-      sizeBytes: st?.size ?? 0n,
-      sha256: await sha256File(dst),
-      format: keeper.format,
-      durationSecs: probe.durationSecs,
-      audioBitrate: probe.audioBitrate ?? parsedRelease.audioBitrate,
-      audioCodec: probe.audioCodec,
-      isRetail: parsedRelease.isRetail,
-      releaseGroup: parsedRelease.releaseGroup,
-      languageTags,
-      ...fileIno,
-      fileMtimeMs: st?.mtimeMs ?? null,
-    },
+  await db.orm.public.BookFile.where({ filePath: dst }).deleteAndCount();
+  await db.orm.public.BookFile.create({
+    editionId,
+    filePath: dst,
+    fileName: basename(dst),
+    sizeBytes: st?.size ?? 0n,
+    sha256: await sha256File(dst),
+    format: keeper.format,
+    durationSecs: probe.durationSecs,
+    audioBitrate: probe.audioBitrate ?? parsedRelease.audioBitrate,
+    audioCodec: probe.audioCodec,
+    isRetail: parsedRelease.isRetail,
+    releaseGroup: parsedRelease.releaseGroup,
+    languageTags,
+    ...fileIno,
+    fileMtimeMs: st?.mtimeMs ?? null,
   });
 }
 
@@ -208,13 +207,12 @@ async function finalizeEdition(
   // Narrators come from container tags, never from the metadata provider.
   const narrators = await collectNarrators(editionId);
 
-  await prisma.bookEdition.update({
-    where: { id: editionId },
-    data: {
+  requireRow(
+    await db.orm.public.BookEdition.whereUnique({ id: editionId }).updateFirst({
       status: "downloaded",
       ...(narrators.length > 0 ? { narrators } : {}),
-    },
-  });
+    }),
+  );
 
   // Without a registered timeline the edition is not offline-ready, so every
   // manifest request 400s until someone rescans it by hand.

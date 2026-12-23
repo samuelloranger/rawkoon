@@ -2,8 +2,11 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dbModule } from "./mocks/prisma";
+import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 
 const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDbClient = { ...(await import("@rawkoon/api/db/client")) };
 const realScanner = {
   ...(await import("@rawkoon/api/utils/medias/mediainfoScanner")),
 };
@@ -26,48 +29,48 @@ mock.module(
     syncSeasonAudioLanguageAlert: async () => {},
   }),
 );
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: {
-      findMany: async () => episodes,
-      update: async () => ({}),
-      updateMany: async () => ({}),
+const fileRows = () =>
+  filesFor.map((episodeId) => ({
+    id: episodeId,
+    mediaId: 7,
+    episodeId,
+    filePath: `/lib/${episodeId}.mkv`,
+  }));
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryEpisode: {
+      all: async () => episodes,
+      updateFirst: async () => ({}),
     },
-    mediaFile: {
-      findMany: async (args: { where?: { filePath?: unknown } }) =>
-        args.where?.filePath
-          ? []
-          : filesFor.map((episodeId) => ({
-              episodeId,
-              filePath: `/lib/${episodeId}.mkv`,
-            })),
-      deleteMany: async () => ({ count: 0 }),
-      findFirst: async () => null,
-      create: async (a: { data: { episodeId: number; filePath: string } }) => {
-        createdFiles.push(a.data);
+    MediaFile: {
+      all: async (q: FakeQuery) => fileRows().filter(q.matches),
+      deleteAll: async (q: FakeQuery) => fileRows().filter(q.matches).length,
+      first: async () => null,
+      create: async (data: { episodeId: number; filePath: string }) => {
+        createdFiles.push(data);
         return {};
       },
-      update: async (a: unknown) => {
-        updatedFiles.push(a);
+      updateFirst: async (data: unknown) => {
+        updatedFiles.push(data);
         return {};
       },
     },
-    libraryMedia: { update: async () => ({}) },
-    downloadHistory: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        historyUpdates.push(a.data);
+    LibraryMedia: { updateFirst: async () => ({}) },
+    DownloadHistory: {
+      updateFirst: async (data: Record<string, unknown>) => {
+        historyUpdates.push(data);
         return {};
       },
-      findMany: async () => [],
     },
-    grabBlocklist: {
+    GrabBlocklist: {
       create: async () => {
         blocklisted.push(1);
         return {};
       },
     },
-  },
+  }).db,
 }));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({
   ...realScanner,
   scanMediaInfo: async () => null,
@@ -79,6 +82,7 @@ const { postProcessSeasonPack } = await import(
 
 afterAll(() => {
   mock.module("@rawkoon/api/db", () => realDb);
+  mock.module("@rawkoon/api/db/client", () => realDbClient);
   mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => realScanner);
 });
 
