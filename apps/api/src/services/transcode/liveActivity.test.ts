@@ -1,30 +1,23 @@
 import { describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 let claimedJob: number | null = null;
 const sent: string[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    liveActivityDevice: {
-      findUnique: async () => ({ id: 1, startToken: "a".repeat(64) }),
-      // Mirrors the SQL claim: only a device not already on this job is updated.
-      updateMany: async ({
-        where,
-        data,
-      }: {
-        where: { currentJobId?: number };
-        data: { currentJobId: number | null };
-      }) => {
-        if (where.currentJobId !== undefined) {
-          if (claimedJob !== where.currentJobId) return { count: 0 };
-        } else if (claimedJob === data.currentJobId) return { count: 0 };
-        claimedJob = data.currentJobId;
-        return { count: 1 };
-      },
-      delete: async () => ({}),
+const { db } = fakeDb({
+  LiveActivityDevice: {
+    first: async () => ({ id: 1, startToken: "a".repeat(64) }),
+    // Mirrors the SQL claim: the device is updated only when the where clause matches it.
+    updateAll: (data: { currentJobId: number | null }, q: FakeQuery) => {
+      if (!q.matches({ id: 1, currentJobId: claimedJob })) return 0;
+      claimedJob = data.currentJobId;
+      return 1;
     },
+    deleteFirst: () => ({ id: 1 }),
   },
-}));
+});
+
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/utils/apns", () => ({
   sendLiveActivityViaRelay: async (push: { event: string }) => {
