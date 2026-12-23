@@ -132,11 +132,12 @@ export async function updateUserProfileFields(
     updateData.navPosition = input.nav_position;
   }
 
-  // An empty update still bumps updatedAt, as Prisma 7 did; updateFirst({}) would write nothing.
-  const data =
-    Object.keys(updateData).length > 0 ? updateData : { updatedAt: new Date() };
+  // An empty update writes nothing, as Prisma 7 did; it still throws when the user is gone.
+  const user = db.orm.public.User.whereUnique({ id: userId });
   return requireRow(
-    await db.orm.public.User.whereUnique({ id: userId }).updateFirst(data),
+    Object.keys(updateData).length > 0
+      ? await user.updateFirst(updateData)
+      : await user.first(),
   );
 }
 
