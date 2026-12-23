@@ -54,16 +54,6 @@ type EditionRow = {
   files: Array<{ format: string }>;
 };
 
-type ProgressRow = {
-  updatedAt: Date;
-  finished: boolean;
-  positionSecs: number;
-  spineIndex: number;
-  spineCount: number;
-  spinePath: string;
-  scrollFraction: number;
-} | null;
-
 /** The slice of the Prisma 8 client this module uses, so tests can pass a fake. */
 export type SyncDb = Pick<typeof prismaDb, "orm">;
 

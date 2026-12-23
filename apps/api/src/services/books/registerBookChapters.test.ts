@@ -66,22 +66,13 @@ const findUniqueEdition = mock(async () =>
   editionBookTitle === null ? null : { book: { title: editionBookTitle } },
 );
 // Each write keeps the Prisma 7 argument shape the assertions below check.
-const updateEdition = mock(
-  async (_arg: {
-    where: { id: number };
-    data: Record<string, unknown>;
-  }) => ({}),
+type WriteArg = { where: { id: number }; data: Record<string, unknown> };
+const updateEdition = mock(async (_arg: WriteArg) => ({}));
+const updateBookFile = mock(async (_arg: WriteArg) => ({}));
+const deleteChapters = mock(
+  async (_arg: { where: { editionId: number } }) => 0,
 );
-const deleteChapters = mock(async (_arg: { where: { editionId: number } }) => ({
-  count: 0,
-}));
 const createChapter = mock(async (_arg: { data: CreatedChapterData }) => ({}));
-const updateBookFile = mock(
-  async (_arg: {
-    where: { id: number };
-    data: Record<string, unknown>;
-  }) => ({}),
-);
 
 const { db } = fakeDb({
   BookFile: {
@@ -108,14 +99,7 @@ mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { registerBookChapters } = await import("./registerBookChapters");
 
-const chapterCreateCalls = () =>
-  createChapter.mock.calls.map((call) => {
-    const arg = call.at(0);
-    if (!arg || typeof arg !== "object" || !("data" in arg)) {
-      throw new Error("bookChapter.create called without data");
-    }
-    return arg as { data: CreatedChapterData };
-  });
+const chapterCreateCalls = () => createChapter.mock.calls.map(([arg]) => arg);
 
 afterAll(() => {
   (Bun as { spawn: typeof Bun.spawn }).spawn = originalSpawn;

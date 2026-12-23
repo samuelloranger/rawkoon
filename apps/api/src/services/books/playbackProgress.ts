@@ -6,16 +6,6 @@ import {
 } from "@rawkoon/api/services/books/progressAutoSync";
 import { applyListeningCredit } from "@rawkoon/api/services/books/listeningStats";
 
-const progressBookSelect = {
-  edition: {
-    select: {
-      book: {
-        select: { id: true, title: true, authors: true, coverUrl: true },
-      },
-    },
-  },
-} as const;
-
 /**
  * A client timestamp is trusted backwards but not forwards.
  *
