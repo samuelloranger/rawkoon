@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
+import { dbModule } from "./mocks/prisma";
 
 // Author monitoring adds new titles by itself, so the guards matter more than
 // the happy path: the monitorFrom cutoff (otherwise switching monitoring on
@@ -39,29 +41,25 @@ const state: {
   notices: [],
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: {
-      findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
-    },
-    author: {
-      findMany: () => Promise.resolve(state.authors),
-      update: (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        state.authorUpdates.push(args);
-        return Promise.resolve({});
-      },
-    },
-    libraryBook: {
-      findMany: () =>
-        Promise.resolve(
-          state.knownVolumeIds.map((googleVolumeId) => ({ googleVolumeId })),
-        ),
+const { db } = fakeDb({
+  AppSettings: {
+    first: () => ({ booksEnabled: state.booksEnabled }),
+  },
+  Author: {
+    all: () => state.authors,
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      state.authorUpdates.push({ where: { id: q.eq.id as number }, data });
+      return { id: q.eq.id };
     },
   },
-}));
+  LibraryBook: {
+    all: () =>
+      state.knownVolumeIds.map((googleVolumeId) => ({ googleVolumeId })),
+  },
+});
+// Modules outside the converted queries still read prisma; unlisted models return empty results.
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const realBooks = await import("@rawkoon/api/services/books");
 mock.module("@rawkoon/api/services/books", () => ({

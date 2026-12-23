@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import { refreshLibraryMovieDigitalDate } from "@rawkoon/api/services/libraryTmdbRefresh";
 import {
@@ -55,23 +55,31 @@ export async function searchOnAdd(
   }
 }
 
+/** The `include(files, count)` result as the Prisma 7 `_count: { files }` the checks read. */
+function withFileCount<T extends { files: number }>({
+  files,
+  ...row
+}: T): Omit<T, "files"> & { _count: { files: number } } {
+  return { ...row, _count: { files } };
+}
+
 async function runSearchOnAdd(mediaId: number, scope?: SearchScope) {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-    select: {
-      id: true,
-      type: true,
-      status: true,
-      monitored: true,
-      title: true,
-      searchTitle: true,
-      originalTitle: true,
-      year: true,
-      qualityProfileId: true,
-      digitalReleaseDate: true,
-      _count: { select: { files: true } },
-    },
-  });
+  const found = await db.orm.public.LibraryMedia.whereUnique({ id: mediaId })
+    .select(
+      "id",
+      "type",
+      "status",
+      "monitored",
+      "title",
+      "searchTitle",
+      "originalTitle",
+      "year",
+      "qualityProfileId",
+      "digitalReleaseDate",
+    )
+    .include("files", (f) => f.count())
+    .first();
+  const media = found && withFileCount(found);
   // The scheduled checks skip unmonitored titles, so this does too.
   if (!media || !media.monitored) return;
 
@@ -177,22 +185,23 @@ async function searchShow(
   const cover = await activeShowGrabCover(media.id);
 
   const cutoff = airedEpisodeCutoff();
-  const episodes = await prisma.libraryEpisode.findMany({
-    where: {
-      mediaId: media.id,
-      monitored: true,
-      season: onlySeason ?? { gt: 0 },
-    },
-    select: {
-      id: true,
-      season: true,
-      episode: true,
-      status: true,
-      airDate: true,
-      _count: { select: { files: true } },
-    },
-    orderBy: [{ season: "asc" }, { episode: "asc" }],
-  });
+  const rows = await db.orm.public.LibraryEpisode.where({
+    mediaId: media.id,
+    monitored: true,
+  })
+    .where((e) =>
+      onlySeason != null ? e.season.eq(onlySeason) : e.season.gt(0),
+    )
+    .select("id", "season", "episode", "status", "airDate")
+    .include("files", (f) => f.count())
+    .orderBy((e) => e.season.asc())
+    .orderBy((e) => e.episode.asc())
+    .all();
+  // airDate is a "YYYY-MM-DD" string now; the checks below compare Dates.
+  const episodes = rows.map((row) => ({
+    ...withFileCount(row),
+    airDate: row.airDate === null ? null : new Date(row.airDate),
+  }));
 
   const seasons = new Map<number, typeof episodes>();
   for (const ep of episodes) {

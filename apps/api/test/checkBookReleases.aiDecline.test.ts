@@ -1,26 +1,28 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
+import { dbModule } from "./mocks/prisma";
 
 const searchCalls: number[] = [];
 const grabCalls: unknown[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: { findUnique: () => Promise.resolve({ booksEnabled: true }) },
-    bookEdition: {
-      findMany: () =>
-        Promise.resolve([
-          {
-            id: 9,
-            files: [{ format: "pdf" }],
-            bookQualityProfile: {
-              allowedFormats: ["epub", "azw3", "pdf"],
-              cutoffFormat: "epub",
-            },
-          },
-        ]),
-    },
+const { db } = fakeDb({
+  AppSettings: { first: () => ({ booksEnabled: true }) },
+  BookEdition: {
+    all: () => [
+      {
+        id: 9,
+        files: [{ format: "pdf" }],
+        bookQualityProfile: {
+          allowedFormats: ["epub", "azw3", "pdf"],
+          cutoffFormat: "epub",
+        },
+      },
+    ],
   },
-}));
+});
+// Modules outside the converted queries still read prisma; unlisted models return empty results.
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const realGrabber = {
   ...(await import("@rawkoon/api/services/books/bookGrabber")),

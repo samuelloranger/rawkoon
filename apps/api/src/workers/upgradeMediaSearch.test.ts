@@ -1,5 +1,6 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
 import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
+import { dbModule } from "../../test/mocks/prisma";
 
 const findUniqueMedia = mock(async (_q: FakeQuery) => null as unknown);
 const findUniqueEpisode = mock(async (_q: FakeQuery) => null as unknown);
@@ -10,6 +11,8 @@ const { db } = fakeDb({
   LibraryMedia: { first: findUniqueMedia, updateFirst: updateMedia },
   LibraryEpisode: { first: findUniqueEpisode, updateFirst: updateEpisode },
 });
+// Modules outside the converted queries still read prisma; unlisted models return empty results.
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const searchAndGrabWithTitleFallbackMock = mock(async () => ({

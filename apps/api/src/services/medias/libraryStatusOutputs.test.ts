@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import { fakeDb } from "../../../test/mocks/prisma8";
+import { dbModule } from "../../../test/mocks/prisma";
 
 const rows = [
   {
@@ -33,6 +34,8 @@ const rows = [
 
 // The fake answers every LibraryMedia read with the rows above, as the old mock did, whatever the filter.
 const { db } = fakeDb({ LibraryMedia: { all: () => rows } });
+// Modules outside the converted queries still read prisma; unlisted models return empty results.
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { libraryEntriesForTmdbItems, loadAllLibraryTmdbIds, libraryKey } =
