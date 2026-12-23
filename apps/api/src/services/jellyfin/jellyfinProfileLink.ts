@@ -25,8 +25,8 @@ export async function canUnlink(userId: string, passwordHash: string | null) {
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /**
- * The Jellyfin-marked sessions of one or more users, as jellyfinSessionWhere
- * selects them. `source` is `db.orm.public` or a transaction's `tx.orm.public`.
+ * Sessions minted from Jellyfin credentials or a Jellyfin token. Used
+ * everywhere those sessions are revoked, so the two marks stay in step.
  */
 export function jellyfinSessionsOf(
   source: Pick<typeof db, "orm">,

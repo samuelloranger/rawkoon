@@ -59,7 +59,6 @@ mock.module("@rawkoon/api/services/jellyfin/jellyfinUsers", () => ({
   authorizeJellyfinQuickConnect: async () => "ok",
   authenticateJellyfinUser: async () => null,
   JELLYFIN_PROVIDER_ID: "jellyfin",
-  jellyfinSessionWhere: () => ({}),
   getJellyfinConfig,
   resolveJellyfinTokenUser,
 }));
