@@ -25,7 +25,7 @@ export function invalidateIntegrationConfigCache(
 }
 
 /**
- * Short-lived in-memory cache (60s TTL) for `prisma.integration.findFirst({ where: { type } })`
+ * Short-lived in-memory cache (60s TTL) for `db.orm.public.Integration.where({ type }).first()`
  * with `{ enabled, config }`. Reduces duplicate DB hits across services and dashboard utils.
  */
 export async function getIntegrationConfigRecord(

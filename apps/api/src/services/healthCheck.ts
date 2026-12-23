@@ -23,7 +23,7 @@ export type HealthPayload = {
   valkey: boolean;
 };
 
-/** Prisma SELECT 1 + valkey.ping, each bounded so a hung dependency cannot stall probes. */
+/** SELECT 1 + valkey.ping, each bounded so a hung dependency cannot stall probes. */
 export async function checkHealth(timeoutMs = 2000): Promise<HealthPayload> {
   // Postgres names the unaliased SELECT 1 column "?column?"; the row spec must match it.
   const pingDb = Promise.resolve().then(() =>
