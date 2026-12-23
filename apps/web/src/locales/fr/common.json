@@ -1314,6 +1314,8 @@
       "saveSuccess": "Intégration enregistrée avec succès",
       "saveError": "Échec de l'enregistrement de l'intégration",
       "unsavedChanges": "Modifications non enregistrées",
+      "leaveWarning": "Si vous quittez cette page, les modifications non enregistrées de vos connexions seront perdues.",
+      "discardChanges": "Abandonner les modifications",
       "invalidUrl": "Veuillez entrer une URL valide (ex. https://example.com)",
       "jellyfin": {
         "help": "Connectez Jellyfin pour récupérer les derniers éléments ajoutés sur votre serveur média.",

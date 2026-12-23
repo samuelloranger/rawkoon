@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, Check } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
+import { useConnectionEdits } from "./ConnectionEdits";
 
 interface IntegrationSectionCardProps {
   children: ReactNode;
@@ -43,6 +44,7 @@ export function IntegrationSectionCard({
 }: IntegrationSectionCardProps) {
   const { t } = useTranslation("common");
   const isBusy = loading || saving;
+  useConnectionEdits(Boolean(isDirty));
   const panelId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);

@@ -5,6 +5,7 @@ import { IntegrationTestButton } from "@/pages/settings/_component/integrations/
 import { INTEGRATION_ENDPOINTS } from "@/lib/endpoints";
 import type { IndexerItem } from "@/pages/settings/useJackettIndexers";
 import { IntegrationSectionCard } from "@/pages/settings/_component/integrations/IntegrationSectionCard";
+import { normalizeUrl } from "@rawkoon/shared/utils/integrationUrl";
 import { IntegrationUrlInput } from "@/pages/settings/_component/integrations/IntegrationUrlInput";
 import { RssIndexerSelector } from "@/pages/settings/_component/integrations/RssIndexerSelector";
 import { apiErrorMessage } from "@/lib/api/httpClient";
@@ -78,7 +79,8 @@ export function IndexerManagerIntegrationSection({
     if (!integration) return false;
     const savedRss = integration.rss_indexers ?? [];
     return (
-      websiteUrl !== (integration.website_url || "") ||
+      normalizeUrl(websiteUrl) !==
+        normalizeUrl(integration.website_url ?? "") ||
       apiKey !== (integration.api_key || "") ||
       enabled !== Boolean(integration.enabled) ||
       rssIndexers.length !== savedRss.length ||
@@ -100,7 +102,10 @@ export function IndexerManagerIntegrationSection({
       enabled,
       rss_indexers: rssIndexers,
     })
-      .then(() => toast.success(t("settings.integrations.saveSuccess")))
+      .then(() => {
+        setApiKey((current) => (current === apiKey ? "" : current));
+        toast.success(t("settings.integrations.saveSuccess"));
+      })
       .catch((error) =>
         toast.error(
           apiErrorMessage(error, t("settings.integrations.saveError")),

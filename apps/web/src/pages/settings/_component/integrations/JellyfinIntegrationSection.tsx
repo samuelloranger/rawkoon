@@ -7,6 +7,7 @@ import { IntegrationTestButton } from "@/pages/settings/_component/integrations/
 import { INTEGRATION_ENDPOINTS } from "@/lib/endpoints";
 import { IntegrationSectionCard } from "@/pages/settings/_component/integrations/IntegrationSectionCard";
 import { Switch } from "@/components/ui/switch";
+import { normalizeUrl } from "@rawkoon/shared/utils/integrationUrl";
 import { IntegrationUrlInput } from "@/pages/settings/_component/integrations/IntegrationUrlInput";
 import { apiErrorMessage } from "@/lib/api/httpClient";
 
@@ -46,7 +47,8 @@ function JellyfinIntegrationSectionImpl({
   const isDirty = useMemo(() => {
     if (!data?.integration) return false;
     return (
-      websiteUrl !== (data.integration.website_url || "") ||
+      normalizeUrl(websiteUrl) !==
+        normalizeUrl(data.integration.website_url ?? "") ||
       apiKey !== (data.integration.api_key || "") ||
       enabled !== Boolean(data.integration.enabled) ||
       signInEnabled !== Boolean(data.integration.sign_in_enabled) ||
@@ -71,7 +73,10 @@ function JellyfinIntegrationSectionImpl({
         sign_in_enabled: signInEnabled,
         open_sign_in: openSignIn,
       })
-      .then(() => toast.success(t("settings.integrations.saveSuccess")))
+      .then(() => {
+        setApiKey((current) => (current === apiKey ? "" : current));
+        toast.success(t("settings.integrations.saveSuccess"));
+      })
       .catch((error) =>
         toast.error(
           apiErrorMessage(error, t("settings.integrations.saveError")),

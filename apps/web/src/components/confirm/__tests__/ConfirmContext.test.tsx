@@ -156,6 +156,24 @@ describe("ConfirmProvider", () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
+  it("still calls onCancel after confirming a previous dialog", async () => {
+    const onCancel = vi.fn();
+    renderWithProvider({
+      onConfirm: vi.fn(),
+      onCancel,
+      confirmLabel: "Discard",
+      cancelLabel: "Stay",
+    });
+    fireEvent.click(screen.getByText("open"));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(onCancel).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("open"));
+    fireEvent.click(await screen.findByRole("button", { name: "Stay" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
   it("calls onCancel and closes the dialog when the cancel button is clicked", async () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();

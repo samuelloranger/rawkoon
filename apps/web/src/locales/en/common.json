@@ -1314,6 +1314,8 @@
       "saveSuccess": "Integration saved successfully",
       "saveError": "Failed to save integration settings",
       "unsavedChanges": "Unsaved changes",
+      "leaveWarning": "If you leave this page, your unsaved connection changes will be lost.",
+      "discardChanges": "Discard changes",
       "invalidUrl": "Please enter a valid URL (e.g. https://example.com)",
       "jellyfin": {
         "help": "Connect Jellyfin to fetch the latest items added to your media server.",
