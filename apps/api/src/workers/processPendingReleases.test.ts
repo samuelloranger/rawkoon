@@ -1,8 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeDb } from "../../test/mocks/prisma8";
 
 type Row = {
   id: number;
   targetKey: string;
+  releaseGuid?: string;
   mediaId: number;
   episodeId: number | null;
   season: number | null;
@@ -37,6 +39,34 @@ const deleteMany = mock(
     });
   },
 );
+
+// grabDelay (evaluateDelay, clearPending) reads and writes the same rows on Prisma 8.
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryEpisode: {
+      first: async () => episode,
+      updateFirst: async (data: unknown, q: FakeQuery) =>
+        episodeUpdate({ data, where: q.eq }),
+    },
+    PendingRelease: {
+      all: (q: FakeQuery) => rows.filter((r) => r.targetKey === q.eq.targetKey),
+      upsert: async (a: { create: Row; update: Partial<Row> }) => {
+        const hit = rows.find(
+          (r) =>
+            r.targetKey === a.create.targetKey &&
+            r.releaseGuid === a.create.releaseGuid,
+        );
+        if (hit) Object.assign(hit, a.update);
+        else rows.push({ ...a.create, createdAt: new Date() });
+      },
+      deleteAll: async (q: FakeQuery) => {
+        const before = rows.length;
+        rows = rows.filter((r) => r.targetKey !== q.eq.targetKey);
+        return before - rows.length;
+      },
+    },
+  }).db,
+}));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
@@ -143,6 +173,7 @@ const row = (
 });
 
 const wantedEpisode = {
+  id: 7,
   monitored: true,
   status: "wanted",
   media: { monitored: true },

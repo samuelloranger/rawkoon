@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import type { Json } from "@rawkoon/api/db/types";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 
@@ -106,10 +107,11 @@ export async function evaluateDelay(opts: {
   }
 
   const key = targetKey(target);
-  const existing = await prisma.pendingRelease.findMany({
-    where: { targetKey: key },
-    select: { releaseGuid: true, createdAt: true, grabAfter: true },
-  });
+  const existing = await db.orm.public.PendingRelease.where({
+    targetKey: key,
+  })
+    .select("releaseGuid", "createdAt", "grabAfter")
+    .all();
   const firstSeen = new Map(existing.map((e) => [e.releaseGuid, e.createdAt]));
   const delayMs = settings.minutes * 60_000;
 
@@ -136,19 +138,14 @@ export async function evaluateDelay(opts: {
     const data = {
       releaseTitle: s.c.release.title,
       indexer: s.c.release.indexer,
-      release: release as object,
+      // The JSON round trip is what the driver does on write; an interface has no index signature for a cast.
+      release: JSON.parse(JSON.stringify(release)) as Json,
       score: s.c.score,
       source: opts.source ?? null,
       publishedAt: s.published,
       grabAfter: s.grabAfter,
     };
-    await prisma.pendingRelease.upsert({
-      where: {
-        targetKey_releaseGuid: {
-          targetKey: key,
-          releaseGuid: s.c.release.guid,
-        },
-      },
+    await db.orm.public.PendingRelease.upsert({
       create: {
         targetKey: key,
         mediaId: target.mediaId,
@@ -158,6 +155,7 @@ export async function evaluateDelay(opts: {
         ...data,
       },
       update: data,
+      conflictOn: ["targetKey", "releaseGuid"],
     });
   }
   return { delay: true, grabAfter: new Date(earliest) };
@@ -165,7 +163,7 @@ export async function evaluateDelay(opts: {
 
 /** Drop everything held for a target, e.g. once it has been grabbed. */
 export async function clearPending(target: DelayTarget): Promise<void> {
-  await prisma.pendingRelease.deleteMany({
-    where: { targetKey: targetKey(target) },
-  });
+  await db.orm.public.PendingRelease.where({
+    targetKey: targetKey(target),
+  }).deleteAndCount();
 }
