@@ -6,17 +6,17 @@ export type NameOf = (kind: NameKind, id: number) => string;
 
 /** The facts a reason is read from; a subset of the rows rules are evaluated on. */
 export interface ReasonFacts {
-  genre_ids: number[];
-  keyword_ids: number[];
-  company_ids: number[];
-  network_ids: number[];
+  genre_ids: readonly number[];
+  keyword_ids: readonly number[];
+  company_ids: readonly number[];
+  network_ids: readonly number[];
   tmdb_collection_id: number | null;
   certification: string | null;
   vote_count: number | null;
   vote_average: number | null;
 }
 
-const hit = (have: number[], wanted?: number[]) =>
+const hit = (have: readonly number[], wanted?: number[]) =>
   (wanted ?? []).filter((id) => have.includes(id));
 
 /** Plain parts for why a title matches: `["Horror", "keyword: christmas", "not Comedy"]`. */

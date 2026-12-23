@@ -5,7 +5,8 @@ import type {
   ShelfPreviewTitle,
   ShelfRules,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { libraryArtwork, rulesOf, shelfTypeOf } from "./shelfMapping";
 import {
   excludedReasons,
@@ -48,18 +49,16 @@ export async function previewRules(
   shelfId: number,
   rules: ShelfRules,
 ): Promise<ShelfPreview | null> {
-  const shelf = await prisma.shelf.findUnique({
-    where: { id: shelfId },
-    select: { id: true },
-  });
+  const shelf = await db.orm.public.Shelf.whereUnique({ id: shelfId })
+    .select("id")
+    .first();
   if (!shelf) return null;
   const [matchRows, excludedRows, held, nameOf] = await Promise.all([
     findRuleTitles(rules, "matches", PREVIEW_MATCH_LIMIT + 1),
     findRuleTitles(rules, "excluded", PREVIEW_EXCLUDED_LIMIT + 1),
-    prisma.shelfEntry.findMany({
-      where: { shelfId, season: null, excluded: false },
-      select: { tmdbId: true, type: true },
-    }),
+    db.orm.public.ShelfEntry.where({ shelfId, season: null, excluded: false })
+      .select("tmdbId", "type")
+      .all(),
     hasRules(rules) ? loadRuleNames(rules) : Promise.resolve(() => ""),
   ]);
   const inShelf = new Set(held.map((e) => titleKey(e.type, e.tmdbId)));
@@ -91,32 +90,34 @@ export async function addRuleMatches(
 ): Promise<number> {
   const matches = await findRuleTitles(rules, "matches");
   if (!matches.length) return 0;
-  return prisma.$transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Same lock keys as a manual add (season 0 = whole title), taken in a fixed
     // order: a concurrent add or seed of one title waits here instead of duplicating it
     const keys = matches
       .map((m) => `shelf-entry:${shelfId}:${m.type}:${m.tmdb_id}:0`)
       .sort();
     for (const lock of keys) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lock}))`;
+      await tx.execute(
+        db.raw.sql`SELECT pg_advisory_xact_lock(hashtext(${lock}))`
+          .affectedCount()
+          .build(),
+      );
     }
-    const existing = await tx.shelfEntry.findMany({
-      where: { shelfId },
-      select: { tmdbId: true, type: true },
-    });
+    const existing = await tx.orm.public.ShelfEntry.where({ shelfId })
+      .select("tmdbId", "type")
+      .all();
     const known = new Set(existing.map((e) => titleKey(e.type, e.tmdbId)));
     const fresh = matches.filter(
       (m) => !known.has(titleKey(m.type, m.tmdb_id)),
     );
     if (!fresh.length) return 0;
-    const last = await tx.shelfEntry.findFirst({
-      where: { shelfId },
-      orderBy: { position: "desc" },
-      select: { position: true },
-    });
+    const last = await tx.orm.public.ShelfEntry.where({ shelfId })
+      .orderBy((r) => r.position.desc())
+      .select("position")
+      .first();
     const start = (last?.position ?? -1) + 1;
-    const created = await tx.shelfEntry.createMany({
-      data: fresh.map((row, index) => ({
+    return tx.orm.public.ShelfEntry.createAndCount(
+      fresh.map((row, index) => ({
         shelfId,
         tmdbId: row.tmdb_id,
         type: row.type,
@@ -126,8 +127,7 @@ export async function addRuleMatches(
         title: row.title,
         year: row.year,
       })),
-    });
-    return created.count;
+    );
   });
 }
 
@@ -137,10 +137,9 @@ export async function seedFromRules(
 ): Promise<
   { ok: true; added: number } | { ok: false; reason: "not_found" | "no_rules" }
 > {
-  const shelf = await prisma.shelf.findUnique({
-    where: { id: shelfId },
-    select: { rules: true },
-  });
+  const shelf = await db.orm.public.Shelf.whereUnique({ id: shelfId })
+    .select("rules")
+    .first();
   if (!shelf) return { ok: false, reason: "not_found" };
   const rules = rulesOf(shelf.rules);
   if (!rules || !hasRules(rules)) return { ok: false, reason: "no_rules" };
@@ -152,10 +151,9 @@ export async function autoJoinShelves(): Promise<{
   shelves: number;
   added: number;
 }> {
-  const shelves = await prisma.shelf.findMany({
-    where: { autoJoin: true },
-    select: { id: true, rules: true },
-  });
+  const shelves = await db.orm.public.Shelf.where({ autoJoin: true })
+    .select("id", "rules")
+    .all();
   let added = 0;
   let joined = 0;
   for (const shelf of shelves) {
@@ -177,21 +175,23 @@ export async function attachRuleReasons(
   if (!rules || !hasRules(rules)) {
     return views.map((v) => (v.source === "rule" ? { ...v, reason: [] } : v));
   }
-  const rows = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: [...new Set(ruled.map((v) => v.tmdb_id))] } },
-    select: {
-      tmdbId: true,
-      type: true,
-      genreIds: true,
-      keywordIds: true,
-      companyIds: true,
-      networkIds: true,
-      tmdbCollectionId: true,
-      certification: true,
-      voteCount: true,
-      voteAverage: true,
-    },
-  });
+  const tmdbIds = [...new Set(ruled.map((v) => v.tmdb_id))];
+  const rows = await db.orm.public.LibraryMedia.where((r) =>
+    r.tmdbId.in(tmdbIds),
+  )
+    .select(
+      "tmdbId",
+      "type",
+      "genreIds",
+      "keywordIds",
+      "companyIds",
+      "networkIds",
+      "tmdbCollectionId",
+      "certification",
+      "voteCount",
+      "voteAverage",
+    )
+    .all();
   const facts = new Map<string, ReasonFacts>(
     rows.map((row) => [
       titleKey(row.type, row.tmdbId),
