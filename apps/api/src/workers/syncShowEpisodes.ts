@@ -1,11 +1,10 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { syncLibraryShowEpisodes } from "@rawkoon/api/services/libraryTmdbRefresh";
 
 export async function syncShowEpisodes(): Promise<void> {
-  const shows = await prisma.libraryMedia.findMany({
-    where: { type: "show" },
-    select: { id: true },
-  });
+  const shows = await db.orm.public.LibraryMedia.where({ type: "show" })
+    .select("id")
+    .all();
 
   for (const s of shows) {
     try {

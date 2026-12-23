@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 import type { AiringState } from "@rawkoon/shared/types";
 
@@ -18,16 +18,11 @@ export async function libraryEntriesForTmdbItems(
   items: { tmdb_id: number; media_type: "movie" | "tv" }[],
 ): Promise<Map<string, LibraryEntry>> {
   if (items.length === 0) return new Map();
-  const entries = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: items.map((i) => i.tmdb_id) } },
-    select: {
-      tmdbId: true,
-      type: true,
-      id: true,
-      status: true,
-      tmdbStatus: true,
-    },
-  });
+  const entries = await db.orm.public.LibraryMedia.where((m) =>
+    m.tmdbId.in(items.map((i) => i.tmdb_id)),
+  )
+    .select("tmdbId", "type", "id", "status", "tmdbStatus")
+    .all();
   return new Map(
     entries.map((e) => [
       libraryKey(e.tmdbId, e.type === "movie" ? "movie" : "show"),
@@ -42,15 +37,13 @@ export async function loadAllLibraryTmdbIds(): Promise<{
   movieTmdbIds: number[];
   showTmdbIds: number[];
 }> {
-  const libraryAllEntries = await prisma.libraryMedia.findMany({
-    select: {
-      tmdbId: true,
-      id: true,
-      type: true,
-      status: true,
-      tmdbStatus: true,
-    },
-  });
+  const libraryAllEntries = await db.orm.public.LibraryMedia.select(
+    "tmdbId",
+    "id",
+    "type",
+    "status",
+    "tmdbStatus",
+  ).all();
 
   return {
     libraryByKey: new Map(
@@ -74,15 +67,11 @@ export async function fetchModalLibraryEpisodes(
   tmdbId: number,
 ) {
   if (mediaType !== "tv") return null;
-  const show = await prisma.libraryMedia.findFirst({
-    where: { tmdbId, type: "show" },
-    select: {
-      episodes: {
-        where: { status: "downloaded" },
-        select: { season: true, episode: true },
-      },
-    },
-  });
+  const show = await db.orm.public.LibraryMedia.where({ tmdbId, type: "show" })
+    .include("episodes", (e) =>
+      e.where({ status: "downloaded" }).select("season", "episode"),
+    )
+    .first();
   if (!show) return { in_library: false, downloaded: [] };
   return {
     in_library: true,

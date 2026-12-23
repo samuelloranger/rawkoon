@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import type { LibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 
@@ -9,16 +10,9 @@ export async function upgradeMediaSearch({
   mediaId: number;
   episodeId?: number | null;
 }): Promise<void> {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-    select: {
-      title: true,
-      searchTitle: true,
-      originalTitle: true,
-      type: true,
-      qualityProfileId: true,
-    },
-  });
+  const media = await db.orm.public.LibraryMedia.whereUnique({ id: mediaId })
+    .select("title", "searchTitle", "originalTitle", "type", "qualityProfileId")
+    .first();
 
   if (!media) {
     console.warn(`[upgradeMediaSearch] LibraryMedia ${mediaId} not found`);
@@ -30,10 +24,9 @@ export async function upgradeMediaSearch({
     media.type === "movie" ? { kind: "movie" } : { kind: "show" };
 
   if (episodeId != null) {
-    const ep = await prisma.libraryEpisode.findUnique({
-      where: { id: episodeId },
-      select: { season: true, episode: true },
-    });
+    const ep = await db.orm.public.LibraryEpisode.whereUnique({ id: episodeId })
+      .select("season", "episode")
+      .first();
 
     if (!ep) {
       console.warn(
@@ -63,15 +56,21 @@ export async function upgradeMediaSearch({
     );
 
     if (episodeId != null) {
-      await prisma.libraryEpisode.update({
-        where: { id: episodeId },
-        data: { status: "downloaded" },
-      });
+      requireRow(
+        await db.orm.public.LibraryEpisode.whereUnique({
+          id: episodeId,
+        }).updateFirst({
+          status: "downloaded",
+        }),
+      );
     } else {
-      await prisma.libraryMedia.update({
-        where: { id: mediaId },
-        data: { status: "downloaded" },
-      });
+      requireRow(
+        await db.orm.public.LibraryMedia.whereUnique({
+          id: mediaId,
+        }).updateFirst({
+          status: "downloaded",
+        }),
+      );
     }
   }
 }

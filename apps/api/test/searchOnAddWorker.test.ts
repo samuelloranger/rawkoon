@@ -1,3 +1,4 @@
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
@@ -109,6 +110,30 @@ mock.module("@rawkoon/api/db", () => ({
     },
   },
 }));
+
+// The worker's own reads go through the Prisma 8 client, which answers with the row shape the DB returns:
+// the file count as a number and airDate as "YYYY-MM-DD". The fixtures keep their Prisma 7 shape.
+const fileCount = (row: { _count?: unknown }) =>
+  (row._count as { files: number }).files;
+const { db } = fakeDb({
+  LibraryMedia: {
+    first: () =>
+      media && { ...media, files: fileCount(media as { _count?: unknown }) },
+  },
+  LibraryEpisode: {
+    all: (q: FakeQuery) =>
+      episodes
+        .filter((e) =>
+          q.matches({ mediaId: media?.id, monitored: true, season: e.season }),
+        )
+        .map((e) => ({
+          ...e,
+          airDate: e.airDate ? e.airDate.toISOString().slice(0, 10) : null,
+          files: e._count.files,
+        })),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { searchOnAdd } = await import("@rawkoon/api/workers/searchOnAdd");
 

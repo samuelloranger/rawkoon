@@ -1,4 +1,6 @@
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import {
   recordEpisodeMiss,
   recordMovieMiss,
@@ -41,75 +43,71 @@ const asRelease = (v: unknown) => v as NormalizedRelease;
 /** True while nothing has satisfied the target: still monitored, wanted, and fileless. */
 async function isStillWanted(row: PendingRow): Promise<boolean> {
   if (row.episodeId != null) {
-    const ep = await prisma.libraryEpisode.findUnique({
-      where: { id: row.episodeId },
-      select: {
-        monitored: true,
-        status: true,
-        media: { select: { monitored: true } },
-        _count: { select: { files: true } },
-      },
-    });
+    const ep = await db.orm.public.LibraryEpisode.whereUnique({
+      id: row.episodeId,
+    })
+      .select("monitored", "status")
+      .include("media", (m) => m.select("monitored"))
+      .include("files", (f) => f.count())
+      .first();
     return Boolean(
       ep &&
         ep.monitored &&
-        ep.media.monitored &&
+        requireRow(ep.media).monitored &&
         ep.status === "wanted" &&
-        ep._count.files === 0,
+        ep.files === 0,
     );
   }
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: row.mediaId },
-    select: {
-      monitored: true,
-      status: true,
-      _count: { select: { files: true } },
-    },
-  });
+  const media = await db.orm.public.LibraryMedia.whereUnique({
+    id: row.mediaId,
+  })
+    .select("monitored", "status")
+    .include("files", (f) => f.count())
+    .first();
   if (!media?.monitored) return false;
   if (row.season != null) {
-    const wanted = await prisma.libraryEpisode.count({
-      where: {
-        mediaId: row.mediaId,
-        season: row.season,
-        monitored: true,
-        status: "wanted",
-        files: { none: {} },
-      },
-    });
-    return wanted > 0;
+    const wanted = await db.orm.public.LibraryEpisode.where({
+      mediaId: row.mediaId,
+      season: row.season,
+      monitored: true,
+      status: "wanted",
+    })
+      .where((e) => e.files.none())
+      .aggregate((a) => ({ n: a.count() }));
+    return wanted.n > 0;
   }
-  return media.status === "wanted" && media._count.files === 0;
+  return media.status === "wanted" && media.files === 0;
 }
 
 /** Count a failed replay like a failed sweep, so a persistent failure still reaches the skip cap. */
 async function recordMiss(row: PendingRow, reason: string): Promise<void> {
   if (row.episodeId != null) {
-    const ep = await prisma.libraryEpisode.findUnique({
-      where: { id: row.episodeId },
-      select: { id: true, mediaId: true, searchAttempts: true },
-    });
+    const ep = await db.orm.public.LibraryEpisode.whereUnique({
+      id: row.episodeId,
+    })
+      .select("id", "mediaId", "searchAttempts")
+      .first();
     if (ep) await recordEpisodeMiss(ep, reason);
     return;
   }
   if (row.season != null) {
-    const episodes = await prisma.libraryEpisode.findMany({
-      where: {
-        mediaId: row.mediaId,
-        season: row.season,
-        monitored: true,
-        status: "wanted",
-        files: { none: {} },
-      },
-      select: { id: true, searchAttempts: true },
-    });
+    const episodes = await db.orm.public.LibraryEpisode.where({
+      mediaId: row.mediaId,
+      season: row.season,
+      monitored: true,
+      status: "wanted",
+    })
+      .where((e) => e.files.none())
+      .select("id", "searchAttempts")
+      .all();
     await recordSeasonPackMiss(row.mediaId, row.season, episodes, reason);
     return;
   }
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: row.mediaId },
-    select: { id: true, searchAttempts: true },
-  });
+  const media = await db.orm.public.LibraryMedia.whereUnique({
+    id: row.mediaId,
+  })
+    .select("id", "searchAttempts")
+    .first();
   if (media) await recordMovieMiss(media, reason);
 }
 
@@ -132,10 +130,11 @@ async function judgeHeld(opts: {
   let season = first.season;
   let episode: number | null = null;
   if (first.episodeId != null) {
-    const ep = await prisma.libraryEpisode.findUnique({
-      where: { id: first.episodeId },
-      select: { season: true, episode: true },
-    });
+    const ep = await db.orm.public.LibraryEpisode.whereUnique({
+      id: first.episodeId,
+    })
+      .select("season", "episode")
+      .first();
     season = ep?.season ?? null;
     episode = ep?.episode ?? null;
   }
@@ -183,18 +182,17 @@ export async function processPendingReleases(
   /** Why the last target that was not grabbed was not; null when nothing missed. */
   reason: GrabPendingReason | null;
 }> {
-  await prisma.pendingRelease.deleteMany({
-    where: { createdAt: { lt: new Date(now.getTime() - PENDING_TTL_MS) } },
-  });
+  await db.orm.public.PendingRelease.where((p) =>
+    p.createdAt.lt(new Date(now.getTime() - PENDING_TTL_MS)),
+  ).deleteAndCount();
 
-  const due = await prisma.pendingRelease.findMany({
-    where: {
-      grabAfter: { lte: now },
-      ...(onlyTargetKey ? { targetKey: onlyTargetKey } : {}),
-    },
-    select: { targetKey: true },
-    distinct: ["targetKey"],
-  });
+  const due = await db.orm.public.PendingRelease.where((p) =>
+    p.grabAfter.lte(now),
+  )
+    .with((q) => onlyTargetKey && q.where({ targetKey: onlyTargetKey }))
+    .select("targetKey")
+    .distinct("targetKey")
+    .all();
 
   let grabbed = 0;
   let dropped = 0;
@@ -203,33 +201,36 @@ export async function processPendingReleases(
   let aiConfig: Promise<AiProviderConfig | null> | null = null;
   for (const { targetKey } of due) {
     try {
-      const rows = await prisma.pendingRelease.findMany({
-        where: { targetKey },
-        select: {
-          id: true,
-          targetKey: true,
-          source: true,
-          mediaId: true,
-          episodeId: true,
-          season: true,
-          release: true,
-          score: true,
-        },
-      });
+      const rows = await db.orm.public.PendingRelease.where({ targetKey })
+        .select(
+          "id",
+          "targetKey",
+          "source",
+          "mediaId",
+          "episodeId",
+          "season",
+          "release",
+          "score",
+        )
+        .all();
       const first = rows[0];
       if (!first) continue;
 
       if (!(await isStillWanted(first))) {
-        await prisma.pendingRelease.deleteMany({ where: { targetKey } });
+        await db.orm.public.PendingRelease.where({
+          targetKey,
+        }).deleteAndCount();
         dropped++;
         reason = "not_wanted";
         continue;
       }
 
-      const media = await prisma.libraryMedia.findUnique({
-        where: { id: first.mediaId },
-        select: { qualityProfileId: true, title: true, year: true, type: true },
-      });
+      const media = await db.orm.public.LibraryMedia.whereUnique({
+        id: first.mediaId,
+      })
+        .select("qualityProfileId", "title", "year", "type")
+        .first();
+      // shortcut: stays on Prisma 7 because mapAssignedFormats and profileToScoreInput take Prisma 7 profile rows; move when those take Prisma 8 rows.
       const profile = media?.qualityProfileId
         ? await prisma.qualityProfile.findUnique({
             where: { id: media.qualityProfileId },
@@ -275,9 +276,9 @@ export async function processPendingReleases(
       if (aiBest === "declined") {
         reason = "all_failed";
         await recordMiss(first, AI_DECLINED_REASON);
-        await prisma.pendingRelease.deleteMany({
-          where: { id: { in: rows.map((r) => r.id) } },
-        });
+        await db.orm.public.PendingRelease.where((p) =>
+          p.id.in(rows.map((r) => r.id)),
+        ).deleteAndCount();
         continue;
       }
       // The judge's choice goes first; the classic order stays as fallbacks.
@@ -333,7 +334,9 @@ export async function processPendingReleases(
 
       if (success || alreadyActive) {
         if (!success) reason = "already_active";
-        await prisma.pendingRelease.deleteMany({ where: { targetKey } });
+        await db.orm.public.PendingRelease.where({
+          targetKey,
+        }).deleteAndCount();
       } else if (spaceRefused) {
         reason = "no_space";
         // A full disk isn't a miss; keep the held set and retry once space frees up.
@@ -342,9 +345,9 @@ export async function processPendingReleases(
         reason = "all_failed";
         await recordMiss(first, lastReason);
         // Only the rows this pass read: a poll may have added fresh candidates meanwhile.
-        await prisma.pendingRelease.deleteMany({
-          where: { id: { in: rows.map((r) => r.id) } },
-        });
+        await db.orm.public.PendingRelease.where((p) =>
+          p.id.in(rows.map((r) => r.id)),
+        ).deleteAndCount();
       }
     } catch (e) {
       console.warn(`[processPendingReleases] ${targetKey} failed:`, e);

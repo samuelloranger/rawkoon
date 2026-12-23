@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 import { dbModule } from "./mocks/prisma";
 
 // The book half of the RSS sweep grabs without anyone asking, so its filters are
@@ -35,18 +36,17 @@ const state: {
   grabCalls: [],
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      appSettings: {
-        findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
-      },
-      bookEdition: {
-        findMany: () => Promise.resolve(state.wanted),
-      },
-    },
-  }),
-);
+const { db } = fakeDb({
+  AppSettings: {
+    first: () => ({ booksEnabled: state.booksEnabled }),
+  },
+  BookEdition: {
+    all: () => state.wanted,
+  },
+});
+// Modules outside the converted queries still read prisma; unlisted models return empty results.
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const realGrabber = await import("@rawkoon/api/services/books/bookGrabber");
 mock.module("@rawkoon/api/services/books/bookGrabber", () => ({

@@ -42,7 +42,7 @@ function mapRequest(r: {
   posterUrl: string | null;
   year: number | null;
   seasonMode?: string | null;
-  seasons?: number[];
+  seasons?: readonly number[];
   status: string;
   requestedById: string;
   qualityProfileId: number | null;

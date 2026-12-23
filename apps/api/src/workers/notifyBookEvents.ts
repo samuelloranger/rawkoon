@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { buildNotificationUrl } from "@rawkoon/shared/utils";
 import { downloadLifecycleKey } from "@rawkoon/api/services/notification/notificationLifecycle";
@@ -25,22 +26,15 @@ async function editionContext(editionId: number): Promise<{
   kindKey: "bookKindEbook" | "bookKindAudiobook";
   coverUrl: string | null;
 } | null> {
-  const edition = await prisma.bookEdition.findUnique({
-    where: { id: editionId },
-    select: {
-      kind: true,
-      book: {
-        select: {
-          id: true,
-          title: true,
-          publishedYear: true,
-          authors: true,
-          coverUrl: true,
-        },
-      },
-    },
-  });
-  if (!edition) return null;
+  const found = await db.orm.public.BookEdition.whereUnique({ id: editionId })
+    .select("kind")
+    .include("book", (b) =>
+      b.select("id", "title", "publishedYear", "authors", "coverUrl"),
+    )
+    .first();
+  if (!found) return null;
+  // book is a required relation; the include types it as nullable.
+  const edition = { ...found, book: requireRow(found.book) };
 
   const { book } = edition;
   const author = book.authors[0];

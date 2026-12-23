@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 export type DismissalType = "movie" | "tv";
 
@@ -7,19 +7,23 @@ export function dismissDiscoverTitle(
   tmdbId: number,
   mediaType: DismissalType,
 ) {
-  return prisma.discoverDismissal.upsert({
-    where: { userId_tmdbId_mediaType: { userId, tmdbId, mediaType } },
+  return db.orm.public.DiscoverDismissal.upsert({
     create: { userId, tmdbId, mediaType },
     update: {},
+    conflictOn: ["userId", "tmdbId", "mediaType"],
   });
 }
 
-export function undoDiscoverDismissal(
+export async function undoDiscoverDismissal(
   userId: string,
   tmdbId: number,
   mediaType: DismissalType,
 ) {
-  return prisma.discoverDismissal.deleteMany({
-    where: { userId, tmdbId, mediaType },
-  });
+  return {
+    count: await db.orm.public.DiscoverDismissal.where({
+      userId,
+      tmdbId,
+      mediaType,
+    }).deleteAndCount(),
+  };
 }

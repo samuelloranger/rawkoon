@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
+import { dbModule } from "./mocks/prisma";
 
 // An upgrade grab must not read like a first grab of a book already owned.
 
@@ -13,10 +14,12 @@ const state: {
   }>;
 } = { locale: "en", notifications: [] };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: {
-      findUnique: async () => ({
+// Modules outside the converted queries still read prisma; unlisted models return empty results.
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    BookEdition: {
+      first: () => ({
         kind: "audiobook",
         book: {
           id: 9,
@@ -27,11 +30,6 @@ mock.module("@rawkoon/api/db", () => ({
         },
       }),
     },
-  },
-}));
-
-mock.module("@rawkoon/api/db/client", () => ({
-  db: fakeDb({
     User: {
       all: (q: FakeQuery) =>
         [

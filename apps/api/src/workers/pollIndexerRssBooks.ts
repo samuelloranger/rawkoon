@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { IndexerManagerAdapter } from "@rawkoon/api/services/indexerManager/types";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import { pickBookCandidate } from "@rawkoon/api/services/books/bookAiPick";
@@ -33,20 +33,18 @@ export async function pollIndexerRssBooks(
   adapter: IndexerManagerAdapter,
   rssIndexers: string[],
 ): Promise<BookRssStats> {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
+  const settings = await db.orm.public.AppSettings.whereUnique({ id: 1 })
+    .select("booksEnabled")
+    .first();
   if (settings?.booksEnabled !== true) return { found: 0, grabbed: 0 };
 
-  const wanted = await prisma.bookEdition.findMany({
-    where: {
-      monitored: true,
-      status: "wanted",
-      files: { none: {} },
-    },
-    select: { id: true },
-  });
+  const wanted = await db.orm.public.BookEdition.where({
+    monitored: true,
+    status: "wanted",
+  })
+    .where((e) => e.files.none())
+    .select("id")
+    .all();
   if (wanted.length === 0) return { found: 0, grabbed: 0 };
 
   let releases: NormalizedRelease[];

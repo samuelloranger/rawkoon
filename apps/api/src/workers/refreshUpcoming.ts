@@ -18,7 +18,7 @@ import { setJsonCache } from "@rawkoon/api/services/cache";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
 import type { DashboardUpcomingItem } from "@rawkoon/api/types/dashboardUpcoming";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 const JOB_ID = "refreshUpcoming";
 const JOB_NAME = "Refresh upcoming releases";
@@ -60,9 +60,9 @@ export const refreshUpcoming = async (options?: {
     }
 
     const region = await getGlobalTmdbRegion();
-    const appSettings = await prisma.appSettings.findUnique({
-      where: { id: 1 },
-    });
+    const appSettings = await db.orm.public.AppSettings.whereUnique({
+      id: 1,
+    }).first();
 
     const upcomingWindowMonths = appSettings?.upcomingWindowMonths ?? 12;
     const upcomingLanguages = appSettings?.upcomingLanguages ?? "en,fr";

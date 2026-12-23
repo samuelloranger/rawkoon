@@ -1,50 +1,38 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { and, not, or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 
+// The term is not escaped: Prisma 7 `contains` passed % and _ through as wildcards, and so does this.
+const containsPattern = (q: string) => `%${q}%`;
+
 export function searchUsers(q: string, limit: number, includeEmail: boolean) {
-  const or: Prisma.UserWhereInput[] = [
-    { firstName: { contains: q, mode: "insensitive" } },
-    { lastName: { contains: q, mode: "insensitive" } },
-    {
+  const pattern = containsPattern(q);
+  return db.orm.public.User.where((u) =>
+    or(
+      u.firstName.ilike(pattern),
+      u.lastName.ilike(pattern),
       // Older accounts only carry `name`; it can hold the email, which members must not search.
-      AND: [
-        { OR: [{ firstName: null }, { firstName: "" }] },
-        { OR: [{ lastName: null }, { lastName: "" }] },
-        { name: { contains: q, mode: "insensitive" } },
-        { NOT: { name: { contains: "@" } } },
-      ],
-    },
-  ];
-  if (includeEmail) {
-    or.push({ email: { contains: q, mode: "insensitive" } });
-  }
-  return prisma.user.findMany({
-    where: { OR: or },
-    take: limit,
-    select: {
-      id: true,
-      name: true,
-      firstName: true,
-      lastName: true,
-      email: true,
-    },
-  });
+      and(
+        or(u.firstName.isNull(), u.firstName.eq("")),
+        or(u.lastName.isNull(), u.lastName.eq("")),
+        u.name.ilike(pattern),
+        not(u.name.like("%@%")),
+      ),
+      ...(includeEmail ? [u.email.ilike(pattern)] : []),
+    ),
+  )
+    .limit(limit)
+    .select("id", "name", "firstName", "lastName", "email")
+    .all();
 }
 
 export async function searchLibraryMedias(q: string, limit: number) {
-  const rows = await prisma.libraryMedia.findMany({
-    where: { title: { contains: q, mode: "insensitive" } },
-    take: limit,
-    select: {
-      id: true,
-      title: true,
-      type: true,
-      year: true,
-      status: true,
-      tmdbStatus: true,
-    },
-  });
+  const rows = await db.orm.public.LibraryMedia.where((m) =>
+    m.title.ilike(containsPattern(q)),
+  )
+    .limit(limit)
+    .select("id", "title", "type", "year", "status", "tmdbStatus")
+    .all();
   return rows.map(({ tmdbStatus, ...row }) => ({
     ...row,
     airing_state: airingStateOf({ type: row.type, tmdbStatus }),
@@ -53,17 +41,17 @@ export async function searchLibraryMedias(q: string, limit: number) {
 
 /** Empty unless books are enabled, so a movies-only install skips the query. */
 export async function searchLibraryBooks(q: string, limit: number) {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
+  const settings = await db.orm.public.AppSettings.whereUnique({ id: 1 })
+    .select("booksEnabled")
+    .first();
   if (settings?.booksEnabled !== true) return [];
-  const rows = await prisma.libraryBook.findMany({
-    where: { title: { contains: q, mode: "insensitive" } },
-    take: limit,
-    orderBy: { listTitle: "asc" },
-    select: { id: true, title: true, authors: true, listYear: true },
-  });
+  const rows = await db.orm.public.LibraryBook.where((b) =>
+    b.title.ilike(containsPattern(q)),
+  )
+    .orderBy((b) => b.listTitle.asc())
+    .limit(limit)
+    .select("id", "title", "authors", "listYear")
+    .all();
   return rows.map((b) => ({
     id: b.id,
     title: b.title,

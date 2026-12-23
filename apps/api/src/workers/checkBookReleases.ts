@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { MAX_CRON_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
 import {
   describeBookRelease,
@@ -33,28 +34,25 @@ import type { BookFormat } from "@rawkoon/shared/types";
  */
 
 async function booksEnabled(): Promise<boolean> {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
+  const settings = await db.orm.public.AppSettings.whereUnique({ id: 1 })
+    .select("booksEnabled")
+    .first();
   return settings?.booksEnabled === true;
 }
 
 /** Pass 1: search every monitored wanted edition. */
 export async function searchWantedBookEditions(): Promise<void> {
-  const editions = await prisma.bookEdition.findMany({
-    where: {
-      monitored: true,
-      status: "wanted",
-      files: { none: {} },
-      searchAttempts: { lt: MAX_CRON_GRAB_ATTEMPTS },
-    },
-    select: {
-      id: true,
-      searchAttempts: true,
-      book: { select: { title: true } },
-    },
-  });
+  const found = await db.orm.public.BookEdition.where({
+    monitored: true,
+    status: "wanted",
+  })
+    .where((e) => e.files.none())
+    .where((e) => e.searchAttempts.lt(MAX_CRON_GRAB_ATTEMPTS))
+    .select("id", "searchAttempts")
+    .include("book", (b) => b.select("title"))
+    .all();
+  // book is a required relation; the include types it as nullable.
+  const editions = found.map((e) => ({ ...e, book: requireRow(e.book) }));
 
   for (const edition of editions) {
     try {
@@ -66,13 +64,14 @@ export async function searchWantedBookEditions(): Promise<void> {
       // permanently unavailable title would be searched forever.
       const next = edition.searchAttempts + 1;
       const reachedCap = next >= MAX_CRON_GRAB_ATTEMPTS;
-      await prisma.bookEdition.update({
-        where: { id: edition.id },
-        data: {
+      requireRow(
+        await db.orm.public.BookEdition.whereUnique({
+          id: edition.id,
+        }).updateFirst({
           searchAttempts: next,
           ...(reachedCap ? { status: "skipped" } : {}),
-        },
-      });
+        }),
+      );
 
       if (reachedCap) {
         await notifyAdminsBookSearchSkipped(
@@ -106,16 +105,16 @@ const upgradeCooldownKey = (editionId: number) =>
  * having one — otherwise every downloaded book would be re-searched forever.
  */
 export async function searchBookUpgrades(): Promise<void> {
-  const editions = await prisma.bookEdition.findMany({
-    where: { monitored: true, status: "downloaded" },
-    select: {
-      id: true,
-      files: { select: { format: true, audioBitrate: true } },
-      bookQualityProfile: {
-        select: { allowedFormats: true, cutoffFormat: true },
-      },
-    },
-  });
+  const editions = await db.orm.public.BookEdition.where({
+    monitored: true,
+    status: "downloaded",
+  })
+    .select("id")
+    .include("files", (f) => f.select("format", "audioBitrate"))
+    .include("bookQualityProfile", (p) =>
+      p.select("allowedFormats", "cutoffFormat"),
+    )
+    .all();
 
   for (const edition of editions) {
     const profile = edition.bookQualityProfile;
@@ -228,7 +227,7 @@ export async function searchBookUpgrades(): Promise<void> {
 
 /** Highest known bitrate among the held files of one format, or null. */
 function highestBitrate(
-  files: { format: string; audioBitrate: number | null }[],
+  files: readonly { format: string; audioBitrate: number | null }[],
   format: BookFormat,
 ): number | null {
   let max: number | null = null;

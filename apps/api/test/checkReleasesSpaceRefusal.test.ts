@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // A space refusal must leave the item wanted: no attempt bump, no skip, no
 // notification. Any other failure still counts as an attempt.
@@ -55,44 +56,14 @@ mock.module("@rawkoon/api/db", () => ({
           releaseTitle: packedTitle,
         })),
     },
+    // Grab attempts still write through prisma; the lookups below moved to the Prisma 8 client.
     libraryMedia: {
-      findMany: async () => [
-        {
-          id: 1,
-          title: "Some Movie",
-          searchTitle: null,
-          originalTitle: null,
-          year: 2020,
-          qualityProfileId: null,
-          searchAttempts: 39,
-          digitalReleaseDate: new Date("2020-01-01"),
-        },
-      ],
       update: async (a: { data: Record<string, unknown> }) => {
         if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
         return {};
       },
     },
     libraryEpisode: {
-      findMany: async () => [
-        {
-          id: 10,
-          mediaId: 2,
-          season: 1,
-          episode: 1,
-          searchAttempts: 39,
-          media: {
-            id: 2,
-            title: "Some Show",
-            searchTitle: null,
-            originalTitle: null,
-            qualityProfileId: null,
-          },
-        },
-      ],
-      groupBy: async () => [
-        { mediaId: 2, season: 1, _count: { _all: monitoredTotal } },
-      ],
       update: async (a: { data: Record<string, unknown> }) => {
         episodeUpdates.push(a.data);
         return {};
@@ -100,6 +71,42 @@ mock.module("@rawkoon/api/db", () => ({
     },
   },
 }));
+const { db } = fakeDb({
+  LibraryMedia: {
+    all: () => [
+      {
+        id: 1,
+        title: "Some Movie",
+        searchTitle: null,
+        originalTitle: null,
+        year: 2020,
+        qualityProfileId: null,
+        searchAttempts: 39,
+        digitalReleaseDate: new Date("2020-01-01"),
+      },
+    ],
+  },
+  LibraryEpisode: {
+    all: () => [
+      {
+        id: 10,
+        mediaId: 2,
+        season: 1,
+        episode: 1,
+        searchAttempts: 39,
+        media: {
+          id: 2,
+          title: "Some Show",
+          searchTitle: null,
+          originalTitle: null,
+          qualityProfileId: null,
+        },
+      },
+    ],
+    groupBy: () => [{ mediaId: 2, season: 1, n: monitoredTotal }],
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { checkMovieReleases } = await import(
   "@rawkoon/api/workers/checkMovieReleases"

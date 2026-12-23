@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 
 const grabRelease = mock(async () => ({
   grabbed: true as const,
@@ -34,6 +35,13 @@ mock.module("@rawkoon/api/db", () =>
     },
   }),
 );
+
+// The episode and media lookups of the search moved to the Prisma 8 client.
+const { db } = fakeDb({
+  LibraryEpisode: { first: () => state.episode },
+  LibraryMedia: { first: () => state.media },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/services/indexerManager", () => ({
   getActiveIndexerManager: async () => ({

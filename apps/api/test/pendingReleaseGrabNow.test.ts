@@ -16,8 +16,33 @@ const updateMany = mock(
   }),
 );
 // The hold release is a Prisma 8 updateAndCount; it is recorded in the same { where, data } shape.
+const heldRow = {
+  id: 1,
+  targetKey: "m:5",
+  source: null,
+  mediaId: 5,
+  episodeId: null,
+  season: null,
+  score: 1,
+  release: {
+    guid: "g",
+    title: "Movie.2020.1080p",
+    magnetUrl: "magnet:?xt=urn:btih:g",
+    downloadUrl: null,
+    indexer: "idx",
+    sizeBytes: 1e9,
+    seeders: 5,
+    freeleech: false,
+  },
+};
+// The worker's due-target read selects only targetKey; its row read and media read go through the same client.
 const { db } = fakeDb({
   PendingRelease: {
+    all: (q: FakeQuery) => {
+      if (!due) return [];
+      if (q.select?.length === 1) return [{ targetKey: "m:5" }];
+      return [heldRow].filter(q.matches);
+    },
     updateAll: async (data: { grabAfter: Date }, q: FakeQuery) =>
       (
         await updateMany({
@@ -25,6 +50,16 @@ const { db } = fakeDb({
           data,
         })
       ).count,
+  },
+  LibraryMedia: {
+    first: () => ({
+      id: 5,
+      searchAttempts: 0,
+      monitored: true,
+      status: "wanted",
+      qualityProfileId: null,
+      files: 0,
+    }),
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));

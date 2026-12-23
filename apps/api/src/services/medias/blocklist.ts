@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 
 /** Newest blocklist entries returned to the admin blocklist screen. */
 const BLOCKLIST_LIMIT = 500;
@@ -6,16 +7,13 @@ const BLOCKLIST_LIMIT = 500;
 export type BlocklistSource = "auto" | "manual";
 
 export function listBlocklistEntries(source: BlocklistSource | undefined) {
-  return prisma.grabBlocklist.findMany({
-    where:
-      source === "auto"
-        ? { kind: { not: null } }
-        : source === "manual"
-          ? { kind: null }
-          : {},
-    orderBy: { blockedAt: "desc" },
-    take: BLOCKLIST_LIMIT,
-  });
+  return db.orm.public.GrabBlocklist.with((q) =>
+    source === "auto" ? q.where((b) => b.kind.isNotNull()) : false,
+  )
+    .with((q) => source === "manual" && q.where({ kind: null }))
+    .orderBy((b) => b.blockedAt.desc())
+    .limit(BLOCKLIST_LIMIT)
+    .all();
 }
 
 export function createBlocklistEntry(input: {
@@ -26,22 +24,24 @@ export function createBlocklistEntry(input: {
   episodeId?: number;
   reason?: string;
 }) {
-  return prisma.grabBlocklist.create({
-    data: {
-      releaseTitle: input.releaseTitle,
-      torrentHash: input.torrentHash ?? null,
-      indexer: input.indexer ?? null,
-      mediaId: input.mediaId ?? null,
-      episodeId: input.episodeId ?? null,
-      reason: input.reason ?? null,
-    },
+  return db.orm.public.GrabBlocklist.create({
+    releaseTitle: input.releaseTitle,
+    torrentHash: input.torrentHash ?? null,
+    indexer: input.indexer ?? null,
+    mediaId: input.mediaId ?? null,
+    episodeId: input.episodeId ?? null,
+    reason: input.reason ?? null,
   });
 }
 
 /** Returns false when no entry has that id. */
 export async function deleteBlocklistEntry(id: number): Promise<boolean> {
-  const existing = await prisma.grabBlocklist.findUnique({ where: { id } });
+  const existing = await db.orm.public.GrabBlocklist.whereUnique({
+    id,
+  }).first();
   if (!existing) return false;
-  await prisma.grabBlocklist.delete({ where: { id } });
+  requireRow(
+    await db.orm.public.GrabBlocklist.whereUnique({ id }).deleteFirst(),
+  );
   return true;
 }

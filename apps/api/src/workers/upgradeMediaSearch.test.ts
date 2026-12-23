@@ -1,22 +1,19 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
+import { dbModule } from "../../test/mocks/prisma";
 
-const findUniqueMedia = mock(async () => null as unknown);
-const findUniqueEpisode = mock(async () => null as unknown);
-const updateMedia = mock(async () => ({}));
-const updateEpisode = mock(async () => ({}));
+const findUniqueMedia = mock(async (_q: FakeQuery) => null as unknown);
+const findUniqueEpisode = mock(async (_q: FakeQuery) => null as unknown);
+const updateMedia = mock(async (_data: unknown, _q: FakeQuery) => ({}));
+const updateEpisode = mock(async (_data: unknown, _q: FakeQuery) => ({}));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: findUniqueMedia,
-      update: updateMedia,
-    },
-    libraryEpisode: {
-      findUnique: findUniqueEpisode,
-      update: updateEpisode,
-    },
-  },
-}));
+const { db } = fakeDb({
+  LibraryMedia: { first: findUniqueMedia, updateFirst: updateMedia },
+  LibraryEpisode: { first: findUniqueEpisode, updateFirst: updateEpisode },
+});
+// Modules outside the converted queries still read prisma; unlisted models return empty results.
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const searchAndGrabWithTitleFallbackMock = mock(async () => ({
   grabbed: true,
@@ -70,10 +67,10 @@ describe("upgradeMediaSearch", () => {
 
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateEpisode).toHaveBeenCalledTimes(1);
-    expect(updateEpisode).toHaveBeenCalledWith({
-      where: { id: 42 },
-      data: { status: "downloaded" },
-    });
+    expect(updateEpisode).toHaveBeenCalledWith(
+      { status: "downloaded" },
+      expect.objectContaining({ eq: { id: 42 } }),
+    );
     expect(updateMedia).not.toHaveBeenCalled();
   });
 
@@ -95,10 +92,10 @@ describe("upgradeMediaSearch", () => {
 
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateMedia).toHaveBeenCalledTimes(1);
-    expect(updateMedia).toHaveBeenCalledWith({
-      where: { id: 7 },
-      data: { status: "downloaded" },
-    });
+    expect(updateMedia).toHaveBeenCalledWith(
+      { status: "downloaded" },
+      expect.objectContaining({ eq: { id: 7 } }),
+    );
     expect(updateEpisode).not.toHaveBeenCalled();
   });
 

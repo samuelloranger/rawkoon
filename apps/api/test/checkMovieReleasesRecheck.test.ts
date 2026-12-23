@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // A future digital date is re-checked once its last TMDB check is stale, so a
 // date moved earlier is not missed; a recent check costs no TMDB call.
@@ -30,26 +31,32 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
     return refreshedTo;
   },
 }));
+// Grab attempts still write through prisma; the movie lookup moved to the Prisma 8 client.
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     libraryMedia: {
-      findMany: async () => [
-        {
-          id: 1,
-          title: "Some Movie",
-          searchTitle: null,
-          originalTitle: null,
-          year: 2026,
-          qualityProfileId: null,
-          searchAttempts: 0,
-          digitalReleaseDate: future,
-          digitalReleaseCheckedAt: checkedAt,
-        },
-      ],
       update: async () => ({}),
     },
   },
 }));
+const { db } = fakeDb({
+  LibraryMedia: {
+    all: () => [
+      {
+        id: 1,
+        title: "Some Movie",
+        searchTitle: null,
+        originalTitle: null,
+        year: 2026,
+        qualityProfileId: null,
+        searchAttempts: 0,
+        digitalReleaseDate: future,
+        digitalReleaseCheckedAt: checkedAt,
+      },
+    ],
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { checkMovieReleases } = await import(
   "@rawkoon/api/workers/checkMovieReleases"
