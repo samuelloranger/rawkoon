@@ -25,6 +25,10 @@ mock.module("@rawkoon/api/db", () => ({
   prisma: { integration: { findFirst: integrationFindFirst } },
 }));
 const { db } = fakeDb({
+  Integration: {
+    first: (q: FakeQuery) =>
+      integrationFindFirst({ where: { type: q.eq.type } }),
+  },
   User: {
     first: (q: FakeQuery) => userFindUnique(q),
     all: userFindMany,

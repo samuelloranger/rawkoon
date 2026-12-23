@@ -7,7 +7,6 @@ import {
   mock,
   spyOn,
 } from "bun:test";
-
 import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 Bun.env.SECRET_KEY = "jellyfin-profile-test-secret-key-0123456789ab";
@@ -25,6 +24,10 @@ mock.module("@rawkoon/api/db", () => ({
   prisma: { integration: { findFirst: integrationFindFirst } },
 }));
 const { db } = fakeDb({
+  Integration: {
+    first: (q: FakeQuery) =>
+      integrationFindFirst({ where: { type: q.eq.type } }),
+  },
   User: { first: userFindUnique, updateFirst: userUpdate },
   BaPasskey: { count: passkeyCount },
   BaSession: { deleteAll: sessionDeleteMany },

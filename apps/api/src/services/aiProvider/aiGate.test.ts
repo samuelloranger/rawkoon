@@ -14,6 +14,9 @@ const findMedia = mock(async (_args?: unknown) => null as unknown);
 
 const { db } = fakeDb({
   AiCall: { create: createCall, aggregate },
+  Integration: {
+    first: (q: FakeQuery) => findFirst({ where: { type: q.eq.type } }),
+  },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 

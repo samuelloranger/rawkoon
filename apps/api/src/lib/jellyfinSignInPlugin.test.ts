@@ -32,6 +32,10 @@ mock.module("@rawkoon/api/db", () => ({
   },
 }));
 const { db } = fakeDb({
+  Integration: {
+    first: (q: FakeQuery) =>
+      integrationFindFirst({ where: { type: q.eq.type } }),
+  },
   User: {
     first: (q: FakeQuery) => userFindUnique(q),
     create: userCreate,

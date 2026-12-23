@@ -4,7 +4,10 @@ import { fakeDb } from "../../../test/mocks/prisma8";
 const createCall = mock(async (_data: Record<string, unknown>) => ({}));
 let integration: { enabled: boolean; config: unknown } | null = null;
 let blocklisted: string[] = [];
-const { db } = fakeDb({ AiCall: { create: createCall } });
+const { db } = fakeDb({
+  AiCall: { create: createCall },
+  Integration: { first: async () => integration },
+});
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
