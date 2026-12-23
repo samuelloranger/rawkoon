@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { db } from "@rawkoon/api/db/client";
 
 export type LibrarySortBy =
   | "added_at"
@@ -31,46 +31,65 @@ export function parseLibrarySort(
   return { sortBy: by, sortDir: dir };
 }
 
+/** A LibraryMedia query builder, as the Prisma 8 client types it. */
+type LibraryMediaQuery = typeof db.orm.public.LibraryMedia;
+
 /**
- * Prisma ORDER BY for GET /api/library. Aggregate/display sorts use persisted
+ * ORDER BY for GET /api/library. Aggregate/display sorts use persisted
  * summary columns on library_media (maintained by DB triggers), so list
- * pagination is plain findMany skip/take — no $queryRaw.
+ * pagination is plain offset/limit: no $queryRaw.
  */
-export function buildLibraryOrderBy(
+export function applyLibraryOrder(
+  c: LibraryMediaQuery,
   sortBy: LibrarySortBy,
   sortDir: LibrarySortDir,
-): Prisma.LibraryMediaOrderByWithRelationInput[] {
+): LibraryMediaQuery {
+  const asc = sortDir === "asc";
+  const byId = (q: LibraryMediaQuery) =>
+    q.orderBy((m) => (asc ? m.id.asc() : m.id.desc()));
   switch (sortBy) {
     case "added_at":
-      return [{ addedAt: sortDir }, { id: sortDir }];
+      return byId(c.orderBy((m) => (asc ? m.addedAt.asc() : m.addedAt.desc())));
     case "status":
-      return [{ status: sortDir }, { id: sortDir }];
+      return byId(c.orderBy((m) => (asc ? m.status.asc() : m.status.desc())));
     case "digital_release_date":
-      return [
-        { digitalReleaseDate: { sort: sortDir, nulls: "last" } },
-        { id: sortDir },
-      ];
+      return byId(
+        c.orderBy((m) =>
+          asc
+            ? m.digitalReleaseDate.asc({ nulls: "last" })
+            : m.digitalReleaseDate.desc({ nulls: "last" }),
+        ),
+      );
     case "title":
-      return [{ listTitle: sortDir }, { id: sortDir }];
+      return byId(
+        c.orderBy((m) => (asc ? m.listTitle.asc() : m.listTitle.desc())),
+      );
     case "year":
-      return [{ listYear: { sort: sortDir, nulls: "last" } }, { id: sortDir }];
+      return byId(
+        c.orderBy((m) =>
+          asc
+            ? m.listYear.asc({ nulls: "last" })
+            : m.listYear.desc({ nulls: "last" }),
+        ),
+      );
     case "file_size":
       // nulls always last (no files → null total), regardless of direction.
-      return [
-        { totalSizeBytes: { sort: sortDir, nulls: "last" } },
-        { id: sortDir },
-      ];
+      return byId(
+        c.orderBy((m) =>
+          asc
+            ? m.totalSizeBytes.asc({ nulls: "last" })
+            : m.totalSizeBytes.desc({ nulls: "last" }),
+        ),
+      );
     case "last_grabbed_at":
       // null treated as oldest (epoch): asc → nulls first, desc → nulls last.
-      return [
-        {
-          lastGrabbedAt: {
-            sort: sortDir,
-            nulls: sortDir === "asc" ? "first" : "last",
-          },
-        },
-        { id: sortDir },
-      ];
+      return byId(
+        c.orderBy((m) =>
+          asc
+            ? m.lastGrabbedAt.asc({ nulls: "first" })
+            : m.lastGrabbedAt.desc({ nulls: "last" }),
+        ),
+      );
   }
 }
 

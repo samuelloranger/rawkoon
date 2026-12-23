@@ -11,6 +11,10 @@ import type { Context } from "hono";
 import type { Env } from "@rawkoon/api/honoEnv";
 import type { SearchOutcome } from "@rawkoon/shared/types";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
+import { db } from "@rawkoon/api/db/client";
+
+/** A LibraryMedia query builder, as the Prisma 8 client types it. */
+type LibraryMediaQuery = typeof db.orm.public.LibraryMedia;
 
 export function computeTotalSizeBytes(
   files: { sizeBytes: bigint }[],
@@ -29,7 +33,7 @@ type MappableFile = {
   hdrFormat: string | null;
   audioFormat: string | null;
   durationSecs: number | null;
-  languageTags: string[];
+  languageTags: readonly string[];
 };
 
 type MappableEpisode = {
@@ -205,3 +209,21 @@ export const libraryMediaInclude = {
     },
   },
 } as const;
+
+/** Prisma 8 twin of `libraryMediaInclude`: the same relations and columns. */
+export function includeLibraryMedia(c: LibraryMediaQuery) {
+  return c
+    .include("qualityProfile", (p) => p.select("id", "name"))
+    .include("titles", (t) => t.select("language", "title"))
+    .include("files", (f) =>
+      f.select(
+        "sizeBytes",
+        "resolution",
+        "videoCodec",
+        "hdrFormat",
+        "audioFormat",
+        "durationSecs",
+        "languageTags",
+      ),
+    );
+}
