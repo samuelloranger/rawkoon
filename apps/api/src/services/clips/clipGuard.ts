@@ -6,10 +6,14 @@
 import { realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { param } from "@prisma/orm-postgres/runtime";
+import { db } from "@rawkoon/api/db/client";
 import { clipsRoot } from "@rawkoon/api/services/clips/clipStore";
 
 export class ClipSafetyError extends Error {}
+
+/** A LIKE pattern matching `p` literally at the start: `_` and `%` in a path are not wildcards. */
+const startsWithPattern = (p: string) => `${p.replace(/[\\%_]/g, "\\$&")}%`;
 
 /** Realpath of the deepest existing ancestor plus the not-yet-created tail. */
 async function resolveReal(p: string): Promise<string> {
@@ -78,7 +82,7 @@ function envRoots(): string[] {
 
 /** Every string column of media settings whose name contains `Path` is a root the clips must stay out of. */
 export async function libraryRoots(): Promise<string[]> {
-  const row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const row = await db.orm.public.MediaSettings.whereUnique({ id: 1 }).first();
   const fromDb = Object.entries(row ?? {})
     .filter(
       ([k, v]) =>
@@ -112,10 +116,11 @@ export async function assertClipsRootSafe(): Promise<void> {
   // A tracked media file inside the clips folder, or directly in a directory above it.
   const prefixes = new Set([r0, resolve(clipsRoot())]);
   for (const prefix of prefixes) {
-    const hit = await prisma.mediaFile.findFirst({
-      where: { filePath: { startsWith: `${prefix}/` } },
-      select: { id: true },
-    });
+    const hit = await db.orm.public.MediaFile.where((m) =>
+      m.filePath.like(startsWithPattern(`${prefix}/`)),
+    )
+      .select("id")
+      .first();
     if (hit)
       throw new ClipSafetyError(
         "A tracked media file lives inside the clips folder",
@@ -125,11 +130,15 @@ export async function assertClipsRootSafe(): Promise<void> {
     if (ancestor.path === "/") continue;
     // Only files directly in the ancestor: media deeper in other branches is not a conflict.
     const prefix = `${ancestor.path}/`;
-    const hit = await prisma.$queryRaw<{ id: number }[]>`
+    const hit = await db.query(
+      db.raw.sql`
       SELECT id FROM media_files
       WHERE starts_with(file_path, ${prefix})
-        AND position('/' in substr(file_path, ${prefix.length + 1})) = 0
-      LIMIT 1`;
+        AND position('/' in substr(file_path, ${param(prefix.length + 1, { codecId: "pg/int4@1" })})) = 0
+      LIMIT 1`
+        .returnsRow({ id: db.sql.public.media_files.columns.id })
+        .build(),
+    );
     if (hit.length > 0)
       throw new ClipSafetyError(
         "A tracked media file lives in a directory above the clips folder",
