@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
 const remove = mock(async (_hash: string, _deleteData: boolean) => {});
 const getTorrent = mock(async (_hash: string): Promise<unknown> => null);
-const updateMany = mock(async (_arg: unknown) => ({ count: 1 }));
-const mediaUpdateMany = mock(async (_arg: unknown) => ({ count: 1 }));
+const updateMany = mock(async (_arg: { ids: number[]; data: unknown }) => 1);
+const mediaUpdateMany = mock(async (_arg: unknown) => 1);
+const sharedCountOf = mock(async () => sharedCount);
 const revert = mock(async (_dh: unknown) => {});
 type Row = {
   id: number;
@@ -17,21 +19,28 @@ let sharedCount = 0;
 let claimCounts: number[] = [];
 let unclaimThrows = false;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findMany: async () => rows,
-      count: async () => sharedCount,
-      updateMany: async (arg: { data: { failed: boolean } }) => {
-        if (arg.data.failed) return { count: claimCounts.shift() ?? 1 };
-        updateMany(arg);
-        if (unclaimThrows) throw new Error("ux_download_history_active_target");
-        return { count: 1 };
-      },
+const { db } = fakeDb({
+  DownloadHistory: {
+    all: () => rows,
+    count: () => sharedCountOf(),
+    // A claim is `failed: true` on rows still running; a restore sets them back.
+    updateAll: async (data: { failed: boolean }, q: FakeQuery) => {
+      if (data.failed) return claimCounts.shift() ?? 1;
+      updateMany({ ids: rows.filter(q.matches).map((r) => r.id), data });
+      if (unclaimThrows) throw new Error("ux_download_history_active_target");
+      return 1;
     },
-    mediaFile: { findMany: async () => [] },
-    libraryMedia: { updateMany: mediaUpdateMany },
   },
+  LibraryMedia: {
+    updateAll: async (data: unknown) => {
+      mediaUpdateMany(data);
+      return 1;
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({
+  prisma: { mediaFile: { findMany: async () => [] } },
 }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({ adapter: { remove, getTorrent } }),
@@ -105,7 +114,7 @@ describe("cancelActiveMovieDownloads", () => {
     expect(result).toMatchObject({ status: "refused", stopped: 0 });
     expect(remove).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: [7] } },
+      ids: [7],
       data: { failed: false, failReason: null },
     });
   });
@@ -123,7 +132,7 @@ describe("cancelActiveMovieDownloads", () => {
     expect(result).toMatchObject({ status: "refused", stopped: 1 });
     expect(revert).toHaveBeenCalledTimes(1);
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: [8] } },
+      ids: [8],
       data: { failed: false, failReason: null },
     });
   });
@@ -166,7 +175,7 @@ describe("cancelActiveMovieDownloads", () => {
     const result = await cancelActiveMovieDownloads(1, release);
     expect(result.status).toBe("refused");
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: [7] } },
+      ids: [7],
       data: { failed: false, failReason: null },
     });
     expect(revert).not.toHaveBeenCalled();
