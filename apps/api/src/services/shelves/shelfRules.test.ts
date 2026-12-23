@@ -1,15 +1,51 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
+let captured: FakeQuery | undefined;
+let returned: unknown[] = [];
+const { db } = fakeDb({
+  LibraryMedia: {
+    all: (q: FakeQuery) => {
+      captured = q;
+      return returned;
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-const { hasRules, rulesWhere } = await import("./shelfRules");
+const { findRuleTitles, hasRules, rulesWhere } = await import("./shelfRules");
 
-const where = (rules: Parameters<typeof rulesWhere>[0], mode?: "excluded") => {
-  const query = rulesWhere(rules, mode);
-  return { sql: query.text, values: query.values };
-};
+type Rules = Parameters<typeof rulesWhere>[0];
 
-describe("rules to SQL", () => {
+/** The query a rule set produces, as the fake client recorded it. */
+async function ruleQuery(
+  rules: Rules,
+  mode?: "matches" | "excluded",
+): Promise<FakeQuery> {
+  await db.orm.public.LibraryMedia.where(rulesWhere(rules, mode)).all();
+  if (!captured) throw new Error("the rules query was not run");
+  return captured;
+}
+
+/** Top-level conditions of the query's WHERE, which is one AND. */
+const conditionsOf = (q: FakeQuery): Array<Record<string, unknown>> =>
+  q.state.filters[0].exprs;
+
+const fetched = { factsFetchedAt: new Date(0) };
+
+/** The raw SQL of an id overlap: the column, then the rule's ids as one text parameter. */
+const overlapOf = (column: string, value: string) => ({
+  kind: "raw-expr",
+  parts: [
+    "",
+    { kind: "column-ref", column },
+    " && string_to_array(",
+    { kind: "param-ref", value },
+    ", ',')::int[]",
+  ],
+});
+
+describe("rules to conditions", () => {
   it("treats blank rules as no rules", () => {
     expect(hasRules(null)).toBe(false);
     expect(hasRules({})).toBe(false);
@@ -18,59 +54,143 @@ describe("rules to SQL", () => {
     expect(hasRules({ votes_min: 0 })).toBe(true);
   });
 
-  it("requires fetched facts and binds every value as a parameter", () => {
-    const out = where({ genres_any: [27, 9648] });
-    expect(out.sql).toBe(
-      "facts_fetched_at IS NOT NULL AND genre_ids && $1::int[]",
-    );
-    expect(out.values).toEqual([[27, 9648]]);
+  it("selects only titles whose facts were fetched, even with no rules", async () => {
+    const q = await ruleQuery({});
+    expect(q.matches({ factsFetchedAt: null })).toBe(false);
+    expect(q.matches(fetched)).toBe(true);
   });
 
-  it("maps each field to its column", () => {
-    const cases: Array<[Parameters<typeof rulesWhere>[0], string, unknown[]]> =
-      [
-        [{ types: ["show"] }, "type = ANY($1)", [["show"]]],
-        [{ keywords_any: [1] }, "keyword_ids && $1::int[]", [[1]]],
-        [{ companies_any: [3] }, "company_ids && $1::int[]", [[3]]],
-        [{ networks_any: [49] }, "network_ids && $1::int[]", [[49]]],
-        [{ tmdb_collection: 645 }, "tmdb_collection_id = $1", [645]],
-        [{ year_min: 1990 }, "year >= $1", [1990]],
-        [{ year_max: 1999 }, "year <= $1", [1999]],
-        [{ votes_min: 300 }, "vote_count >= $1", [300]],
-        [{ rating_min: 7.5 }, "vote_average >= $1", [7.5]],
-        [
-          { certifications: ["G", "PG"] },
-          "upper(certification) = ANY($1)",
-          [["G", "PG"]],
-        ],
-      ];
-    for (const [rules, fragment, values] of cases) {
-      const out = where(rules);
-      expect(out.sql).toBe(`facts_fetched_at IS NOT NULL AND ${fragment}`);
-      expect(out.values).toEqual(values);
+  it("maps each field to its column", async () => {
+    const cases: Array<[Rules, Record<string, unknown>, boolean]> = [
+      [{ types: ["show"] }, { type: "show" }, true],
+      [{ types: ["show"] }, { type: "movie" }, false],
+      [{ tmdb_collection: 645 }, { tmdbCollectionId: 645 }, true],
+      [{ tmdb_collection: 645 }, { tmdbCollectionId: 646 }, false],
+      [{ year_min: 1990 }, { year: 1990 }, true],
+      [{ year_min: 1990 }, { year: 1989 }, false],
+      [{ year_min: 1990 }, { year: null }, false],
+      [{ year_max: 1999 }, { year: 1999 }, true],
+      [{ year_max: 1999 }, { year: 2000 }, false],
+      [{ votes_min: 300 }, { voteCount: 300 }, true],
+      [{ votes_min: 300 }, { voteCount: 299 }, false],
+      [{ rating_min: 7.5 }, { voteAverage: 7.5 }, true],
+      [{ rating_min: 7.5 }, { voteAverage: 7.4 }, false],
+    ];
+    for (const [rules, row, expected] of cases) {
+      const q = await ruleQuery(rules);
+      expect(q.matches({ ...fetched, ...row })).toBe(expected);
     }
   });
 
-  it("negates the none rules for matches and selects them for the excluded list", () => {
-    const rules = { genres_any: [27], genres_none: [35], keywords_none: [9] };
-    const matches = where(rules);
-    expect(matches.sql).toBe(
-      "facts_fetched_at IS NOT NULL AND genre_ids && $1::int[] AND NOT (genre_ids && $2::int[]) AND NOT (keyword_ids && $3::int[])",
-    );
-    expect(matches.values).toEqual([[27], [35], [9]]);
-    const excluded = where(rules, "excluded");
-    expect(excluded.sql).toBe(
-      "facts_fetched_at IS NOT NULL AND genre_ids && $1::int[] AND (genre_ids && $2::int[] OR keyword_ids && $3::int[])",
-    );
+  it("binds the id lists as one text parameter, parsed in SQL", async () => {
+    const q = await ruleQuery({ genres_any: [27, 9648] });
+    const [, overlap] = conditionsOf(q);
+    expect(overlap).toMatchObject(overlapOf("genre_ids", "27,9648"));
   });
 
-  it("never selects an excluded title when no none rule exists", () => {
-    expect(where({ genres_any: [27] }, "excluded").sql).toContain("FALSE");
+  it("negates the none rules for matches and selects them for the excluded list", async () => {
+    const rules: Rules = {
+      genres_any: [27],
+      genres_none: [35],
+      keywords_none: [9],
+    };
+    const matches = conditionsOf(await ruleQuery(rules));
+    expect(matches).toHaveLength(4);
+    expect(matches[2]).toMatchObject({
+      kind: "not",
+      expr: overlapOf("genre_ids", "35"),
+    });
+    expect(matches[3]).toMatchObject({
+      kind: "not",
+      expr: overlapOf("keyword_ids", "9"),
+    });
+
+    const excluded = conditionsOf(await ruleQuery(rules, "excluded"));
+    expect(excluded).toHaveLength(3);
+    expect(excluded[2]).toMatchObject({
+      kind: "or",
+      exprs: [overlapOf("genre_ids", "35"), overlapOf("keyword_ids", "9")],
+    });
   });
 
-  it("does not splice user input into the SQL text", () => {
-    const out = where({ certifications: ["G'; DROP TABLE x;--"] });
-    expect(out.sql).not.toContain("DROP");
-    expect(out.values).toEqual([["G'; DROP TABLE X;--"]]);
+  it("never selects an excluded title when no none rule exists", async () => {
+    const q = await ruleQuery({ genres_any: [27] }, "excluded");
+    expect(conditionsOf(q).at(-1)).toEqual({
+      kind: "not",
+      expr: { kind: "and", exprs: [] },
+    });
+  });
+
+  it("does not splice user input into the SQL text", async () => {
+    const q = await ruleQuery({
+      certifications: ["pg", "G'; DROP TABLE x;--"],
+    });
+    const [, certification] = conditionsOf(q);
+    const equals = (value: string) => ({
+      kind: "raw-expr",
+      parts: ["upper(", { column: "certification" }, ") = ", { value }, ""],
+    });
+    expect(certification).toMatchObject({
+      kind: "or",
+      exprs: [equals("PG"), equals("G'; DROP TABLE X;--")],
+    });
+  });
+});
+
+describe("rule titles", () => {
+  it("orders best-known first with nulls last, applies the limit, and returns snake_case rows", async () => {
+    returned = [
+      {
+        id: 1,
+        tmdbId: 27,
+        type: "movie",
+        title: "T",
+        year: 2000,
+        posterUrl: null,
+        overrides: null,
+        genreIds: [27],
+        keywordIds: [],
+        companyIds: [],
+        networkIds: [],
+        tmdbCollectionId: null,
+        certification: "PG",
+        voteCount: 10,
+        voteAverage: 7.1,
+      },
+    ];
+    const rows = await findRuleTitles({ genres_any: [27] }, "matches", 5);
+    const q = captured as FakeQuery;
+    expect(q.limit).toBe(5);
+    expect(q.orderBy).toEqual([
+      { field: "voteCount", dir: "desc" },
+      { field: "id", dir: "asc" },
+    ]);
+    expect(q.state.orderBy[0]).toMatchObject({ nulls: "last" });
+    expect(rows).toEqual([
+      {
+        id: 1,
+        tmdb_id: 27,
+        type: "movie",
+        title: "T",
+        year: 2000,
+        poster_url: null,
+        overrides: null,
+        genre_ids: [27],
+        keyword_ids: [],
+        company_ids: [],
+        network_ids: [],
+        tmdb_collection_id: null,
+        certification: "PG",
+        vote_count: 10,
+        vote_average: 7.1,
+      },
+    ]);
+    returned = [];
+  });
+
+  it("runs no query for blank rules", async () => {
+    captured = undefined;
+    expect(await findRuleTitles({}, "matches")).toEqual([]);
+    expect(captured).toBeUndefined();
   });
 });

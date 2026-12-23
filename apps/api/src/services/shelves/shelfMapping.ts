@@ -7,7 +7,7 @@ import type {
   ShelfRules,
   ShelfSummary,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { posterUrlOf } from "./shelfTmdb";
 import { isVisibleNow, sortEntries } from "./shelfVisibility";
 
@@ -92,19 +92,20 @@ export async function loadLibraryRefs(
   const refs = new Map<string, LibraryRef>();
   if (!entries.length) return refs;
   const tmdbIds = [...new Set(entries.map((e) => e.tmdbId))];
-  const rows = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: tmdbIds } },
-    select: {
-      id: true,
-      tmdbId: true,
-      type: true,
-      title: true,
-      year: true,
-      posterUrl: true,
-      overrides: true,
-      voteAverage: true,
-    },
-  });
+  const rows = await db.orm.public.LibraryMedia.where((r) =>
+    r.tmdbId.in(tmdbIds),
+  )
+    .select(
+      "id",
+      "tmdbId",
+      "type",
+      "title",
+      "year",
+      "posterUrl",
+      "overrides",
+      "voteAverage",
+    )
+    .all();
   for (const row of rows) {
     refs.set(refKey(row.type, row.tmdbId), {
       id: row.id,
@@ -137,17 +138,13 @@ export async function loadLibrarySeasons(
   ];
   const seasons: SeasonAvailability = new Map();
   if (!tmdbIds.length) return seasons;
-  const rows = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: tmdbIds }, type: "show" },
-    select: {
-      tmdbId: true,
-      episodes: {
-        where: { status: "downloaded" },
-        select: { season: true },
-        distinct: ["season"],
-      },
-    },
-  });
+  const rows = await db.orm.public.LibraryMedia.where({ type: "show" })
+    .where((r) => r.tmdbId.in(tmdbIds))
+    .select("tmdbId")
+    .include("episodes", (e) =>
+      e.where({ status: "downloaded" }).distinct("season").select("season"),
+    )
+    .all();
   for (const row of rows) {
     seasons.set(
       refKey("show", row.tmdbId),

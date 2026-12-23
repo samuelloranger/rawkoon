@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, beforeEach, mock, afterAll } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
 
@@ -121,12 +122,27 @@ const prismaStub = {
   },
   user: {
     findUnique: async () => injectedDbUser,
-    findMany: async () =>
-      injectedDbUser?.isAdmin ? [{ id: injectedDbUser.id }] : [],
   },
 };
 
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
+// Admin notification targets read users through the Prisma 8 client.
+const { db: userDb } = fakeDb({
+  User: {
+    all: (q: FakeQuery) =>
+      injectedDbUser?.isAdmin
+        ? [
+            {
+              id: injectedDbUser.id,
+              locale: null,
+              notificationPreferences: null,
+              isAdmin: true,
+            },
+          ].filter(q.matches)
+        : [],
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db: userDb }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {

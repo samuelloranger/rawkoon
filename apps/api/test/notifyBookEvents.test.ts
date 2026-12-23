@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 // An upgrade grab must not read like a first grab of a book already owned.
 
@@ -26,12 +27,23 @@ mock.module("@rawkoon/api/db", () => ({
         },
       }),
     },
-    user: {
-      findMany: async () => [
-        { id: "admin-1", locale: state.locale, notificationPreferences: null },
-      ],
-    },
   },
+}));
+
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    User: {
+      all: (q: FakeQuery) =>
+        [
+          {
+            id: "admin-1",
+            locale: state.locale,
+            notificationPreferences: null,
+            isAdmin: true,
+          },
+        ].filter(q.matches),
+    },
+  }).db,
 }));
 
 mock.module("@rawkoon/api/workers/notificationService", () => ({

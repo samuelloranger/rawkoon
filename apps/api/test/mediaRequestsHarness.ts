@@ -1,4 +1,5 @@
 import { beforeEach, mock, afterAll } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 export type Req = {
   id: number;
@@ -312,8 +313,33 @@ const realSearchOnAdd = {
 };
 
 /** Each test file installs these before importing the service, since bun's mock.module must precede it. */
+/** Notification targets read users through the Prisma 8 client. */
+function installMediaRequestClientMock() {
+  const { db } = fakeDb({
+    User: {
+      all: (q: FakeQuery) =>
+        state.admins
+          .map((a) => ({
+            id: a.id,
+            locale: a.locale ?? null,
+            notificationPreferences: a.notificationPreferences ?? null,
+            isAdmin: true,
+          }))
+          .filter(q.matches),
+      // Answers any id, as the old findUnique stub did.
+      first: (q: FakeQuery) => ({
+        id: q.eq.id,
+        locale: null,
+        notificationPreferences: null,
+      }),
+    },
+  });
+  mock.module("@rawkoon/api/db/client", () => ({ db }));
+}
+
 export function installMediaRequestMocks() {
   installMediaRequestDbMock();
+  installMediaRequestClientMock();
 
   mock.module("@rawkoon/api/services/libraryFromTmdb", () => ({
     addOrUpdateLibraryFromTmdb: (opts: { tmdb_id: number }) => {
