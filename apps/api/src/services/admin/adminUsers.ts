@@ -1,5 +1,6 @@
 import { prisma } from "@rawkoon/api/db";
 import { hashPassword } from "@rawkoon/api/utils/password";
+import { createCredentialUser } from "@rawkoon/api/services/account/credentialUser";
 import { jellyfinSessionWhere } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 
 export const listUsers = () =>
@@ -17,43 +18,14 @@ export type NewUserInput = {
   locale?: string;
 };
 
-// A credential account row is required alongside the user for email sign-in.
-export async function createUserWithCredential(input: NewUserInput) {
-  const passwordHash = await hashPassword(input.password);
-  const displayName = [input.firstName, input.lastName]
-    .filter(Boolean)
-    .join(" ");
-
-  return prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: {
-        name: displayName || input.email,
-        email: input.email,
-        emailVerified: true,
-        passwordHash,
-        firstName: input.firstName || null,
-        lastName: input.lastName || null,
-        isAdmin: input.isAdmin || false,
-        locale: input.locale || "en",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    });
-
-    await tx.baAccount.create({
-      data: {
-        id: crypto.randomUUID(),
-        accountId: input.email,
-        providerId: "credential",
-        userId: user.id,
-        password: passwordHash,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    });
-
-    return user;
-  });
+export async function createUserWithCredential({
+  password,
+  ...input
+}: NewUserInput) {
+  const passwordHash = await hashPassword(password);
+  return prisma.$transaction((tx) =>
+    createCredentialUser(tx, { ...input, passwordHash }),
+  );
 }
 
 export const findUsersLinkedToJellyfin = (jellyfinUserIds: string[]) =>

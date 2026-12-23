@@ -37,7 +37,7 @@ describe("Authentication", () => {
       await prisma.baAccount.create({
         data: {
           id: crypto.randomUUID(),
-          accountId: testEmail,
+          accountId: user.id,
           providerId: "credential",
           userId: user.id,
           password: pwdHash,
