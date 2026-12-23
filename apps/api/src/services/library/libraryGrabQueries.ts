@@ -1,5 +1,6 @@
 import { db } from "@rawkoon/api/db/client";
 import { requireRow } from "@rawkoon/api/db/errors";
+import { airDateToDate } from "@rawkoon/api/services/library/airDate";
 import {
   episodeMapKey,
   resolveGrabEpisodeId,
@@ -36,8 +37,12 @@ export async function resetMovieForManualSearch(id: number) {
     });
 }
 
-export function findEpisodeOfMedia(mediaId: number, episodeId: number) {
-  return db.orm.public.LibraryEpisode.where({ id: episodeId, mediaId }).first();
+export async function findEpisodeOfMedia(mediaId: number, episodeId: number) {
+  const row = await db.orm.public.LibraryEpisode.where({
+    id: episodeId,
+    mediaId,
+  }).first();
+  return row === null ? null : { ...row, airDate: airDateToDate(row.airDate) };
 }
 
 export async function resetEpisodeForManualSearch(
@@ -87,12 +92,13 @@ export async function countDownloadingEpisodes(
   ).n;
 }
 
-export function listWantedEpisodes(mediaId: number, season: number) {
-  return db.orm.public.LibraryEpisode.where({
+export async function listWantedEpisodes(mediaId: number, season: number) {
+  const rows = await db.orm.public.LibraryEpisode.where({
     mediaId,
     season,
     status: "wanted",
   }).all();
+  return rows.map((e) => ({ ...e, airDate: airDateToDate(e.airDate) }));
 }
 
 /**

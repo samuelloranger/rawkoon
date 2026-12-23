@@ -18,7 +18,6 @@ import {
   type TitleLanguage,
 } from "@rawkoon/shared/constants";
 import type { AiringState } from "@rawkoon/shared/types";
-import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 import { AIRING_STATE_TMDB_STATUSES } from "@rawkoon/api/utils/medias/libraryAiring";
 
 export type LibraryListParams = {
@@ -59,11 +58,7 @@ function filtered(
           )
         : undefined,
     )
-    .with((c) =>
-      q
-        ? c.where((m) => m.title.ilike(`%${ilikeExactPattern(q)}%`))
-        : undefined,
-    )
+    .with((c) => (q ? c.where((m) => m.title.ilike(`%${q}%`)) : undefined))
     .with((c) =>
       language && language.length > 0
         ? c.where((m) =>

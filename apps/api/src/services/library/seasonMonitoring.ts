@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "@rawkoon/api/db/client";
+import { airDateToDate } from "@rawkoon/api/services/library/airDate";
 import { requireRow } from "@rawkoon/api/db/errors";
 import type { SeasonMode } from "@rawkoon/shared/types";
 import { APP_DISPLAY_TIMEZONE, localDateYmd } from "@rawkoon/shared/utils/date";
@@ -59,10 +60,9 @@ export async function applySeasonChoice(
     .where((e) => e.season.gt(0))
     .select("id", "season", "airDate")
     .all();
-  // airDate is a @db.Date column, read as "YYYY-MM-DD"; the planner takes the UTC-midnight Date.
   const episodes = rows.map((e) => ({
     ...e,
-    airDate: e.airDate === null ? null : new Date(`${e.airDate}T00:00:00.000Z`),
+    airDate: airDateToDate(e.airDate),
   }));
   const ids = [...planMonitoredEpisodes(choice, episodes)];
   await db.orm.public.LibraryEpisode.where({ mediaId })

@@ -6,6 +6,7 @@ import { db } from "@rawkoon/api/db/client";
 import { requireRow } from "@rawkoon/api/db/errors";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
+import { airDateToDate } from "@rawkoon/api/services/library/airDate";
 import { pruneLibraryDirsAfterDelete } from "@rawkoon/api/services/library/pruneLibraryDirs";
 import { ownsTorrentData } from "@rawkoon/api/services/downloadClient/afterImport";
 
@@ -34,11 +35,7 @@ export async function listEpisodesForMedia(id: number) {
     .orderBy((e) => e.season.asc())
     .orderBy((e) => e.episode.asc())
     .all();
-  // airDate is a @db.Date column, read as "YYYY-MM-DD"; callers take the UTC-midnight Date.
-  return rows.map((e) => ({
-    ...e,
-    airDate: e.airDate === null ? null : new Date(`${e.airDate}T00:00:00.000Z`),
-  }));
+  return rows.map((e) => ({ ...e, airDate: airDateToDate(e.airDate) }));
 }
 
 /** Grab history plus best-effort live client numbers; null when the item is missing. */

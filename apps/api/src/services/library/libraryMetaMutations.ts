@@ -1,6 +1,7 @@
 import { db } from "@rawkoon/api/db/client";
 import type { Json } from "@rawkoon/api/db/types";
 import { requireRow } from "@rawkoon/api/db/errors";
+import { airDateToDate } from "@rawkoon/api/services/library/airDate";
 import { includeLibraryMedia } from "@rawkoon/api/services/library/libraryListBuilders";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 
@@ -107,7 +108,7 @@ export async function setEpisodeMonitored(
   episodeId: number,
   monitored: boolean,
 ) {
-  return requireRow(
+  const row = requireRow(
     await db.orm.public.LibraryEpisode.where({
       id: episodeId,
       mediaId,
@@ -115,6 +116,7 @@ export async function setEpisodeMonitored(
       monitored,
     }),
   );
+  return { ...row, airDate: airDateToDate(row.airDate) };
 }
 
 export async function setEpisodeStatus(
@@ -124,7 +126,7 @@ export async function setEpisodeStatus(
 ) {
   const next =
     status === "wanted" ? await reopenedStatus({ mediaId, episodeId }) : status;
-  return requireRow(
+  const row = requireRow(
     await db.orm.public.LibraryEpisode.where({
       id: episodeId,
       mediaId,
@@ -133,6 +135,7 @@ export async function setEpisodeStatus(
       ...(status === "wanted" ? { searchAttempts: 0 } : {}),
     }),
   );
+  return { ...row, airDate: airDateToDate(row.airDate) };
 }
 
 export function findLibraryOverrides(id: number) {
