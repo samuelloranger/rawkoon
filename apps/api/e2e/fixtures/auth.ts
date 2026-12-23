@@ -10,7 +10,7 @@ export const authFixtures: FixtureRegistry = {
   "POST /api/auth/accept-invitation": {
     phase: "action",
     skipReason:
-      "No seeded invitation token; this route creates a user and needs a real pending invitation token.",
+      "Creates a user from a real pending invitation token; exercised by signInJourneys.ts.",
   },
 
   "GET /api/auth/me": { phase: "read", negativeBody: null },

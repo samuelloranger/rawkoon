@@ -10,6 +10,7 @@ import { jsonV } from "@rawkoon/api/middleware/validate";
 import { hashPassword } from "@rawkoon/api/utils/password";
 import { mapUser } from "@rawkoon/api/utils/mappers";
 import { opaqueTokenCandidates } from "@rawkoon/api/utils/tokens";
+import { createCredentialUser } from "@rawkoon/api/services/account/credentialUser";
 import { getJellyfinConfig } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 import { validatePassword } from "@rawkoon/shared/utils";
 
@@ -76,34 +77,14 @@ export const publicAuthRoutes = new Hono<Env>()
       }
 
       const passwordHash = await hashPassword(password);
-      const displayName = [first_name, last_name].filter(Boolean).join(" ");
       const newUser = await prisma.$transaction(async (tx) => {
-        const user = await tx.user.create({
-          data: {
-            name: displayName || invitation.email,
-            email: invitation.email,
-            // See `accountLinking` in lib/auth.ts.
-            emailVerified: true,
-            passwordHash,
-            firstName: first_name || null,
-            lastName: last_name || null,
-            isAdmin: invitation.isAdmin,
-            locale: invitation.locale || "en",
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        });
-
-        await tx.baAccount.create({
-          data: {
-            id: crypto.randomUUID(),
-            accountId: invitation.email,
-            providerId: "credential",
-            userId: user.id,
-            password: passwordHash,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
+        const user = await createCredentialUser(tx, {
+          email: invitation.email,
+          passwordHash,
+          firstName: first_name,
+          lastName: last_name,
+          isAdmin: invitation.isAdmin,
+          locale: invitation.locale,
         });
 
         await tx.invitation.update({

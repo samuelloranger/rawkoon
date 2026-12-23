@@ -11,6 +11,7 @@ import { registry, coverageReport } from "./fixtures/index";
 import type { Fixture, Phase, Route } from "./fixtures/types";
 import { routeKey } from "./fixtures/types";
 import { checkAuth, checkNegative, checkPositive, type Result } from "./assert";
+import { checkSignInJourneys } from "./signInJourneys";
 import { printReport, writeResults } from "./report";
 import { recordedCalls } from "./httpClient";
 
@@ -65,7 +66,7 @@ async function main(): Promise<void> {
         PHASE_ORDER.indexOf(phaseOf(b, registry[routeKey(b)])),
     );
 
-    const results: Result[] = [];
+    const results: Result[] = await checkSignInJourneys(ctx);
     for (const route of covered) {
       const fx = registry[routeKey(route)];
       if (fx.skipReason) continue;
