@@ -1,7 +1,9 @@
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import type { Json } from "@rawkoon/api/db/types";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import { parseFilenameMetadata } from "@rawkoon/api/utils/medias/filenameParser";
 import {
@@ -50,8 +52,8 @@ export async function persistMediaAndStatuses(opts: {
         hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
         resolution: mi.resolution ?? fnData.resolution,
         source: mi.source ?? fnData.source,
-        audioTracks: mi.audioTracks as object[],
-        subtitleTracks: mi.subtitleTracks as object[],
+        audioTracks: mi.audioTracks as Json[],
+        subtitleTracks: mi.subtitleTracks as Json[],
         languageTags: classifyLanguageTags(
           mi.audioTracks as LibraryAudioTrack[],
           opts.releaseStemForLanguages,
@@ -69,8 +71,8 @@ export async function persistMediaAndStatuses(opts: {
         resolution: fnData.resolution,
         source: fnData.source ?? null,
         hdrFormat: fnData.hdrFormat,
-        audioTracks: [] as object[],
-        subtitleTracks: [] as object[],
+        audioTracks: [] as Json[],
+        subtitleTracks: [] as Json[],
         languageTags: [] as string[],
         videoCodec: null as string | null,
         videoProfile: null as string | null,
@@ -81,36 +83,36 @@ export async function persistMediaAndStatuses(opts: {
         videoBitrate: null as number | null,
       };
 
-  const existing = await prisma.mediaFile.findFirst({
-    where: { filePath: opts.destinationPathHost },
-    select: { id: true },
-  });
+  const existing = await db.orm.public.MediaFile.where({
+    filePath: opts.destinationPathHost,
+  })
+    .select("id")
+    .first();
 
   let mfRow: { id: number };
   if (existing) {
-    mfRow = await prisma.mediaFile.update({
-      where: { id: existing.id },
-      data: fileDataMi,
-      select: { id: true },
-    });
+    mfRow = requireRow(
+      await db.orm.public.MediaFile.whereUnique({ id: existing.id })
+        .select("id")
+        .updateFirst(fileDataMi),
+    );
   } else {
-    mfRow = await prisma.mediaFile.create({
-      data: fileDataMi,
-      select: { id: true },
-    });
+    mfRow = await db.orm.public.MediaFile.select("id").create(fileDataMi);
   }
 
   if (opts.episodeId != null) {
-    await prisma.libraryEpisode.update({
-      where: { id: opts.episodeId },
-      data: { status: "downloaded", downloadedAt: new Date() },
-    });
+    requireRow(
+      await db.orm.public.LibraryEpisode.whereUnique({
+        id: opts.episodeId,
+      }).updateFirst({ status: "downloaded", downloadedAt: new Date() }),
+    );
   }
 
-  await prisma.libraryMedia.update({
-    where: { id: opts.mediaId },
-    data: { status: "downloaded" },
-  });
+  requireRow(
+    await db.orm.public.LibraryMedia.whereUnique({
+      id: opts.mediaId,
+    }).updateFirst({ status: "downloaded" }),
+  );
 
   return mfRow;
 }
