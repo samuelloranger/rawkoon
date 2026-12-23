@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // Past the fast misses, the release sweep searches a movie or episode about
 // once a day instead of on every run, so the miss cap spans weeks, not days.
@@ -38,49 +39,16 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => new Date("2020-01-01"),
 }));
+// Grab attempts still write through prisma; the lookups below moved to the Prisma 8 client.
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     libraryMedia: {
-      findMany: async () => [
-        {
-          id: 1,
-          title: "Some Movie",
-          searchTitle: null,
-          originalTitle: null,
-          year: 2020,
-          qualityProfileId: null,
-          searchAttempts: attempts,
-          lastMissAt,
-          digitalReleaseDate: new Date("2020-01-01"),
-          digitalReleaseCheckedAt: new Date(),
-        },
-      ],
       update: async (a: { data: Record<string, unknown> }) => {
         if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
         return {};
       },
     },
     libraryEpisode: {
-      findMany: async () => [
-        {
-          id: 10,
-          mediaId: 2,
-          season: 1,
-          episode: 1,
-          searchAttempts: attempts,
-          lastMissAt,
-          media: {
-            id: 2,
-            title: "Some Show",
-            searchTitle: null,
-            originalTitle: null,
-            qualityProfileId: null,
-          },
-        },
-      ],
-      groupBy: async () => [
-        { mediaId: 2, season: 1, _count: { _all: monitoredInSeason } },
-      ],
       update: async (a: { data: Record<string, unknown> }) => {
         episodeUpdates.push(a.data);
         return {};
@@ -88,6 +56,45 @@ mock.module("@rawkoon/api/db", () => ({
     },
   },
 }));
+const { db } = fakeDb({
+  LibraryMedia: {
+    all: () => [
+      {
+        id: 1,
+        title: "Some Movie",
+        searchTitle: null,
+        originalTitle: null,
+        year: 2020,
+        qualityProfileId: null,
+        searchAttempts: attempts,
+        lastMissAt,
+        digitalReleaseDate: new Date("2020-01-01"),
+        digitalReleaseCheckedAt: new Date(),
+      },
+    ],
+  },
+  LibraryEpisode: {
+    all: () => [
+      {
+        id: 10,
+        mediaId: 2,
+        season: 1,
+        episode: 1,
+        searchAttempts: attempts,
+        lastMissAt,
+        media: {
+          id: 2,
+          title: "Some Show",
+          searchTitle: null,
+          originalTitle: null,
+          qualityProfileId: null,
+        },
+      },
+    ],
+    groupBy: () => [{ mediaId: 2, season: 1, n: monitoredInSeason }],
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { isGrabSearchDue } = await import(
   "@rawkoon/api/services/grab/grabAttempts"

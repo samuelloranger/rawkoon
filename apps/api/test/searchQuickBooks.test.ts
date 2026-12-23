@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { dbModule } from "../test/mocks/prisma";
+import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 // Quick search is the one place a user types a title without first choosing a
 // section, so a books install that answers movie titles only feels broken. The
@@ -25,26 +27,27 @@ const state: {
   userQueries: [],
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: {
-      findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
-    },
-    user: {
-      findMany: (args: unknown) => {
-        state.userQueries.push(args);
-        return Promise.resolve(state.users);
-      },
-    },
-    libraryMedia: { findMany: () => Promise.resolve([]) },
-    libraryBook: {
-      findMany: (args: unknown) => {
-        state.bookQueries.push(args);
-        return Promise.resolve(state.books);
-      },
+// Quick search reads through the Prisma 8 client; the fake records each query's AST for the assertions below.
+const { db } = fakeDb({
+  AppSettings: {
+    first: () => ({ booksEnabled: state.booksEnabled }),
+  },
+  User: {
+    all: (q: FakeQuery) => {
+      state.userQueries.push(q.state);
+      return state.users;
     },
   },
-}));
+  LibraryMedia: { all: () => [] },
+  LibraryBook: {
+    all: (q: FakeQuery) => {
+      state.bookQueries.push(q.state);
+      return state.books;
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 // requireUser resolves the session user; stub it so the route runs as a signed-in
 // non-admin without a real better-auth session.
@@ -127,8 +130,8 @@ describe("GET /api/search/quick — users", () => {
     const result = await call("lovelace");
 
     expect(result.users).toEqual([{ id: "2", name: "Ada Lovelace" }]);
-    const where = JSON.stringify(state.userQueries[0]);
-    expect(where).toContain('{"NOT":{"name":{"contains":"@"}}}');
-    expect(where).not.toContain('"email":{"contains"');
+    const where = JSON.stringify(state.userQueries[0]?.filters);
+    expect(where).toContain('"%@%"');
+    expect(where).not.toContain('"email"');
   });
 });
