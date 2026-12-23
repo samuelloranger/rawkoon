@@ -176,7 +176,7 @@ export async function requestersMayChooseSeasons(): Promise<boolean> {
  * A request without a choice means every season, never the add-dialog default.
  */
 export function approvalSeasonInput(
-  req: { seasonMode: string | null; seasons: number[] },
+  req: { seasonMode: string | null; seasons: readonly number[] },
   input: {
     seasonMode?: SeasonMode;
     seasons?: number[];
@@ -193,7 +193,7 @@ export function approvalSeasonInput(
   }
   return {
     seasonMode: (req.seasonMode as SeasonMode | null) ?? "all",
-    seasons: req.seasons.length > 0 ? req.seasons : undefined,
+    seasons: req.seasons.length > 0 ? [...req.seasons] : undefined,
     monitorNewSeasons: input.monitorNewSeasons,
   };
 }

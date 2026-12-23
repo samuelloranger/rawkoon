@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
@@ -34,6 +34,13 @@ export interface PipelineSources {
   countReencode: () => Promise<{ running: number; queued: number }>;
 }
 
+const countJobs = async (status: string) =>
+  (
+    await db.orm.public.TranscodeJob.where({ status }).aggregate((a) => ({
+      n: a.count(),
+    }))
+  ).n;
+
 export const defaultPipelineSources: PipelineSources = {
   listTorrents: async () => {
     const active = await resolveActiveAdapter();
@@ -42,28 +49,33 @@ export const defaultPipelineSources: PipelineSources = {
   loadMediaRows: loadActiveGrabRows,
   loadBookRows: loadActiveBookGrabRows,
   countDelayedTargets: async () =>
-    (await prisma.pendingRelease.groupBy({ by: ["targetKey"] })).length,
+    (
+      await db.orm.public.PendingRelease.groupBy("targetKey").aggregate(
+        (a) => ({
+          n: a.count(),
+        }),
+      )
+    ).length,
   countOpenAlerts: countOpenLibraryAttention,
   openAlertMediaIds: async () => {
     const { items } = await listOpenLibraryAttentionForApi();
     return items.map((i) => i.media_id);
   },
   // Same rule as the iOS Needs-attention card: a wanted title whose last search ended in no match or an error.
-  countWantedMisses: (excludeMediaIds) =>
-    prisma.libraryMedia.count({
-      where: {
-        status: "wanted",
-        lastSearchOutcome: { in: ["no_match", "error"] },
-        id: { notIn: excludeMediaIds },
-      },
-    }),
+  countWantedMisses: async (excludeMediaIds) =>
+    (
+      await db.orm.public.LibraryMedia.where({ status: "wanted" })
+        .where((m) => m.lastSearchOutcome.in(["no_match", "error"]))
+        .where((m) => m.id.notIn(excludeMediaIds))
+        .aggregate((a) => ({ n: a.count() }))
+    ).n,
   lastRssRun: getLastRssRun,
   nextRssRunAt: getNextRssRunAt,
   // Plain counts: buildSummary also purges history, which a polled GET must not do.
   countReencode: async () => {
     const [running, queued] = await Promise.all([
-      prisma.transcodeJob.count({ where: { status: "running" } }),
-      prisma.transcodeJob.count({ where: { status: "queued" } }),
+      countJobs("running"),
+      countJobs("queued"),
     ]);
     return { running, queued };
   },

@@ -47,6 +47,19 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => new Date("2020-01-01"),
 }));
+// The show-level grab check reads on the Prisma 8 client: the packs in flight are the same rows.
+const { db } = fakeDb({
+  DownloadHistory: {
+    all: () =>
+      packedMediaIds.map((mediaId) => ({
+        mediaId,
+        releaseTitle: packedTitle,
+      })),
+  },
+  MediaSettings: { first: async () => null },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: {

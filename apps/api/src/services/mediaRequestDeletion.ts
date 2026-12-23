@@ -1,21 +1,30 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 
 /** Deletes a library title with its request, so the title can be requested again. */
 export async function deleteLibraryMediaWithRequests(
   id: number,
 ): Promise<void> {
-  await prisma.$transaction([
-    prisma.mediaRequest.deleteMany({ where: { libraryMediaId: id } }),
-    prisma.libraryMedia.delete({ where: { id } }),
-  ]);
+  await db.transaction(async (tx) => {
+    await tx.orm.public.MediaRequest.where({
+      libraryMediaId: id,
+    }).deleteAndCount();
+    requireRow(
+      await tx.orm.public.LibraryMedia.whereUnique({ id }).deleteFirst(),
+    );
+  });
 }
 
 /** Deletes a library book with its request, so the book can be requested again. */
 export async function deleteLibraryBookWithRequests(id: number): Promise<void> {
-  await prisma.$transaction([
-    prisma.mediaRequest.deleteMany({ where: { libraryBookId: id } }),
-    prisma.libraryBook.delete({ where: { id } }),
-  ]);
+  await db.transaction(async (tx) => {
+    await tx.orm.public.MediaRequest.where({
+      libraryBookId: id,
+    }).deleteAndCount();
+    requireRow(
+      await tx.orm.public.LibraryBook.whereUnique({ id }).deleteFirst(),
+    );
+  });
 }
 
 const DELETABLE_STATUSES = ["pending", "denied"] as const;
@@ -28,7 +37,7 @@ export async function deleteRequest(
 ): Promise<
   { ok: true } | { ok: false; reason: "not_found" | "not_deletable" }
 > {
-  const req = await prisma.mediaRequest.findUnique({ where: { id } });
+  const req = await db.orm.public.MediaRequest.whereUnique({ id }).first();
   if (!req || (!isAdmin && req.requestedById !== userId)) {
     return { ok: false, reason: "not_found" };
   }
@@ -36,10 +45,10 @@ export async function deleteRequest(
     return { ok: false, reason: "not_deletable" };
   }
   // Conditional so an approval landing after the read isn't deleted.
-  const { count } = await prisma.mediaRequest.deleteMany({
-    where: { id, status: { in: [...DELETABLE_STATUSES] } },
-  });
+  const count = await db.orm.public.MediaRequest.where({ id })
+    .where((r) => r.status.in([...DELETABLE_STATUSES]))
+    .deleteAndCount();
   if (count > 0) return { ok: true };
-  const current = await prisma.mediaRequest.findUnique({ where: { id } });
+  const current = await db.orm.public.MediaRequest.whereUnique({ id }).first();
   return { ok: false, reason: current ? "not_deletable" : "not_found" };
 }

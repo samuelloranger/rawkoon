@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // TMDB numbers movies and shows separately, so adding a movie must not touch
 // a show that happens to share its TMDB id.
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/client")) };
 const realHelpers = {
   ...(await import("@rawkoon/api/utils/medias/libraryHelpers")),
 };
@@ -13,32 +14,30 @@ const realTitles = {
 type Row = { id: number; tmdbId: number; type: string; title: string };
 let rows: Row[] = [];
 
-type Where = {
-  tmdbId?: number;
-  tmdbId_type?: { tmdbId: number; type: string };
-};
-// Resolves a unique lookup the way Postgres would for whichever key is used.
-const find = (where: Where) =>
+// Matches the rows whose fields equal the given ones, as the unique key would.
+const findBy = (eq: Record<string, unknown>) =>
   rows.find((r) =>
-    where.tmdbId_type
-      ? r.tmdbId === where.tmdbId_type.tmdbId &&
-        r.type === where.tmdbId_type.type
-      : r.tmdbId === where.tmdbId,
+    Object.entries(eq).every(
+      ([k, v]) => (r as Record<string, unknown>)[k] === v,
+    ),
   ) ?? null;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    $executeRaw: async () => 0,
-    mediaSettings: { findUnique: async () => null },
-    qualityProfile: { findUnique: async () => null },
-    libraryMedia: {
-      findUnique: async (a: { where: Where }) => find(a.where),
-      upsert: async (a: {
-        where: Where;
+const { db } = fakeDb(
+  {
+    LibraryMedia: {
+      first: (q: FakeQuery) => findBy(q.eq),
+      upsert: (a: {
+        conflictOn: string[];
         create: Omit<Row, "id">;
         update: Partial<Row>;
       }) => {
-        const existing = find(a.where);
+        const key = Object.fromEntries(
+          a.conflictOn.map((k) => [
+            k,
+            (a.create as Record<string, unknown>)[k],
+          ]),
+        );
+        const existing = findBy(key);
         if (existing) return Object.assign(existing, a.update);
         const row = { id: rows.length + 1, ...a.create };
         rows.push(row);
@@ -46,7 +45,9 @@ mock.module("@rawkoon/api/db", () => ({
       },
     },
   },
-}));
+  { execute: async () => 0 },
+);
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => ({
   ...realHelpers,
   getLibraryTmdbApiKey: async () => "key",
@@ -67,7 +68,7 @@ const { addOrUpdateLibraryFromTmdb } = await import(
 );
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
+  mock.module("@rawkoon/api/db/client", () => realDb);
   mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => realHelpers);
   mock.module("@rawkoon/api/services/localizedTitleSync", () => realTitles);
 });

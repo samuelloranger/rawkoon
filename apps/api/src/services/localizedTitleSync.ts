@@ -1,5 +1,5 @@
 import { SUPPORTED_TITLE_LANGUAGES } from "@rawkoon/shared/constants";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   resolveLocalizedTitleRows,
   type LocalizedTitleInput,
@@ -16,10 +16,8 @@ export async function writeLocalizedTitles(
   try {
     const rows = resolveLocalizedTitleRows(input);
     for (const row of rows) {
-      await prisma.libraryMediaTitle.upsert({
-        where: {
-          mediaId_language: { mediaId, language: row.language },
-        },
+      await db.orm.public.LibraryMediaTitle.upsert({
+        conflictOn: ["mediaId", "language"],
         create: {
           mediaId,
           language: row.language,
@@ -44,7 +42,8 @@ export async function writeLocalizedTitles(
 export async function findMediaNeedingLocalizedTitles(
   limit: number,
 ): Promise<{ id: number; tmdbId: number; type: string }[]> {
-  return prisma.$queryRaw<{ id: number; tmdbId: number; type: string }[]>`
+  return db.query(
+    db.raw.sql`
     SELECT m.id, m.tmdb_id AS "tmdbId", m.type
     FROM library_media m
     LEFT JOIN LATERAL (
@@ -56,5 +55,12 @@ export async function findMediaNeedingLocalizedTitles(
        OR s.oldest < m.updated_at
     ORDER BY m.id
     LIMIT ${limit}
-  `;
+  `
+      .returnsRow({
+        id: "pg/int4@1",
+        tmdbId: "pg/int4@1",
+        type: "pg/text@1",
+      })
+      .build(),
+  );
 }

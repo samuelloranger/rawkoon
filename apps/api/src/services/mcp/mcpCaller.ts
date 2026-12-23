@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { MappedUser } from "@rawkoon/api/honoEnv";
 import { mapUser } from "@rawkoon/api/utils/mappers";
 
@@ -7,6 +7,6 @@ import { mapUser } from "@rawkoon/api/utils/mappers";
  * because routes must not import the DB client directly.
  */
 export async function findUserById(id: string): Promise<MappedUser | null> {
-  const row = await prisma.user.findUnique({ where: { id } });
+  const row = await db.orm.public.User.whereUnique({ id }).first();
   return row ? mapUser(row) : null;
 }

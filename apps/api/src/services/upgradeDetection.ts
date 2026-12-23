@@ -14,7 +14,7 @@ export type MediaFileRow = {
   videoCodec: string | null;
   hdrFormat: string | null;
   sizeBytes: bigint | null;
-  languageTags: string[];
+  languageTags: readonly string[];
   releaseGroup?: string | null;
 };
 

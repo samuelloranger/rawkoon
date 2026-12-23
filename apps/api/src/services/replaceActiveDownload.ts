@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
@@ -37,16 +37,14 @@ export async function cancelActiveMovieDownloads(
   mediaId: number,
   release?: { releaseTitle: string; downloadUrl: string },
 ): Promise<ReplacePrep> {
-  const rows = await prisma.downloadHistory.findMany({
-    where: { mediaId, episodeId: null, completedAt: null, failed: false },
-    select: {
-      id: true,
-      mediaId: true,
-      episodeId: true,
-      torrentHash: true,
-      releaseTitle: true,
-    },
-  });
+  const rows = await db.orm.public.DownloadHistory.where({
+    mediaId,
+    episodeId: null,
+    completedAt: null,
+    failed: false,
+  })
+    .select("id", "mediaId", "episodeId", "torrentHash", "releaseTitle")
+    .all();
 
   if (release) {
     const title = release.releaseTitle.trim().toLowerCase();
@@ -72,9 +70,11 @@ export async function cancelActiveMovieDownloads(
 
   const unclaim = async (ids: number[]): Promise<boolean> => {
     try {
-      await prisma.downloadHistory.updateMany({
-        where: { id: { in: ids } },
-        data: { failed: false, failReason: null },
+      await db.orm.public.DownloadHistory.where((r) =>
+        r.id.in(ids),
+      ).updateAndCount({
+        failed: false,
+        failReason: null,
       });
       return true;
     } catch (error) {
@@ -86,11 +86,12 @@ export async function cancelActiveMovieDownloads(
 
   const claimed: typeof rows = [];
   for (const row of rows) {
-    const claim = await prisma.downloadHistory.updateMany({
-      where: { id: row.id, completedAt: null, failed: false },
-      data: { failed: true, failReason: REPLACED_FAIL_REASON },
-    });
-    if (claim.count !== 1) {
+    const claimCount = await db.orm.public.DownloadHistory.where({
+      id: row.id,
+      completedAt: null,
+      failed: false,
+    }).updateAndCount({ failed: true, failReason: REPLACED_FAIL_REASON });
+    if (claimCount !== 1) {
       if (claimed.length > 0) await unclaim(claimed.map((r) => r.id));
       return refused("The download finished or changed while replacing it");
     }
@@ -102,9 +103,14 @@ export async function cancelActiveMovieDownloads(
   for (const row of claimed) {
     if (row.torrentHash && active) {
       const hash = row.torrentHash;
-      const sharedWithOthers = await prisma.downloadHistory.count({
-        where: { torrentHash: hash, id: { not: row.id }, failed: false },
-      });
+      const { n: sharedWithOthers } = await db.orm.public.DownloadHistory.where(
+        {
+          torrentHash: hash,
+          failed: false,
+        },
+      )
+        .where((r) => r.id.neq(row.id))
+        .aggregate((a) => ({ n: a.count() }));
       try {
         await active.adapter.remove(hash, sharedWithOthers === 0);
       } catch (error) {
@@ -139,9 +145,11 @@ export async function cancelActiveMovieDownloads(
   }
 
   // A stale "downloading" status with no active row would still block the grab.
-  await prisma.libraryMedia.updateMany({
-    where: { id: mediaId, status: "downloading" },
-    data: { status: await reopenedStatus({ mediaId, episodeId: null }) },
+  await db.orm.public.LibraryMedia.where({
+    id: mediaId,
+    status: "downloading",
+  }).updateAndCount({
+    status: await reopenedStatus({ mediaId, episodeId: null }),
   });
   emitLibraryUpdate(mediaId);
   return { status: "cancelled", cancelled: removed.length };

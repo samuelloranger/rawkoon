@@ -1,11 +1,11 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import type { Json } from "@rawkoon/api/db/types";
 
 const TTL_MS = 60_000;
 
 type IntegrationConfigRow = {
   enabled: boolean;
-  config: Prisma.JsonValue | null;
+  config: Json | null;
 };
 
 const cache = new Map<
@@ -25,7 +25,7 @@ export function invalidateIntegrationConfigCache(
 }
 
 /**
- * Short-lived in-memory cache (60s TTL) for `prisma.integration.findFirst({ where: { type } })`
+ * Short-lived in-memory cache (60s TTL) for `db.orm.public.Integration.where({ type }).first()`
  * with `{ enabled, config }`. Reduces duplicate DB hits across services and dashboard utils.
  */
 export async function getIntegrationConfigRecord(
@@ -37,10 +37,11 @@ export async function getIntegrationConfigRecord(
     return hit.row;
   }
 
-  const integration = await prisma.integration.findFirst({
-    where: { type: integrationType },
-    select: { enabled: true, config: true },
-  });
+  const integration = await db.orm.public.Integration.where({
+    type: integrationType,
+  })
+    .select("enabled", "config")
+    .first();
 
   const row: IntegrationConfigRow | null = integration
     ? { enabled: integration.enabled, config: integration.config ?? null }

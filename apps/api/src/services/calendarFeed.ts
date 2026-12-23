@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import {
   DEFAULT_TITLE_LANGUAGE,
   type TitleLanguage,
@@ -219,13 +220,9 @@ export function renderCalendar(
   return `${lines.map(foldLine).join("\r\n")}\r\n`;
 }
 
-const mediaSelect = {
-  id: true,
-  title: true,
-  overview: true,
-  overrides: true,
-  titles: { select: { language: true, title: true } },
-} as const;
+/** A @db.Date column reads as "YYYY-MM-DD"; the rows carry it as UTC midnight, as before. */
+const dateOf = (ymd: string | null): Date | null =>
+  ymd === null ? null : new Date(`${ymd}T00:00:00Z`);
 
 /** The whole monitored library from 30 days ago to 180 days ahead, as an .ics document. */
 export async function buildLibraryCalendar(
@@ -238,29 +235,37 @@ export async function buildLibraryCalendar(
   const to = new Date(today + (FUTURE_DAYS + 1) * DAY_MS - 1);
 
   const [episodes, movies] = await Promise.all([
-    prisma.libraryEpisode.findMany({
-      where: {
-        airDate: { gte: from, lte: to },
-        monitored: true,
-        media: { type: "show", monitored: true },
-      },
-      select: {
-        season: true,
-        episode: true,
-        title: true,
-        status: true,
-        airDate: true,
-        media: { select: mediaSelect },
-      },
-    }),
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        monitored: true,
-        digitalReleaseDate: { gte: from, lte: to },
-      },
-      select: { ...mediaSelect, status: true, digitalReleaseDate: true },
-    }),
+    db.orm.public.LibraryEpisode.where({ monitored: true })
+      .where((e) => e.airDate.gte(isoDate(from)))
+      .where((e) => e.airDate.lte(isoDate(to)))
+      .where((e) => e.media.some({ type: "show", monitored: true }))
+      .select("season", "episode", "title", "status", "airDate")
+      .include("media", (m) =>
+        m
+          .select("id", "title", "overview", "overrides")
+          .include("titles", (t) => t.select("language", "title")),
+      )
+      .all()
+      .then((rows) =>
+        rows.map((e) => ({
+          ...e,
+          airDate: dateOf(e.airDate),
+          media: requireRow(e.media),
+        })),
+      ),
+    db.orm.public.LibraryMedia.where({ type: "movie", monitored: true })
+      .where((m) => m.digitalReleaseDate.gte(from))
+      .where((m) => m.digitalReleaseDate.lte(to))
+      .select(
+        "id",
+        "title",
+        "overview",
+        "overrides",
+        "status",
+        "digitalReleaseDate",
+      )
+      .include("titles", (t) => t.select("language", "title"))
+      .all(),
   ]);
 
   return renderCalendar(

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 // ---------------------------------------------------------------------------
 // Seams: apiKeyApi (verify), prisma (owner row), Valkey (confirm + rate
@@ -51,13 +52,8 @@ mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => findUniqueRow,
-    },
-  },
-}));
+const { db } = fakeDb({ User: { first: async () => findUniqueRow } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const store = new Map<string, string>();
 const counters = new Map<string, number>();

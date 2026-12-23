@@ -1,4 +1,5 @@
 import { describe, it, expect, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 import type { QualityProfileScoreInput } from "@rawkoon/api/utils/medias/releaseScorer";
 
 const file = (episodeId: number, resolution: number) => ({
@@ -12,16 +13,17 @@ const file = (episodeId: number, resolution: number) => ({
   releaseGroup: null,
 });
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: {
-      findMany: async () => [{ id: 1 }, { id: 2 }, { id: 3 }],
-    },
-    mediaFile: {
-      findMany: async () => [file(1, 720), file(2, 1080), file(3, 2160)],
-    },
-  },
+const episodes = [1, 2, 3].map((id) => ({
+  id,
+  mediaId: 9,
+  status: "downloaded",
 }));
+const files = [file(1, 720), file(2, 1080), file(3, 2160)];
+const { db } = fakeDb({
+  LibraryEpisode: { all: (q: FakeQuery) => episodes.filter(q.matches) },
+  MediaFile: { all: (q: FakeQuery) => files.filter(q.matches) },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { downloadedEpisodesFailingProfile } = await import(
   "@rawkoon/api/services/upgradeTargets"

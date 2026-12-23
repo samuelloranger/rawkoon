@@ -1,5 +1,8 @@
-import { prisma } from "@rawkoon/api/db";
+import type { Condition, ModelAccessor } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
 import { parseReleaseSeasonSpan } from "@rawkoon/shared/utils/releaseStructure";
+import type { Contract } from "../db/contract/contract.d.ts";
 
 export const SHOW_GRAB_ACTIVE_PREFIX =
   "A complete-series download is already active";
@@ -13,10 +16,9 @@ export type SeasonCover = (season: number) => boolean;
 /** Without post-processing nothing ever reports an import, so a completed row is done at once. */
 async function importWindowMs(): Promise<number> {
   try {
-    const row = await prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-      select: { postProcessingEnabled: true },
-    });
+    const row = await db.orm.public.MediaSettings.whereUnique({ id: 1 })
+      .select("postProcessingEnabled")
+      .first();
     return row?.postProcessingEnabled === false ? 0 : IMPORT_WINDOW_MS;
   } catch {
     return IMPORT_WINDOW_MS;
@@ -49,6 +51,32 @@ export async function inFlightGrabWhere() {
   };
 }
 
+type InFlightFilter = (
+  r: ModelAccessor<Contract, "DownloadHistory", "public">,
+) => Condition<Contract>;
+
+/** `inFlightGrabWhere` as a Prisma 8 `where()` filter. */
+export async function inFlightGrabFilter(): Promise<InFlightFilter> {
+  const windowMs = await importWindowMs();
+  return (r) =>
+    and(
+      r.failed.eq(false),
+      or(
+        r.completedAt.isNull(),
+        ...(windowMs > 0
+          ? [
+              and(
+                r.completedAt.gte(new Date(Date.now() - windowMs)),
+                r.postProcessDestinationPath.isNull(),
+                r.postProcessSkipReason.isNull(),
+                r.postProcessError.isNull(),
+              ),
+            ]
+          : []),
+      ),
+    );
+}
+
 /** A ranged pack ("S01-S03") carries only its seasons; a complete-series label carries them all. */
 function coverOf(releaseTitles: string[]): SeasonCover {
   const spans = releaseTitles.map((t) => parseReleaseSeasonSpan(t));
@@ -61,15 +89,12 @@ export async function activeShowGrabCovers(
   mediaIds: number[],
 ): Promise<Map<number, SeasonCover>> {
   if (mediaIds.length === 0) return new Map();
-  const rows = await prisma.downloadHistory.findMany({
-    where: {
-      ...(await inFlightGrabWhere()),
-      episodeId: null,
-      season: null,
-      mediaId: { in: mediaIds },
-    },
-    select: { mediaId: true, releaseTitle: true },
-  });
+  const inFlight = await inFlightGrabFilter();
+  const rows = await db.orm.public.DownloadHistory.where(inFlight)
+    .where({ episodeId: null, season: null })
+    .where((r) => r.mediaId.in(mediaIds))
+    .select("mediaId", "releaseTitle")
+    .all();
   const titles = new Map<number, string[]>();
   for (const r of rows) {
     if (r.mediaId == null) continue;

@@ -5,7 +5,7 @@ import {
   MIN_RELEASE_CHECK_INTERVAL_MINUTES,
   validateReleaseCheckCron,
 } from "@rawkoon/shared/utils";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { SCHEDULED_JOB_NAMES } from "@rawkoon/api/services/queueService";
 import { scheduledTasksQueue } from "@rawkoon/api/services/queueService";
 
@@ -43,10 +43,9 @@ export function parseReleaseCheckCron(raw: string): ParsedReleaseCheckCron {
 }
 
 async function readStoredCron(): Promise<string | undefined> {
-  const row = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { releaseCheckCron: true },
-  });
+  const row = await db.orm.public.MediaSettings.whereUnique({ id: 1 })
+    .select("releaseCheckCron")
+    .first();
   return row?.releaseCheckCron;
 }
 

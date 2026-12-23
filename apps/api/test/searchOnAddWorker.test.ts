@@ -1,5 +1,6 @@
 import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
 const realSearch = {
@@ -81,6 +82,54 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => refreshedDate,
 }));
+// Prisma 8 handlers for the reads and the outcome write the search path makes.
+const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const cutoff = () => ymd(realSearchOnAddService.airedEpisodeCutoff());
+const fileCount = (row: { _count?: unknown }) =>
+  (row._count as { files: number }).files;
+const { db } = fakeDb({
+  DownloadHistory: {
+    all: () =>
+      activeShowGrab ? [{ mediaId: 1, releaseTitle: activeTitle }] : [],
+  },
+  LibraryMedia: {
+    first: () => media && { ...media, files: fileCount(media) },
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      // The stored search outcome is the one write a search-on-add may make.
+      if ("lastSearchAt" in data) outcomes.push(data);
+      else writes.push({ where: q.eq, data });
+      return { id: 7 };
+    },
+  },
+  LibraryEpisode: {
+    all: (q: FakeQuery) => {
+      // The season filter is applied here; `q.matches` cannot evaluate the file relation.
+      const wanted = q.eq.season;
+      const seasons = episodes.filter((e) =>
+        wanted === undefined ? e.season > 0 : e.season === wanted,
+      );
+      // The worker and the series check read each episode with its air date and file count.
+      if (q.include.includes("files"))
+        return seasons.map((e) => ({
+          ...e,
+          airDate: ymd(e.airDate),
+          files: e._count.files,
+        }));
+      // Aired, wanted, file-less episodes: only the season is read.
+      return seasons
+        .filter(
+          (e) =>
+            e.status === "wanted" &&
+            ymd(e.airDate) !== null &&
+            (ymd(e.airDate) ?? "") <= (cutoff() ?? "") &&
+            e._count.files === 0,
+        )
+        .map((e) => ({ season: e.season }));
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: {
@@ -110,30 +159,6 @@ mock.module("@rawkoon/api/db", () => ({
     },
   },
 }));
-
-// The worker's own reads go through the Prisma 8 client, which answers with the row shape the DB returns:
-// the file count as a number and airDate as "YYYY-MM-DD". The fixtures keep their Prisma 7 shape.
-const fileCount = (row: { _count?: unknown }) =>
-  (row._count as { files: number }).files;
-const { db } = fakeDb({
-  LibraryMedia: {
-    first: () =>
-      media && { ...media, files: fileCount(media as { _count?: unknown }) },
-  },
-  LibraryEpisode: {
-    all: (q: FakeQuery) =>
-      episodes
-        .filter((e) =>
-          q.matches({ mediaId: media?.id, monitored: true, season: e.season }),
-        )
-        .map((e) => ({
-          ...e,
-          airDate: e.airDate ? e.airDate.toISOString().slice(0, 10) : null,
-          files: e._count.files,
-        })),
-  },
-});
-mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { searchOnAdd } = await import("@rawkoon/api/workers/searchOnAdd");
 

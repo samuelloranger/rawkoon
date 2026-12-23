@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
-const updateMedia = mock(async (_args: unknown) => ({}));
+const updateMedia = mock(
+  async (_q: FakeQuery, _data: Record<string, unknown>) => ({ id: 7 }),
+);
+const { db } = fakeDb({
+  LibraryMedia: { updateFirst: (data, q) => updateMedia(q, data) },
+});
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { update: updateMedia } },
-}));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { libraryEventBus } = await import("@rawkoon/api/services/libraryEvents");
 const { notReleasedResult, publishSearchResult, searchResultFrom } =
@@ -135,24 +139,25 @@ describe("publishSearchResult", () => {
     });
     libraryEventBus.off("search-result", listener);
 
-    const args = updateMedia.mock.calls[0]?.[0] as {
-      where: { id: number };
-      data: Record<string, unknown>;
-    };
-    expect(args.where.id).toBe(7);
-    expect(args.data.lastSearchOutcome).toBe("no_match");
-    expect(args.data.lastSearchReason).toBe("No matching releases found");
-    expect(args.data.lastSearchAt).toBeInstanceOf(Date);
+    const [q, data] = updateMedia.mock.calls[0] as [
+      FakeQuery,
+      Record<string, unknown>,
+    ];
+    expect(q.eq.id).toBe(7);
+    expect(data.lastSearchOutcome).toBe("no_match");
+    expect(data.lastSearchReason).toBe("No matching releases found");
+    expect(data.lastSearchAt).toBeInstanceOf(Date);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ media_id: 7, outcome: "no_match" });
   });
 
   it("clears the stored reason on a grab and skips storage when asked", async () => {
     await publishSearchResult({ media_id: 7, outcome: "grabbed" });
-    const args = updateMedia.mock.calls[0]?.[0] as {
-      data: Record<string, unknown>;
-    };
-    expect(args.data.lastSearchReason).toBeNull();
+    const [, data] = updateMedia.mock.calls[0] as [
+      FakeQuery,
+      Record<string, unknown>,
+    ];
+    expect(data.lastSearchReason).toBeNull();
 
     updateMedia.mockClear();
     await publishSearchResult(

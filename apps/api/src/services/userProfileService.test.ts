@@ -1,8 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import type { User } from "@prisma/client";
 import { mapUser } from "@rawkoon/api/utils/mappers";
+import type { Models, Scalars } from "@rawkoon/api/db/types";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/client")) };
 const realImage = { ...(await import("@rawkoon/api/services/imageService")) };
 
 const deleted: string[] = [];
@@ -28,21 +29,22 @@ const baseProfileUser = {
   navPosition: null,
 };
 let profileUser: Record<string, unknown> = { ...baseProfileUser };
-const asUser = (u: Record<string, unknown>) => u as unknown as User;
+const asUser = (u: Record<string, unknown>) =>
+  u as unknown as Scalars<Models.public_User>;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findFirst: async () => ({ avatarUrl: "/api/avatars/old.webp" }),
-      findUnique: async () => profileUser,
-      update: async (a: { data: Record<string, unknown> }) => {
-        events.push("db");
-        updates.push(a);
-        return { ...profileUser, ...a.data };
-      },
+const { db } = fakeDb({
+  User: {
+    // The avatar lookup selects only avatarUrl; the profile lookup reads the whole row.
+    first: (q: FakeQuery) =>
+      q.select ? { avatarUrl: "/api/avatars/old.webp" } : profileUser,
+    updateFirst: async (data: Record<string, unknown>) => {
+      events.push("db");
+      updates.push({ data });
+      return { ...profileUser, ...data };
     },
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/services/imageService", () => ({
   ...realImage,
   saveImageAndCreateThumbnail: async () => {
@@ -63,7 +65,7 @@ const { updateUserAvatarFromUpload, updateUserProfileFields } = await import(
 );
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
+  mock.module("@rawkoon/api/db/client", () => realDb);
   mock.module("@rawkoon/api/services/imageService", () => realImage);
 });
 

@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import {
   getLibraryTmdbApiKey,
@@ -15,7 +16,9 @@ export async function refreshLibraryMovieDigitalDate(
   const key = await getLibraryTmdbApiKey();
   if (!key) return null;
 
-  const m = await prisma.libraryMedia.findUnique({ where: { id: mediaId } });
+  const m = await db.orm.public.LibraryMedia.whereUnique({
+    id: mediaId,
+  }).first();
   if (!m || m.type !== "movie") return null;
   const region = await getGlobalTmdbRegion();
 
@@ -29,10 +32,12 @@ export async function refreshLibraryMovieDigitalDate(
   });
 
   const picked = pickDigitalRelease(releaseDatesData.results, region);
-  await prisma.libraryMedia.update({
-    where: { id: mediaId },
-    data: { digitalReleaseDate: picked, digitalReleaseCheckedAt: new Date() },
-  });
+  requireRow(
+    await db.orm.public.LibraryMedia.whereUnique({ id: mediaId }).updateFirst({
+      digitalReleaseDate: picked,
+      digitalReleaseCheckedAt: new Date(),
+    }),
+  );
   return picked;
 }
 
@@ -41,9 +46,9 @@ export async function syncLibraryShowEpisodes(mediaId: number): Promise<void> {
   const key = await getLibraryTmdbApiKey();
   if (!key) return;
 
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-  });
+  const media = await db.orm.public.LibraryMedia.whereUnique({
+    id: mediaId,
+  }).first();
   if (!media || media.type !== "show") return;
 
   const details = await tmdbApiFetch<{ status: string | null }>(
@@ -58,9 +63,14 @@ export async function syncLibraryShowEpisodes(mediaId: number): Promise<void> {
   // show latches there forever. Heal it once no show-level grab is in flight.
   const isStaleGrabLatch =
     (media.status === "downloading" || media.status === "upgrading") &&
-    (await prisma.downloadHistory.count({
-      where: { mediaId, episodeId: null, failed: false, completedAt: null },
-    })) === 0;
+    (
+      await db.orm.public.DownloadHistory.where({
+        mediaId,
+        episodeId: null,
+        failed: false,
+        completedAt: null,
+      }).aggregate((a) => ({ n: a.count() }))
+    ).n === 0;
 
   // A downloaded show keeps its status; its airing state follows tmdbStatus.
   const nextStatus = isStaleGrabLatch
@@ -70,18 +80,21 @@ export async function syncLibraryShowEpisodes(mediaId: number): Promise<void> {
       : "wanted"
     : null;
 
-  await prisma.libraryMedia.update({
-    where: { id: mediaId },
-    data: {
+  requireRow(
+    await db.orm.public.LibraryMedia.whereUnique({ id: mediaId }).updateFirst({
       tmdbStatus: newTmdbStatus,
       ...(nextStatus ? { status: nextStatus } : {}),
-    },
-  });
-  await prisma.$executeRaw`
+    }),
+  );
+  await db.execute(
+    db.raw.sql`
     UPDATE "library_media"
     SET "tmdb_status_refreshed_at" = NOW()
     WHERE "id" = ${mediaId}
-  `;
+  `
+      .affectedCount()
+      .build(),
+  );
 
   await upsertLibraryShowEpisodesFromTmdb({
     mediaId: media.id,

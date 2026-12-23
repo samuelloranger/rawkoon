@@ -129,6 +129,41 @@ mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 // Admin notification targets read users through the Prisma 8 client.
 // The request list and title lookup read through the Prisma 8 client too; the join supplies requestedBy.
 const { db: userDb } = fakeDb({
+  // Request deletes and reads on the Prisma 8 client; the rows are shared with the stub above.
+  MediaRequest: {
+    all: (q: FakeQuery) => {
+      lastFindManyWhere = q.eq;
+      return requestRows.filter(q.matches).map((r) => ({
+        ...r,
+        requestedBy: r.requestedBy ?? { id: r.requestedById, name: null },
+      }));
+    },
+    first: (q: FakeQuery) => requestRows.find((r) => q.matches(r)) ?? null,
+    create: (data: Record<string, unknown>) => {
+      const row = {
+        id: nextRequestId++,
+        ...data,
+        qualityProfileId: null,
+        libraryMediaId: null,
+        denyReason: null,
+        createdAt: EPOCH,
+        decidedAt: null,
+      };
+      requestRows.push(row as (typeof requestRows)[number]);
+      return row;
+    },
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      const row = requestRows.find((r) => q.matches(r));
+      if (!row) return null;
+      Object.assign(row, data);
+      return row;
+    },
+    deleteAll: (q: FakeQuery) => {
+      const hit = requestRows.filter((r) => q.matches(r));
+      requestRows = requestRows.filter((r) => !hit.includes(r));
+      return hit;
+    },
+  },
   User: {
     all: (q: FakeQuery) =>
       injectedDbUser?.isAdmin
@@ -141,19 +176,6 @@ const { db: userDb } = fakeDb({
             },
           ].filter(q.matches)
         : [],
-  },
-  MediaRequest: {
-    all: (q: FakeQuery) => {
-      lastFindManyWhere = q.eq;
-      return requestRows.filter(q.matches).map((r) => ({
-        ...r,
-        requestedBy: r.requestedBy ?? { id: r.requestedById, name: null },
-      }));
-    },
-    first: (q: FakeQuery) =>
-      requestRows.find(
-        (r) => r.tmdbId === q.eq.tmdbId && r.type === q.eq.type,
-      ) ?? null,
   },
   LibraryMedia: {
     first: (q: FakeQuery) =>

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 const dir = mkdtempSync(join(tmpdir(), "grab-existing-"));
@@ -18,6 +19,12 @@ const mediaFileFindMany = mock(async (..._: unknown[]) => files);
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+// The show-level grab check reads on the Prisma 8 client; nothing is in flight here.
+const { db } = fakeDb({
+  DownloadHistory: { all: () => [] },
+  MediaSettings: { first: async () => null },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {

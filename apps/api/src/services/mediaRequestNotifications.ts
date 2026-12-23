@@ -1,5 +1,5 @@
 import { APP_PATHS } from "@rawkoon/shared/constants";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { allAiredEpisodesDownloaded } from "@rawkoon/api/services/library/showAvailability";
 import { createAndQueueNotification } from "@rawkoon/api/workers/notificationService";
 import { notifyAdmins } from "@rawkoon/api/services/notification/notifyAdmins";
@@ -65,15 +65,17 @@ export async function notifyAdminsRequestPending(
 export async function notifyRequestAvailable(
   libraryMediaId: number,
 ): Promise<void> {
-  const req = await prisma.mediaRequest.findFirst({
-    where: { libraryMediaId, status: "approved" },
-  });
+  const req = await db.orm.public.MediaRequest.where({
+    libraryMediaId,
+    status: "approved",
+  }).first();
   if (!req) return;
 
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: libraryMediaId },
-    select: { status: true, type: true },
-  });
+  const media = await db.orm.public.LibraryMedia.whereUnique({
+    id: libraryMediaId,
+  })
+    .select("status", "type")
+    .first();
   if (!media) return;
   const complete =
     media.type === "show"
@@ -120,15 +122,18 @@ export async function notifyBookRequestAvailable(
   // which must complete and leave the edition marked downloaded regardless
   // of whether the request-notify side effect succeeds.
   try {
-    const req = await prisma.mediaRequest.findFirst({
-      where: { libraryBookId, status: "approved" },
-    });
+    const req = await db.orm.public.MediaRequest.where({
+      libraryBookId,
+      status: "approved",
+    }).first();
     if (!req) return;
 
-    const downloadedEdition = await prisma.bookEdition.findFirst({
-      where: { bookId: libraryBookId, status: "downloaded" },
-      select: { id: true },
-    });
+    const downloadedEdition = await db.orm.public.BookEdition.where({
+      bookId: libraryBookId,
+      status: "downloaded",
+    })
+      .select("id")
+      .first();
     if (!downloadedEdition) return;
 
     await finalizeRequestAvailable(req, {
@@ -155,11 +160,11 @@ async function finalizeRequestAvailable(
   opts: { libraryMediaId: number | null; urlLibraryMediaId: number | null },
 ): Promise<void> {
   // Claim the flip first so concurrent re-checks notify only once.
-  const claimed = await prisma.mediaRequest.updateMany({
-    where: { id: req.id, status: "approved" },
-    data: { status: "available" },
-  });
-  if (claimed.count === 0) return;
+  const claimed = await db.orm.public.MediaRequest.where({
+    id: req.id,
+    status: "approved",
+  }).updateAndCount({ status: "available" });
+  if (claimed === 0) return;
 
   const requester = await getNotificationTarget(req.requestedById);
   const locale = requester?.locale ?? null;
@@ -178,5 +183,27 @@ async function finalizeRequestAvailable(
     { requestId: req.id, libraryMediaId: opts.libraryMediaId },
     req.posterUrl ?? undefined,
     { preferenceKey: "request_available" },
+  );
+}
+
+/** The "your request was approved" notification to the requester. */
+export async function notifyRequestApproved(
+  requestedById: string,
+  req: { title: string; year: number | null; posterUrl: string | null },
+  id: number,
+): Promise<void> {
+  const requester = await getNotificationTarget(requestedById);
+  const locale = requester?.locale ?? null;
+  const label = requestTitleLabel(req.title, req.year);
+
+  await createAndQueueNotification(
+    requestedById,
+    notificationCopy(locale, "requestApprovedTitle"),
+    notificationCopy(locale, "requestDecidedBodyApproved", { title: label }),
+    "request_decided",
+    APP_PATHS.activityRequests,
+    { requestId: id },
+    req.posterUrl ?? undefined,
+    { preferenceKey: "request_decided" },
   );
 }

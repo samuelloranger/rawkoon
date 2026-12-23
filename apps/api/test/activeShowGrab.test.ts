@@ -1,47 +1,67 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/client")) };
 let rows: Array<{ mediaId: number | null; releaseTitle: string }> = [];
-let lastWhere: Record<string, unknown> = {};
+let lastQuery: FakeQuery = {} as FakeQuery;
 let postProcessing = true;
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: {
-      findUnique: async () => ({ postProcessingEnabled: postProcessing }),
-    },
-    downloadHistory: {
-      findMany: async (a: { where: Record<string, unknown> }) => {
-        lastWhere = a.where;
-        return rows;
-      },
+const { db } = fakeDb({
+  MediaSettings: {
+    first: () => ({ postProcessingEnabled: postProcessing }),
+  },
+  DownloadHistory: {
+    all: (q: FakeQuery) => {
+      lastQuery = q;
+      return rows;
     },
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+const hour = 60 * 60 * 1000;
+// Download rows as the in-flight filter sees them.
+const grabRow = (over: Record<string, unknown>) => ({
+  mediaId: 1,
+  episodeId: null,
+  season: null,
+  failed: false,
+  completedAt: null,
+  postProcessDestinationPath: null,
+  postProcessSkipReason: null,
+  postProcessError: null,
+  ...over,
+});
 const { activeShowGrabCover } = await import(
   "@rawkoon/api/services/activeShowGrab"
 );
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
+  mock.module("@rawkoon/api/db/client", () => realDb);
 });
 
 describe("activeShowGrabCover", () => {
   it("keeps a completed row in force until its import reports", async () => {
     rows = [];
     await activeShowGrabCover(1);
-    const clauses = lastWhere.OR as Array<Record<string, unknown>>;
-    expect(lastWhere).toMatchObject({
-      episodeId: null,
-      season: null,
-      failed: false,
-    });
-    expect(clauses[0]).toEqual({ completedAt: null });
-    // Completed, but no destination, skip reason or error yet: still importing.
-    expect(clauses[1]).toMatchObject({
-      postProcessDestinationPath: null,
-      postProcessSkipReason: null,
-      postProcessError: null,
-    });
-    expect(clauses[1]?.completedAt).toHaveProperty("gte");
+    expect(lastQuery.eq).toMatchObject({ episodeId: null, season: null });
+    // Still queued, or completed within the import window with no outcome yet: in force.
+    expect(lastQuery.matches(grabRow({}))).toBe(true);
+    expect(
+      lastQuery.matches(grabRow({ completedAt: new Date(Date.now() - hour) })),
+    ).toBe(true);
+    // Completed outside the window, a failed row, or an imported one: not in force.
+    expect(
+      lastQuery.matches(
+        grabRow({ completedAt: new Date(Date.now() - 7 * hour) }),
+      ),
+    ).toBe(false);
+    expect(lastQuery.matches(grabRow({ failed: true }))).toBe(false);
+    expect(
+      lastQuery.matches(
+        grabRow({
+          completedAt: new Date(),
+          postProcessDestinationPath: "/library/x",
+        }),
+      ),
+    ).toBe(false);
   });
 
   it("is null without a row, whole-show for a label, ranged for a span", async () => {
@@ -60,7 +80,8 @@ describe("activeShowGrabCover", () => {
     postProcessing = false;
     rows = [];
     await activeShowGrabCover(1);
-    expect(lastWhere.OR).toEqual([{ completedAt: null }]);
+    expect(lastQuery.matches(grabRow({}))).toBe(true);
+    expect(lastQuery.matches(grabRow({ completedAt: new Date() }))).toBe(false);
     postProcessing = true;
   });
 });

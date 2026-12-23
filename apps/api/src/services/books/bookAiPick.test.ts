@@ -9,6 +9,7 @@ const { db } = fakeDb({
   GrabBlocklist: {
     all: () => blocklisted.map((releaseTitle) => ({ releaseTitle })),
   },
+  Integration: { first: async () => integration },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
