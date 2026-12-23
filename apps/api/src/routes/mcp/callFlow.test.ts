@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 // Same seams as index.test.ts (apiKeyApi, prisma owner row, Valkey, and the
 // inner dispatcher); this file exercises the tools/call pipeline end to end.
@@ -44,6 +45,9 @@ mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
     verifyApiKey: async () => verifyResult,
   },
 }));
+
+const { db } = fakeDb({ User: { first: async () => ownerRow } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {

@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
 const updateMedia = mock(async (_args: unknown) => ({}));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { update: updateMedia } },
-}));
+const { db } = fakeDb({
+  LibraryMedia: {
+    updateFirst: (data: unknown, q: FakeQuery) => {
+      updateMedia({ where: q.eq, data });
+      return { id: 7 };
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 type Outcome = Record<string, unknown>;
 const fallback = mock(

@@ -23,6 +23,8 @@ const { db } = fakeDb({
       return user;
     },
   },
+  LibraryEpisode: { all: () => [] },
+  LibraryMedia: { all: () => movieFindMany() },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 const movieFindMany = mock(async () => [
