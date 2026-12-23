@@ -4,14 +4,15 @@ import { fakeDb } from "../../../test/mocks/prisma8";
 const createCall = mock(async (_data: Record<string, unknown>) => ({}));
 let integration: { enabled: boolean; config: unknown } | null = null;
 let blocklisted: string[] = [];
-const { db } = fakeDb({ AiCall: { create: createCall } });
+const { db } = fakeDb({
+  AiCall: { create: createCall },
+  GrabBlocklist: {
+    all: () => blocklisted.map((releaseTitle) => ({ releaseTitle })),
+  },
+});
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    grabBlocklist: {
-      findMany: async () =>
-        blocklisted.map((releaseTitle) => ({ releaseTitle })),
-    },
     integration: { findFirst: async () => integration },
   },
 }));

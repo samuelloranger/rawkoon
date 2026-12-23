@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   loadEnabledAiProviderConfig,
   pickBookReleaseWithAi,
@@ -100,10 +100,11 @@ export async function pickBookCandidate<T>(
 
 async function blocklistedTitles(titles: string[]): Promise<Set<string>> {
   try {
-    const rows = await prisma.grabBlocklist.findMany({
-      where: { releaseTitle: { in: titles } },
-      select: { releaseTitle: true },
-    });
+    const rows = await db.orm.public.GrabBlocklist.where((g) =>
+      g.releaseTitle.in(titles),
+    )
+      .select("releaseTitle")
+      .all();
     return new Set(rows.map((r) => r.releaseTitle));
   } catch (e) {
     // grabBookRelease re-checks the title, so a failed lookup only risks a refused grab.
