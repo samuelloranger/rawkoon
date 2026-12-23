@@ -1,5 +1,5 @@
-import { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { param } from "@prisma/orm-postgres/runtime";
+import { db } from "@rawkoon/api/db/client";
 import type {
   AiCallEntry,
   AiCallsResponse,
@@ -83,21 +83,76 @@ const EMPTY_ROW: MetricsRow = {
 };
 
 // float8 casts keep Postgres bigint/numeric out of JSON as BigInt or strings.
-export const METRIC_COLUMNS = Prisma.sql`
-  (count(*) FILTER (WHERE status <> 'budget_skipped'))::float8 AS calls,
-  (count(*) FILTER (WHERE status = 'ok'))::float8 AS ok,
-  (count(*) FILTER (WHERE status = 'invalid_pick'))::float8 AS invalid_pick,
-  (count(*) FILTER (WHERE status = 'rate_limited'))::float8 AS rate_limited,
-  (count(*) FILTER (WHERE status = 'error'))::float8 AS error,
-  (count(*) FILTER (WHERE status = 'budget_skipped'))::float8 AS budget_skipped,
-  (count(*) FILTER (WHERE agreed_with_classic IS NOT NULL))::float8 AS agreement_checked,
-  (count(*) FILTER (WHERE agreed_with_classic))::float8 AS agreed,
-  coalesce(sum(input_tokens), 0)::float8 AS input_tokens,
-  coalesce(sum(output_tokens), 0)::float8 AS output_tokens,
-  coalesce(sum(total_tokens), 0)::float8 AS total_tokens,
-  (avg(duration_ms) FILTER (WHERE status <> 'budget_skipped'))::float8 AS avg_duration_ms,
-  (percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE status <> 'budget_skipped'))::float8 AS p50_duration_ms,
-  (percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE status <> 'budget_skipped'))::float8 AS p95_duration_ms`;
+const metric = {
+  calls: db.raw
+    .sql`(count(*) FILTER (WHERE status <> 'budget_skipped'))::float8`.returns(
+    "pg/float8@1",
+  ),
+  ok: db.raw.sql`(count(*) FILTER (WHERE status = 'ok'))::float8`.returns(
+    "pg/float8@1",
+  ),
+  invalid_pick: db.raw
+    .sql`(count(*) FILTER (WHERE status = 'invalid_pick'))::float8`.returns(
+    "pg/float8@1",
+  ),
+  rate_limited: db.raw
+    .sql`(count(*) FILTER (WHERE status = 'rate_limited'))::float8`.returns(
+    "pg/float8@1",
+  ),
+  error: db.raw.sql`(count(*) FILTER (WHERE status = 'error'))::float8`.returns(
+    "pg/float8@1",
+  ),
+  budget_skipped: db.raw
+    .sql`(count(*) FILTER (WHERE status = 'budget_skipped'))::float8`.returns(
+    "pg/float8@1",
+  ),
+  agreement_checked: db.raw
+    .sql`(count(*) FILTER (WHERE agreed_with_classic IS NOT NULL))::float8`.returns(
+    "pg/float8@1",
+  ),
+  agreed: db.raw
+    .sql`(count(*) FILTER (WHERE agreed_with_classic))::float8`.returns(
+    "pg/float8@1",
+  ),
+  input_tokens: db.raw.sql`coalesce(sum(input_tokens), 0)::float8`.returns(
+    "pg/float8@1",
+  ),
+  output_tokens: db.raw.sql`coalesce(sum(output_tokens), 0)::float8`.returns(
+    "pg/float8@1",
+  ),
+  total_tokens: db.raw.sql`coalesce(sum(total_tokens), 0)::float8`.returns(
+    "pg/float8@1",
+  ),
+  avg_duration_ms: db.raw
+    .sql`(avg(duration_ms) FILTER (WHERE status <> 'budget_skipped'))::float8`.returns(
+    { codecId: "pg/float8@1", nullable: true },
+  ),
+  p50_duration_ms: db.raw
+    .sql`(percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE status <> 'budget_skipped'))::float8`.returns(
+    { codecId: "pg/float8@1", nullable: true },
+  ),
+  p95_duration_ms: db.raw
+    .sql`(percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE status <> 'budget_skipped'))::float8`.returns(
+    { codecId: "pg/float8@1", nullable: true },
+  ),
+};
+
+const metricRow = {
+  calls: "pg/float8@1",
+  ok: "pg/float8@1",
+  invalid_pick: "pg/float8@1",
+  rate_limited: "pg/float8@1",
+  error: "pg/float8@1",
+  budget_skipped: "pg/float8@1",
+  agreement_checked: "pg/float8@1",
+  agreed: "pg/float8@1",
+  input_tokens: "pg/float8@1",
+  output_tokens: "pg/float8@1",
+  total_tokens: "pg/float8@1",
+  avg_duration_ms: { codecId: "pg/float8@1", nullable: true },
+  p50_duration_ms: { codecId: "pg/float8@1", nullable: true },
+  p95_duration_ms: { codecId: "pg/float8@1", nullable: true },
+} as const;
 
 function zeroFilledDays(
   days: number,
@@ -172,31 +227,41 @@ export async function getAiStats(
   );
   const since = new Date(startOfToday - (days - 1) * DAY_MS);
 
+  const sinceParam = param(since, { codecId: "pg/timestamp-date@1" });
   const [totals, byFeature, byModel, byTrigger, daily, grabs] =
     await Promise.all([
-      prisma.$queryRaw<MetricsRow[]>`
-      SELECT ${METRIC_COLUMNS} FROM ai_calls WHERE created_at >= ${since}`,
-      prisma.$queryRaw<Array<MetricsRow & { feature: string }>>`
-      SELECT feature, ${METRIC_COLUMNS} FROM ai_calls
-      WHERE created_at >= ${since} GROUP BY feature ORDER BY calls DESC`,
-      prisma.$queryRaw<Array<MetricsRow & { model: string }>>`
-      SELECT model, ${METRIC_COLUMNS} FROM ai_calls
-      WHERE created_at >= ${since} GROUP BY model ORDER BY calls DESC`,
-      prisma.$queryRaw<Array<MetricsRow & { trigger: string | null }>>`
-      SELECT trigger, ${METRIC_COLUMNS} FROM ai_calls
-      WHERE created_at >= ${since} GROUP BY trigger ORDER BY calls DESC`,
-      prisma.$queryRaw<
-        Array<{
-          day: string;
-          calls: number;
-          errors: number;
-          rate_limited: number;
-          budget_skipped: number;
-          input_tokens: number;
-          output_tokens: number;
-          total_tokens: number;
-        }>
-      >`
+      db.query(
+        db.raw.sql`
+      SELECT ${metric.calls} AS calls, ${metric.ok} AS ok, ${metric.invalid_pick} AS invalid_pick, ${metric.rate_limited} AS rate_limited, ${metric.error} AS error, ${metric.budget_skipped} AS budget_skipped, ${metric.agreement_checked} AS agreement_checked, ${metric.agreed} AS agreed, ${metric.input_tokens} AS input_tokens, ${metric.output_tokens} AS output_tokens, ${metric.total_tokens} AS total_tokens, ${metric.avg_duration_ms} AS avg_duration_ms, ${metric.p50_duration_ms} AS p50_duration_ms, ${metric.p95_duration_ms} AS p95_duration_ms FROM ai_calls WHERE created_at >= ${sinceParam}`
+          .returnsRow(metricRow)
+          .build(),
+      ),
+      db.query(
+        db.raw.sql`
+      SELECT feature, ${metric.calls} AS calls, ${metric.ok} AS ok, ${metric.invalid_pick} AS invalid_pick, ${metric.rate_limited} AS rate_limited, ${metric.error} AS error, ${metric.budget_skipped} AS budget_skipped, ${metric.agreement_checked} AS agreement_checked, ${metric.agreed} AS agreed, ${metric.input_tokens} AS input_tokens, ${metric.output_tokens} AS output_tokens, ${metric.total_tokens} AS total_tokens, ${metric.avg_duration_ms} AS avg_duration_ms, ${metric.p50_duration_ms} AS p50_duration_ms, ${metric.p95_duration_ms} AS p95_duration_ms FROM ai_calls
+      WHERE created_at >= ${sinceParam} GROUP BY feature ORDER BY calls DESC`
+          .returnsRow({ feature: "pg/text@1", ...metricRow })
+          .build(),
+      ),
+      db.query(
+        db.raw.sql`
+      SELECT model, ${metric.calls} AS calls, ${metric.ok} AS ok, ${metric.invalid_pick} AS invalid_pick, ${metric.rate_limited} AS rate_limited, ${metric.error} AS error, ${metric.budget_skipped} AS budget_skipped, ${metric.agreement_checked} AS agreement_checked, ${metric.agreed} AS agreed, ${metric.input_tokens} AS input_tokens, ${metric.output_tokens} AS output_tokens, ${metric.total_tokens} AS total_tokens, ${metric.avg_duration_ms} AS avg_duration_ms, ${metric.p50_duration_ms} AS p50_duration_ms, ${metric.p95_duration_ms} AS p95_duration_ms FROM ai_calls
+      WHERE created_at >= ${sinceParam} GROUP BY model ORDER BY calls DESC`
+          .returnsRow({ model: "pg/text@1", ...metricRow })
+          .build(),
+      ),
+      db.query(
+        db.raw.sql`
+      SELECT trigger, ${metric.calls} AS calls, ${metric.ok} AS ok, ${metric.invalid_pick} AS invalid_pick, ${metric.rate_limited} AS rate_limited, ${metric.error} AS error, ${metric.budget_skipped} AS budget_skipped, ${metric.agreement_checked} AS agreement_checked, ${metric.agreed} AS agreed, ${metric.input_tokens} AS input_tokens, ${metric.output_tokens} AS output_tokens, ${metric.total_tokens} AS total_tokens, ${metric.avg_duration_ms} AS avg_duration_ms, ${metric.p50_duration_ms} AS p50_duration_ms, ${metric.p95_duration_ms} AS p95_duration_ms FROM ai_calls
+      WHERE created_at >= ${sinceParam} GROUP BY trigger ORDER BY calls DESC`
+          .returnsRow({
+            trigger: { codecId: "pg/text@1", nullable: true },
+            ...metricRow,
+          })
+          .build(),
+      ),
+      db.query(
+        db.raw.sql`
       SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day,
         (count(*) FILTER (WHERE status <> 'budget_skipped'))::float8 AS calls,
         (count(*) FILTER (WHERE status IN ('error', 'invalid_pick')))::float8 AS errors,
@@ -205,14 +270,36 @@ export async function getAiStats(
         coalesce(sum(input_tokens), 0)::float8 AS input_tokens,
         coalesce(sum(output_tokens), 0)::float8 AS output_tokens,
         coalesce(sum(total_tokens), 0)::float8 AS total_tokens
-      FROM ai_calls WHERE created_at >= ${since} GROUP BY 1`,
-      prisma.$queryRaw<GrabRow[]>`
+      FROM ai_calls WHERE created_at >= ${sinceParam} GROUP BY 1`
+          .returnsRow({
+            day: "pg/text@1",
+            calls: "pg/float8@1",
+            errors: "pg/float8@1",
+            rate_limited: "pg/float8@1",
+            budget_skipped: "pg/float8@1",
+            input_tokens: "pg/float8@1",
+            output_tokens: "pg/float8@1",
+            total_tokens: "pg/float8@1",
+          })
+          .build(),
+      ),
+      db.query(
+        db.raw.sql`
       SELECT ai_picked,
         count(*)::float8 AS total,
         (count(*) FILTER (WHERE completed_at IS NOT NULL AND NOT failed))::float8 AS completed,
         (count(*) FILTER (WHERE failed))::float8 AS failed,
         (count(*) FILTER (WHERE completed_at IS NULL AND NOT failed))::float8 AS active
-      FROM download_history WHERE grabbed_at >= ${since} GROUP BY ai_picked`,
+      FROM download_history WHERE grabbed_at >= ${sinceParam} GROUP BY ai_picked`
+          .returnsRow({
+            ai_picked: "pg/bool@1",
+            total: "pg/float8@1",
+            completed: "pg/float8@1",
+            failed: "pg/float8@1",
+            active: "pg/float8@1",
+          })
+          .build(),
+      ),
     ]);
 
   const dailyStats = zeroFilledDays(days, daily, prices, now);
@@ -247,35 +334,36 @@ export async function listAiCalls(opts: {
   status?: AiCallStatus;
   prices: AiPrices;
 }): Promise<AiCallsResponse> {
-  const where: Prisma.AiCallWhereInput = {
-    ...(opts.feature ? { feature: opts.feature } : {}),
-    ...(opts.status ? { status: opts.status } : {}),
-  };
+  const filtered = () =>
+    db.orm.public.AiCall.with(
+      (q) => opts.feature && q.where({ feature: opts.feature }),
+    ).with((q) => opts.status && q.where({ status: opts.status }));
 
   const [total, rows] = await Promise.all([
-    prisma.aiCall.count({ where }),
-    prisma.aiCall.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (opts.page - 1) * opts.pageSize,
-      take: opts.pageSize,
-    }),
+    filtered()
+      .aggregate((a) => ({ n: a.count() }))
+      .then((r) => r.n),
+    filtered()
+      .orderBy((r) => r.createdAt.desc())
+      .orderBy((r) => r.id.desc())
+      .offset((opts.page - 1) * opts.pageSize)
+      .limit(opts.pageSize)
+      .all(),
   ]);
 
   const mediaIds = [...new Set(rows.flatMap((r) => r.mediaId ?? []))];
   const editionIds = [...new Set(rows.flatMap((r) => r.bookEditionId ?? []))];
   const [media, editions] = await Promise.all([
     mediaIds.length
-      ? prisma.libraryMedia.findMany({
-          where: { id: { in: mediaIds } },
-          select: { id: true, title: true, type: true },
-        })
+      ? db.orm.public.LibraryMedia.where((m) => m.id.in(mediaIds))
+          .select("id", "title", "type")
+          .all()
       : [],
     editionIds.length
-      ? prisma.bookEdition.findMany({
-          where: { id: { in: editionIds } },
-          select: { id: true, bookId: true, book: { select: { title: true } } },
-        })
+      ? db.orm.public.BookEdition.where((b) => b.id.in(editionIds))
+          .select("id", "bookId")
+          .include("book", (b) => b.select("title"))
+          .all()
       : [],
   ]);
   const mediaById = new Map(media.map((m) => [m.id, m]));
@@ -308,7 +396,7 @@ export async function listAiCalls(opts: {
       media_type: m?.type ?? null,
       book_id: e?.bookId ?? null,
       book_edition_id: r.bookEditionId,
-      book_title: e?.book.title ?? null,
+      book_title: e?.book?.title ?? null,
       picked_title: r.pickedTitle,
       reasoning: r.reasoning,
       created_at: r.createdAt.toISOString(),

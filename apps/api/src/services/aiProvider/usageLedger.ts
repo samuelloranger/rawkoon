@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { AiCallStatus, AiFeature, AiTrigger } from "@rawkoon/shared/types";
 
 export type AiCallContext = {
@@ -58,28 +58,24 @@ export function sanitizeAiError(error: unknown, apiKey?: string): string {
 /** Fire-and-forget: the grab path must never wait on, or fail because of, the ledger. */
 export function recordAiCall(record: AiCallRecord): void {
   try {
-    void prisma.aiCall
-      .create({
-        data: {
-          feature: record.ctx.feature,
-          model: record.model,
-          structured: record.structured,
-          status: record.status,
-          trigger: record.ctx.trigger ?? null,
-          classicTitle: record.ctx.classicTitle ?? null,
-          agreedWithClassic: record.agreedWithClassic ?? null,
-          error: record.error ?? null,
-          inputTokens: record.usage?.inputTokens ?? null,
-          outputTokens: record.usage?.outputTokens ?? null,
-          totalTokens: record.usage?.totalTokens ?? null,
-          durationMs: Math.round(record.durationMs),
-          mediaId: record.ctx.mediaId ?? null,
-          bookEditionId: record.ctx.bookEditionId ?? null,
-          pickedTitle: record.pickedTitle ?? null,
-          reasoning: record.reasoning ?? null,
-        },
-      })
-      .catch(warn);
+    void db.orm.public.AiCall.create({
+      feature: record.ctx.feature,
+      model: record.model,
+      structured: record.structured,
+      status: record.status,
+      trigger: record.ctx.trigger ?? null,
+      classicTitle: record.ctx.classicTitle ?? null,
+      agreedWithClassic: record.agreedWithClassic ?? null,
+      error: record.error ?? null,
+      inputTokens: record.usage?.inputTokens ?? null,
+      outputTokens: record.usage?.outputTokens ?? null,
+      totalTokens: record.usage?.totalTokens ?? null,
+      durationMs: Math.round(record.durationMs),
+      mediaId: record.ctx.mediaId ?? null,
+      bookEditionId: record.ctx.bookEditionId ?? null,
+      pickedTitle: record.pickedTitle ?? null,
+      reasoning: record.reasoning ?? null,
+    }).catch(warn);
   } catch (error) {
     warn(error);
   }

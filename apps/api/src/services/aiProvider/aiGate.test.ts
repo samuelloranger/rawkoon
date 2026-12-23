@@ -1,19 +1,25 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { dbModule } from "../../../test/mocks/prisma";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
-const aggregate = mock(async (_args?: unknown) => ({
-  _sum: { inputTokens: 0, outputTokens: 0 },
-}));
-const createCall = mock(
-  async (_args: { data: Record<string, unknown> }) => ({}),
+// The spend lookup sums two fields in one call each; one fetch is the inputTokens lookup.
+const aggregate = mock(
+  (_fn: string, _field: string, _q: FakeQuery): number | null => 0,
 );
+const fetches = () =>
+  aggregate.mock.calls.filter(([, field]) => field === "inputTokens").length;
+const createCall = mock(async (_data: Record<string, unknown>) => ({}));
 const findFirst = mock(async (_args?: unknown) => null as unknown);
 const findMedia = mock(async (_args?: unknown) => null as unknown);
+
+const { db } = fakeDb({
+  AiCall: { create: createCall, aggregate },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      aiCall: { aggregate, create: createCall },
       integration: { findFirst },
       libraryMedia: { findUnique: findMedia },
     },
@@ -40,9 +46,9 @@ const priced = {
 
 /** Spend of `usd` at 1 USD per million input tokens. */
 const spend = (usd: number) =>
-  aggregate.mockImplementation(async () => ({
-    _sum: { inputTokens: usd * 1_000_000, outputTokens: 0 },
-  }));
+  aggregate.mockImplementation((_fn, field) =>
+    field === "inputTokens" ? usd * 1_000_000 : 0,
+  );
 
 const realFetch = globalThis.fetch;
 const fetchSpy = mock(async () => new Response("{}", { status: 500 }));
@@ -71,7 +77,7 @@ describe("checkAiAllowed", () => {
       "release_pick_rss",
     );
     expect(res).toEqual({ allowed: false, reason: "feature_disabled" });
-    expect(aggregate).not.toHaveBeenCalled();
+    expect(fetches()).toBe(0);
   });
 
   it("treats a missing feature key as enabled", async () => {
@@ -87,7 +93,7 @@ describe("checkAiAllowed", () => {
     expect((await checkAiAllowed(priced, "release_pick_rss")).allowed).toBe(
       true,
     );
-    expect(aggregate).not.toHaveBeenCalled();
+    expect(fetches()).toBe(0);
   });
 
   it("ignores a budget when no price is configured", async () => {
@@ -125,7 +131,7 @@ describe("checkAiAllowed", () => {
       t0 + 59_000,
     );
     expect(cachedRes.allowed).toBe(true);
-    expect(aggregate).toHaveBeenCalledTimes(1);
+    expect(fetches()).toBe(1);
 
     const expired = await checkAiAllowed(
       config,
@@ -133,13 +139,13 @@ describe("checkAiAllowed", () => {
       t0 + 61_000,
     );
     expect(expired.allowed).toBe(false);
-    expect(aggregate).toHaveBeenCalledTimes(2);
+    expect(fetches()).toBe(2);
 
     spend(0);
     invalidateAiSpendCache();
     const fresh = await checkAiAllowed(config, "release_pick_rss", t0 + 62_000);
     expect(fresh.allowed).toBe(true);
-    expect(aggregate).toHaveBeenCalledTimes(3);
+    expect(fetches()).toBe(3);
   });
 
   it("counts calls recorded inside the cache window", async () => {
@@ -152,7 +158,7 @@ describe("checkAiAllowed", () => {
     noteAiSpend({ inputTokens: 1_500_000, outputTokens: 0 }, t0 + 1_000);
     const res = await checkAiAllowed(config, "release_pick_rss", t0 + 2_000);
     expect(res).toEqual({ allowed: false, reason: "budget_exceeded" });
-    expect(aggregate).toHaveBeenCalledTimes(1);
+    expect(fetches()).toBe(1);
   });
 
   it("keeps noted spend when an older lookup lands afterwards", async () => {
@@ -164,7 +170,7 @@ describe("checkAiAllowed", () => {
     // A refresh after the TTL that still reads the pre-call total.
     const res = await checkAiAllowed(config, "release_pick_rss", t0 + 61_000);
     expect(res).toEqual({ allowed: false, reason: "budget_exceeded" });
-    expect(aggregate).toHaveBeenCalledTimes(2);
+    expect(fetches()).toBe(2);
   });
 
   it("starts the spend window at midnight UTC", async () => {
@@ -174,12 +180,16 @@ describe("checkAiAllowed", () => {
       "release_pick_rss",
       now,
     );
-    const arg = aggregate.mock.calls[0]?.[0] as {
-      where: { createdAt: { gte: Date } };
-    };
-    expect(arg.where.createdAt.gte.toISOString()).toBe(
-      "2026-10-06T00:00:00.000Z",
-    );
+    // The spend window is the inputTokens lookup's createdAt filter.
+    const window = aggregate.mock.calls.find(
+      ([, field]) => field === "inputTokens",
+    )?.[2];
+    expect(
+      window?.matches({ createdAt: new Date("2026-10-06T00:00:00.000Z") }),
+    ).toBe(true);
+    expect(
+      window?.matches({ createdAt: new Date("2026-10-05T23:59:59.999Z") }),
+    ).toBe(false);
   });
 });
 
@@ -212,7 +222,7 @@ describe("pickReleaseWithAi gating", () => {
     expect(res).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(createCall).toHaveBeenCalledTimes(1);
-    expect(createCall.mock.calls[0]?.[0].data).toMatchObject({
+    expect(createCall.mock.calls[0]?.[0]).toMatchObject({
       feature: "release_pick_rss",
       status: "budget_skipped",
       totalTokens: null,
@@ -248,7 +258,7 @@ describe("pickReleaseWithAi gating", () => {
   });
 
   it("falls back to classic without an HTTP call when the spend lookup fails", async () => {
-    aggregate.mockImplementation(async () => {
+    aggregate.mockImplementation(() => {
       throw new Error("db down");
     });
     const res = await pickReleaseWithAi(

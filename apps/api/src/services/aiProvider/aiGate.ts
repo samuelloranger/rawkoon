@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { AiProviderConfig } from "@rawkoon/api/utils/integrations/types";
 import type { AiFeature } from "@rawkoon/shared/types";
 import { estimateCost } from "@rawkoon/api/services/aiProvider/usageStats";
@@ -39,13 +39,15 @@ export function noteAiSpend(
 
 /** Uncached; also feeds the stats page so both agree on what "today" is. */
 export async function fetchTodayTokens(now = Date.now()): Promise<Tokens> {
-  const sums = await prisma.aiCall.aggregate({
-    _sum: { inputTokens: true, outputTokens: true },
-    where: { createdAt: { gte: new Date(startOfUtcDay(now)) } },
-  });
+  const sums = await db.orm.public.AiCall.where((c) =>
+    c.createdAt.gte(new Date(startOfUtcDay(now))),
+  ).aggregate((a) => ({
+    input: a.sum("inputTokens"),
+    output: a.sum("outputTokens"),
+  }));
   return {
-    input: sums._sum.inputTokens ?? 0,
-    output: sums._sum.outputTokens ?? 0,
+    input: sums.input ?? 0,
+    output: sums.output ?? 0,
   };
 }
 
