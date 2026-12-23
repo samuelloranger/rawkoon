@@ -1,20 +1,23 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 
 export const listWebPushDevices = (userId: string) =>
-  prisma.userSubscription.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-  });
+  db.orm.public.UserSubscription.where({ userId })
+    .orderBy((r) => r.createdAt.desc())
+    .all();
 
 export async function deleteWebPushDevice(
   userId: string,
   id: number,
 ): Promise<"not_found" | "ok"> {
-  const device = await prisma.userSubscription.findFirst({
-    where: { id, userId },
-  });
+  const device = await db.orm.public.UserSubscription.where({
+    id,
+    userId,
+  }).first();
   if (!device) return "not_found";
-  await prisma.userSubscription.delete({ where: { id } });
+  requireRow(
+    await db.orm.public.UserSubscription.whereUnique({ id }).deleteFirst(),
+  );
   return "ok";
 }
 
@@ -34,36 +37,36 @@ export async function saveWebPushSubscription(
   device: WebPushDeviceInfo,
 ): Promise<boolean> {
   const endpoint = subscription.endpoint;
-  const existing = await prisma.userSubscription.findFirst({
-    where: { userId, endpoint },
-  });
+  const existing = await db.orm.public.UserSubscription.where({
+    userId,
+    endpoint,
+  }).first();
 
-  const now = new Date().toISOString();
+  const now = new Date();
   const subscriptionInfo = JSON.stringify(subscription);
 
   if (existing) {
-    await prisma.userSubscription.update({
-      where: { id: existing.id },
-      data: { subscriptionInfo, updatedAt: now, ...device },
-    });
+    requireRow(
+      await db.orm.public.UserSubscription.whereUnique({
+        id: existing.id,
+      }).updateFirst({ subscriptionInfo, updatedAt: now, ...device }),
+    );
     return false;
   }
 
-  await prisma.userSubscription.create({
-    data: {
-      userId,
-      subscriptionInfo,
-      endpoint,
-      ...device,
-      createdAt: now,
-      updatedAt: now,
-    },
+  await db.orm.public.UserSubscription.create({
+    userId,
+    subscriptionInfo,
+    endpoint,
+    ...device,
+    createdAt: now,
+    updatedAt: now,
   });
   return true;
 }
 
 export const removeWebPushSubscription = (userId: string, endpoint: string) =>
-  prisma.userSubscription.deleteMany({ where: { userId, endpoint } });
+  db.orm.public.UserSubscription.where({ userId, endpoint }).deleteAndCount();
 
 export type ApnsRegistration = {
   deviceToken: string;
@@ -83,35 +86,34 @@ export async function registerApnsDevice(
   // signing in as someone else leaves the previous user's row in place
   // and their notifications keep arriving on a device that now belongs to
   // somebody else.
-  await prisma.$transaction([
-    prisma.apnsDevice.deleteMany({
-      where: { deviceToken: device.deviceToken, userId: { not: userId } },
-    }),
-    prisma.apnsDevice.upsert({
-      where: {
-        userId_deviceToken: { userId, deviceToken: device.deviceToken },
-      },
-      update: data,
+  await db.transaction(async (tx) => {
+    await tx.orm.public.ApnsDevice.where({
+      deviceToken: device.deviceToken,
+    })
+      .where((r) => r.userId.neq(userId))
+      .deleteAndCount();
+    await tx.orm.public.ApnsDevice.upsert({
+      conflictOn: ["userId", "deviceToken"],
       create: data,
-    }),
-  ]);
+      update: data,
+    });
+  });
 }
 
 export const unregisterApnsDevice = (userId: string, deviceToken: string) =>
-  prisma.apnsDevice.deleteMany({ where: { userId, deviceToken } });
+  db.orm.public.ApnsDevice.where({ userId, deviceToken }).deleteAndCount();
 
 export const listApnsDevices = (userId: string) =>
-  prisma.apnsDevice.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
-  });
+  db.orm.public.ApnsDevice.where({ userId })
+    .orderBy((r) => r.updatedAt.desc())
+    .all();
 
 export async function deleteApnsDevice(
   userId: string,
   id: number,
 ): Promise<"not_found" | "ok"> {
-  const device = await prisma.apnsDevice.findFirst({ where: { id, userId } });
+  const device = await db.orm.public.ApnsDevice.where({ id, userId }).first();
   if (!device) return "not_found";
-  await prisma.apnsDevice.delete({ where: { id } });
+  requireRow(await db.orm.public.ApnsDevice.whereUnique({ id }).deleteFirst());
   return "ok";
 }
