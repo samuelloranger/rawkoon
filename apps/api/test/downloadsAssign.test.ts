@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
+import { fakeDb } from "../test/mocks/prisma8";
 import { mkdir, mkdtemp, open, rm, link, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,37 +16,25 @@ type Settings = {
 let settingsRow: Settings | null;
 let mediaFiles: Array<{ filePath: string; id: number }>;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: { findUnique: async () => settingsRow },
-    bookFile: { findMany: async () => [] },
-    mediaFile: {
-      findMany: async () => mediaFiles,
-      findFirst: async () => null,
-      create: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-      update: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-    },
-    libraryEpisode: {
-      findUnique: async () => null,
-      update: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-    },
-    libraryMedia: {
-      update: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-    },
+// The scanner pages both media and book files through the Prisma 8 client.
+const { db } = fakeDb({
+  MediaSettings: { first: async () => settingsRow },
+  MediaFile: {
+    all: async () => mediaFiles,
+    first: async () => null,
+    create: (data: object) => ({ id: 1, ...data }),
+    updateFirst: (data: object) => ({ id: 1, ...data }),
   },
-}));
+  LibraryEpisode: {
+    first: async () => null,
+    updateFirst: (data: object) => ({ id: 1, ...data }),
+  },
+  LibraryMedia: {
+    updateFirst: (data: object) => ({ id: 1, ...data }),
+  },
+  BookFile: { all: async () => [] },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({
   remapPath: (p: string) => p,

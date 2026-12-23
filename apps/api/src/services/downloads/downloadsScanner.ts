@@ -1,7 +1,8 @@
 import { stat } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { listVideoFilesUnder } from "@rawkoon/api/utils/medias/fileIdentifier";
 import {
   fingerprintDbFields,
@@ -48,37 +49,38 @@ export async function buildLibraryInodeKeySet(
   }
 
   const keys = new Set<string>();
-  const select = { id: true, filePath: true, fileIno: true } as const;
   const tables = [
     {
+      // The cursor row is excluded by cursor(), so no skip is needed.
       page: (cursor?: { id: number }) =>
-        prisma.mediaFile.findMany({
-          take: DB_PAGE_SIZE,
-          ...(cursor ? { cursor, skip: 1 } : {}),
-          select,
-          orderBy: { id: "asc" },
-        }),
+        db.orm.public.MediaFile.select("id", "filePath", "fileIno")
+          .orderBy((r) => r.id.asc())
+          .with((q) => cursor && q.cursor(cursor))
+          .limit(DB_PAGE_SIZE)
+          .all(),
       backfill: async (id: number, fp: FileFingerprint) => {
-        await prisma.mediaFile.update({
-          where: { id },
-          data: fingerprintDbFields(fp),
-        });
+        requireRow(
+          await db.orm.public.MediaFile.whereUnique({ id }).updateFirst(
+            fingerprintDbFields(fp),
+          ),
+        );
       },
     },
     {
       page: (cursor?: { id: number }) =>
-        prisma.bookFile.findMany({
-          take: DB_PAGE_SIZE,
-          ...(cursor ? { cursor, skip: 1 } : {}),
-          select,
-          orderBy: { id: "asc" },
-        }),
+        db.orm.public.BookFile.select("id", "filePath", "fileIno")
+          .orderBy((r) => r.id.asc())
+          .with((q) => cursor && q.cursor(cursor))
+          .limit(DB_PAGE_SIZE)
+          .all(),
       // Identity only: size/mtime drive the book rescan's changed-file check, so they must not move here.
       backfill: async (id: number, fp: FileFingerprint) => {
-        await prisma.bookFile.update({
-          where: { id },
-          data: { fileDev: fp.dev, fileIno: fp.ino },
-        });
+        requireRow(
+          await db.orm.public.BookFile.whereUnique({ id }).updateFirst({
+            fileDev: fp.dev,
+            fileIno: fp.ino,
+          }),
+        );
       },
     },
   ];
@@ -333,7 +335,9 @@ export async function scanDownloads(
     return { entries: cache.entries, file_operation: cache.file_operation };
   }
 
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settings = await db.orm.public.MediaSettings.whereUnique({
+    id: 1,
+  }).first();
   if (!settings)
     throw new Error("Media settings missing (expected singleton id = 1)");
 
