@@ -80,6 +80,49 @@ it("warns once for multiple unsaved switches and stops after reverting both", as
   expect(guard().disabled).toBe(true);
 });
 
+function expandCard(name: RegExp) {
+  const expand = screen.getByRole("button", { name });
+  fireEvent.click(expand);
+  const panel = document.getElementById(
+    expand.getAttribute("aria-controls") ?? "",
+  );
+  if (!panel) throw new Error(`Missing panel for ${name}`);
+  return within(panel);
+}
+
+it("stops warning after the API strips a trailing slash on save", async () => {
+  let savedUrl = "";
+  const fetcher = async (url: string, options?: { method?: string }) => {
+    if (url !== INTEGRATION_ENDPOINTS.DOWNLOAD_CLIENT)
+      return connectionData(url);
+    if (options?.method === "PUT") savedUrl = "http://host/qbit";
+    return {
+      integration: {
+        type: "download-client",
+        client_type: "qbittorrent",
+        enabled: true,
+        website_url: savedUrl,
+      },
+    };
+  };
+  renderWithProviders(<ConnectionsPage />, { fetcher });
+  await screen.findByRole("switch", {
+    name: /downloadClient.title/,
+    checked: true,
+  });
+  const panel = expandCard(/expand name:.*downloadClient.title/);
+  const input = panel.getByLabelText(
+    "settings.integrations.downloadClient.websiteUrl",
+  );
+  fireEvent.change(input, { target: { value: "http://host/qbit/" } });
+  expect(guard().disabled).toBe(false);
+  fireEvent.click(panel.getByText("settings.integrations.save"));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  await waitFor(() => expect(guard().disabled).toBe(true));
+  fireEvent.change(input, { target: { value: "http://host/other/" } });
+  expect(guard().disabled).toBe(false);
+});
+
 it.each([true, false])(
   "clears a redacted TMDB key only on successful save (success: %s)",
   async (success) => {
@@ -92,18 +135,11 @@ it.each([true, false])(
     );
     renderWithProviders(<ConnectionsPage />, { fetcher });
     await screen.findByRole("switch", { name: /name:TMDB/, checked: true });
-    const expand = screen.getByRole("button", { name: /expand name:TMDB/ });
-    fireEvent.click(expand);
-    const input = await screen.findByLabelText(
-      "settings.integrations.tmdb.apiKey",
-    );
+    const panel = expandCard(/expand name:TMDB/);
+    const input = panel.getByLabelText("settings.integrations.tmdb.apiKey");
     fireEvent.change(input, { target: { value: "new-key" } });
     expect(guard().disabled).toBe(false);
-    const panel = document.getElementById(
-      expand.getAttribute("aria-controls") ?? "",
-    );
-    if (!panel) throw new Error("Missing TMDB panel");
-    fireEvent.click(within(panel).getByText("settings.integrations.save"));
+    fireEvent.click(panel.getByText("settings.integrations.save"));
     await waitFor(() =>
       expect(success ? toast.success : toast.error).toHaveBeenCalled(),
     );

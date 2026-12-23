@@ -43,7 +43,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<ConfirmOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<ConfirmOptions | null>(null);
-  const confirmedCloseRef = useRef(false);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -56,10 +55,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   const handleOpenChange = useCallback((next: boolean) => {
     if (!next) {
-      if (!confirmedCloseRef.current) {
-        dialogRef.current?.onCancel?.();
-      }
-      confirmedCloseRef.current = false;
+      dialogRef.current?.onCancel?.();
       setDialog(null);
       setBusy(false);
     }
@@ -71,7 +67,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     try {
       setBusy(true);
       await Promise.resolve(opts.onConfirm());
-      confirmedCloseRef.current = true;
       setDialog(null);
     } catch {
       // Stay open; caller should surface errors (e.g. toast).

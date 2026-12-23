@@ -14,6 +14,7 @@ import { useDownloadClientIntegration } from "@/pages/settings/useDownloadClient
 import { useUpdateDownloadClientIntegration } from "@/pages/settings/useUpdateDownloadClientIntegration";
 import { LabeledField, TextField } from "./DownloadClientFields";
 import { IntegrationSectionCard } from "./IntegrationSectionCard";
+import { normalizeUrl } from "@rawkoon/shared/utils/integrationUrl";
 import { IntegrationUrlInput } from "./IntegrationUrlInput";
 import { apiErrorMessage } from "@/lib/api/httpClient";
 
@@ -53,7 +54,8 @@ function DownloadClientIntegrationSectionImpl({
     () =>
       Boolean(integration) &&
       (clientType !== integration?.client_type ||
-        websiteUrl !== (integration?.website_url ?? "") ||
+        normalizeUrl(websiteUrl) !==
+          normalizeUrl(integration?.website_url ?? "") ||
         username !== (integration?.username ?? "") ||
         password !== "" ||
         label !== (integration?.label ?? "rawkoon") ||

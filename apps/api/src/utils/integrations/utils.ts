@@ -1,6 +1,5 @@
 import type { ArrProfile } from "@rawkoon/shared/types";
-export const normalizeUrl = (value: string): string =>
-  value.trim().replace(/\/+$/, "");
+export { normalizeUrl } from "@rawkoon/shared/utils/integrationUrl";
 
 export const isValidHttpUrl = (value: string): boolean => {
   try {

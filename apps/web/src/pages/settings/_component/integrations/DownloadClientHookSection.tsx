@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { useFetcher } from "@/lib/api/context";
 import { INTEGRATION_ENDPOINTS } from "@/lib/endpoints";
 import { queryKeys } from "@/lib/queryKeys";
+import { normalizeUrl } from "@rawkoon/shared/utils/integrationUrl";
 import { IntegrationUrlInput } from "./IntegrationUrlInput";
 import { HOOK_I18N } from "./downloadClientHookI18n";
 import { LabeledField } from "./DownloadClientFields";
@@ -68,7 +69,7 @@ function DownloadClientHookSectionImpl({
     if (!config) return false;
     const secs = Number(activeHookedSecs);
     return (
-      callbackUrl !== (config.callbackUrl ?? "") ||
+      normalizeUrl(callbackUrl) !== normalizeUrl(config.callbackUrl ?? "") ||
       autoConfigure !== config.autoConfigure ||
       (Number.isFinite(secs) ? secs : -1) !== config.activeHookedSecs
     );
