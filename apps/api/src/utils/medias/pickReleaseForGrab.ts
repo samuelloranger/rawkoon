@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
+import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import type { AiFeature, AiTrigger } from "@rawkoon/shared/types";
 import type { AiProviderConfig } from "@rawkoon/api/utils/integrations/types";
@@ -53,14 +55,15 @@ export async function blocklistedTitles(
 ): Promise<Set<string>> {
   if (titles.length === 0) return new Set();
   try {
-    const rows = await prisma.grabBlocklist.findMany({
-      where: {
-        OR: titles.map((title) => ({
-          releaseTitle: { equals: title, mode: "insensitive" as const },
-        })),
-      },
-      select: { releaseTitle: true },
-    });
+    const rows = await db.orm.public.GrabBlocklist.where((r) =>
+      or(
+        ...titles.map((title) =>
+          r.releaseTitle.ilike(ilikeExactPattern(title)),
+        ),
+      ),
+    )
+      .select("releaseTitle")
+      .all();
     return new Set(rows.map((r) => r.releaseTitle.toLowerCase()));
   } catch (e) {
     console.warn("[pickReleaseForGrab] blocklist lookup failed:", e);

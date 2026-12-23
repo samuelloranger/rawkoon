@@ -48,6 +48,9 @@ mock.module("@rawkoon/api/db/client", () => ({
       updateFirst: async (data: unknown, q: FakeQuery) =>
         episodeUpdate({ data, where: q.eq }),
     },
+    GrabBlocklist: {
+      all: async () => blocklisted,
+    },
     PendingRelease: {
       all: (q: FakeQuery) => rows.filter((r) => r.targetKey === q.eq.targetKey),
       upsert: async (a: { create: Row; update: Partial<Row> }) => {
@@ -98,7 +101,6 @@ mock.module("@rawkoon/api/db", () => ({
       update: episodeUpdate,
       count: mock(async () => 0),
     },
-    grabBlocklist: { findMany: mock(async () => blocklisted) },
     libraryMedia: { findUnique: mock(async () => media) },
     qualityProfile: { findUnique: mock(async () => null) },
   },
