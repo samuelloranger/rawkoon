@@ -1,12 +1,7 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 export const findRecentActivityLogs = (take: number) =>
-  prisma.activityLog.findMany({
-    orderBy: { createdAt: "desc" },
-    take,
-    include: {
-      user: {
-        select: { name: true, firstName: true, lastName: true, email: true },
-      },
-    },
-  });
+  db.orm.public.ActivityLog.orderBy((r) => r.createdAt.desc())
+    .limit(take)
+    .include("user", (u) => u.select("name", "firstName", "lastName", "email"))
+    .all();
