@@ -1,20 +1,22 @@
-import { prisma } from "@rawkoon/api/db";
-import { bookInclude } from "@rawkoon/api/routes/books/bookHelpers";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
+import type { Json } from "@rawkoon/api/db/types";
+import { withBookIncludes } from "@rawkoon/api/services/books/bookListQueries";
 import { refreshBookMetadata } from "@rawkoon/api/services/books/refreshBookMetadata";
 import { serializePerBook } from "@rawkoon/api/services/books/refreshQueue";
 import { loadReadAtByBookId } from "@rawkoon/api/services/books/setBookRead";
 
+const isJsonRecord = (value: Json | undefined): value is Record<string, Json> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 export const bookIdExists = async (id: number): Promise<boolean> =>
-  !!(await prisma.libraryBook.findUnique({
-    where: { id },
-    select: { id: true },
-  }));
+  !!(await db.orm.public.LibraryBook.whereUnique({ id }).select("id").first());
 
 export const loadReadAtForBook = async (
   userId: string,
   bookId: number,
 ): Promise<Date | null> =>
-  (await loadReadAtByBookId(prisma, userId, [bookId])).get(bookId) ?? null;
+  (await loadReadAtByBookId(db, userId, [bookId])).get(bookId) ?? null;
 
 export async function applyBookOverrides(
   id: number,
@@ -29,16 +31,12 @@ export async function applyBookOverrides(
      * request that has already been applied — a revert would then restore a
      * value that is no longer the one it is reverting.
      */
-    const before = await prisma.libraryBook.findUnique({
-      where: { id },
-      select: { overrides: true },
-    });
-    const priorOverrides =
-      before?.overrides &&
-      typeof before.overrides === "object" &&
-      !Array.isArray(before.overrides)
-        ? (before.overrides as Record<string, unknown>)
-        : {};
+    const before = await db.orm.public.LibraryBook.whereUnique({ id })
+      .select("overrides")
+      .first();
+    const priorOverrides: Record<string, Json> = isJsonRecord(before?.overrides)
+      ? before.overrides
+      : {};
 
     /**
      * Merged in the database, not read-modify-written in the handler.
@@ -49,13 +47,18 @@ export async function applyBookOverrides(
      * same snapshot. `||` adds and replaces keys, `-` removes them, both
      * inside the one statement.
      */
-    await prisma.$executeRaw`
+    // removed holds OVERRIDE_FIELDS names, which never contain a comma.
+    await db.execute(
+      db.raw.sql`
       UPDATE library_books
       SET overrides =
         (COALESCE(overrides, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)
-        - ${removed}::text[]
+        - string_to_array(${removed.join(",")}, ',')
       WHERE id = ${id}
-    `;
+    `
+        .affectedCount()
+        .build(),
+    );
 
     // Recompute so the columns reflect the change: an override has to win,
     // a cleared field has to fall back to the sources, and a cleared field
@@ -72,10 +75,11 @@ export async function applyBookOverrides(
        * shows the old value — a request reported as failed that changed
        * something anyway. Put the previous state back before rethrowing.
        */
-      await prisma.libraryBook.update({
-        where: { id },
-        data: { overrides: priorOverrides as object },
-      });
+      requireRow(
+        await db.orm.public.LibraryBook.whereUnique({ id }).updateFirst({
+          overrides: priorOverrides,
+        }),
+      );
       throw error;
     }
 
@@ -97,19 +101,22 @@ export async function applyBookOverrides(
         }
       }
       if (Object.keys(restore).length > 0) {
-        await prisma.$executeRaw`
+        await db.execute(
+          db.raw.sql`
           UPDATE library_books
           SET overrides =
             COALESCE(overrides, '{}'::jsonb) || ${JSON.stringify(restore)}::jsonb
           WHERE id = ${id}
-        `;
+        `
+            .affectedCount()
+            .build(),
+        );
       }
     }
 
-    const item = await prisma.libraryBook.findUnique({
-      where: { id },
-      include: bookInclude,
-    });
+    const item = await withBookIncludes(
+      db.orm.public.LibraryBook.whereUnique({ id }),
+    ).first();
     return { item, unrestored };
   });
 }

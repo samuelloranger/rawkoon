@@ -1,16 +1,13 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 
-const findUnique = mock(async (..._: unknown[]) => null as unknown);
-const findMany = mock(async (..._: unknown[]) => [] as unknown[]);
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryBook: { findUnique },
-      downloadHistory: { findMany },
-    },
-  }),
-);
+const findBook = mock(async () => null as unknown);
+const findPending = mock(async () => [] as unknown[]);
+const { db } = fakeDb({
+  LibraryBook: { first: () => findBook() },
+  DownloadHistory: { all: () => findPending() },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const deleteLibraryBookWithRequests = mock(async (_id: number) => {});
 mock.module("@rawkoon/api/services/mediaRequests", () => ({
@@ -35,8 +32,8 @@ const book = {
 
 describe("removeBook activity log", () => {
   beforeEach(() => {
-    findUnique.mockReset();
-    findUnique.mockImplementation(async () => book);
+    findBook.mockReset();
+    findBook.mockImplementation(async () => book);
     deleteLibraryBookWithRequests.mockClear();
     logActivity.mockReset();
     logActivity.mockImplementation(async () => {});
@@ -58,7 +55,7 @@ describe("removeBook activity log", () => {
   });
 
   it("logs nothing when the book does not exist", async () => {
-    findUnique.mockImplementation(async () => null);
+    findBook.mockImplementation(async () => null);
 
     expect(await removeBook(3, "admin-1")).toBe(false);
     expect(logActivity).not.toHaveBeenCalled();
