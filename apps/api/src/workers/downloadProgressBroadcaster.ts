@@ -1,5 +1,5 @@
 import type { DownloadProgressItem } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import {
@@ -82,16 +82,13 @@ export function shouldBroadcast(
 
 /** Rows currently in flight, straight from the DB. */
 async function fetchActiveRows(): Promise<ActiveDownloadRow[]> {
-  return prisma.downloadHistory.findMany({
-    where: { completedAt: null, failed: false, torrentHash: { not: null } },
-    select: {
-      id: true,
-      mediaId: true,
-      completedAt: true,
-      failed: true,
-      torrentHash: true,
-    },
-  });
+  return db.orm.public.DownloadHistory.where({
+    completedAt: null,
+    failed: false,
+  })
+    .where((d) => d.torrentHash.isNotNull())
+    .select("id", "mediaId", "completedAt", "failed", "torrentHash")
+    .all();
 }
 
 /**

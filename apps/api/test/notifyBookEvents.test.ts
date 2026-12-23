@@ -13,10 +13,10 @@ const state: {
   }>;
 } = { locale: "en", notifications: [] };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: {
-      findUnique: async () => ({
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    BookEdition: {
+      first: () => ({
         kind: "audiobook",
         book: {
           id: 9,
@@ -27,11 +27,6 @@ mock.module("@rawkoon/api/db", () => ({
         },
       }),
     },
-  },
-}));
-
-mock.module("@rawkoon/api/db/client", () => ({
-  db: fakeDb({
     User: {
       all: (q: FakeQuery) =>
         [

@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   formatSeason,
   formatSeasonEpisode,
@@ -24,10 +24,9 @@ type EpisodeContext = {
 export async function loadMediaContext(
   mediaId: number,
 ): Promise<MediaContext | null> {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-    select: { id: true, title: true, year: true, type: true, posterUrl: true },
-  });
+  const media = await db.orm.public.LibraryMedia.whereUnique({ id: mediaId })
+    .select("id", "title", "year", "type", "posterUrl")
+    .first();
   if (!media) return null;
   return {
     mediaId: media.id,
@@ -42,10 +41,11 @@ export async function loadMediaContext(
 export async function loadEpisodeContext(
   episodeId: number,
 ): Promise<EpisodeContext | null> {
-  const episode = await prisma.libraryEpisode.findUnique({
-    where: { id: episodeId },
-    select: { season: true, episode: true, title: true },
-  });
+  const episode = await db.orm.public.LibraryEpisode.whereUnique({
+    id: episodeId,
+  })
+    .select("season", "episode", "title")
+    .first();
   if (!episode) return null;
   return {
     season: episode.season,

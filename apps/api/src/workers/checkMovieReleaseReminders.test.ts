@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { formatDateInTimezone } from "@rawkoon/api/utils";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
 // Calendar day in the display timezone, the same clock the worker uses.
 const ymd = (offsetDays: number) => {
@@ -15,23 +16,22 @@ type Item = {
   tmdbId: number;
   title: string;
   posterUrl: null;
-  movieReleaseDate: Date | null;
+  movieReleaseDate: string | null;
   releaseReminderSentFor: string | null;
   user: { id: string; locale: string };
 };
 let items: Item[] = [];
-const itemUpdate = mock(async (_a: unknown) => undefined);
+const itemUpdate = mock(async (_data: unknown, _q: FakeQuery) => ({}));
 const fetchDetails = mock(
   async (..._a: unknown[]): Promise<{ release_date: string | null }> => ({
     release_date: null,
   }),
 );
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    watchlistItem: { findMany: async () => items, update: itemUpdate },
-  },
-}));
+const { db } = fakeDb({
+  WatchlistItem: { all: () => items, updateFirst: itemUpdate },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/utils/medias/tmdbFetcherCore", () => ({
   loadTmdbConfig: async () => ({ api_key: "k" }),
 }));
@@ -93,7 +93,7 @@ describe("checkMovieReleaseReminders", () => {
   });
 
   it("re-confirms on the day before release and stores a moved date", async () => {
-    items = [item({ movieReleaseDate: new Date(`${ymd(1)}T00:00:00.000Z`) })];
+    items = [item({ movieReleaseDate: ymd(1) })];
     fetchDetails.mockImplementation(async () => ({ release_date: ymd(30) }));
     await checkMovieReleaseReminders();
     expect(fetchDetails).toHaveBeenCalledTimes(1);
@@ -101,24 +101,24 @@ describe("checkMovieReleaseReminders", () => {
   });
 
   it("does not write when the re-confirmed date is unchanged", async () => {
-    items = [item({ movieReleaseDate: new Date(`${ymd(1)}T00:00:00.000Z`) })];
+    items = [item({ movieReleaseDate: ymd(1) })];
     fetchDetails.mockImplementation(async () => ({ release_date: ymd(1) }));
     await checkMovieReleaseReminders();
     expect(fetchDetails).toHaveBeenCalledTimes(1);
     // Only the "reminder sent" write remains.
     expect(itemUpdate).toHaveBeenCalledTimes(1);
     expect(itemUpdate.mock.calls[0]?.[0]).toMatchObject({
-      data: { releaseReminderSentFor: ymd(1) },
+      releaseReminderSentFor: ymd(1),
     });
   });
 
   it("does not re-fetch on other days or once reminded", async () => {
     items = [
-      item({ id: 1, movieReleaseDate: new Date(`${ymd(3)}T00:00:00.000Z`) }),
-      item({ id: 2, movieReleaseDate: new Date(`${ymd(40)}T00:00:00.000Z`) }),
+      item({ id: 1, movieReleaseDate: ymd(3) }),
+      item({ id: 2, movieReleaseDate: ymd(40) }),
       item({
         id: 3,
-        movieReleaseDate: new Date(`${ymd(1)}T00:00:00.000Z`),
+        movieReleaseDate: ymd(1),
         releaseReminderSentFor: ymd(1),
       }),
     ];

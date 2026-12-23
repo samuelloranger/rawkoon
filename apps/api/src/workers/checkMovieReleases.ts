@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import { refreshLibraryMovieDigitalDate } from "@rawkoon/api/services/libraryTmdbRefresh";
 import { MAX_LIBRARY_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
@@ -30,27 +30,26 @@ export async function checkMovieReleases(): Promise<void> {
   // the app's display timezone (TZ env var → NY fallback), not UTC.
   const todayCutoff = toUtcMidnightDate(localDateYmd(APP_DISPLAY_TIMEZONE));
 
-  const movies = await prisma.libraryMedia.findMany({
-    where: {
-      type: "movie",
-      status: "wanted",
-      monitored: true,
-      files: { none: {} },
-      searchAttempts: { lt: MAX_LIBRARY_GRAB_ATTEMPTS },
-    },
-    select: {
-      id: true,
-      title: true,
-      searchTitle: true,
-      originalTitle: true,
-      year: true,
-      qualityProfileId: true,
-      searchAttempts: true,
-      lastMissAt: true,
-      digitalReleaseDate: true,
-      digitalReleaseCheckedAt: true,
-    },
-  });
+  const movies = await db.orm.public.LibraryMedia.where({
+    type: "movie",
+    status: "wanted",
+    monitored: true,
+  })
+    .where((m) => m.files.none())
+    .where((m) => m.searchAttempts.lt(MAX_LIBRARY_GRAB_ATTEMPTS))
+    .select(
+      "id",
+      "title",
+      "searchTitle",
+      "originalTitle",
+      "year",
+      "qualityProfileId",
+      "searchAttempts",
+      "lastMissAt",
+      "digitalReleaseDate",
+      "digitalReleaseCheckedAt",
+    )
+    .all();
 
   for (const m of movies) {
     try {

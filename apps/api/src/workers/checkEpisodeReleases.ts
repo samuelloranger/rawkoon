@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import { activeShowGrabCovers } from "@rawkoon/api/services/activeShowGrab";
 import { MAX_LIBRARY_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
@@ -7,42 +9,39 @@ import {
   recordEpisodeMiss,
   recordSeasonPackMiss,
 } from "@rawkoon/api/services/grab/grabAttempts";
-import {
-  APP_DISPLAY_TIMEZONE,
-  localDateYmd,
-  toUtcMidnightDate,
-} from "@rawkoon/shared/utils/date";
+import { APP_DISPLAY_TIMEZONE, localDateYmd } from "@rawkoon/shared/utils/date";
 
 export async function checkEpisodeReleases(): Promise<void> {
   // airDate is a calendar day (Postgres DATE) meant to be read in the app's
   // display timezone — NY, not UTC. Episodes are eligible once NY local time
   // has passed that day's midnight, with a 60-min grace for indexers.
   const nowMinusGrace = new Date(Date.now() - 60 * 60 * 1000);
-  const cutoff = toUtcMidnightDate(
-    localDateYmd(APP_DISPLAY_TIMEZONE, nowMinusGrace),
-  );
+  // The cutoff is the display-timezone day itself; a "YYYY-MM-DD" string compares with the DATE column.
+  const cutoff = localDateYmd(APP_DISPLAY_TIMEZONE, nowMinusGrace);
 
-  const candidates = await prisma.libraryEpisode.findMany({
-    where: {
-      status: "wanted",
-      monitored: true,
-      airDate: { lte: cutoff },
-      files: { none: {} },
-      media: { type: "show", monitored: true },
-      searchAttempts: { lt: MAX_LIBRARY_GRAB_ATTEMPTS },
-    },
-    include: {
-      media: {
-        select: {
-          id: true,
-          title: true,
-          searchTitle: true,
-          originalTitle: true,
-          qualityProfileId: true,
-        },
-      },
-    },
-  });
+  const found = await db.orm.public.LibraryEpisode.where({
+    status: "wanted",
+    monitored: true,
+  })
+    .where((e) => e.airDate.lte(cutoff))
+    .where((e) => e.files.none())
+    .where((e) => e.media.some({ type: "show", monitored: true }))
+    .where((e) => e.searchAttempts.lt(MAX_LIBRARY_GRAB_ATTEMPTS))
+    .include("media", (m) =>
+      m.select(
+        "id",
+        "title",
+        "searchTitle",
+        "originalTitle",
+        "qualityProfileId",
+      ),
+    )
+    .all();
+  // media is a required relation; the include types it as nullable.
+  const candidates = found.map((ep) => ({
+    ...ep,
+    media: requireRow(ep.media),
+  }));
 
   // Episodes stay "wanted" while a show-level pack carrying their season downloads or imports.
   const covers = await activeShowGrabCovers([
@@ -67,19 +66,18 @@ export async function checkEpisodeReleases(): Promise<void> {
 
   if (seasonGroups.size > 0) {
     // One groupBy for every season in play, not one count per season.
-    const monitoredCounts = await prisma.libraryEpisode.groupBy({
-      by: ["mediaId", "season"],
-      where: {
-        OR: [...seasonGroups.values()].map((g) => ({
-          mediaId: g[0].mediaId,
-          season: g[0].season,
-        })),
-        monitored: true,
-      },
-      _count: { _all: true },
-    });
+    const monitoredCounts = await db.orm.public.LibraryEpisode.where((e) =>
+      or(
+        ...[...seasonGroups.values()].map((g) =>
+          and(e.mediaId.eq(g[0].mediaId), e.season.eq(g[0].season)),
+        ),
+      ),
+    )
+      .where({ monitored: true })
+      .groupBy("mediaId", "season")
+      .aggregate((a) => ({ n: a.count() }));
     const totalBySeason = new Map(
-      monitoredCounts.map((r) => [`${r.mediaId}:${r.season}`, r._count._all]),
+      monitoredCounts.map((r) => [`${r.mediaId}:${r.season}`, r.n]),
     );
 
     for (const [key, groupEps] of seasonGroups) {
