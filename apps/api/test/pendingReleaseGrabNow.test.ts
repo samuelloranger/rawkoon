@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 let heldCount = 0;
 let isAdmin = true;
@@ -14,6 +15,19 @@ const updateMany = mock(
     count: heldCount,
   }),
 );
+// The hold release is a Prisma 8 updateAndCount; it is recorded in the same { where, data } shape.
+const { db } = fakeDb({
+  PendingRelease: {
+    updateAll: async (data: { grabAfter: Date }, q: FakeQuery) =>
+      (
+        await updateMany({
+          where: q.eq as { targetKey: string },
+          data,
+        })
+      ).count,
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
@@ -34,7 +48,6 @@ mock.module("@rawkoon/api/db", () => ({
     },
     // The real worker runs against this: nothing is due, so nothing is grabbed.
     pendingRelease: {
-      updateMany,
       deleteMany: async () => ({ count: 0 }),
       findMany: async (a: { distinct?: string[] }) => {
         if (!due) return [];
