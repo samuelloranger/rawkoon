@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { sha256File } from "@rawkoon/api/utils/books/fileHash";
 
 /**
@@ -25,12 +26,11 @@ async function main(): Promise<void> {
     throw new Error("--limit must be a positive integer");
   }
 
-  const files = await prisma.bookFile.findMany({
-    where: force ? {} : { sha256: null },
-    select: { id: true, filePath: true, sizeBytes: true },
-    orderBy: { id: "asc" },
-    ...(limit === undefined ? {} : { take: limit }),
-  });
+  const files = await db.orm.public.BookFile.orderBy((r) => r.id.asc())
+    .with((q) => !force && q.where({ sha256: null }))
+    .with((q) => limit !== undefined && q.limit(limit))
+    .select("id", "filePath", "sizeBytes")
+    .all();
 
   console.log(`[backfill-hashes] ${files.length} file(s) to hash`);
 
@@ -68,7 +68,11 @@ async function main(): Promise<void> {
       continue;
     }
 
-    await prisma.bookFile.update({ where: { id: file.id }, data: { sha256 } });
+    requireRow(
+      await db.orm.public.BookFile.whereUnique({ id: file.id }).updateFirst({
+        sha256,
+      }),
+    );
     hashed++;
     if (hashed % 25 === 0) {
       console.log(`[backfill-hashes] ${hashed}/${files.length}`);
@@ -86,4 +90,4 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => db.close());

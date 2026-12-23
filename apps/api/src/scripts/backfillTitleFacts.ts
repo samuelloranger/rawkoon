@@ -10,6 +10,7 @@
  */
 
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { runTitleFactsSweep } from "@rawkoon/api/services/shelves/titleFactsSweep";
 
 const argValue = (name: string): string | null => {
@@ -41,4 +42,5 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  // Both clients: the sweep still reaches Prisma 7 through integrationConfigCache.
+  .finally(() => Promise.all([prisma.$disconnect(), db.close()]));
