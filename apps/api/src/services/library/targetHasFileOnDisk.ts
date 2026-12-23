@@ -1,18 +1,18 @@
 import { stat } from "node:fs/promises";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 /** True when a movie or single episode already has a library file on disk. */
 export async function targetHasFileOnDisk(target: {
   mediaId: number | null;
   episodeId: number | null;
 }): Promise<boolean> {
-  const files = await prisma.mediaFile.findMany({
-    where:
-      target.episodeId != null
-        ? { episodeId: target.episodeId }
-        : { mediaId: target.mediaId, episodeId: null },
-    select: { filePath: true },
-  });
+  const files = await db.orm.public.MediaFile.where(
+    target.episodeId != null
+      ? { episodeId: target.episodeId }
+      : { mediaId: target.mediaId, episodeId: null },
+  )
+    .select("filePath")
+    .all();
   for (const f of files) {
     try {
       await stat(f.filePath);

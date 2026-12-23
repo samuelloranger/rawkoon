@@ -6,23 +6,26 @@ const mediaUpdate = mock(async (_arg: unknown) => ({}));
 const mediaUpdateMany = mock(async (_arg: unknown) => ({ count: 2 }));
 const episodeUpdate = mock(async (_arg: unknown) => ({}));
 const episodeUpdateMany = mock(async (_arg: unknown) => ({ count: 1 }));
-// The revert path moved to the Prisma 8 client; its updates are recorded as { where, data }.
+// The revert and sync-heal paths moved to the Prisma 8 client; their updates are recorded as { where, data }.
 const revertMediaUpdate = mock(
-  async (_arg: { where: object; data: { status: string } }) => 1,
+  async (_arg: { where: FakeQuery; data: { status: string } }) => 1,
 );
 const revertEpisodeUpdate = mock(
-  async (_arg: { where: object; data: { status: string } }) => 1,
+  async (_arg: { where: FakeQuery; data: { status: string } }) => 1,
 );
 
 const { db } = fakeDb({
   DownloadHistory: { count: () => 0 },
+  MediaFile: { all: () => files },
   LibraryMedia: {
+    all: () => [{ id: 1 }],
     updateAll: (data: { status: string }, q: FakeQuery) =>
-      revertMediaUpdate({ where: q.eq, data }),
+      revertMediaUpdate({ where: q, data }),
   },
   LibraryEpisode: {
+    all: () => [{ id: 7, mediaId: 1 }],
     updateAll: (data: { status: string }, q: FakeQuery) =>
-      revertEpisodeUpdate({ where: q.eq, data }),
+      revertEpisodeUpdate({ where: q, data }),
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
@@ -138,21 +141,22 @@ describe("writers that reopen a movie or episode", () => {
 
   it("the sync heal flips wanted rows whose file is on disk", async () => {
     files = onDisk;
+    revertMediaUpdate.mockImplementationOnce(async () => 2);
     expect(await healWantedWithFiles()).toBe(3);
-    expect(mediaUpdateMany.mock.calls[0]![0]).toMatchObject({
-      where: { id: { in: [1] }, status: "wanted" },
-    });
-    expect(statusOf(episodeUpdateMany)).toBe("downloaded");
+    const movieWhere = revertMediaUpdate.mock.calls[0]![0].where;
+    expect(movieWhere.matches({ id: 1, status: "wanted" })).toBe(true);
+    expect(movieWhere.matches({ id: 2, status: "wanted" })).toBe(false);
+    expect(revertMediaUpdate.mock.calls[0]![0].data.status).toBe("downloaded");
+    expect(statusOf(revertEpisodeUpdate)).toBe("downloaded");
   });
 
   it("the sync heal leaves a wanted row whose file is gone from disk", async () => {
     files = [{ filePath: "/nonexistent/stale.mkv" }];
     await healWantedWithFiles();
-    for (const m of [mediaUpdateMany, episodeUpdateMany]) {
+    for (const m of [revertMediaUpdate, revertEpisodeUpdate]) {
       expect(
-        (m.mock.calls[0]![0] as { where: { id: { in: number[] } } }).where.id
-          .in,
-      ).toEqual([]);
+        m.mock.calls[0]![0].where.matches({ id: 1, status: "wanted" }),
+      ).toBe(false);
     }
   });
 

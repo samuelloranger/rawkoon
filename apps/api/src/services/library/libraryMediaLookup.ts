@@ -1,8 +1,7 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
-export function findLibraryMediaTmdbRef(id: number) {
-  return prisma.libraryMedia.findUnique({
-    where: { id },
-    select: { tmdbId: true, type: true },
-  });
+export async function findLibraryMediaTmdbRef(id: number) {
+  return db.orm.public.LibraryMedia.whereUnique({ id })
+    .select("tmdbId", "type")
+    .first();
 }
