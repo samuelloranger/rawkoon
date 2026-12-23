@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // POST /api/library must answer without waiting for the search: it only queues one.
 const realQueue = { ...(await import("@rawkoon/api/services/queueService")) };
@@ -59,6 +60,45 @@ const aired = (season: number, over: Record<string, unknown> = {}) => ({
 });
 let episodeRows: Record<string, unknown>[] = [];
 
+const settingsRow = () =>
+  searchOnAddSetting === null
+    ? null
+    : {
+        id: 1,
+        searchOnAdd: searchOnAddSetting,
+        fileOperation: "hardlink",
+        movieTemplate: "",
+        episodeTemplate: "",
+        minSeedRatio: 1,
+        postProcessingEnabled: false,
+        moviesLibraryPath: null,
+        showsLibraryPath: null,
+        downloadsPath: null,
+        updatedAt: new Date(),
+      };
+const { db } = fakeDb({
+  MediaSettings: {
+    first: async () => settingsRow(),
+    updateFirst: async (data: Record<string, unknown>) => {
+      settingsUpdates.push(data);
+      return {
+        id: 1,
+        searchOnAdd: data.searchOnAdd,
+        fileOperation: "hardlink",
+        movieTemplate: "",
+        episodeTemplate: "",
+        minSeedRatio: 1,
+        postProcessingEnabled: false,
+        moviesLibraryPath: null,
+        showsLibraryPath: null,
+        downloadsPath: null,
+        updatedAt: new Date(),
+      };
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: { findMany: async () => [] },
@@ -69,39 +109,7 @@ mock.module("@rawkoon/api/db", () => ({
           : episodeRows,
     },
     mediaSettings: {
-      findUnique: async () =>
-        searchOnAddSetting === null
-          ? null
-          : {
-              id: 1,
-              searchOnAdd: searchOnAddSetting,
-              fileOperation: "hardlink",
-              movieTemplate: "",
-              episodeTemplate: "",
-              minSeedRatio: 1,
-              postProcessingEnabled: false,
-              moviesLibraryPath: null,
-              showsLibraryPath: null,
-              downloadsPath: null,
-              updatedAt: new Date(),
-            },
-      create: async () => ({}),
-      update: async (a: { data: Record<string, unknown> }) => {
-        settingsUpdates.push(a.data);
-        return {
-          id: 1,
-          searchOnAdd: a.data.searchOnAdd,
-          fileOperation: "hardlink",
-          movieTemplate: "",
-          episodeTemplate: "",
-          minSeedRatio: 1,
-          postProcessingEnabled: false,
-          moviesLibraryPath: null,
-          showsLibraryPath: null,
-          downloadsPath: null,
-          updatedAt: new Date(),
-        };
-      },
+      findUnique: async () => settingsRow(),
     },
   },
 }));

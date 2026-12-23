@@ -333,6 +333,14 @@ function installMediaRequestClientMock() {
         notificationPreferences: null,
       }),
     },
+    // Season defaults are read through the Prisma 8 client; same rows as the Prisma 7 stub below.
+    MediaSettings: {
+      first: () => ({
+        defaultMovieQualityProfileId: state.defaultProfiles.movie,
+        defaultShowQualityProfileId: state.defaultProfiles.show,
+        ...state.settingsExtra,
+      }),
+    },
   });
   mock.module("@rawkoon/api/db/client", () => ({ db }));
 }

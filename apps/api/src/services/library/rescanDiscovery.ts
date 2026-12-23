@@ -1,6 +1,8 @@
 import { readdir, stat as statFile } from "node:fs/promises";
 import { join, extname } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
+import type { Json } from "@rawkoon/api/db/types";
 import {
   scanMediaInfo,
   remapPath,
@@ -108,13 +110,12 @@ export async function discoverMovieFiles({
           candidates.length > 0
             ? new Set(
                 (
-                  await prisma.mediaFile.findMany({
-                    where: {
-                      filePath: { in: candidates.map((c) => c.dbPath) },
-                      mediaId: { not: mediaId },
-                    },
-                    select: { filePath: true },
-                  })
+                  await db.orm.public.MediaFile.where((f) =>
+                    f.filePath.in(candidates.map((c) => c.dbPath)),
+                  )
+                    .where((f) => f.mediaId.neq(mediaId))
+                    .select("filePath")
+                    .all()
                 ).map((f) => f.filePath),
               )
             : new Set<string>();
@@ -135,31 +136,29 @@ export async function discoverMovieFiles({
             if (!mi) return false;
 
             const fnData = parseFilenameMetadata(name);
-            await prisma.mediaFile.create({
-              data: {
-                mediaId,
-                filePath: dbPath,
-                fileName: name,
-                ...fingerprintDbFields(fp),
-                durationSecs: mi.durationSecs,
-                releaseGroup: mi.releaseGroup,
-                videoCodec: mi.videoCodec,
-                videoProfile: mi.videoProfile,
-                width: mi.width,
-                height: mi.height,
-                frameRate: mi.frameRate,
-                bitDepth: mi.bitDepth,
-                videoBitrate: mi.videoBitrate,
-                hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                resolution: mi.resolution ?? fnData.resolution,
-                source: mi.source ?? fnData.source,
-                audioTracks: mi.audioTracks as object[],
-                subtitleTracks: mi.subtitleTracks as object[],
-                languageTags: classifyLanguageTags(
-                  mi.audioTracks as LibraryAudioTrack[],
-                  null,
-                ),
-              },
+            await db.orm.public.MediaFile.create({
+              mediaId,
+              filePath: dbPath,
+              fileName: name,
+              ...fingerprintDbFields(fp),
+              durationSecs: mi.durationSecs,
+              releaseGroup: mi.releaseGroup,
+              videoCodec: mi.videoCodec,
+              videoProfile: mi.videoProfile,
+              width: mi.width,
+              height: mi.height,
+              frameRate: mi.frameRate,
+              bitDepth: mi.bitDepth,
+              videoBitrate: mi.videoBitrate,
+              hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+              resolution: mi.resolution ?? fnData.resolution,
+              source: mi.source ?? fnData.source,
+              audioTracks: mi.audioTracks as Json,
+              subtitleTracks: mi.subtitleTracks as Json,
+              languageTags: classifyLanguageTags(
+                mi.audioTracks as LibraryAudioTrack[],
+                null,
+              ),
             });
             trackedPaths.add(dbPath);
             return true;
@@ -171,10 +170,13 @@ export async function discoverMovieFiles({
       }
 
       if (imported > 0 && media.status === "wanted") {
-        await prisma.libraryMedia.update({
-          where: { id: mediaId },
-          data: { status: "downloaded" },
-        });
+        requireRow(
+          await db.orm.public.LibraryMedia.whereUnique({
+            id: mediaId,
+          }).updateFirst({
+            status: "downloaded",
+          }),
+        );
       }
     }
   }
@@ -202,10 +204,9 @@ export async function discoverShowEpisodes({
       if (media.year != null) {
         showDirNames.add(`${normalizedTitle} ${media.year}`);
       }
-      const episodes = await prisma.libraryEpisode.findMany({
-        where: { mediaId },
-        select: { id: true, season: true, episode: true, status: true },
-      });
+      const episodes = await db.orm.public.LibraryEpisode.where({ mediaId })
+        .select("id", "season", "episode", "status")
+        .all();
       const epByKey = new Map(
         episodes.map((e) => [`${e.season}x${e.episode}`, e]),
       );
@@ -285,37 +286,39 @@ export async function discoverShowEpisodes({
                 if (!mi) return false;
 
                 const fnData = parseFilenameMetadata(name);
-                await prisma.mediaFile.create({
-                  data: {
-                    mediaId,
-                    episodeId: epId,
-                    filePath: dbPath,
-                    fileName: name,
-                    ...fingerprintDbFields(fp),
-                    durationSecs: mi.durationSecs,
-                    releaseGroup: mi.releaseGroup,
-                    videoCodec: mi.videoCodec,
-                    videoProfile: mi.videoProfile,
-                    width: mi.width,
-                    height: mi.height,
-                    frameRate: mi.frameRate,
-                    bitDepth: mi.bitDepth,
-                    videoBitrate: mi.videoBitrate,
-                    hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                    resolution: mi.resolution ?? fnData.resolution,
-                    source: mi.source ?? fnData.source,
-                    audioTracks: mi.audioTracks as object[],
-                    subtitleTracks: mi.subtitleTracks as object[],
-                    languageTags: classifyLanguageTags(
-                      mi.audioTracks as LibraryAudioTrack[],
-                      null,
-                    ),
-                  },
+                await db.orm.public.MediaFile.create({
+                  mediaId,
+                  episodeId: epId,
+                  filePath: dbPath,
+                  fileName: name,
+                  ...fingerprintDbFields(fp),
+                  durationSecs: mi.durationSecs,
+                  releaseGroup: mi.releaseGroup,
+                  videoCodec: mi.videoCodec,
+                  videoProfile: mi.videoProfile,
+                  width: mi.width,
+                  height: mi.height,
+                  frameRate: mi.frameRate,
+                  bitDepth: mi.bitDepth,
+                  videoBitrate: mi.videoBitrate,
+                  hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+                  resolution: mi.resolution ?? fnData.resolution,
+                  source: mi.source ?? fnData.source,
+                  audioTracks: mi.audioTracks as Json,
+                  subtitleTracks: mi.subtitleTracks as Json,
+                  languageTags: classifyLanguageTags(
+                    mi.audioTracks as LibraryAudioTrack[],
+                    null,
+                  ),
                 });
-                await prisma.libraryEpisode.update({
-                  where: { id: epId },
-                  data: { status: "downloaded", downloadedAt: new Date() },
-                });
+                requireRow(
+                  await db.orm.public.LibraryEpisode.whereUnique({
+                    id: epId,
+                  }).updateFirst({
+                    status: "downloaded",
+                    downloadedAt: new Date(),
+                  }),
+                );
                 validEpisodeIds.add(epId);
                 // Intentionally do NOT set hasValidFile: it gates the requeue of
                 // null-episode (season-pack / full-series) download histories.

@@ -1,6 +1,6 @@
 import { basename, extname } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import {
   sortTitleFromName,
@@ -53,9 +53,10 @@ export async function importScannedVideos(
           unmatched.push(base);
           continue;
         }
-        const exists = await prisma.libraryMedia.findUnique({
-          where: { tmdbId_type: { tmdbId: top.id, type: "movie" } },
-        });
+        const exists = await db.orm.public.LibraryMedia.where({
+          tmdbId: top.id,
+          type: "movie",
+        }).first();
         if (exists) continue;
 
         const details = await tmdbApiFetch<{
@@ -74,17 +75,15 @@ export async function importScannedVideos(
           ? `${TMDB_IMAGE_BASE}${details.poster_path}`
           : null;
 
-        await prisma.libraryMedia.create({
-          data: {
-            tmdbId: top.id,
-            type: "movie",
-            title: details.title,
-            sortTitle: sortTitleFromName(details.title),
-            year: y,
-            status: "downloaded",
-            posterUrl,
-            overview: details.overview || null,
-          },
+        await db.orm.public.LibraryMedia.create({
+          tmdbId: top.id,
+          type: "movie",
+          title: details.title,
+          sortTitle: sortTitleFromName(details.title),
+          year: y,
+          status: "downloaded",
+          posterUrl,
+          overview: details.overview || null,
         });
         matched++;
       } else {
@@ -103,9 +102,10 @@ export async function importScannedVideos(
           unmatched.push(base);
           continue;
         }
-        const exists = await prisma.libraryMedia.findUnique({
-          where: { tmdbId_type: { tmdbId: top.id, type: "show" } },
-        });
+        const exists = await db.orm.public.LibraryMedia.where({
+          tmdbId: top.id,
+          type: "show",
+        }).first();
         if (exists) continue;
 
         const details = await tmdbApiFetch<{
@@ -125,25 +125,27 @@ export async function importScannedVideos(
           ? `${TMDB_IMAGE_BASE}${details.poster_path}`
           : null;
 
-        await prisma.libraryMedia.create({
-          data: {
-            tmdbId: top.id,
-            type: "show",
-            title: details.name,
-            sortTitle: sortTitleFromName(details.name),
-            year: y,
-            status: "downloaded",
-            tmdbStatus: details.status ?? null,
-            posterUrl,
-            overview: details.overview || null,
-          },
+        await db.orm.public.LibraryMedia.create({
+          tmdbId: top.id,
+          type: "show",
+          title: details.name,
+          sortTitle: sortTitleFromName(details.name),
+          year: y,
+          status: "downloaded",
+          tmdbStatus: details.status ?? null,
+          posterUrl,
+          overview: details.overview || null,
         });
-        await prisma.$executeRaw`
+        await db.execute(
+          db.raw.sql`
           UPDATE "library_media"
           SET "tmdb_status_refreshed_at" = NOW()
           WHERE "tmdb_id" = ${top.id}
             AND "type" = 'show'
-        `;
+        `
+            .affectedCount()
+            .build(),
+        );
         matched++;
       }
     } catch {

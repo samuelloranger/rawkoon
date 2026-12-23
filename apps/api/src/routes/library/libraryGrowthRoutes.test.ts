@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 let isAdmin = false;
-const queryRaw = mock(async (strings: TemplateStringsArray) => {
-  const sql = strings.join("?");
+const queryRaw = mock(async (sql: string) => {
   if (sql.includes("LEAST("))
     return [{ first: new Date("2026-04-07T12:00:00Z") }];
   return [
@@ -11,9 +11,9 @@ const queryRaw = mock(async (strings: TemplateStringsArray) => {
   ];
 });
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { $queryRaw: queryRaw },
-}));
+const { db } = fakeDb({}, { query: queryRaw });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (
     c: { set: (key: string, value: unknown) => void },
