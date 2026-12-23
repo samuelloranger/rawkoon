@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
+
 import {
   AUTO_SYNC_DEVICE_ID,
   MAX_SYNCS_PER_HOUR,
@@ -17,17 +19,17 @@ let reading: Row = null;
 
 const listeningUpsert = mock(async (_args: unknown) => ({}));
 const readingUpsert = mock(async (_args: unknown) => ({}));
-const db = {
-  bookEdition: { findMany: async () => editions },
-  bookListeningProgress: {
-    findUnique: async () => listening,
-    upsert: listeningUpsert,
+const { db } = fakeDb({
+  BookEdition: { all: async () => editions },
+  BookListeningProgress: {
+    first: async () => listening,
+    upsert: (args: unknown) => listeningUpsert(args),
   },
-  bookReadingProgress: {
-    findUnique: async () => reading,
-    upsert: readingUpsert,
+  BookReadingProgress: {
+    first: async () => reading,
+    upsert: (args: unknown) => readingUpsert(args),
   },
-} as unknown as SyncDb;
+}) as { db: SyncDb };
 
 const T0 = new Date("2026-01-01T10:00:00Z");
 const T1 = new Date("2026-01-01T10:05:00Z");
@@ -165,9 +167,8 @@ describe("listen to read", () => {
     expect(out).toEqual({ status: "written" });
     expect(toEbook.mock.calls[0]).toEqual([5, 500]);
     const arg = readingUpsert.mock.calls[0]![0] as any;
-    expect(arg.where).toEqual({
-      userId_editionId: { userId: "u", editionId: 2 },
-    });
+    expect(arg.conflictOn).toEqual(["userId", "editionId"]);
+    expect(arg.create).toMatchObject({ userId: "u", editionId: 2 });
     expect(arg.update).toMatchObject({
       fileId: 77,
       spineIndex: 2,
@@ -251,9 +252,8 @@ describe("read to listen", () => {
     expect(out).toEqual({ status: "written" });
     expect(toAudio.mock.calls[0]).toEqual([5, "c9.xhtml", 0.6]);
     const arg = listeningUpsert.mock.calls[0]![0] as any;
-    expect(arg.where).toEqual({
-      userId_editionId: { userId: "u", editionId: 1 },
-    });
+    expect(arg.conflictOn).toEqual(["userId", "editionId"]);
+    expect(arg.create).toMatchObject({ userId: "u", editionId: 1 });
     expect(arg.update).toMatchObject({
       positionSecs: 1234,
       totalDurationSecs: 3600,
