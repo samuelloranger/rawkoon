@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
 const realSearch = {
@@ -80,6 +81,47 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => refreshedDate,
 }));
+// Prisma 8 handlers for the reads and the outcome write the search path makes.
+const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const cutoff = () => ymd(realSearchOnAddService.airedEpisodeCutoff());
+const { db } = fakeDb({
+  DownloadHistory: {
+    all: () =>
+      activeShowGrab ? [{ mediaId: 1, releaseTitle: activeTitle }] : [],
+  },
+  LibraryMedia: {
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      // The stored search outcome is the one write a search-on-add may make.
+      if ("lastSearchAt" in data) outcomes.push(data);
+      else writes.push({ where: q.eq, data });
+      return { id: 7 };
+    },
+  },
+  LibraryEpisode: {
+    all: (q: FakeQuery) => {
+      const seasons = episodes.filter((e) => e.season > 0);
+      // The series check reads each season's status, air date and file count.
+      if (q.include.includes("files"))
+        return seasons.map((e) => ({
+          ...e,
+          airDate: ymd(e.airDate),
+          files: e._count.files,
+        }));
+      // Aired, wanted, file-less episodes: only the season is read.
+      return seasons
+        .filter(
+          (e) =>
+            e.status === "wanted" &&
+            ymd(e.airDate) !== null &&
+            (ymd(e.airDate) ?? "") <= (cutoff() ?? "") &&
+            e._count.files === 0,
+        )
+        .map((e) => ({ season: e.season }));
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: {

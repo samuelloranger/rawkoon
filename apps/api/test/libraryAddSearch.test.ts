@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // POST /api/library must answer without waiting for the search: it only queues one.
 const realQueue = { ...(await import("@rawkoon/api/services/queueService")) };
@@ -13,6 +14,9 @@ const realHelpers = {
   ...(await import("@rawkoon/api/routes/library/libraryHelpers")),
 };
 const realAuth = { ...(await import("@rawkoon/api/middleware/hono/auth")) };
+const realSearchOnAdd = {
+  ...(await import("@rawkoon/api/services/searchOnAdd")),
+};
 
 let searchOnAddSetting: boolean | null = true;
 let added: Record<string, unknown>;
@@ -58,6 +62,55 @@ const aired = (season: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 let episodeRows: Record<string, unknown>[] = [];
+const settingsRow = () =>
+  searchOnAddSetting === null
+    ? null
+    : {
+        id: 1,
+        searchOnAdd: searchOnAddSetting,
+        fileOperation: "hardlink",
+        movieTemplate: "",
+        episodeTemplate: "",
+        minSeedRatio: 1,
+        postProcessingEnabled: false,
+        moviesLibraryPath: null,
+        showsLibraryPath: null,
+        downloadsPath: null,
+        updatedAt: new Date(),
+      };
+// Prisma 8 reads for the search-on-add checks: the same rows the Prisma 7 mock below gave.
+const ymd = (d: unknown) =>
+  d instanceof Date ? d.toISOString().slice(0, 10) : null;
+const { db } = fakeDb({
+  DownloadHistory: { all: () => [] },
+  MediaSettings: { first: () => settingsRow() },
+  LibraryEpisode: {
+    all: (q: FakeQuery) => {
+      const cutoff = realSearchOnAdd
+        .airedEpisodeCutoff()
+        .toISOString()
+        .slice(0, 10);
+      if (q.include.includes("files"))
+        return episodeRows.map((r) => ({
+          season: r.season,
+          status: r.status,
+          airDate: ymd(r.airDate),
+          files: (r._count as { files: number }).files,
+        }));
+      return episodeRows
+        .filter(
+          (r) =>
+            Number(r.season) > 0 &&
+            r.status === "wanted" &&
+            ymd(r.airDate) !== null &&
+            (ymd(r.airDate) as string) <= cutoff &&
+            (r._count as { files: number }).files === 0,
+        )
+        .map((r) => ({ season: r.season }));
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
@@ -69,22 +122,7 @@ mock.module("@rawkoon/api/db", () => ({
           : episodeRows,
     },
     mediaSettings: {
-      findUnique: async () =>
-        searchOnAddSetting === null
-          ? null
-          : {
-              id: 1,
-              searchOnAdd: searchOnAddSetting,
-              fileOperation: "hardlink",
-              movieTemplate: "",
-              episodeTemplate: "",
-              minSeedRatio: 1,
-              postProcessingEnabled: false,
-              moviesLibraryPath: null,
-              showsLibraryPath: null,
-              downloadsPath: null,
-              updatedAt: new Date(),
-            },
+      findUnique: async () => settingsRow(),
       create: async () => ({}),
       update: async (a: { data: Record<string, unknown> }) => {
         settingsUpdates.push(a.data);
