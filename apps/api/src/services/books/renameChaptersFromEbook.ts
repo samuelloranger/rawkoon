@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { ebookChapterNames } from "@rawkoon/api/services/books/ebookChapterNames";
 import {
   numberedChapterTitle,
@@ -16,16 +17,17 @@ export async function renameAudiobookChaptersFromEbook(
   bookId: number,
 ): Promise<boolean> {
   try {
-    const audiobook = await prisma.bookEdition.findUnique({
-      where: { bookId_kind: { bookId, kind: "audiobook" } },
-      select: {
-        id: true,
-        chapters: {
-          orderBy: { index: "asc" },
-          select: { id: true, title: true, startSecs: true, endSecs: true },
-        },
-      },
-    });
+    const audiobook = await db.orm.public.BookEdition.where({
+      bookId,
+      kind: "audiobook",
+    })
+      .select("id")
+      .include("chapters", (c) =>
+        c
+          .select("id", "title", "startSecs", "endSecs")
+          .orderBy((ch) => ch.index.asc()),
+      )
+      .first();
     if (!audiobook) return false;
     const { chapters } = audiobook;
     if (!hasPlaceholderTitles(chapters.map((c) => c.title))) return false;
@@ -37,14 +39,15 @@ export async function renameAudiobookChaptersFromEbook(
     if (!names) return false;
 
     // Titles only: offsets and row ids stay, so cached manifests and positions remain valid.
-    await prisma.$transaction(
-      chapters.map((c, i) =>
-        prisma.bookChapter.update({
-          where: { id: c.id },
-          data: { title: names[i]! },
-        }),
-      ),
-    );
+    await db.transaction(async (tx) => {
+      for (const [i, c] of chapters.entries()) {
+        requireRow(
+          await tx.orm.public.BookChapter.whereUnique({ id: c.id }).updateFirst(
+            { title: names[i]! },
+          ),
+        );
+      }
+    });
     return true;
   } catch (e) {
     // Naming is cosmetic: it must never fail the ebook import that triggered it.
