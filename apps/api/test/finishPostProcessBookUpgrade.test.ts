@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { recordingEffects } from "./mocks/outcomeEffects";
+import { fakeDb } from "./mocks/prisma8";
 
 // Every book outcome of finishPostProcess must tell the notifier whether the
 // grab was an upgrade, including the path where post-processing throws.
@@ -18,15 +19,14 @@ const state = {
   bookResult: { success: true } as Record<string, unknown> | Error,
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findUnique: async () => state.dh,
-      update: async () => ({ id: 1 }),
-    },
-    mediaSettings: { findUnique: async () => ({ blockedExtensions: [] }) },
+const { db } = fakeDb({
+  DownloadHistory: {
+    first: async () => state.dh,
+    updateFirst: async () => ({ id: 1 }),
   },
-}));
+  MediaSettings: { first: async () => ({ blockedExtensions: [] }) },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async () => ({ success: false, reason: "unused" }),
 }));

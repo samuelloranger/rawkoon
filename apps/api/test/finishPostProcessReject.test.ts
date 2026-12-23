@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
 import { recordingEffects } from "./mocks/outcomeEffects";
+import { fakeDb } from "./mocks/prisma8";
 
 const DH = {
   mediaId: 42 as number | null,
@@ -26,27 +27,23 @@ const state = {
   } as Record<string, unknown>,
 };
 
-const revert = (model: string) => async (args: { data: unknown }) => {
-  state.reverted.push({ model, data: args.data });
-  return { count: 1 };
+const revert = (model: string) => async (data: unknown) => {
+  state.reverted.push({ model, data });
+  return 1;
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      downloadHistory: {
-        findUnique: async () => state.dh,
-        update: async () => ({ id: 1 }),
-      },
-      mediaSettings: {
-        findUnique: async () => ({ blockedExtensions: ["exe"] }),
-      },
-      libraryMedia: { updateMany: revert("media") },
-      libraryEpisode: { updateMany: revert("episode") },
-      bookEdition: { updateMany: revert("edition") },
-    },
-  }),
-);
+const { db } = fakeDb({
+  DownloadHistory: {
+    first: async () => state.dh,
+    updateFirst: async () => ({ id: 1 }),
+  },
+  MediaSettings: { first: async () => ({ blockedExtensions: ["exe"] }) },
+  LibraryMedia: { updateAll: revert("media") },
+  LibraryEpisode: { updateAll: revert("episode") },
+  BookEdition: { updateAll: revert("edition") },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async () => {
     state.processed += 1;

@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import {
   type OutcomeEffects,
   productionOutcomeEffects,
@@ -22,28 +23,25 @@ async function revertRejectedImport(
 ): Promise<void> {
   if (isUpgrade) return;
   if (dh.bookEditionId != null) {
-    await prisma.bookEdition.updateMany({
-      where: { id: dh.bookEditionId, status: "downloaded" },
-      data: { status: "wanted" },
-    });
+    await db.orm.public.BookEdition.where({
+      id: dh.bookEditionId,
+      status: "downloaded",
+    }).updateAndCount({ status: "wanted" });
     return;
   }
   if (dh.episodeId != null) {
-    await prisma.libraryEpisode.updateMany({
-      where: { id: dh.episodeId, status: "downloaded" },
-      data: { status: "wanted" },
-    });
+    await db.orm.public.LibraryEpisode.where({
+      id: dh.episodeId,
+      status: "downloaded",
+    }).updateAndCount({ status: "wanted" });
     return;
   }
   // Movie or season pack: undo the status the completion transition writes.
   if (dh.mediaId != null) {
-    await prisma.libraryMedia.updateMany({
-      where: {
-        id: dh.mediaId,
-        status: "downloaded",
-      },
-      data: { status: "wanted" },
-    });
+    await db.orm.public.LibraryMedia.where({
+      id: dh.mediaId,
+      status: "downloaded",
+    }).updateAndCount({ status: "wanted" });
   }
 }
 
@@ -88,10 +86,12 @@ export async function finishPostProcess(
   let isUpgrade = false;
   let episodeId: number | null | undefined;
   try {
-    const dh = await prisma.downloadHistory.findUnique({
-      where: { id: downloadHistoryId },
-      include: { media: true, episode: true },
-    });
+    const dh = await db.orm.public.DownloadHistory.whereUnique({
+      id: downloadHistoryId,
+    })
+      .include("media")
+      .include("episode")
+      .first();
     mediaId = dh?.mediaId;
     bookEditionId = dh?.bookEditionId;
     episodeId = dh?.episodeId;
@@ -118,10 +118,9 @@ export async function finishPostProcess(
       ]);
       const [active, blockSettings] = await Promise.all([
         resolveActiveAdapter(),
-        prisma.mediaSettings.findUnique({
-          where: { id: 1 },
-          select: { blockedExtensions: true },
-        }),
+        db.orm.public.MediaSettings.whereUnique({ id: 1 })
+          .select("blockedExtensions")
+          .first(),
       ]);
       const bad = active
         ? await findBlockedFileInTorrent(
@@ -132,10 +131,11 @@ export async function finishPostProcess(
         : null;
       if (bad) {
         const reason = `blocked file type: ${bad}`;
-        await prisma.downloadHistory.update({
-          where: { id: downloadHistoryId },
-          data: { postProcessError: reason },
-        });
+        requireRow(
+          await db.orm.public.DownloadHistory.whereUnique({
+            id: downloadHistoryId,
+          }).updateFirst({ postProcessError: reason }),
+        );
         await rejectRelease(
           rejectableFrom(downloadHistoryId, dh),
           "malware",
@@ -155,10 +155,11 @@ export async function finishPostProcess(
         : await postProcess(dh);
 
     if (!result.success) {
-      await prisma.downloadHistory.update({
-        where: { id: downloadHistoryId },
-        data: { postProcessError: result.reason },
-      });
+      requireRow(
+        await db.orm.public.DownloadHistory.whereUnique({
+          id: downloadHistoryId,
+        }).updateFirst({ postProcessError: result.reason }),
+      );
       if (result.rejectKind && dh) {
         const { rejectRelease } = await import(
           "@rawkoon/api/services/downloads/downloadJanitor"
@@ -188,14 +189,15 @@ export async function finishPostProcess(
     // another grab). Record the reason and DON'T fire the "downloaded" notice;
     // clear it on a real import so a later genuine grab resets the state.
     const skipReason = result.skipped ? (result.skipReason ?? null) : null;
-    await prisma.downloadHistory.update({
-      where: { id: downloadHistoryId },
-      data: {
+    requireRow(
+      await db.orm.public.DownloadHistory.whereUnique({
+        id: downloadHistoryId,
+      }).updateFirst({
         postProcessDestinationPath: result.destinationPath,
         postProcessError: result.partialError ?? null,
         postProcessSkipReason: skipReason,
-      },
-    });
+      }),
+    );
     if (mediaId != null) {
       effects.libraryChanged(mediaId);
       // Pack and episode imports mark episodes downloaded only now, after
@@ -281,10 +283,11 @@ export async function finishPostProcess(
       e,
     );
     try {
-      await prisma.downloadHistory.update({
-        where: { id: downloadHistoryId },
-        data: { postProcessError: msg },
-      });
+      requireRow(
+        await db.orm.public.DownloadHistory.whereUnique({
+          id: downloadHistoryId,
+        }).updateFirst({ postProcessError: msg }),
+      );
       await effects.importFailed({
         downloadHistoryId,
         reason: msg,

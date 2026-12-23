@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { dbModule } from "./mocks/prisma";
 import { recordingEffects } from "./mocks/outcomeEffects";
 import { fakeDb } from "./mocks/prisma8";
 
@@ -21,18 +22,15 @@ const state: {
   landed: [],
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findUnique: async () => state.dh,
-      update: async () => ({ id: 1 }),
-    },
-    mediaSettings: { findUnique: async () => null },
-  },
-}));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
-// The landed lookups run on the Prisma 8 client.
+// The post-process queries and the landed lookups run on the Prisma 8 client.
 const { db } = fakeDb({
+  DownloadHistory: {
+    first: async () => state.dh,
+    updateFirst: async () => ({ id: 1 }),
+  },
+  MediaSettings: { first: async () => null },
   LibraryMedia: {
     first: async () => {
       if (state.mediaThrows) throw new Error("db down");
