@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 
+import { fakeDb } from "../../../test/mocks/prisma8";
+
 // The shared grab pipeline, driven through both adapters (media and book).
 // mock.module leaks across files, so each fake delegates to the real module
 // once this file's `active` flag is cleared in afterAll.
@@ -29,6 +31,29 @@ const s = {
   announced: 0,
 };
 
+// The book adapter reads and writes through the Prisma 8 client.
+const { db } = fakeDb({
+  BookEdition: {
+    first: async () => ({
+      kind: "ebook",
+      book: {
+        title: "T",
+        authors: [],
+        language: "en",
+        seriesName: null,
+        seriesPosition: null,
+      },
+      bookQualityProfile: null,
+    }),
+    updateFirst: async (data: Record<string, unknown>) => {
+      s.dhUpdates.push({ where: "edition", data });
+      return { bookId: 1 };
+    },
+  },
+  DownloadHistory: { first: async () => s.activeBookGrab },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     grabBlocklist: { findFirst: async () => null },
@@ -42,25 +67,7 @@ mock.module("@rawkoon/api/db", () => ({
     },
     libraryEpisode: { update: async () => ({}) },
     mediaFile: { findMany: async () => [] },
-    bookEdition: {
-      findUnique: async () => ({
-        kind: "ebook",
-        book: {
-          title: "T",
-          authors: [],
-          language: "en",
-          seriesName: null,
-          seriesPosition: null,
-        },
-        bookQualityProfile: null,
-      }),
-      update: async (a: Call) => {
-        s.dhUpdates.push({ where: "edition", data: a.data });
-        return { bookId: 1 };
-      },
-    },
     downloadHistory: {
-      findFirst: async () => s.activeBookGrab,
       create: async (a: Call) => {
         if (s.createError) throw s.createError;
         s.dhCreates.push(a);
