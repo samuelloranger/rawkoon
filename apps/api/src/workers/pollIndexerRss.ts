@@ -1,4 +1,10 @@
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import {
+  monitoredSeasonEpisodes,
+  wantedRssEpisodes,
+  wantedRssMovies,
+} from "@rawkoon/api/workers/pollIndexerRssQueries";
 import { getActiveIndexerManager } from "@rawkoon/api/services/indexerManager/factory";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import type { RssRunStats } from "@rawkoon/api/services/rss/rssRunStatus";
@@ -46,9 +52,10 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
   const adapter = await getActiveIndexerManager();
   if (!adapter) return null;
 
-  const integration = await prisma.integration.findFirst({
-    where: { type: adapter.name, enabled: true },
-  });
+  const integration = await db.orm.public.Integration.where({
+    type: adapter.name,
+    enabled: true,
+  }).first();
   if (!integration) return null;
 
   const rawConfig = integration.config as Record<string, unknown>;
@@ -98,49 +105,12 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
     todayCutoff.getTime() + RSS_EARLY_MOVIE_DAYS * 24 * 60 * 60 * 1000,
   );
   const nowMinusGrace = new Date(Date.now() - 60 * 60 * 1000);
-  const episodeCutoff = toUtcMidnightDate(
-    localDateYmd(APP_DISPLAY_TIMEZONE, nowMinusGrace),
-  );
+  // The display-timezone day as a "YYYY-MM-DD" string, which the DATE column compares with.
+  const episodeCutoff = localDateYmd(APP_DISPLAY_TIMEZONE, nowMinusGrace);
 
   const [wantedMovies, wantedEpisodes] = await Promise.all([
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        status: "wanted",
-        monitored: true,
-        files: { none: {} },
-        digitalReleaseDate: { lte: earlyMovieCutoff },
-      },
-      select: {
-        id: true,
-        digitalReleaseDate: true,
-        title: true,
-        searchTitle: true,
-        originalTitle: true,
-        year: true,
-        qualityProfileId: true,
-      },
-    }),
-    prisma.libraryEpisode.findMany({
-      where: {
-        status: "wanted",
-        monitored: true,
-        airDate: { lte: episodeCutoff },
-        files: { none: {} },
-        media: { type: "show", monitored: true },
-      },
-      include: {
-        media: {
-          select: {
-            id: true,
-            title: true,
-            searchTitle: true,
-            originalTitle: true,
-            qualityProfileId: true,
-          },
-        },
-      },
-    }),
+    wantedRssMovies(earlyMovieCutoff),
+    wantedRssEpisodes(episodeCutoff),
   ]);
 
   const normalizedMovies = wantedMovies.map((m) => ({
@@ -189,10 +159,7 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
         mediaId: eps[0]!.mediaId,
         season: eps[0]!.season,
       }));
-      const monitoredEps = await prisma.libraryEpisode.findMany({
-        where: { OR: pairs, monitored: true },
-        select: { mediaId: true, season: true },
-      });
+      const monitoredEps = await monitoredSeasonEpisodes(pairs);
       const monitoredCountMap = new Map<string, number>();
       for (const ep of monitoredEps) {
         const key = `${ep.mediaId}:${ep.season}`;
@@ -310,6 +277,7 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
       profileIds.add(match.media.qualityProfileId);
   }
 
+  // Stays on Prisma 7: the profile rows feed mapAssignedFormats and profileToScoreInput, which take Prisma 7 types.
   const profiles = await prisma.qualityProfile.findMany({
     where: { id: { in: [...profileIds] } },
     include: qualityProfileFormatsInclude,

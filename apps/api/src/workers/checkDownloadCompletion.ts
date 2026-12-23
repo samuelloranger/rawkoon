@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import {
@@ -173,10 +174,13 @@ export async function reconcilePendingDownloads(
 
       if (!dh.torrentHash) {
         const torrentHash = match.hash.toLowerCase();
-        await prisma.downloadHistory.update({
-          where: { id: dh.id },
-          data: { torrentHash },
-        });
+        requireRow(
+          await db.orm.public.DownloadHistory.whereUnique({
+            id: dh.id,
+          }).updateFirst({
+            torrentHash,
+          }),
+        );
         dh = { ...dh, torrentHash };
       }
 
@@ -323,24 +327,23 @@ const PENDING_RECONCILE_WARN_AT = 500;
 
 async function runDownloadCompletionPass(): Promise<void> {
   const [pending, settings] = await Promise.all([
-    prisma.downloadHistory.findMany({
-      // Served by partial index ix_download_history_active_grabbed_at (filter and sort).
-      where: { completedAt: null, failed: false },
-      select: {
-        id: true,
-        mediaId: true,
-        episodeId: true,
+    // Served by partial index ix_download_history_active_grabbed_at (filter and sort).
+    db.orm.public.DownloadHistory.where({ completedAt: null, failed: false })
+      .select(
+        "id",
+        "mediaId",
+        "episodeId",
         // Without bookEditionId a failed book grab never reverted its edition.
-        bookEditionId: true,
-        isUpgrade: true,
-        torrentHash: true,
-        grabbedAt: true,
-        releaseTitle: true,
-        indexer: true,
-      },
-      orderBy: { grabbedAt: "asc" },
-    }),
-    prisma.mediaSettings.findUnique({ where: { id: 1 } }),
+        "bookEditionId",
+        "isUpgrade",
+        "torrentHash",
+        "grabbedAt",
+        "releaseTitle",
+        "indexer",
+      )
+      .orderBy((d) => d.grabbedAt.asc())
+      .all(),
+    db.orm.public.MediaSettings.whereUnique({ id: 1 }).first(),
   ]);
   if (pending.length >= PENDING_RECONCILE_WARN_AT) {
     console.warn(
@@ -367,7 +370,8 @@ async function runDownloadCompletionPass(): Promise<void> {
       stallTimeoutSecs: settings?.downloadStallTimeoutSecs ?? 2700,
       maxAgeSecs: settings?.downloadMaxAgeSecs ?? 604800,
     },
-    blockedExtensions: settings?.blockedExtensions ?? [],
+    // A mutable copy: the reconcile input is typed as a mutable string[].
+    blockedExtensions: [...(settings?.blockedExtensions ?? [])],
   });
   const activeSecs = selectActiveCadenceSecs({
     hookLastSeenAt: settings?.downloadHookLastSeenAt ?? null,

@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
 type Row = {
   id: number;
@@ -13,63 +14,50 @@ type Row = {
   createdAt: Date;
 };
 let rows: Row[] = [];
-let episode: unknown = null;
+type EpisodeFixture = {
+  monitored: boolean;
+  status: string;
+  media: { monitored: boolean };
+  _count: { files: number };
+  id?: number;
+  mediaId?: number;
+  searchAttempts?: number;
+} | null;
+let episode: EpisodeFixture = null;
 let media: unknown = null;
 let blocklisted: { releaseTitle: string }[] = [];
 const episodeUpdate = mock(async (_a: unknown) => undefined);
 const notifySkipped = mock(async (_a: unknown) => undefined);
 
-const deleteMany = mock(
-  async ({
-    where,
-  }: {
-    where: {
-      targetKey?: string;
-      id?: { in: number[] };
-      createdAt?: { lt: Date };
-    };
-  }) => {
-    rows = rows.filter((r) => {
-      if (where.targetKey) return r.targetKey !== where.targetKey;
-      if (where.id) return !where.id.in.includes(r.id);
-      if (where.createdAt) return !(r.createdAt < where.createdAt.lt);
-      return true;
-    });
+// The pending-release reads and deletes go through the Prisma 8 client: the fake applies the filter
+// and, for the due-target read (select targetKey, distinct), keeps the first row per target.
+const { db } = fakeDb({
+  PendingRelease: {
+    all: (q: FakeQuery) => {
+      const out = rows.filter(q.matches);
+      if (q.select?.length !== 1 || q.select[0] !== "targetKey") return out;
+      const seen = new Set<string>();
+      return out.filter((r) => !seen.has(r.targetKey) && seen.add(r.targetKey));
+    },
+    deleteAll: (q: FakeQuery) => {
+      const before = rows.length;
+      rows = rows.filter((r) => !q.matches(r));
+      return before - rows.length;
+    },
   },
-);
+  LibraryEpisode: {
+    first: () => episode && { ...episode, files: episode._count.files },
+    all: () => [],
+    count: () => 0,
+  },
+  LibraryMedia: { first: () => media },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    pendingRelease: {
-      deleteMany,
-      findMany: mock(
-        async (a: {
-          where: { targetKey?: string; grabAfter?: { lte: Date } };
-          distinct?: string[];
-        }) => {
-          let out = rows;
-          if (a.where.targetKey)
-            out = out.filter((r) => r.targetKey === a.where.targetKey);
-          if (a.where.grabAfter)
-            out = out.filter((r) => r.grabAfter <= a.where.grabAfter!.lte);
-          if (a.distinct) {
-            const seen = new Set<string>();
-            out = out.filter(
-              (r) => !seen.has(r.targetKey) && seen.add(r.targetKey),
-            );
-          }
-          return out;
-        },
-      ),
-    },
-    libraryEpisode: {
-      findUnique: mock(async () => episode),
-      findMany: mock(async () => []),
-      update: episodeUpdate,
-      count: mock(async () => 0),
-    },
+    libraryEpisode: { update: episodeUpdate },
     grabBlocklist: { findMany: mock(async () => blocklisted) },
-    libraryMedia: { findUnique: mock(async () => media) },
     qualityProfile: { findUnique: mock(async () => null) },
   },
 }));
@@ -142,7 +130,7 @@ const row = (
   createdAt: new Date(NOW.getTime() - 3600_000),
 });
 
-const wantedEpisode = {
+const wantedEpisode: NonNullable<EpisodeFixture> = {
   monitored: true,
   status: "wanted",
   media: { monitored: true },
