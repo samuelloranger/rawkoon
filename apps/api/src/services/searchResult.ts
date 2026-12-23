@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import type { SearchResultPayload } from "@rawkoon/shared/types";
 import { emitSearchResult } from "@rawkoon/api/services/libraryEvents";
 import { SPACE_REFUSAL_PREFIX } from "@rawkoon/api/services/grab/grabSpaceCheck";
@@ -96,17 +97,18 @@ export async function publishSearchResult(
 ): Promise<void> {
   if (opts.persist !== false) {
     try {
-      await prisma.libraryMedia.update({
-        where: { id: payload.media_id },
-        data: {
+      requireRow(
+        await db.orm.public.LibraryMedia.whereUnique({
+          id: payload.media_id,
+        }).updateFirst({
           lastSearchAt: new Date(),
           lastSearchOutcome: payload.outcome,
           lastSearchReason:
             payload.outcome === "no_match" || payload.outcome === "error"
               ? (payload.reason ?? null)
               : null,
-        },
-      });
+        }),
+      );
     } catch (e) {
       console.warn(
         `[searchResult] Could not store outcome for ${payload.media_id}:`,
