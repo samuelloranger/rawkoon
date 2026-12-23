@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type {
   DownloadClientHookConfig,
@@ -10,6 +9,7 @@ import { Hono } from "hono";
 import { badRequest, ok, serverError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { jsonV } from "@rawkoon/api/middleware/validate";
+import type { Json } from "@rawkoon/api/db/types";
 import { encrypt } from "@rawkoon/api/services/crypto";
 import {
   getDownloadClientIntegrationConfig,
@@ -281,7 +281,7 @@ export const downloadClientIntegrationRoutes = new Hono<Env>()
         if (!password) return badRequest("password is required");
 
         const enabled = body.enabled ?? existing?.enabled ?? true;
-        const config: Prisma.InputJsonValue = {
+        const config: Json = {
           client_type: body.client_type,
           website_url: websiteUrl,
           username,

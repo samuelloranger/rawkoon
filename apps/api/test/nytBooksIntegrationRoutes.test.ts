@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { Hono } from "hono";
 import type { Env } from "@rawkoon/api/honoEnv";
+import { fakeDb } from "./mocks/prisma8";
 
 // Same two behaviours as the Google Books integration carry the weight: an
 // empty api_key must KEEP the stored key (the form never receives the secret
@@ -12,17 +13,20 @@ const state: {
   upserts: Array<{ enabled: boolean; config: Record<string, unknown> }>;
 } = { stored: null, upserts: [] };
 
+const { db } = fakeDb({
+  Integration: {
+    upsert: (args: {
+      update: { enabled: boolean; config: Record<string, unknown> };
+    }) => {
+      state.upserts.push(args.update);
+      return { type: "nyt", enabled: args.update.enabled };
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     oidcProvider: { findMany: () => Promise.resolve([]) },
-    integration: {
-      upsert: (args: {
-        update: { enabled: boolean; config: Record<string, unknown> };
-      }) => {
-        state.upserts.push(args.update);
-        return Promise.resolve({ type: "nyt", enabled: args.update.enabled });
-      },
-    },
   },
 }));
 

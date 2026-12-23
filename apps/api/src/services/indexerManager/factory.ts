@@ -1,4 +1,5 @@
-import { prisma } from "../../db";
+import { db } from "../../db/client";
+import { requireRow } from "../../db/errors";
 import { getIntegrationConfigRecord } from "../integrationConfigCache";
 import {
   normalizeProwlarrConfig,
@@ -15,10 +16,10 @@ import type { IndexerManagerAdapter } from "./types";
  * Returns null if no indexer is configured or the selected integration is disabled.
  */
 export async function getActiveIndexerManager(): Promise<IndexerManagerAdapter | null> {
-  const row = await prisma.mediaSettings.upsert({
-    where: { id: 1 },
-    update: {},
+  const row = await db.orm.public.MediaSettings.upsert({
     create: { id: 1 },
+    update: {},
+    conflictOn: ["id"],
   });
 
   const active = row.activeIndexerManager;

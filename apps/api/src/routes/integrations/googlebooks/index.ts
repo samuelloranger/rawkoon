@@ -70,7 +70,9 @@ export const googleBooksIntegrationRoutes = new Hono<Env>()
       }
 
       try {
-        const config = apiKey ? { api_key: encrypt(apiKey) } : {};
+        const config: Record<string, string> = apiKey
+          ? { api_key: encrypt(apiKey) }
+          : {};
         const integration = await upsertIntegrationRow({
           type: "googlebooks",
           enabled,

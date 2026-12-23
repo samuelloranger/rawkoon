@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 let storedRow: { enabled: boolean; config: unknown } | null = null;
+const { db } = fakeDb({ Integration: { first: () => storedRow } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+// integrationConfigCache still reads through prisma (Prisma 7).
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     integration: { findFirst: async () => storedRow },
