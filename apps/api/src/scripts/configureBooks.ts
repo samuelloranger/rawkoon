@@ -61,9 +61,7 @@ async function printStatus(): Promise<void> {
     db.orm.public.BookQualityProfile.orderBy((r) => r.name.asc())
       .select("id", "name", "kind", "allowedFormats")
       .all(),
-    (
-      await db.orm.public.LibraryBook.aggregate((a) => ({ n: a.count() }))
-    ).n,
+    (await db.orm.public.LibraryBook.aggregate((a) => ({ n: a.count() }))).n,
   ]);
 
   const cfg = integration?.config as { api_key?: string } | null;
@@ -226,5 +224,5 @@ main()
     console.error(err);
     process.exit(1);
   })
-  // Both clients: the status and key paths still reach Prisma 7 through integrationConfigCache.
+  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
   .finally(() => Promise.all([prisma.$disconnect(), db.close()]));

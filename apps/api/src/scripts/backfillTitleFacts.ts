@@ -42,5 +42,5 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  // Both clients: the sweep still reaches Prisma 7 through integrationConfigCache.
+  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
   .finally(() => Promise.all([prisma.$disconnect(), db.close()]));

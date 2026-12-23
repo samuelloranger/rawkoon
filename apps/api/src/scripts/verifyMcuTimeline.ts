@@ -101,5 +101,5 @@ async function main() {
 }
 
 await main();
-// Both clients: the TMDB key lookup still reaches Prisma 7 through integrationConfigCache.
+// shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
 await Promise.all([prisma.$disconnect(), db.close()]);

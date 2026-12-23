@@ -321,7 +321,7 @@ async function main() {
     `Summary: ${changes.length} item(s) ${dryRun ? "would change" : "updated"}, ${unchanged} unchanged, ${errors} error(s).`,
   );
 
-  // Both clients: the TMDB config lookup still reaches Prisma 7 through integrationConfigCache.
+  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
   await Promise.all([prisma.$disconnect(), db.close()]);
 }
 
