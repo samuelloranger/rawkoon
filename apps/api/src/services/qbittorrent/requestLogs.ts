@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { param } from "@prisma/orm-postgres/runtime";
+import { db } from "@rawkoon/api/db/client";
 
 type QbittorrentRequestLogInput = {
   method: string;
@@ -70,7 +71,9 @@ export function logQbittorrentRequest(input: QbittorrentRequestLogInput) {
   if (inFlightLogs >= MAX_INFLIGHT_LOGS) return;
   inFlightLogs++;
 
-  void prisma.$executeRaw`
+  void db
+    .execute(
+      db.raw.sql`
       INSERT INTO "qbittorrent_request_logs" (
         "method",
         "endpoint",
@@ -90,19 +93,22 @@ export function logQbittorrentRequest(input: QbittorrentRequestLogInput) {
         ${input.method},
         ${input.endpoint},
         ${input.requestPath},
-        ${input.statusCode ?? null},
+        ${param(input.statusCode ?? null, { codecId: "pg/int4@1" })},
         ${input.ok},
         ${Math.max(0, Math.trunc(input.durationMs))},
-        ${input.responseBytes ?? null},
+        ${param(input.responseBytes ?? null, { codecId: "pg/int4@1" })},
         ${input.authRetried ?? false},
-        ${input.rid ?? null},
-        ${input.fullUpdate ?? null},
-        ${input.itemCount ?? null},
-        ${input.removedCount ?? null},
-        ${input.errorMessage ?? null},
-        CAST(${input.meta == null ? null : JSON.stringify(input.meta)} AS jsonb)
+        ${param(input.rid ?? null, { codecId: "pg/int4@1" })},
+        ${param(input.fullUpdate ?? null, { codecId: "pg/bool@1" })},
+        ${param(input.itemCount ?? null, { codecId: "pg/int4@1" })},
+        ${param(input.removedCount ?? null, { codecId: "pg/int4@1" })},
+        ${param(input.errorMessage ?? null, { codecId: "pg/text@1" })},
+        CAST(${param(input.meta == null ? null : JSON.stringify(input.meta), { codecId: "pg/text@1" })} AS jsonb)
       )
     `
+        .affectedCount()
+        .build(),
+    )
     .catch((error: unknown) => {
       console.warn(
         "[qBittorrentRequestLog] Failed to persist request log:",
