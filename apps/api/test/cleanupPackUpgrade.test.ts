@@ -18,8 +18,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/client")) };
 type FileRow = {
   id: number;
   mediaId: number | null;
@@ -35,41 +36,24 @@ const originalRemaps = {
   MEDIA_PATH_REMAP: Bun.env.MEDIA_PATH_REMAP,
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: {
-      findMany: async ({
-        where,
-      }: {
-        where: {
-          mediaId?: number;
-          episodeId?: number;
-          filePath: string | { not: string } | { in: string[] };
-        };
-      }) =>
-        rows.filter((row) => {
-          if (typeof where.filePath === "string")
-            return row.filePath === where.filePath;
-          if ("in" in where.filePath)
-            return where.filePath.in.includes(row.filePath);
-          return (
-            row.mediaId === where.mediaId &&
-            row.episodeId === where.episodeId &&
-            row.filePath !== where.filePath.not
-          );
-        }),
-      deleteMany: async ({ where }: { where: { id: { in: number[] } } }) => {
-        deleted.push(...where.id.in);
-        rows = rows.filter((row) => !where.id.in.includes(row.id));
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    MediaFile: {
+      all: (q: FakeQuery) => rows.filter(q.matches),
+      deleteAll: (q: FakeQuery) => {
+        const hit = rows.filter(q.matches);
+        deleted.push(...hit.map((row) => row.id));
+        rows = rows.filter((row) => !hit.includes(row));
+        return hit.length;
       },
     },
-  },
+  }).db,
 }));
 
 const { cleanupPackUpgrade } = await import(
   "@rawkoon/api/services/postProcessor/cleanupPackUpgrade"
 );
-afterAll(() => mock.module("@rawkoon/api/db", () => realDb));
+afterAll(() => mock.module("@rawkoon/api/db/client", () => realDb));
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "pack-upgrade-"));
   rows = [];
