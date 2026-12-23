@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { prisma } from "@rawkoon/api/db";
 import type { Result } from "./assert";
 import type { Context } from "./context";
+import { hashPassword } from "@rawkoon/api/utils/password";
 import { request } from "./httpClient";
 
 const PASSWORD = "Password123!";
@@ -13,14 +14,15 @@ const REPAIR_MIGRATION = join(
 // The sweep only sees status codes, so an account that is created but can never sign in passes it.
 export async function checkSignInJourneys(ctx: Context): Promise<Result[]> {
   return [
-    await journey("/api/admin/users", () => addedUserSignsIn(ctx)),
-    await journey("/api/auth/accept-invitation", () => invitedUserSignsIn(ctx)),
-    await journey("/api/auth/sign-in/email", () => repairedUserSignsIn(ctx)),
+    await journey("added user", () => addedUserSignsIn(ctx)),
+    await journey("invited user", () => invitedUserSignsIn(ctx)),
+    await journey("repaired user", () => repairedUserSignsIn(ctx)),
+    await journey("reset user", () => staleRowIsDropped(ctx)),
   ];
 }
 
 async function journey(
-  path: string,
+  name: string,
   run: () => Promise<string>,
 ): Promise<Result> {
   const start = performance.now();
@@ -29,7 +31,8 @@ async function journey(
     (err) => ({ ok: false, detail: String(err) }),
   );
   return {
-    route: { method: "POST", path },
+    // Named apart from the swept routes: diff.ts keys results by method and path.
+    route: { method: "POST", path: `/api/auth/sign-in/email (${name})` },
     kind: "positive",
     ...outcome,
     ms: performance.now() - start,
@@ -40,9 +43,12 @@ function expectThat(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
 
-async function signInStatus(email: string): Promise<number> {
+async function signInStatus(
+  email: string,
+  password = PASSWORD,
+): Promise<number> {
   const res = await request("POST", "/api/auth/sign-in/email", {
-    body: { email, password: PASSWORD },
+    body: { email, password },
   });
   return res.status;
 }
@@ -89,6 +95,18 @@ async function invitedUserSignsIn(ctx: Context): Promise<string> {
   return "invited user is signed in and can sign in again";
 }
 
+// Prisma prepares raw queries, which allows one statement per call.
+async function runRepairMigration(): Promise<void> {
+  const sql = await Bun.file(REPAIR_MIGRATION).text();
+  const statements = sql
+    .replace(/^--.*$/gm, "")
+    .split(";")
+    .filter((statement) => statement.trim());
+  for (const statement of statements) {
+    await prisma.$executeRawUnsafe(statement);
+  }
+}
+
 async function repairedUserSignsIn(ctx: Context): Promise<string> {
   const email = "journey-repaired@e2e.test";
   const userId = await addUser(ctx, email);
@@ -102,7 +120,7 @@ async function repairedUserSignsIn(ctx: Context): Promise<string> {
   const before = await signInStatus(email);
   expectThat(before === 401, `unrepaired sign-in returned ${before}`);
 
-  await prisma.$executeRawUnsafe(await Bun.file(REPAIR_MIGRATION).text());
+  await runRepairMigration();
 
   const after = await signInStatus(email);
   expectThat(after === 200, `repaired sign-in returned ${after}`);
@@ -111,4 +129,28 @@ async function repairedUserSignsIn(ctx: Context): Promise<string> {
   });
   expectThat(sso?.accountId === "sso-subject", "migration changed an SSO row");
   return "account keyed by email signs in after the migration";
+}
+
+async function staleRowIsDropped(ctx: Context): Promise<string> {
+  const email = "journey-reset@e2e.test";
+  const oldPassword = "OldPassword123!";
+  const userId = await addUser(ctx, email);
+  await prisma.baAccount.create({
+    data: {
+      userId,
+      providerId: "credential",
+      accountId: email,
+      password: await hashPassword(oldPassword),
+    },
+  });
+
+  await runRepairMigration();
+
+  const rows = await prisma.baAccount.count({ where: { userId } });
+  expectThat(rows === 1, `${rows} credential rows left`);
+  const current = await signInStatus(email);
+  expectThat(current === 200, `current password returned ${current}`);
+  const old = await signInStatus(email, oldPassword);
+  expectThat(old === 401, `old password returned ${old}`);
+  return "only the current password works after the migration";
 }
