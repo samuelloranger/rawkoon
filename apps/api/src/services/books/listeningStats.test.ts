@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-const upserts: Array<{
-  where: unknown;
-  create: { seconds: number };
-  update: { seconds: { increment: number } };
-}> = [];
+import { fakeDb } from "../../../test/mocks/prisma8";
+
+// Each credit is one INSERT ... ON CONFLICT statement: params are [userId, day, seconds].
+const writes: Array<{ sql: string; params: unknown[] }> = [];
 
 type MockLibraryBook = {
   title: string;
@@ -19,25 +18,28 @@ type MockLibraryBook = {
   }>;
 };
 
-const dailyFindManyRows: Array<{ day: Date; seconds: number }> = [];
+const dailyFindManyRows: Array<{ day: string; seconds: number }> = [];
 const libraryBooks: MockLibraryBook[] = [];
 
+const { db } = fakeDb(
+  {
+    BookListeningDaily: { all: () => dailyFindManyRows },
+    LibraryBook: { all: () => libraryBooks },
+  },
+  {
+    execute: (sql: string, params: unknown[]) => {
+      if (params[2] === 999) {
+        return Promise.reject(new Error("disk full"));
+      }
+      writes.push({ sql, params });
+      return 1;
+    },
+  },
+);
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     oidcProvider: { findMany: () => Promise.resolve([]) },
-    bookListeningDaily: {
-      upsert: (args: (typeof upserts)[number]) => {
-        if (args.create.seconds === 999) {
-          return Promise.reject(new Error("disk full"));
-        }
-        upserts.push(args);
-        return Promise.resolve({});
-      },
-      findMany: () => Promise.resolve(dailyFindManyRows),
-    },
-    libraryBook: {
-      findMany: () => Promise.resolve(libraryBooks),
-    },
   },
 }));
 
@@ -53,7 +55,7 @@ const pinnedNow = new Date("2026-09-06T18:00:00.000Z");
 
 describe("applyListeningCredit", () => {
   beforeEach(() => {
-    upserts.length = 0;
+    writes.length = 0;
   });
 
   test("first PUT (created) writes nothing", async () => {
@@ -64,7 +66,7 @@ describe("applyListeningCredit", () => {
       newPosition: 30,
       receivedAt: new Date("2026-09-06T18:00:00.000Z"),
     });
-    expect(upserts).toHaveLength(0);
+    expect(writes).toHaveLength(0);
   });
 
   test("applied forward delta increments today", async () => {
@@ -78,9 +80,10 @@ describe("applyListeningCredit", () => {
       newPosition: 112,
       receivedAt: new Date("2026-09-06T18:00:00.000Z"),
     });
-    expect(upserts).toHaveLength(1);
-    expect(upserts[0].create.seconds).toBe(12);
-    expect(upserts[0].update.seconds.increment).toBe(12);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.sql).toContain("ON CONFLICT (user_id, day)");
+    // The day is the Toronto calendar day of receivedAt, bound as text.
+    expect(writes[0]!.params).toEqual(["u1", "2026-09-06", 12]);
   });
 
   test("increment throw is swallowed", async () => {
@@ -96,8 +99,8 @@ describe("applyListeningCredit", () => {
         receivedAt: new Date("2026-09-06T18:00:00.000Z"),
       }),
     ).resolves.toBeUndefined();
-    // Reject happens before the mock records a successful upsert.
-    expect(upserts).toHaveLength(0);
+    // Reject happens before the mock records a successful write.
+    expect(writes).toHaveLength(0);
   });
 
   test("credited <= 0 writes nothing", async () => {
@@ -111,7 +114,7 @@ describe("applyListeningCredit", () => {
       newPosition: 90,
       receivedAt: new Date("2026-09-06T18:00:00.000Z"),
     });
-    expect(upserts).toHaveLength(0);
+    expect(writes).toHaveLength(0);
   });
 });
 
@@ -177,9 +180,9 @@ describe("getListeningStats", () => {
   test("daily buckets fill today, ISO week (month-span), streak, and since", async () => {
     // pinnedNow is Sunday 2026-09-06 in America/Toronto; ISO week Mon 08-31..Sun 09-06.
     dailyFindManyRows.push(
-      { day: new Date("2026-08-31T00:00:00.000Z"), seconds: 100 },
-      { day: new Date("2026-09-01T00:00:00.000Z"), seconds: 50 },
-      { day: new Date("2026-09-05T00:00:00.000Z"), seconds: 200 },
+      { day: "2026-08-31", seconds: 100 },
+      { day: "2026-09-01", seconds: 50 },
+      { day: "2026-09-05", seconds: 200 },
     );
 
     const stats = await getListeningStats("u1", pinnedNow);

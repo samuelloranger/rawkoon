@@ -1,5 +1,5 @@
 import { loadConfig } from "@rawkoon/api/config";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   buildSeriesStats,
   calendarDateInTz,
@@ -10,22 +10,24 @@ import {
 } from "@rawkoon/api/services/books/listeningStatsMath";
 import type { BookListeningStats } from "@rawkoon/shared/types";
 
-export function ymdToUtcDate(ymd: string): Date {
-  return new Date(`${ymd}T00:00:00.000Z`);
-}
-
 export async function incrementDaily(
   userId: string,
   receivedAt: Date,
   seconds: number,
 ): Promise<void> {
   if (seconds <= 0) return;
-  const day = ymdToUtcDate(calendarDateInTz(receivedAt, loadConfig().TZ));
-  await prisma.bookListeningDaily.upsert({
-    where: { userId_day: { userId, day } },
-    create: { userId, day, seconds },
-    update: { seconds: { increment: seconds } },
-  });
+  const day = calendarDateInTz(receivedAt, loadConfig().TZ);
+  // One statement: an upsert cannot add to the existing seconds in Prisma 8.
+  await db.execute(
+    db.raw.sql`
+    INSERT INTO book_listening_daily (user_id, day, seconds)
+    VALUES (${userId}, ${day}::date, ${seconds})
+    ON CONFLICT (user_id, day)
+    DO UPDATE SET seconds = book_listening_daily.seconds + EXCLUDED.seconds
+  `
+      .affectedCount()
+      .build(),
+  );
 }
 
 export async function applyListeningCredit(input: {
@@ -59,40 +61,34 @@ export async function getListeningStats(
   const todayYmd = calendarDateInTz(now, timezone);
 
   const [dailyRows, books] = await Promise.all([
-    prisma.bookListeningDaily.findMany({
-      where: { userId },
-      orderBy: { day: "asc" },
-    }),
-    prisma.libraryBook.findMany({
-      select: {
-        title: true,
-        seriesName: true,
-        editions: {
-          where: { kind: "audiobook" },
-          select: {
-            progress: {
-              where: { userId },
-              select: {
-                finished: true,
-                positionSecs: true,
-                totalDurationSecs: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-      },
-    }),
+    db.orm.public.BookListeningDaily.where({ userId })
+      .orderBy((d) => d.day.asc())
+      .all(),
+    db.orm.public.LibraryBook.select("title", "seriesName")
+      .include("editions", (e) =>
+        e
+          .where({ kind: "audiobook" })
+          .select("id")
+          .include("progress", (p) =>
+            p
+              .where({ userId })
+              .select(
+                "finished",
+                "positionSecs",
+                "totalDurationSecs",
+                "updatedAt",
+              ),
+          ),
+      )
+      .all(),
   ]);
 
   const dailyMap = new Map<string, number>();
   for (const row of dailyRows) {
-    const ymd = row.day.toISOString().slice(0, 10);
-    dailyMap.set(ymd, row.seconds);
+    dailyMap.set(row.day, row.seconds);
   }
 
-  const since =
-    dailyRows.length > 0 ? dailyRows[0].day.toISOString().slice(0, 10) : null;
+  const since = dailyRows.length > 0 ? dailyRows[0].day : null;
 
   const week = isoWeekDays(todayYmd).map((day) => ({
     day,
