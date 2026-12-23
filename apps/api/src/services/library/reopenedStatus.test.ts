@@ -19,11 +19,15 @@ const { db } = fakeDb({
   MediaFile: { all: () => files },
   LibraryMedia: {
     all: () => [{ id: 1 }],
+    updateFirst: (data: { status: string }, q: FakeQuery) =>
+      mediaUpdate({ where: q, data }),
     updateAll: (data: { status: string }, q: FakeQuery) =>
       revertMediaUpdate({ where: q, data }),
   },
   LibraryEpisode: {
     all: () => [{ id: 7, mediaId: 1 }],
+    updateFirst: (data: { status: string }, q: FakeQuery) =>
+      episodeUpdate({ where: q, data }),
     updateAll: (data: { status: string }, q: FakeQuery) =>
       revertEpisodeUpdate({ where: q, data }),
   },

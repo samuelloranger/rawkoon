@@ -1,7 +1,8 @@
-import { prisma } from "@rawkoon/api/db";
-import { libraryMediaInclude } from "@rawkoon/api/routes/library/libraryHelpers";
+import { db } from "@rawkoon/api/db/client";
+import type { Json } from "@rawkoon/api/db/types";
+import { requireRow } from "@rawkoon/api/db/errors";
+import { includeLibraryMedia } from "@rawkoon/api/routes/library/libraryHelpers";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
-import { upgradeFileSelect } from "@rawkoon/api/services/upgradeTargets";
 
 export type LibraryStatusValue =
   "wanted" | "downloading" | "downloaded" | "skipped";
@@ -14,63 +15,79 @@ export async function updateLibraryStatus(
     status === "wanted"
       ? await reopenedStatus({ mediaId: id, episodeId: null })
       : status;
-  return prisma.libraryMedia.update({
-    where: { id },
-    data: {
+  return requireRow(
+    await includeLibraryMedia(
+      db.orm.public.LibraryMedia.whereUnique({ id }),
+    ).updateFirst({
       status: next,
       ...(status === "wanted" ? { searchAttempts: 0 } : {}),
-    },
-    include: libraryMediaInclude,
-  });
+    }),
+  );
 }
 
-export function updateLibraryMonitored(id: number, monitored: boolean) {
-  return prisma.libraryMedia.update({
-    where: { id },
-    data: { monitored },
-    include: libraryMediaInclude,
-  });
+export async function updateLibraryMonitored(id: number, monitored: boolean) {
+  return requireRow(
+    await includeLibraryMedia(
+      db.orm.public.LibraryMedia.whereUnique({ id }),
+    ).updateFirst({
+      monitored,
+    }),
+  );
 }
 
 export function findLibraryMedia(id: number) {
-  return prisma.libraryMedia.findUnique({ where: { id } });
+  return db.orm.public.LibraryMedia.whereUnique({ id }).first();
 }
 
-export function updateLibraryQualityProfile(
+export async function updateLibraryQualityProfile(
   id: number,
   qualityProfileId: number | null,
 ) {
-  return prisma.libraryMedia.update({
-    where: { id },
-    data: { qualityProfileId },
-    include: libraryMediaInclude,
-  });
+  return requireRow(
+    await includeLibraryMedia(
+      db.orm.public.LibraryMedia.whereUnique({ id }),
+    ).updateFirst({
+      qualityProfileId,
+    }),
+  );
 }
 
+// The columns of upgradeFileSelect in services/upgradeTargets.
 export function listMovieFilesForUpgradeCheck(mediaId: number) {
-  return prisma.mediaFile.findMany({
-    where: { mediaId, episodeId: null },
-    select: upgradeFileSelect,
-  });
+  return db.orm.public.MediaFile.where({ mediaId })
+    .where((f) => f.episodeId.isNull())
+    .select(
+      "episodeId",
+      "resolution",
+      "source",
+      "videoCodec",
+      "hdrFormat",
+      "sizeBytes",
+      "languageTags",
+      "releaseGroup",
+    )
+    .all();
 }
 
 export function findLibraryMediaForSearchTitle(id: number) {
-  return prisma.libraryMedia.findUnique({
-    where: { id },
-    select: { id: true, tmdbId: true, type: true, title: true },
-  });
+  return db.orm.public.LibraryMedia.whereUnique({ id })
+    .select("id", "tmdbId", "type", "title")
+    .first();
 }
 
-export function updateLibrarySearchTitle(
+export async function updateLibrarySearchTitle(
   id: number,
   searchTitle: string,
   searchTitleLanguage: string,
 ) {
-  return prisma.libraryMedia.update({
-    where: { id },
-    data: { searchTitle, searchTitleLanguage },
-    include: libraryMediaInclude,
-  });
+  return requireRow(
+    await includeLibraryMedia(
+      db.orm.public.LibraryMedia.whereUnique({ id }),
+    ).updateFirst({
+      searchTitle,
+      searchTitleLanguage,
+    }),
+  );
 }
 
 export async function setSeasonMonitored(
@@ -78,22 +95,26 @@ export async function setSeasonMonitored(
   season: number,
   monitored: boolean,
 ): Promise<number> {
-  const result = await prisma.libraryEpisode.updateMany({
-    where: { mediaId, season },
-    data: { monitored },
-  });
-  return result.count;
+  return db.orm.public.LibraryEpisode.where({ mediaId, season }).updateAndCount(
+    {
+      monitored,
+    },
+  );
 }
 
-export function setEpisodeMonitored(
+export async function setEpisodeMonitored(
   mediaId: number,
   episodeId: number,
   monitored: boolean,
 ) {
-  return prisma.libraryEpisode.update({
-    where: { id: episodeId, mediaId },
-    data: { monitored },
-  });
+  return requireRow(
+    await db.orm.public.LibraryEpisode.where({
+      id: episodeId,
+      mediaId,
+    }).updateFirst({
+      monitored,
+    }),
+  );
 }
 
 export async function setEpisodeStatus(
@@ -103,37 +124,39 @@ export async function setEpisodeStatus(
 ) {
   const next =
     status === "wanted" ? await reopenedStatus({ mediaId, episodeId }) : status;
-  return prisma.libraryEpisode.update({
-    where: { id: episodeId, mediaId },
-    data: {
+  return requireRow(
+    await db.orm.public.LibraryEpisode.where({
+      id: episodeId,
+      mediaId,
+    }).updateFirst({
       status: next,
       ...(status === "wanted" ? { searchAttempts: 0 } : {}),
-    },
-  });
+    }),
+  );
 }
 
 export function findLibraryOverrides(id: number) {
-  return prisma.libraryMedia.findUnique({
-    where: { id },
-    select: { overrides: true },
-  });
+  return db.orm.public.LibraryMedia.whereUnique({ id })
+    .select("overrides")
+    .first();
 }
 
-export function updateLibraryOverrides(
+export async function updateLibraryOverrides(
   id: number,
   overrides: Record<string, unknown>,
 ) {
-  return prisma.libraryMedia.update({
-    where: { id },
-    data: { overrides: overrides as object },
-    include: libraryMediaInclude,
-  });
+  return requireRow(
+    await includeLibraryMedia(
+      db.orm.public.LibraryMedia.whereUnique({ id }),
+    ).updateFirst({
+      overrides: overrides as Json,
+    }),
+  );
 }
 
 export async function qualityProfileExists(id: number): Promise<boolean> {
-  const row = await prisma.qualityProfile.findUnique({
-    where: { id },
-    select: { id: true },
-  });
+  const row = await db.orm.public.QualityProfile.whereUnique({ id })
+    .select("id")
+    .first();
   return row != null;
 }
