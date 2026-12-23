@@ -40,8 +40,8 @@ until check_db; do
 done
 echo "Database is ready."
 
-echo "Generating Prisma client..."
-bunx prisma generate
+# Use the client generated in the image's prod-deps stage. Regenerating it
+# here would require the runtime UID to own the image's node_modules.
 
 run_migrate_deploy() {
   # Capture output so we can decide what to do on failure
