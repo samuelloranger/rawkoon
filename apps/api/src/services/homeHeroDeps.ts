@@ -1,8 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
-import {
-  mapLibraryMedia,
-  libraryMediaInclude,
-} from "@rawkoon/api/routes/library/libraryHelpers";
+import { db } from "@rawkoon/api/db/client";
+import { mapLibraryMedia } from "@rawkoon/api/routes/library/libraryHelpers";
 import { loadEnabledTmdbConfig } from "@rawkoon/api/routes/medias/tmdb/tmdbRouteHelpers";
 import { buildDiscoverDeck } from "@rawkoon/api/services/discover/buildDiscoverDeck";
 import { TmdbProvider } from "@rawkoon/api/services/discover/tmdbProvider";
@@ -26,26 +23,39 @@ export function createHomeHeroDeps(
     async loadArrivals(since, limit) {
       // Same success signature downloadOutcome writes: a destination path with
       // no error and no skip (a skipped import placed nothing new).
-      const rows = await prisma.downloadHistory.findMany({
-        where: {
-          mediaId: { not: null },
+      const rows = await db.orm.public.DownloadHistory.where((r) =>
+        r.mediaId.isNotNull(),
+      )
+        .where({
           failed: false,
           // An upgrade replaces a file the user already had; it isn't an arrival.
           isUpgrade: false,
-          completedAt: { gte: since },
-          postProcessDestinationPath: { not: null },
           postProcessError: null,
           postProcessSkipReason: null,
-        },
-        orderBy: { completedAt: "desc" },
-        take: ARRIVAL_SCAN_ROWS,
-        select: {
-          completedAt: true,
-          season: true,
-          episode: { select: { season: true, episode: true } },
-          media: { include: libraryMediaInclude },
-        },
-      });
+        })
+        .where((r) => r.completedAt.gte(since))
+        .where((r) => r.postProcessDestinationPath.isNotNull())
+        .orderBy((r) => r.completedAt.desc())
+        .limit(ARRIVAL_SCAN_ROWS)
+        .select("completedAt", "season")
+        .include("episode", (e) => e.select("season", "episode"))
+        .include("media", (m) =>
+          m
+            .include("qualityProfile", (q) => q.select("id", "name"))
+            .include("titles", (t) => t.select("language", "title"))
+            .include("files", (f) =>
+              f.select(
+                "sizeBytes",
+                "resolution",
+                "videoCodec",
+                "hdrFormat",
+                "audioFormat",
+                "durationSecs",
+                "languageTags",
+              ),
+            ),
+        )
+        .all();
 
       const seen = new Set<number>();
       const out = [];

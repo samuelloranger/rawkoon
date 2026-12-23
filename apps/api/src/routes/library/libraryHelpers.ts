@@ -29,7 +29,7 @@ type MappableFile = {
   hdrFormat: string | null;
   audioFormat: string | null;
   durationSecs: number | null;
-  languageTags: string[];
+  languageTags: readonly string[];
 };
 
 type MappableEpisode = {
