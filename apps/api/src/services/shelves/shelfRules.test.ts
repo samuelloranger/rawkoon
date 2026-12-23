@@ -122,21 +122,17 @@ describe("rules to conditions", () => {
   });
 
   it("does not splice user input into the SQL text", async () => {
-    const q = await ruleQuery({ certifications: ["G'; DROP TABLE x;--"] });
+    const q = await ruleQuery({
+      certifications: ["pg", "G'; DROP TABLE x;--"],
+    });
     const [, certification] = conditionsOf(q);
-    const { parts } = certification as { parts: unknown[] };
-    const sqlText = parts
-      .filter((p): p is string => typeof p === "string")
-      .join("");
-    expect(sqlText).not.toContain("DROP");
+    const equals = (value: string) => ({
+      kind: "raw-expr",
+      parts: ["upper(", { column: "certification" }, ") = ", { value }, ""],
+    });
     expect(certification).toMatchObject({
-      parts: [
-        "upper(",
-        { column: "certification" },
-        ") = ANY(",
-        { value: ["G'; DROP TABLE X;--"] },
-        ")",
-      ],
+      kind: "or",
+      exprs: [equals("PG"), equals("G'; DROP TABLE X;--")],
     });
   });
 });

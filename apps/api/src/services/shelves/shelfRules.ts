@@ -4,7 +4,6 @@ import type {
   ModelCallbackTools,
 } from "@prisma/orm-postgres/orm-client";
 import { all, and, not, or } from "@prisma/orm-postgres/orm-client";
-import { param } from "@prisma/orm-postgres/runtime";
 import type { ShelfRules } from "@rawkoon/shared/types";
 import { db } from "@rawkoon/api/db/client";
 import type { Contract } from "../../db/contract/contract.d.ts";
@@ -64,10 +63,13 @@ function includeConditions(
   if (rules.rating_min != null) c.push(m.voteAverage.gte(rules.rating_min));
   if (rules.certifications?.length) {
     c.push(
-      fns.raw`upper(${m.certification}) = ANY(${param(
-        rules.certifications.map((r) => r.toUpperCase()),
-        { codecId: "pg/text-array@1" },
-      )})`.returns("pg/bool@1"),
+      or(
+        ...rules.certifications.map((r) =>
+          fns.raw`upper(${m.certification}) = ${r.toUpperCase()}`.returns(
+            "pg/bool@1",
+          ),
+        ),
+      ),
     );
   }
   return c;

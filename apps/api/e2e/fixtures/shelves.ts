@@ -77,7 +77,15 @@ export const shelvesFixtures: FixtureRegistry = {
     phase: "action",
     admin: true,
     pathParams: (ctx) => ({ id: ctx.get("shelfTempId") }),
-    body: () => ({ rules: { types: ["movie"] } }),
+    // Every rule that is raw SQL, so a bad type id fails here and not in production.
+    body: () => ({
+      rules: {
+        types: ["movie"],
+        genres_any: [27],
+        keywords_none: [1],
+        certifications: ["pg", "R"],
+      },
+    }),
     negativeBody: { rules: { colour: "red" } },
   },
   "POST /api/shelves/:id/seed-from-rules": {
