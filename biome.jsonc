@@ -15,6 +15,7 @@
       "!**/dist",
       "!**/routeTree.gen.ts",
       "!**/worker-configuration.d.ts",
+      "!apps/api/src/db/contract",
       "!**/*.css",
       "!apps/web/playwright-report",
       "!apps/web/test-results"
@@ -103,7 +104,8 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@rawkoon/api/db": "Routes must not import the DB client; move the query into a service."
+                  "@rawkoon/api/db": "Routes must not import the DB client; move the query into a service.",
+                  "@rawkoon/api/db/client": "Routes must not import the DB client; move the query into a service."
                 }
               }
             }

@@ -63,7 +63,7 @@ jobs:
         run: cp -r apps/web/dist apps/api/public
 
       - name: Migrate + generate Prisma client
-        run: bunx prisma migrate deploy && bunx prisma generate
+        run: bunx prisma7 migrate deploy && bunx prisma7 generate
         working-directory: apps/api
 
       - name: Seed demo data

@@ -27,10 +27,10 @@ directories must be owned by it:
 After the first start, run the doctor (see below) to verify the install.
 
 The container applies pending Prisma migrations when it starts
-(`entrypoint.sh` runs `bunx prisma migrate deploy`). To apply them
+(`entrypoint.sh` runs `bunx prisma7 migrate deploy`). To apply them
 manually without restarting:
 
-    docker compose -f docker-compose.prod.yml exec rawkoon bunx prisma migrate deploy
+    docker compose -f docker-compose.prod.yml exec rawkoon bunx prisma7 migrate deploy
 
 This manual command skips the pre-migration backup described below.
 

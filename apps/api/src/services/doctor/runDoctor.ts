@@ -417,7 +417,7 @@ function migrationsDef(): CheckDef {
     title: "Migrations",
     needs: "db",
     fixOnCrash:
-      "Run `prisma migrate deploy` — the container entrypoint does this on startup.",
+      "Run `prisma7 migrate deploy` — the container entrypoint does this on startup.",
     run: async () => {
       const [rows, dirs] = await Promise.all([
         readAppliedMigrationRows(),

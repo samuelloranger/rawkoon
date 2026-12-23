@@ -1,0 +1,1300 @@
+// use prisma-8
+// Prisma 8 view of the database. Until Prisma 7 is removed, mirror every schema.prisma change here; `prisma db verify` checks the pair.
+
+capabilities {
+  conn.interactiveTransactions
+  db.checkConstraint
+  db.defaultInInsert
+  db.distinctOn
+  db.forKeyShare
+  db.forNoKeyUpdate
+  db.forShare
+  db.forUpdate
+  db.fullJoin
+  db.indexNullsOrder
+  db.insertOnConflictSkip
+  db.insertOnConflictTarget
+  db.insertOnConflictWithoutTarget
+  db.jsonAgg
+  db.jsonAggWithoutTruncation
+  db.lateral
+  db.lockNowait
+  db.lockOf
+  db.lockSkipLocked
+  db.outerReferencesInDerivedTables
+  db.returning
+  db.rightJoin
+  db.scalarList
+}
+
+namespace public {
+  model User {
+    id                      String                        @id @onCreate(uuid())
+    name                    String                        @default("")
+    email                   String
+    emailVerified           Boolean                       @default(true) @map("email_verified")
+    passwordHash            String?                       @map("password_hash")
+    isAdmin                 Boolean?                      @map("is_admin")
+    lastLogin               DateTime(storage: timestamp)? @map("last_login")
+    createdAt               DateTime(storage: timestamp)? @map("created_at")
+    updatedAt               DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    lastActivity            DateTime(storage: timestamp)? @map("last_activity")
+    firstName               String?                       @map("first_name")
+    lastName                String?                       @map("last_name")
+    locale                  String?
+    avatarUrl               String?                       @map("avatar_url")
+    navPosition             String?                       @map("nav_position")
+    dashboardConfig         Json(storage: jsonb)?         @map("dashboard_config")
+    notificationPreferences Json(storage: jsonb)?         @map("notification_preferences")
+    calendarToken           String?                       @map("calendar_token")
+    jellyfinUserId          String?                       @map("jellyfin_user_id")
+    activityLogs            ActivityLog[]
+    apnsDevices             ApnsDevice[]
+    baAccounts              BaAccount[]
+    baApiKeys               BaApiKey[]
+    baPasskeys              BaPasskey[]
+    baSessions              BaSession[]
+    bookProgress            BookListeningProgress[]
+    bookReadingProgress     BookReadingProgress[]
+    bookReadStates          BookReadState[]
+    discoverDismissals      DiscoverDismissal[]
+    invitationsSent         Invitation[]
+    listeningDaily          BookListeningDaily[]
+    liveActivityDevices     LiveActivityDevice[]
+    notificationChannels    NotificationChannel[]
+    notifications           Notification[]
+    userSubscriptions       UserSubscription[]
+    watchlistItems          WatchlistItem[]
+    decidedMediaRequests    MediaRequest[]                @relation(name: "MediaRequest_decidedBy")
+    mediaRequests           MediaRequest[]                @relation(name: "MediaRequest_requestedBy")
+
+    @@index([email], map: "ix_users_email", unique: true)
+    @@index([calendarToken], map: "ix_users_calendar_token", unique: true)
+    @@index([jellyfinUserId], map: "ix_users_jellyfin_user_id", unique: true)
+    @@map("users")
+  }
+
+  model ActivityLog {
+    id        Int                                  @id @default(autoincrement())
+    type      String(storage: varchar, length: 50)
+    userId    String?                              @map("user_id")
+    payload   Json(storage: jsonb)?
+    createdAt DateTime(storage: timestamp)         @default(now()) @onCreate(now()) @map("created_at")
+    user      User?                                @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([createdAt], map: "ix_activity_logs_created_at")
+    @@index([type], map: "ix_activity_logs_type")
+    @@index([userId], map: "ix_activity_logs_user_id")
+    @@map("activity_logs")
+  }
+
+  model AiCall {
+    id                Int                          @id @default(autoincrement())
+    feature           String
+    model             String
+    structured        Boolean
+    status            String
+    trigger           String?
+    error             String?
+    inputTokens       Int?                         @map("input_tokens")
+    outputTokens      Int?                         @map("output_tokens")
+    totalTokens       Int?                         @map("total_tokens")
+    durationMs        Int                          @map("duration_ms")
+    mediaId           Int?                         @map("media_id")
+    bookEditionId     Int?                         @map("book_edition_id")
+    pickedTitle       String?                      @map("picked_title")
+    reasoning         String?
+    classicTitle      String?                      @map("classic_title")
+    agreedWithClassic Boolean?                     @map("agreed_with_classic")
+    createdAt         DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+
+    @@index([createdAt], map: "ix_ai_calls_created_at")
+    @@index([feature, createdAt], map: "ix_ai_calls_feature_created_at")
+    @@map("ai_calls")
+  }
+
+  model ApnsDevice {
+    id          Int                           @id @default(autoincrement())
+    userId      String                        @map("user_id")
+    deviceToken String                        @map("device_token")
+    deviceName  String?                       @map("device_name")
+    osVersion   String?                       @map("os_version")
+    appVersion  String?                       @map("app_version")
+    bundleId    String?                       @map("bundle_id")
+    createdAt   DateTime(storage: timestamp)? @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt   DateTime(storage: timestamp)? @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user        User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId, deviceToken], map: "uq_apns_devices_user_token", unique: true)
+    @@index([userId], map: "ix_apns_devices_user_id")
+    @@map("apns_devices")
+  }
+
+  model AppSettings {
+    id                   Int                                 @id @default(1)
+    countryCode          String(storage: varchar, length: 2) @default("US") @map("country_code")
+    upcomingWindowMonths Int                                 @default(12) @map("upcoming_window_months")
+    upcomingLanguages    String                              @default("en,fr") @map("upcoming_languages")
+    booksEnabled         Boolean                             @default(false) @map("books_enabled")
+    tvLibrarySorts       Json(storage: jsonb)                @default(json`{}`) @map("tv_library_sorts")
+    updatedAt            DateTime(storage: timestamp)        @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@map("app_settings")
+  }
+
+  model BookQualityProfile {
+    id                       Int                              @id @default(autoincrement())
+    name                     String
+    kind                     String                           @default("both")
+    allowedFormats           String[]                       @default([]) @map("allowed_formats")
+    cutoffFormat             String?                          @map("cutoff_format")
+    preferRetail             Boolean                          @default(true) @map("prefer_retail")
+    maxSizeMb                Float?                           @map("max_size_mb")
+    minSeeders               Int                              @default(0) @map("min_seeders")
+    minAudioBitrate          Int?                             @map("min_audio_bitrate")
+    preferredLanguages       String[]                       @default([]) @map("preferred_languages")
+    prioritizedTrackers      String[]                       @default([]) @map("prioritized_trackers")
+    preferTrackerOverQuality Boolean                          @default(false) @map("prefer_tracker_over_quality")
+    createdAt                DateTime(storage: timestamp)     @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                DateTime(storage: timestamp)     @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    authors                  Author[]
+    customFormats            BookQualityProfileCustomFormat[]
+    defaultForSettings       MediaSettings[]
+    editions                 BookEdition[]
+    mediaRequests            MediaRequest[]
+
+    @@index([name], map: "book_quality_profiles_name_key", unique: true)
+    @@map("book_quality_profiles")
+  }
+
+  model Author {
+    id                   Int                           @id @default(autoincrement())
+    googleAuthorName     String                        @map("google_author_name")
+    audibleAsin          String?                       @map("audible_asin")
+    sortName             String?                       @map("sort_name")
+    imageUrl             String?                       @map("image_url")
+    bio                  String?
+    monitored            Boolean                       @default(false)
+    monitorFrom          DateTime(storage: timestamp)? @map("monitor_from")
+    monitorEditionKinds  String[]                    @default([]) @map("monitor_edition_kinds")
+    monitorLanguages     String[]                    @default([]) @map("monitor_languages")
+    bookQualityProfileId Int?                          @map("book_quality_profile_id")
+    lastCheckedAt        DateTime(storage: timestamp)? @map("last_checked_at")
+    addedAt              DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("added_at")
+    updatedAt            DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    bookLinks            BookAuthor[]
+    bookQualityProfile   BookQualityProfile?           @relation(fields: [bookQualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+
+    @@index([googleAuthorName], map: "authors_google_author_name_key", unique: true)
+    @@index([audibleAsin], map: "authors_audible_asin_key", unique: true)
+    @@index([monitored], map: "ix_authors_monitored")
+    @@map("authors")
+  }
+
+  model BaAccount {
+    id                    String                        @id @onCreate(uuid())
+    accountId             String                        @map("account_id")
+    providerId            String                        @map("provider_id")
+    userId                String                        @map("user_id")
+    accessToken           String?                       @map("access_token")
+    refreshToken          String?                       @map("refresh_token")
+    idToken               String?                       @map("id_token")
+    accessTokenExpiresAt  DateTime(storage: timestamp)? @map("access_token_expires_at")
+    refreshTokenExpiresAt DateTime(storage: timestamp)? @map("refresh_token_expires_at")
+    scope                 String?
+    password              String?
+    createdAt             DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt             DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user                  User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "ix_ba_accounts_user_id")
+    @@map("ba_accounts")
+  }
+
+  model BaApiKey {
+    id                  String                        @id @onCreate(uuid())
+    configId            String                        @default("default") @map("config_id")
+    name                String?
+    start               String?
+    referenceId         String                        @map("reference_id")
+    prefix              String?
+    key                 String
+    refillInterval      Int?                          @map("refill_interval")
+    refillAmount        Int?                          @map("refill_amount")
+    lastRefillAt        DateTime(storage: timestamp)? @map("last_refill_at")
+    enabled             Boolean                       @default(true)
+    rateLimitEnabled    Boolean                       @default(true) @map("rate_limit_enabled")
+    rateLimitTimeWindow Int?                          @map("rate_limit_time_window")
+    rateLimitMax        Int?                          @map("rate_limit_max")
+    requestCount        Int                           @default(0) @map("request_count")
+    remaining           Int?
+    lastRequest         DateTime(storage: timestamp)? @map("last_request")
+    expiresAt           DateTime(storage: timestamp)? @map("expires_at")
+    createdAt           DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt           DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    permissions         String?
+    metadata            String?
+    user                User                          @relation(fields: [referenceId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([name], map: "ba_api_keys_name_key", unique: true)
+    @@index([key], map: "ix_ba_api_keys_key")
+    @@index([referenceId], map: "ix_ba_api_keys_reference_id")
+    @@index([configId], map: "ix_ba_api_keys_config_id")
+    @@map("ba_api_keys")
+  }
+
+  model BaDeviceCode {
+    id              String                        @id @onCreate(uuid())
+    deviceCode      String                        @map("device_code")
+    userCode        String                        @map("user_code")
+    userId          String?                       @map("user_id")
+    expiresAt       DateTime(storage: timestamp)  @map("expires_at")
+    status          String
+    lastPolledAt    DateTime(storage: timestamp)? @map("last_polled_at")
+    pollingInterval Int?                          @map("polling_interval")
+    clientId        String?                       @map("client_id")
+    scope           String?
+    createdAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt       DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@index([deviceCode], map: "ix_ba_device_codes_device_code")
+    @@index([userCode], map: "ix_ba_device_codes_user_code")
+    @@map("ba_device_codes")
+  }
+
+  model BaPasskey {
+    id           String                        @id @onCreate(uuid())
+    name         String?
+    publicKey    String                        @map("public_key")
+    userId       String                        @map("user_id")
+    credentialID String                        @map("credential_id")
+    counter      Int
+    deviceType   String                        @map("device_type")
+    backedUp     Boolean                       @map("backed_up")
+    transports   String?
+    createdAt    DateTime(storage: timestamp)? @map("created_at")
+    aaguid       String?
+    user         User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([credentialID], map: "ix_ba_passkeys_credential_id")
+    @@index([userId], map: "ix_ba_passkeys_user_id")
+    @@map("ba_passkeys")
+  }
+
+  model BaSession {
+    id         String                       @id @onCreate(uuid())
+    expiresAt  DateTime(storage: timestamp) @map("expires_at")
+    token      String
+    createdAt  DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt  DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    ipAddress  String?                      @map("ip_address")
+    userAgent  String?                      @map("user_agent")
+    providerId String?                      @map("provider_id")
+    userId     String                       @map("user_id")
+    user       User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([token], map: "ba_sessions_token_key", unique: true)
+    @@index([userId], map: "ix_ba_sessions_user_id")
+    @@map("ba_sessions")
+  }
+
+  model BaVerification {
+    id         String                       @id @onCreate(uuid())
+    identifier String
+    value      String
+    expiresAt  DateTime(storage: timestamp) @map("expires_at")
+    createdAt  DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt  DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@map("ba_verifications")
+  }
+
+  model LibraryBook {
+    id             Int                           @id @default(autoincrement())
+    googleVolumeId String                        @map("google_volume_id")
+    isbn13         String?
+    title          String
+    sortTitle      String?                       @map("sort_title")
+    subtitle       String?
+    overview       String?
+    coverUrl       String?                       @map("cover_url")
+    authors        String[]                    @default([])
+    language       String                        @default("en")
+    publishedYear  Int?                          @map("published_year")
+    seriesName     String?                       @map("series_name")
+    seriesPosition Float?                        @map("series_position")
+    narrators      String[]                    @default([])
+    genres         String[]                    @default([])
+    publisher      String?
+    pageCount      Int?                          @map("page_count")
+    publishedDate  DateTime(storage: timestamp)? @map("published_date")
+    rating         Float?
+    ratingCount    Int?                          @map("rating_count")
+    overrides      Json(storage: jsonb)?
+    listTitle      String                        @default("") @map("list_title")
+    listYear       Int?                          @map("list_year")
+    addedAt        DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("added_at")
+    updatedAt      DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    authorLinks    BookAuthor[]
+    editions       BookEdition[]
+    externalIds    BookExternalId[]
+    mediaRequests  MediaRequest[]
+    metadataFields BookMetadataField[]
+    readStates     BookReadState[]
+
+    @@index([googleVolumeId], map: "library_books_google_volume_id_key", unique: true)
+    @@index([addedAt], map: "ix_library_books_added_at")
+    @@index([listTitle], map: "ix_library_books_list_title")
+    @@index([listYear], map: "ix_library_books_list_year")
+    @@index([language], map: "ix_library_books_language")
+    @@index([authors], map: "ix_library_books_authors", type: "gin", options: {  })
+    // Uses gin_trgm_ops, which introspection reads as a plain gin index; a baseline migration must add the operator class.
+    @@index([title], type: "gin", map: "ix_library_books_title_trgm")
+    @@map("library_books")
+  }
+
+  model BookAuthor {
+    id       Int         @id @default(autoincrement())
+    authorId Int         @map("author_id")
+    bookId   Int         @map("book_id")
+    role     String      @default("author")
+    author   Author      @relation(fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "uq_book_authors_author_book_role")
+    book     LibraryBook @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([authorId, bookId, role], map: "uq_book_authors_author_book_role", unique: true)
+    @@index([bookId], map: "ix_book_authors_book_id")
+    @@map("book_authors")
+  }
+
+  model BookEdition {
+    id                   Int                           @id @default(autoincrement())
+    bookId               Int                           @map("book_id")
+    kind                 String
+    status               String                        @default("wanted")
+    monitored            Boolean                       @default(true)
+    bookQualityProfileId Int?                          @map("book_quality_profile_id")
+    narrators            String[]                    @default([])
+    durationSecs         Int?                          @map("duration_secs")
+    searchAttempts       Int                           @default(0) @map("search_attempts")
+    lastGrabbedAt        DateTime(storage: timestamp)? @map("last_grabbed_at")
+    totalSizeBytes       BigInt?                       @map("total_size_bytes")
+    offlineReady         Boolean                       @default(false) @map("offline_ready")
+    addedAt              DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("added_at")
+    updatedAt            DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    chapters             BookChapter[]
+    downloadHistories    DownloadHistory[]
+    files                BookFile[]
+    progress             BookListeningProgress[]
+    readingProgress      BookReadingProgress[]
+    book                 LibraryBook                   @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "uq_book_editions_book_kind")
+    bookQualityProfile   BookQualityProfile?           @relation(fields: [bookQualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([bookId, kind], map: "uq_book_editions_book_kind", unique: true)
+    @@index([status], map: "ix_book_editions_status")
+    @@index([monitored], map: "ix_book_editions_monitored")
+    @@index([bookQualityProfileId], map: "ix_book_editions_quality_profile_id")
+    @@map("book_editions")
+  }
+
+  model BookFile {
+    id           Int                          @id @default(autoincrement())
+    editionId    Int                          @map("edition_id")
+    filePath     String                       @map("file_path")
+    fileName     String                       @map("file_name")
+    sizeBytes    BigInt                       @map("size_bytes")
+    format       String
+    durationSecs Float?                       @map("duration_secs")
+    audioBitrate Int?                         @map("audio_bitrate")
+    audioCodec   String?                      @map("audio_codec")
+    isRetail     Boolean                      @default(false) @map("is_retail")
+    releaseGroup String?                      @map("release_group")
+    languageTags String[]                   @default([]) @map("language_tags")
+    fileDev      String?                      @map("file_dev")
+    fileIno      String?                      @map("file_ino")
+    fileMtimeMs  BigInt?                      @map("file_mtime_ms")
+    scannedAt    DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("scanned_at")
+    sha256       String?
+    chapterIndex Int?                         @map("chapter_index")
+    chapters     BookChapter[]
+    edition      BookEdition                  @relation(fields: [editionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([editionId], map: "ix_book_files_edition_id")
+    @@index([filePath], map: "ix_book_files_file_path")
+    @@index([fileDev, fileIno], map: "ix_book_files_file_dev_ino")
+    @@map("book_files")
+  }
+
+  model BookChapter {
+    id         Int         @id @default(autoincrement())
+    editionId  Int         @map("edition_id")
+    bookFileId Int         @map("book_file_id")
+    index      Int
+    title      String
+    startSecs  Float       @map("start_secs")
+    endSecs    Float       @map("end_secs")
+    edition    BookEdition @relation(fields: [editionId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "uq_book_chapters_edition_index")
+    bookFile   BookFile    @relation(fields: [bookFileId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([editionId, index], map: "uq_book_chapters_edition_index", unique: true)
+    @@map("book_chapters")
+  }
+
+  model BookExternalId {
+    id         Int                          @id @default(autoincrement())
+    bookId     Int                          @map("book_id")
+    source     String
+    externalId String                       @map("external_id")
+    fetchedAt  DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("fetched_at")
+    book       LibraryBook                  @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "uq_book_external_ids_book_source")
+
+    @@index([bookId, source], map: "uq_book_external_ids_book_source", unique: true)
+    @@index([source, externalId], map: "ix_book_external_ids_source_external")
+    @@map("book_external_ids")
+  }
+
+  model BookListeningDaily {
+    userId  String @map("user_id")
+    day     Date
+    seconds Float
+    user    User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@id([userId, day])
+    @@map("book_listening_daily")
+  }
+
+  model BookListeningProgress {
+    id                Int                          @id @default(autoincrement())
+    userId            String                       @map("user_id")
+    editionId         Int                          @map("edition_id")
+    positionSecs      Float                        @map("position_secs")
+    totalDurationSecs Float                        @map("total_duration_secs")
+    finished          Boolean                      @default(false)
+    updatedAt         DateTime(storage: timestamp) @map("updated_at")
+    receivedAt        DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("received_at")
+    deviceId          String?                      @map("device_id")
+    user              User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "uq_book_progress_user_edition")
+    edition           BookEdition                  @relation(fields: [editionId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([userId, editionId], map: "uq_book_progress_user_edition", unique: true)
+    @@map("book_listening_progress")
+  }
+
+  model BookMetadataField {
+    id        Int                          @id @default(autoincrement())
+    bookId    Int                          @map("book_id")
+    field     String
+    source    String
+    fetchedAt DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("fetched_at")
+    book      LibraryBook                  @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([bookId, field], map: "uq_book_metadata_fields_book_field", unique: true)
+    @@index([bookId], map: "ix_book_metadata_fields_book_id")
+    @@map("book_metadata_fields")
+  }
+
+  model CustomFormat {
+    id               Int                              @id @default(autoincrement())
+    name             String
+    conditions       Json(storage: jsonb)
+    createdAt        DateTime(storage: timestamp)     @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt        DateTime(storage: timestamp)     @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    bookProfileLinks BookQualityProfileCustomFormat[]
+    profileLinks     QualityProfileCustomFormat[]
+
+    @@index([name], map: "custom_formats_name_key", unique: true)
+    @@map("custom_formats")
+  }
+
+  model BookQualityProfileCustomFormat {
+    id                   Int                @id @default(autoincrement())
+    bookQualityProfileId Int                @map("book_quality_profile_id")
+    customFormatId       Int                @map("custom_format_id")
+    score                Int                @default(0)
+    required             Boolean            @default(false)
+    forbidden            Boolean            @default(false)
+    bookQualityProfile   BookQualityProfile @relation(fields: [bookQualityProfileId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "book_quality_profile_custom_formats_book_quality_profile_i_fkey")
+    customFormat         CustomFormat       @relation(fields: [customFormatId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([bookQualityProfileId, customFormatId], map: "uq_bqp_custom_format", unique: true)
+    @@index([bookQualityProfileId], map: "ix_bqp_custom_format_profile")
+    @@map("book_quality_profile_custom_formats")
+  }
+
+  model BookReadState {
+    userId String                       @map("user_id")
+    bookId Int                          @map("book_id")
+    readAt DateTime(storage: timestamp) @map("read_at")
+    user   User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+    book   LibraryBook                  @relation(fields: [bookId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@id([userId, bookId])
+    @@map("book_read_states")
+  }
+
+  model BookReadingProgress {
+    id             Int                          @id @default(autoincrement())
+    userId         String                       @map("user_id")
+    editionId      Int                          @map("edition_id")
+    fileId         Int?                         @map("file_id")
+    spineIndex     Int                          @map("spine_index")
+    spinePath      String                       @map("spine_path")
+    spineCount     Int                          @map("spine_count")
+    scrollFraction Float                        @default(0) @map("scroll_fraction")
+    locator        String?
+    finished       Boolean                      @default(false)
+    updatedAt      DateTime(storage: timestamp) @map("updated_at")
+    receivedAt     DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("received_at")
+    deviceId       String?                      @map("device_id")
+    user           User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "uq_book_reading_progress_user_edition")
+    edition        BookEdition                  @relation(fields: [editionId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([userId, editionId], map: "uq_book_reading_progress_user_edition", unique: true)
+    @@map("book_reading_progress")
+  }
+
+  model ClipSettings {
+    id        Int                          @id @default(1)
+    enabled   Boolean                      @default(false)
+    paused    Boolean                      @default(false)
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@map("clip_settings")
+  }
+
+  model DiscoverDismissal {
+    id        Int                          @id @default(autoincrement())
+    userId    String                       @map("user_id")
+    tmdbId    Int                          @map("tmdb_id")
+    mediaType String                       @map("media_type")
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+    user      User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId, tmdbId, mediaType], map: "uq_discover_dismissal_user_tmdb_type", unique: true)
+    @@index([userId], map: "ix_discover_dismissals_user_id")
+    @@map("discover_dismissals")
+  }
+
+  model QualityProfile {
+    id                       Int                          @id @default(autoincrement())
+    name                     String
+    minResolution            Int                          @default(1080) @map("min_resolution")
+    preferredSources         String[] @default([])                   @map("preferred_sources")
+    preferredCodecs          String[] @default([])                   @map("preferred_codecs")
+    preferredLanguages       String[]                   @default([]) @map("preferred_languages")
+    preferredSearchLanguage  String?                      @map("preferred_search_language")
+    prioritizedTrackers      String[]                   @default([]) @map("prioritized_trackers")
+    preferTrackerOverQuality Boolean                      @default(false) @map("prefer_tracker_over_quality")
+    maxSizeGb                Float?                       @map("max_size_gb")
+    requireHdr               Boolean                      @default(false) @map("require_hdr")
+    preferHdr                Boolean                      @default(false) @map("prefer_hdr")
+    cutoffResolution         Int?                         @map("cutoff_resolution")
+    minSeeders               Int                          @default(0) @map("min_seeders")
+    grabDelayMinutes         Int                          @default(0) @map("grab_delay_minutes")
+    bypassDelayIfCutoffMet   Boolean                      @default(true) @map("bypass_delay_if_cutoff_met")
+    createdAt                DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    customFormats            QualityProfileCustomFormat[]
+    media                    LibraryMedia[]
+    mediaRequests            MediaRequest[]
+    defaultForMovieSettings  MediaSettings[]              @relation(name: "MediaSettings_defaultMovieQualityProfile")
+    defaultForShowSettings   MediaSettings[]              @relation(name: "MediaSettings_defaultShowQualityProfile")
+
+    @@index([name], map: "quality_profiles_name_key", unique: true)
+    @@map("quality_profiles")
+  }
+
+  model LibraryMedia {
+    id                      Int                           @id @default(autoincrement())
+    tmdbId                  Int                           @map("tmdb_id")
+    type                    String
+    title                   String
+    sortTitle               String?                       @map("sort_title")
+    year                    Int?
+    status                  String                        @default("wanted")
+    tmdbStatus              String?                       @map("tmdb_status")
+    tmdbStatusRefreshedAt   DateTime(storage: timestamp)? @map("tmdb_status_refreshed_at")
+    monitored               Boolean                       @default(true)
+    monitorNewSeasons       Boolean                       @default(true) @map("monitor_new_seasons")
+    posterUrl               String?                       @map("poster_url")
+    overview                String?
+    overrides               Json(storage: jsonb)?
+    originalTitle           String?                       @map("original_title")
+    originalLanguage        String?                       @map("original_language")
+    searchTitle             String?                       @map("search_title")
+    searchTitleLanguage     String?                       @map("search_title_language")
+    digitalReleaseDate      DateTime(storage: timestamp)? @map("digital_release_date")
+    digitalReleaseCheckedAt DateTime(storage: timestamp)? @map("digital_release_checked_at")
+    qualityProfileId        Int?                          @map("quality_profile_id")
+    searchAttempts          Int                           @default(0) @map("search_attempts")
+    lastMissAt              DateTime(storage: timestamp)? @map("last_miss_at")
+    lastSearchAt            DateTime(storage: timestamp)? @map("last_search_at")
+    lastSearchOutcome       String?                       @map("last_search_outcome")
+    lastSearchReason        String?                       @map("last_search_reason")
+    addedAt                 DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("added_at")
+    updatedAt               DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    lastGrabbedAt           DateTime(storage: timestamp)? @map("last_grabbed_at")
+    totalSizeBytes          BigInt?                       @map("total_size_bytes")
+    listTitle               String                        @default("") @map("list_title")
+    listYear                Int?                          @map("list_year")
+    episodeCount            Int?                          @map("episode_count")
+    downloadedEpisodeCount  Int?                          @map("downloaded_episode_count")
+    seasonCount             Int?                          @map("season_count")
+    genreIds                Int[]                       @default([]) @map("genre_ids")
+    keywordIds              Int[]                       @default([]) @map("keyword_ids")
+    companyIds              Int[]                       @default([]) @map("company_ids")
+    networkIds              Int[]                       @default([]) @map("network_ids")
+    tmdbCollectionId        Int?                          @map("tmdb_collection_id")
+    certification           String?
+    voteCount               Int?                          @map("vote_count")
+    voteAverage             Float?                        @map("vote_average")
+    factsFetchedAt          DateTime(storage: timestamp)? @map("facts_fetched_at")
+    attentionAlerts         LibraryAttentionAlert[]
+    blocklistEntries        GrabBlocklist[]
+    downloadHistories       DownloadHistory[]
+    episodes                LibraryEpisode[]
+    files                   MediaFile[]
+    mediaRequests           MediaRequest[]
+    pendingReleases         PendingRelease[]
+    previewClips            PreviewClip[]
+    titles                  LibraryMediaTitle[]
+    transcodeJobs           TranscodeJob[]
+    qualityProfile          QualityProfile?               @relation(fields: [qualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([tmdbId, type], map: "uq_library_media_tmdb_id_type", unique: true)
+    @@index([type], map: "ix_library_media_type")
+    @@index([status], map: "ix_library_media_status")
+    @@index([qualityProfileId], map: "ix_library_media_quality_profile_id")
+    @@index([addedAt], map: "ix_library_media_added_at")
+    @@index([lastGrabbedAt], map: "ix_library_media_last_grabbed_at")
+    @@index([totalSizeBytes], map: "ix_library_media_total_size_bytes")
+    @@index([listTitle], map: "ix_library_media_list_title")
+    @@index([listYear], map: "ix_library_media_list_year")
+    @@index([genreIds], map: "ix_library_media_genre_ids", type: "gin", options: {  })
+    @@index([keywordIds], map: "ix_library_media_keyword_ids", type: "gin", options: {  })
+    @@index([companyIds], map: "ix_library_media_company_ids", type: "gin", options: {  })
+    @@index([networkIds], map: "ix_library_media_network_ids", type: "gin", options: {  })
+    @@index([digitalReleaseDate], map: "ix_library_media_digital_release_date")
+    @@index([type, addedAt], map: "ix_library_media_type_added_at")
+    @@index([type, listTitle], map: "ix_library_media_type_list_title")
+    // Uses gin_trgm_ops, which introspection reads as a plain gin index; a baseline migration must add the operator class.
+    @@index([title], type: "gin", map: "ix_library_media_title_trgm")
+    @@map("library_media")
+  }
+
+  model LibraryEpisode {
+    id                Int                           @id @default(autoincrement())
+    mediaId           Int                           @map("media_id")
+    season            Int
+    episode           Int
+    title             String?
+    airDate           Date?                         @map("air_date")
+    status            String                        @default("wanted")
+    monitored         Boolean                       @default(true)
+    tmdbEpisodeId     Int?                          @map("tmdb_episode_id")
+    downloadedAt      DateTime(storage: timestamp)? @map("downloaded_at")
+    searchAttempts    Int                           @default(0) @map("search_attempts")
+    lastMissAt        DateTime(storage: timestamp)? @map("last_miss_at")
+    attentionAlerts   LibraryAttentionAlert[]
+    blocklistEntries  GrabBlocklist[]
+    downloadHistories DownloadHistory[]
+    files             MediaFile[]
+    media             LibraryMedia                  @relation(fields: [mediaId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([mediaId, season, episode], map: "library_episodes_media_id_season_episode_key", unique: true)
+    @@index([mediaId], map: "ix_library_episodes_media_id")
+    @@index([status, monitored, airDate], map: "ix_library_episodes_status_monitored_air_date")
+    @@index([airDate], map: "ix_library_episodes_air_date")
+    @@index([downloadedAt], map: "ix_library_episodes_downloaded_at")
+    @@map("library_episodes")
+  }
+
+  model DownloadHistory {
+    id                         Int                           @id @default(autoincrement())
+    mediaId                    Int?                          @map("media_id")
+    episodeId                  Int?                          @map("episode_id")
+    releaseTitle               String                        @map("release_title")
+    indexer                    String?
+    torrentHash                String?                       @map("torrent_hash")
+    downloadUrl                String?                       @map("download_url")
+    qualityParsed              Json(storage: jsonb)?         @map("quality_parsed")
+    grabbedAt                  DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("grabbed_at")
+    completedAt                DateTime(storage: timestamp)? @map("completed_at")
+    failed                     Boolean                       @default(false)
+    failReason                 String?                       @map("fail_reason")
+    isUpgrade                  Boolean                       @default(false) @map("is_upgrade")
+    aiPicked                   Boolean                       @default(false) @map("ai_picked")
+    season                     Int?
+    postProcessError           String?                       @map("post_process_error")
+    postProcessDestinationPath String?                       @map("post_process_destination_path")
+    postProcessSkipReason      String?                       @map("post_process_skip_reason")
+    bookEditionId              Int?                          @map("book_edition_id")
+    seedReleasedAt             DateTime(storage: timestamp)? @map("seed_released_at")
+    seedReleaseReason          String?                       @map("seed_release_reason")
+    seedReleasedBytes          BigInt?                       @map("seed_released_bytes")
+    media                      LibraryMedia?                 @relation(fields: [mediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    episode                    LibraryEpisode?               @relation(fields: [episodeId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    bookEdition                BookEdition?                  @relation(fields: [bookEditionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([torrentHash], map: "ix_download_history_torrent_hash")
+    @@index([bookEditionId], map: "ix_download_history_book_edition_id")
+    @@index([mediaId], map: "ix_download_history_media_id")
+    @@index([episodeId], map: "ix_download_history_episode_id")
+    @@index([mediaId, sort(grabbedAt, Desc)], map: "ix_download_history_media_id_grabbed_at")
+    @@index([sort(grabbedAt, Desc)], map: "ix_download_history_grabbed_at")
+    @@index([failed, sort(grabbedAt, Desc)], map: "ix_download_history_failed_grabbed_at")
+    @@map("download_history")
+  }
+
+  model GrabBlocklist {
+    id           Int                          @id @default(autoincrement())
+    torrentHash  String?                      @map("torrent_hash")
+    releaseTitle String                       @map("release_title")
+    indexer      String?
+    mediaId      Int?                         @map("media_id")
+    episodeId    Int?                         @map("episode_id")
+    reason       String?
+    kind         String?
+    blockedAt    DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("blocked_at")
+    media        LibraryMedia?                @relation(fields: [mediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    episode      LibraryEpisode?              @relation(fields: [episodeId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([sort(blockedAt, Desc)], map: "ix_grab_blocklist_blocked_at")
+    @@index([torrentHash], map: "ix_grab_blocklist_hash")
+    @@index([mediaId], map: "ix_grab_blocklist_media_id")
+    @@index([episodeId], map: "ix_grab_blocklist_episode_id")
+    @@index([kind, blockedAt], map: "ix_grab_blocklist_kind_blocked_at")
+    @@map("grab_blocklist")
+  }
+
+  model IndexerSeedRule {
+    id           Int                          @id @default(autoincrement())
+    indexerName  String                       @map("indexer_name")
+    ratio        Float?
+    seedTimeMins Int?                         @map("seed_time_mins")
+    updatedAt    DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@index([indexerName], map: "indexer_seed_rule_indexer_name_key", unique: true)
+    @@map("indexer_seed_rule")
+  }
+
+  model Integration {
+    id        Int                           @id @default(autoincrement())
+    type      String
+    enabled   Boolean                       @default(false)
+    config    Json(storage: jsonb)?
+    createdAt DateTime(storage: timestamp)? @map("created_at")
+    updatedAt DateTime(storage: timestamp)? @map("updated_at")
+
+    @@index([type], map: "ix_integrations_type", unique: true)
+    @@map("integrations")
+  }
+
+  model Invitation {
+    id         Int                                  @id @default(autoincrement())
+    email      String
+    token      String
+    status     String(storage: varchar, length: 20) @default("pending")
+    expiresAt  DateTime(storage: timestamp)         @map("expires_at")
+    invitedBy  String?                              @map("invited_by")
+    locale     String                               @default("en")
+    isAdmin    Boolean                              @default(false) @map("is_admin")
+    createdAt  DateTime(storage: timestamp)         @default(now()) @onCreate(now()) @map("created_at")
+    acceptedAt DateTime(storage: timestamp)?        @map("accepted_at")
+    inviter    User?                                @relation(fields: [invitedBy], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+
+    @@index([token], map: "ix_invitations_token", unique: true)
+    @@index([email], map: "ix_invitations_email")
+    @@map("invitations")
+  }
+
+  model LibraryAttentionAlert {
+    id                    Int                           @id @default(autoincrement())
+    mediaId               Int                           @map("media_id")
+    episodeId             Int?                          @map("episode_id")
+    season                Int?
+    scopeType             String                        @map("scope_type")
+    kind                  String
+    status                String                        @default("open")
+    detail                String?
+    downloadHistoryId     Int?                          @map("download_history_id")
+    searchAttempts        Int?                          @map("search_attempts")
+    grabbedAt             DateTime(storage: timestamp)? @map("grabbed_at")
+    libraryStatusSnapshot String?                       @map("library_status_snapshot")
+    dismissedAt           DateTime(storage: timestamp)? @map("dismissed_at")
+    resolvedAt            DateTime(storage: timestamp)? @map("resolved_at")
+    createdAt             DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt             DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    media                 LibraryMedia                  @relation(fields: [mediaId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    episode               LibraryEpisode?               @relation(fields: [episodeId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([mediaId], map: "ix_library_attention_alert_media_id")
+    @@index([status], map: "ix_library_attention_alert_status")
+    @@index([episodeId], map: "ix_library_attention_alert_episode_id")
+    @@index([status, sort(updatedAt, Desc)], map: "ix_library_attention_alert_status_updated_at")
+    @@map("library_attention_alerts")
+  }
+
+  model LibraryHealthIgnore {
+    id        Int                          @id @default(autoincrement())
+    issueKey  String                       @map("issue_key")
+    kind      String
+    title     String?
+    detail    String
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+
+    @@index([issueKey], map: "uq_library_health_ignores_issue_key", unique: true)
+    @@map("library_health_ignores")
+  }
+
+  model LibraryHealthLog {
+    id          Int                          @id @default(autoincrement())
+    status      String
+    trigger     String                       @default("manual")
+    startedAt   DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("started_at")
+    completedAt DateTime(storage: timestamp) @map("completed_at")
+    durationMs  Int                          @map("duration_ms")
+    summary     Json(storage: jsonb)
+    issues      Json(storage: jsonb)
+    warnings    String[]                   @default([])
+    error       String?
+
+    @@index([startedAt], map: "ix_library_health_log_started_at")
+    @@map("library_health_log")
+  }
+
+  model LibraryMediaTitle {
+    mediaId   Int                                 @map("media_id")
+    language  String(storage: varchar, length: 8)
+    title     String
+    sortTitle String                              @map("sort_title")
+    updatedAt DateTime(storage: timestamp)        @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    media     LibraryMedia                        @relation(fields: [mediaId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@id([mediaId, language])
+    @@index([language, sortTitle], map: "ix_library_media_titles_language_sort_title")
+    // Uses gin_trgm_ops, which introspection reads as a plain gin index; a baseline migration must add the operator class.
+    @@index([title], type: "gin", map: "ix_library_media_titles_title_trgm")
+    @@map("library_media_titles")
+  }
+
+  model LiveActivityDevice {
+    id             Int                           @id @default(autoincrement())
+    userId         String                        @map("user_id")
+    installationId String                        @map("installation_id")
+    startToken     String                        @map("start_token")
+    currentJobId   Int?                          @map("current_job_id")
+    activityToken  String?                       @map("activity_token")
+    lastProgress   Float?                        @map("last_progress")
+    lastStep       String?                       @map("last_step")
+    lastSentAt     DateTime(storage: timestamp)? @map("last_sent_at")
+    createdAt      DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user           User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([installationId], map: "uq_live_activity_devices_installation", unique: true)
+    @@index([userId], map: "ix_live_activity_devices_user")
+    @@index([currentJobId], map: "ix_live_activity_devices_job")
+    @@map("live_activity_devices")
+  }
+
+  model MediaFile {
+    id             Int                          @id @default(autoincrement())
+    mediaId        Int?                         @map("media_id")
+    episodeId      Int?                         @map("episode_id")
+    filePath       String                       @map("file_path")
+    fileName       String                       @map("file_name")
+    sizeBytes      BigInt                       @map("size_bytes")
+    durationSecs   Float?                       @map("duration_secs")
+    releaseGroup   String?                      @map("release_group")
+    videoCodec     String?                      @map("video_codec")
+    videoProfile   String?                      @map("video_profile")
+    width          Int?
+    height         Int?
+    frameRate      Float?                       @map("frame_rate")
+    bitDepth       Int?                         @map("bit_depth")
+    videoBitrate   Int?                         @map("video_bitrate")
+    hdrFormat      String?                      @map("hdr_format")
+    resolution     Int?
+    source         String?
+    audioFormat    String?                      @map("audio_format")
+    isProper       Boolean                      @default(false) @map("is_proper")
+    audioTracks    Json(storage: jsonb)         @default(json`[]`) @map("audio_tracks")
+    subtitleTracks Json(storage: jsonb)         @default(json`[]`) @map("subtitle_tracks")
+    languageTags   String[]                   @default([]) @map("language_tags")
+    scannedAt      DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("scanned_at")
+    fileDev        String?                      @map("file_dev")
+    fileIno        String?                      @map("file_ino")
+    fileMtimeMs    BigInt?                      @map("file_mtime_ms")
+    transcodeJobs  TranscodeJob[]
+    media          LibraryMedia?                @relation(fields: [mediaId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    episode        LibraryEpisode?              @relation(fields: [episodeId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([mediaId], map: "ix_media_files_media_id")
+    @@index([episodeId], map: "ix_media_files_episode_id")
+    @@index([filePath], map: "ix_media_files_file_path")
+    @@index([languageTags], map: "ix_media_files_language_tags", type: "gin", options: {  })
+    @@index([fileDev, fileIno], map: "ix_media_files_file_dev_ino")
+    @@map("media_files")
+  }
+
+  model MediaRequest {
+    id                   Int                           @id @default(autoincrement())
+    tmdbId               Int?                          @map("tmdb_id")
+    type                 String
+    title                String
+    author               String?
+    posterUrl            String?                       @map("poster_url")
+    year                 Int?
+    seasonMode           String?                       @map("season_mode")
+    seasons              Int[]                       @default([])
+    requestedById        String                        @map("requested_by_id")
+    status               pg.enum(MediaRequestStatus)   @default("pending")
+    qualityProfileId     Int?                          @map("quality_profile_id")
+    libraryMediaId       Int?                          @map("library_media_id")
+    googleVolumeId       String?                       @map("google_volume_id")
+    bookQualityProfileId Int?                          @map("book_quality_profile_id")
+    libraryBookId        Int?                          @map("library_book_id")
+    denyReason           String?                       @map("deny_reason")
+    decidedById          String?                       @map("decided_by_id")
+    createdAt            DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    decidedAt            DateTime(storage: timestamp)? @map("decided_at")
+    requestedBy          User                          @relation(name: "MediaRequest_requestedBy", fields: [requestedById], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    qualityProfile       QualityProfile?               @relation(fields: [qualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    libraryMedia         LibraryMedia?                 @relation(fields: [libraryMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    bookQualityProfile   BookQualityProfile?           @relation(fields: [bookQualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    libraryBook          LibraryBook?                  @relation(fields: [libraryBookId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    decidedBy            User?                         @relation(name: "MediaRequest_decidedBy", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([tmdbId, type], map: "media_requests_tmdb_id_type_key", unique: true)
+    @@index([googleVolumeId], map: "uq_media_request_google_volume_id", unique: true)
+    @@index([status, sort(createdAt, Desc)], map: "ix_media_request_status_created_at")
+    @@index([requestedById], map: "ix_media_request_requested_by_id")
+    @@index([libraryMediaId], map: "ix_media_request_library_media_id")
+    @@index([qualityProfileId], map: "ix_media_request_quality_profile_id")
+    @@index([decidedById], map: "ix_media_request_decided_by_id")
+    @@index([libraryBookId], map: "ix_media_request_library_book_id")
+    @@index([bookQualityProfileId], map: "ix_media_request_book_quality_profile_id")
+    @@map("media_requests")
+  }
+
+  model MediaSettings {
+    id                           Int                           @id @default(1)
+    moviesLibraryPath            String?                       @map("movies_library_path")
+    showsLibraryPath             String?                       @map("shows_library_path")
+    downloadsPath                String?                       @map("downloads_path")
+    fileOperation                String                        @default("hardlink") @map("file_operation")
+    movieTemplate                String                        @default("{title} ({year}) [{resolution} {source}]") @map("movie_template")
+    episodeTemplate              String                        @default("{show}/Season {season}/{show} - S{season:02}E{episode:02} - {title} [{resolution} {source}]") @map("episode_template")
+    minSeedRatio                 Float                         @default(1) @map("min_seed_ratio")
+    postProcessingEnabled        Boolean                       @default(false) @map("post_processing_enabled")
+    defaultMovieQualityProfileId Int?                          @map("default_movie_quality_profile_id")
+    defaultShowQualityProfileId  Int?                          @map("default_show_quality_profile_id")
+    searchOnAdd                  Boolean                       @default(true) @map("search_on_add")
+    askBeforeAdding              Boolean                       @default(true) @map("ask_before_adding")
+    requestersChooseSeasons      Boolean                       @default(true) @map("requesters_choose_seasons")
+    defaultSeasonMode            String                        @default("all") @map("default_season_mode")
+    defaultMonitorNewSeasons     Boolean                       @default(true) @map("default_monitor_new_seasons")
+    releaseCheckCron             String                        @default("0 */6 * * *") @map("release_check_cron")
+    rssPollIntervalMinutes       Int                           @default(15) @map("rss_poll_interval_minutes")
+    activeIndexerManager         String?                       @map("active_indexer_manager")
+    downloadPollActiveSecs       Int                           @default(20) @map("download_poll_active_secs")
+    downloadPollIdleSecs         Int                           @default(1800) @map("download_poll_idle_secs")
+    downloadStallTimeoutSecs     Int                           @default(2700) @map("download_stall_timeout_secs")
+    downloadMaxAgeSecs           Int                           @default(604800) @map("download_max_age_secs")
+    downloadHookToken            String?                       @map("download_hook_token")
+    downloadHookCallbackUrl      String?                       @map("download_hook_callback_url")
+    downloadHookAutoConfigure    Boolean                       @default(true) @map("download_hook_auto_configure")
+    downloadHookLastSeenAt       DateTime(storage: timestamp)? @map("download_hook_last_seen_at")
+    downloadPollActiveHookedSecs Int                           @default(120) @map("download_poll_active_hooked_secs")
+    publicSeedTimeMins           Int?                          @map("public_seed_time_mins")
+    privateSeedRatio             Float?                        @default(1) @map("private_seed_ratio")
+    privateSeedTimeMins          Int?                          @map("private_seed_time_mins")
+    seedSweepEnabled             Boolean                       @default(false) @map("seed_sweep_enabled")
+    blockedExtensions            String[]                    @default(["exe", "scr", "lnk", "bat", "cmd", "com", "msi", "pif", "vbs", "ps1", "jar", "apk"]) @map("blocked_extensions")
+    minFreeSpaceGb               Int                           @default(10) @map("min_free_space_gb")
+    booksLibraryPath             String?                       @map("books_library_path")
+    audiobooksLibraryPath        String?                       @map("audiobooks_library_path")
+    bookTemplate                 String                        @default("{author}/{title} ({year})/{title} ({year}) [{format}]") @map("book_template")
+    audiobookTemplate            String                        @default("{author}/{title} ({year})/{title}") @map("audiobook_template")
+    defaultBookQualityProfileId  Int?                          @map("default_book_quality_profile_id")
+    bookMetadataSourceOrder      String[]                    @default(["local", "audnexus", "googlebooks", "openlibrary"]) @map("book_metadata_source_order")
+    updatedAt                    DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    defaultMovieQualityProfile   QualityProfile?               @relation(name: "MediaSettings_defaultMovieQualityProfile", fields: [defaultMovieQualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+    defaultShowQualityProfile    QualityProfile?               @relation(name: "MediaSettings_defaultShowQualityProfile", fields: [defaultShowQualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+    defaultBookQualityProfile    BookQualityProfile?           @relation(fields: [defaultBookQualityProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+
+    @@map("media_settings")
+  }
+
+  model Notification {
+    id                   Int                           @id @default(autoincrement())
+    userId               String                        @map("user_id")
+    title                String
+    body                 String
+    type                 String
+    read                 Boolean                       @default(false)
+    readAt               DateTime(storage: timestamp)? @map("read_at")
+    url                  String?
+    imageUrl             String?                       @map("image_url")
+    notificationMetadata Json(storage: jsonb)?         @map("notification_metadata")
+    createdAt            DateTime(storage: timestamp)  @map("created_at")
+    user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([createdAt], map: "ix_notifications_created_at")
+    @@index([userId], map: "ix_notifications_user_id")
+    @@index([userId, read], map: "ix_notifications_user_id_read")
+    @@index([userId, sort(createdAt, Desc)], map: "ix_notifications_user_id_created_at")
+    @@map("notifications")
+  }
+
+  model NotificationChannel {
+    id        Int                                   @id @default(autoincrement())
+    userId    String                                @map("user_id")
+    type      String(storage: varchar, length: 20)
+    label     String(storage: varchar, length: 100)
+    config    Json(storage: jsonb)
+    enabled   Boolean                               @default(true)
+    createdAt DateTime(storage: timestamp)          @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt DateTime(storage: timestamp)          @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user      User                                  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "ix_notification_channels_user_id")
+    @@map("notification_channels")
+  }
+
+  model OidcProvider {
+    id           String                       @id @onCreate(uuid())
+    slug         String
+    name         String
+    discoveryUrl String                       @map("discovery_url")
+    clientId     String                       @map("client_id")
+    clientSecret String                       @map("client_secret")
+    enabled      Boolean                      @default(true)
+    iconUrl      String?                      @map("icon_url")
+    createdAt    DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt    DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@index([slug], map: "oidc_providers_slug_key", unique: true)
+    @@map("oidc_providers")
+  }
+
+  model PendingRelease {
+    id           Int                           @id @default(autoincrement())
+    targetKey    String                        @map("target_key")
+    mediaId      Int                           @map("media_id")
+    episodeId    Int?                          @map("episode_id")
+    season       Int?
+    releaseGuid  String                        @map("release_guid")
+    releaseTitle String                        @map("release_title")
+    indexer      String?
+    release      Json(storage: jsonb)
+    score        Float
+    source       String?
+    publishedAt  DateTime(storage: timestamp)? @map("published_at")
+    grabAfter    DateTime(storage: timestamp)  @map("grab_after")
+    createdAt    DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    media        LibraryMedia                  @relation(fields: [mediaId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([targetKey, releaseGuid], map: "uq_pending_release_target_guid", unique: true)
+    @@index([grabAfter], map: "ix_pending_releases_grab_after")
+    @@index([mediaId], map: "ix_pending_releases_media_id")
+    @@map("pending_releases")
+  }
+
+  model PreviewClip {
+    id                Int                           @id @default(autoincrement())
+    kind              String
+    mediaId           Int                           @map("media_id")
+    seasonNumber      Int                           @default(0) @map("season_number")
+    status            String                        @default("queued")
+    startSec          Float?                        @map("start_sec")
+    manualStart       Boolean                       @default(false) @map("manual_start")
+    sourceMediaFileId Int?                          @map("source_media_file_id")
+    sourceKey         String?                       @map("source_key")
+    bytes             Int?
+    error             String?
+    startedAt         DateTime(storage: timestamp)? @map("started_at")
+    finishedAt        DateTime(storage: timestamp)? @map("finished_at")
+    createdAt         DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt         DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    media             LibraryMedia                  @relation(fields: [mediaId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "preview_clips_media_id_season_number_key")
+
+    @@index([mediaId, seasonNumber], map: "preview_clips_media_id_season_number_key", unique: true)
+    @@index([status], map: "ix_preview_clips_status")
+    @@map("preview_clips")
+  }
+
+  model QbittorrentRequestLog {
+    id            Int                                   @id @default(autoincrement())
+    method        String(storage: varchar, length: 10)
+    endpoint      String(storage: varchar, length: 255)
+    requestPath   String(storage: varchar, length: 512) @map("request_path")
+    statusCode    Int?                                  @map("status_code")
+    ok            Boolean                               @default(false)
+    durationMs    Int                                   @map("duration_ms")
+    responseBytes Int?                                  @map("response_bytes")
+    authRetried   Boolean                               @default(false) @map("auth_retried")
+    rid           Int?
+    fullUpdate    Boolean?                              @map("full_update")
+    itemCount     Int?                                  @map("item_count")
+    removedCount  Int?                                  @map("removed_count")
+    errorMessage  String?                               @map("error_message")
+    meta          Json(storage: jsonb)?
+    createdAt     DateTime(storage: timestamp)          @default(now()) @onCreate(now()) @map("created_at")
+
+    @@index([createdAt], map: "ix_qbittorrent_request_logs_created_at")
+    @@index([endpoint, createdAt], map: "ix_qbittorrent_request_logs_endpoint_created_at")
+    @@index([ok, createdAt], map: "ix_qbittorrent_request_logs_ok_created_at")
+    @@map("qbittorrent_request_logs")
+  }
+
+  model QualityProfileCustomFormat {
+    id               Int            @id @default(autoincrement())
+    qualityProfileId Int            @map("quality_profile_id")
+    customFormatId   Int            @map("custom_format_id")
+    score            Int            @default(0)
+    required         Boolean        @default(false)
+    forbidden        Boolean        @default(false)
+    qualityProfile   QualityProfile @relation(fields: [qualityProfileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    customFormat     CustomFormat   @relation(fields: [customFormatId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([qualityProfileId, customFormatId], map: "quality_profile_custom_formats_quality_profile_id_custom_fo_key", unique: true)
+    @@index([qualityProfileId], map: "ix_qp_custom_format_profile")
+    @@map("quality_profile_custom_formats")
+  }
+
+  model Shelf {
+    id          Int                          @id @default(autoincrement())
+    name        String
+    description String?
+    orderMode   String                       @default("manual") @map("order_mode")
+    coverStyle  String                       @default("mosaic") @map("cover_style")
+    coverTmdbId Int?                         @map("cover_tmdb_id")
+    coverType   String?                      @map("cover_type")
+    coverFile   String?                      @map("cover_file")
+    coverUrl    String?                      @map("cover_url")
+    homeRow     Boolean                      @default(false) @map("home_row")
+    visibleFrom String?                      @map("visible_from")
+    visibleTo   String?                      @map("visible_to")
+    seedKey     String?                      @map("seed_key")
+    rules       Json(storage: jsonb)?
+    autoJoin    Boolean                      @default(false) @map("auto_join")
+    position    Int                          @default(0)
+    createdAt   DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt   DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    entries     ShelfEntry[]
+
+    @@map("shelves")
+  }
+
+  model ShelfEntry {
+    id         Int                          @id @default(autoincrement())
+    shelfId    Int                          @map("shelf_id")
+    tmdbId     Int                          @map("tmdb_id")
+    type       String
+    season     Int?
+    position   Int
+    groupLabel String?                      @map("group_label")
+    source     String                       @default("manual")
+    excluded   Boolean                      @default(false)
+    title      String
+    year       Int?
+    posterPath String?                      @map("poster_path")
+    addedAt    DateTime(storage: timestamp) @default(now()) @onCreate(now()) @map("added_at")
+    shelf      Shelf                        @relation(fields: [shelfId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "shelf_entries_shelf_id_tmdb_id_type_season_key")
+
+    @@index([shelfId, tmdbId, type, season], map: "shelf_entries_shelf_id_tmdb_id_type_season_key", unique: true)
+    @@index([shelfId, position], map: "shelf_entries_shelf_id_position_idx")
+    @@map("shelf_entries")
+  }
+
+  model TranscodeJob {
+    id             Int                           @id @default(autoincrement())
+    mediaFileId    Int?                          @map("media_file_id")
+    mediaId        Int?                          @map("media_id")
+    batchId        Uuid                          @map("batch_id")
+    title          String
+    position       Float
+    status         String                        @default("queued")
+    step           String?
+    settings       Json(storage: jsonb)
+    sourceBytes    BigInt                        @map("source_bytes")
+    estimatedBytes BigInt?                       @map("estimated_bytes")
+    outputBytes    BigInt?                       @map("output_bytes")
+    sourceNlink    Int?                          @map("source_nlink")
+    progress       Float?
+    ssimAvg        Float?                        @map("ssim_avg")
+    ssimMin        Float?                        @map("ssim_min")
+    error          String?
+    createdAt      DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @map("created_at")
+    startedAt      DateTime(storage: timestamp)? @map("started_at")
+    finishedAt     DateTime(storage: timestamp)? @map("finished_at")
+    mediaFile      MediaFile?                    @relation(fields: [mediaFileId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+    media          LibraryMedia?                 @relation(fields: [mediaId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+
+    @@index([status, position], map: "ix_transcode_jobs_status_position")
+    @@index([batchId], map: "ix_transcode_jobs_batch_id")
+    @@map("transcode_jobs")
+  }
+
+  model TranscodeSettings {
+    id            Int                          @id @default(1)
+    paused        Boolean                      @default(false)
+    windowEnabled Boolean                      @default(false) @map("window_enabled")
+    windowStart   String                       @default("01:00") @map("window_start")
+    windowEnd     String                       @default("08:00") @map("window_end")
+    ssimThreshold Float                        @default(0.97) @map("ssim_threshold")
+    ssimClipMin   Float                        @default(0.95) @map("ssim_clip_min")
+    cpuThreads    Int?                         @map("cpu_threads")
+    updatedAt     DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@map("transcode_settings")
+  }
+
+  model UserSubscription {
+    id               Int                           @id @default(autoincrement())
+    userId           String                        @map("user_id")
+    subscriptionInfo String                        @map("subscription_info")
+    endpoint         String?
+    createdAt        DateTime(storage: timestamp)? @map("created_at")
+    updatedAt        DateTime(storage: timestamp)? @map("updated_at")
+    deviceName       String?                       @map("device_name")
+    osName           String?                       @map("os_name")
+    osVersion        String?                       @map("os_version")
+    browserName      String?                       @map("browser_name")
+    browserVersion   String?                       @map("browser_version")
+    platform         String?
+    user             User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([endpoint], map: "ix_user_subscriptions_endpoint")
+    @@index([userId], map: "ix_user_subscriptions_user_id")
+    @@map("user_subscriptions")
+  }
+
+  model WatchlistItem {
+    id                     Int                                   @id @default(autoincrement())
+    userId                 String                                @map("user_id")
+    tmdbId                 Int                                   @map("tmdb_id")
+    mediaType              String                                @map("media_type")
+    title                  String
+    posterUrl              String?                               @map("poster_url")
+    overview               String?
+    releaseYear            Int?                                  @map("release_year")
+    voteAverage            Float?                                @map("vote_average")
+    addedAt                DateTime(storage: timestamp)          @default(now()) @onCreate(now()) @map("added_at")
+    movieReleaseDate       Date?                                 @map("movie_release_date")
+    releaseReminderSentFor String(storage: varchar, length: 10)? @map("release_reminder_sent_for")
+    user                   User                                  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "uq_watchlist_user_tmdb_type")
+
+    @@index([userId, tmdbId, mediaType], map: "uq_watchlist_user_tmdb_type", unique: true)
+    @@index([userId, addedAt], map: "ix_watchlist_user_added_at")
+    @@map("watchlist_items")
+  }
+
+  native_enum MediaRequestStatus {
+    pending = "pending"
+    approved = "approved"
+    denied = "denied"
+    available = "available"
+  }
+}

@@ -36,7 +36,7 @@ describe("compareMigrations", () => {
     expect(outcome.summary).toContain(
       "20260716000000_add_downloads_path, 20260725000000_download_client_integration",
     );
-    expect(outcome.fix).toContain("prisma migrate deploy");
+    expect(outcome.fix).toContain("prisma7 migrate deploy");
   });
 
   it("treats a resolved-then-redeployed migration as applied, not rolled back", () => {

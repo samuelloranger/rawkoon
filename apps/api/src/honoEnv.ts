@@ -1,3 +1,4 @@
+import { isRecordNotFound } from "@rawkoon/api/db/errors";
 import type { Context } from "hono";
 import { createFactory } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -34,8 +35,8 @@ export const honoOnError = (err: Error, _c: Context): Response => {
   }
   // Duck-typed: a Prisma "record not found" that a handler let bubble. Still
   // logged, since it can also be an internal write racing a delete.
-  if ((err as { code?: unknown }).code === "P2025") {
-    console.warn("[unhandled P2025 → 404]", err);
+  if (isRecordNotFound(err)) {
+    console.warn("[unhandled record not found → 404]", err);
     return notFound("Not found");
   }
   console.error("[unhandled]", err);

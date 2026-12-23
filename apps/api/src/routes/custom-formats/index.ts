@@ -1,6 +1,7 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { CustomFormat, Prisma } from "@prisma/client";
+import type { Json, Models, Scalars } from "@rawkoon/api/db/types";
 import {
   badRequest,
   conflict,
@@ -20,7 +21,7 @@ import {
 } from "@rawkoon/api/services/customFormats/customFormatStore";
 import { validateFormatConditions } from "@rawkoon/api/utils/medias/customFormatValidation";
 
-function mapCustomFormat(f: CustomFormat) {
+function mapCustomFormat(f: Scalars<Models.public_CustomFormat>) {
   return {
     id: f.id,
     name: f.name,
@@ -34,12 +35,6 @@ const upsertBody = z.object({
   name: z.string().min(1),
   conditions: z.array(z.record(z.string(), z.any())),
 });
-
-const isUniqueViolation = (e: unknown): boolean =>
-  !!e &&
-  typeof e === "object" &&
-  "code" in e &&
-  (e as { code: string }).code === "P2002";
 
 // Mounted at /api/custom-formats by the edge.
 export const customFormatsRoutes = new Hono<Env>()
@@ -60,7 +55,7 @@ export const customFormatsRoutes = new Hono<Env>()
     try {
       const row = await createCustomFormat(
         body.name.trim(),
-        v.conditions as unknown as Prisma.InputJsonValue,
+        v.conditions as unknown as Json,
       );
       return ok({ custom_format: mapCustomFormat(row) }, 201);
     } catch (e: unknown) {
@@ -80,7 +75,7 @@ export const customFormatsRoutes = new Hono<Env>()
       const result = await updateCustomFormat(
         id,
         body.name.trim(),
-        v.conditions as unknown as Prisma.InputJsonValue,
+        v.conditions as unknown as Json,
       );
       if (result.status === "not_found") {
         return notFound("Custom format not found");

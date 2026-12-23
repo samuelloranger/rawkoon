@@ -12,6 +12,7 @@
  */
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 // ── In-memory stub state ──────────────────────────────────────────────────────
 
@@ -61,6 +62,7 @@ let formatRows: Map<number, CfRow> = new Map();
 
 let simulateProfileDuplicate = false;
 let simulateFkError = false;
+let libraryItemsUsingProfile = 0;
 
 // ── Auth state ────────────────────────────────────────────────────────────────
 
@@ -105,129 +107,77 @@ function buildProfileWithFormats(profile: ProfileRow) {
   };
 }
 
-function buildTxStub() {
-  return {
-    qualityProfile: {
-      create: async (args: {
-        data: Omit<ProfileRow, "id" | "createdAt" | "updatedAt">;
-      }) => {
-        if (simulateProfileDuplicate) {
-          simulateProfileDuplicate = false;
-          throw Object.assign(new Error("Unique constraint failed"), {
-            code: "P2002",
-          });
-        }
-        const id = nextProfileId++;
-        const row: ProfileRow = {
-          id,
-          name: args.data.name,
-          minResolution: args.data.minResolution,
-          preferredSources: args.data.preferredSources,
-          preferredCodecs: args.data.preferredCodecs,
-          preferredLanguages: args.data.preferredLanguages,
-          preferredSearchLanguage: args.data.preferredSearchLanguage ?? null,
-          prioritizedTrackers: args.data.prioritizedTrackers,
-          preferTrackerOverQuality: args.data.preferTrackerOverQuality,
-          maxSizeGb: args.data.maxSizeGb,
-          requireHdr: args.data.requireHdr,
-          preferHdr: args.data.preferHdr,
-          cutoffResolution: args.data.cutoffResolution,
-          minSeeders: args.data.minSeeders,
-          createdAt: EPOCH,
-          updatedAt: EPOCH,
-        };
-        profileRows.set(id, row);
-        return row;
-      },
-      findUnique: async (args: { where: { id: number } }) => {
-        return profileRows.get(args.where.id) ?? null;
-      },
-      findUniqueOrThrow: async (args: {
-        where: { id: number };
-        include?: unknown;
-      }) => {
-        const row = profileRows.get(args.where.id);
-        if (!row)
-          throw Object.assign(new Error("Not found"), { code: "P2025" });
-        return buildProfileWithFormats(row);
-      },
-      update: async (args: {
-        where: { id: number };
-        data: Partial<ProfileRow>;
-      }) => {
-        const row = profileRows.get(args.where.id);
-        if (!row)
-          throw Object.assign(new Error("Not found"), { code: "P2025" });
-        const updated = { ...row, ...args.data, updatedAt: new Date() };
-        profileRows.set(args.where.id, updated);
-        return updated;
-      },
-    },
-    qualityProfileCustomFormat: {
-      createMany: async (args: { data: AssignmentRow[] }) => {
-        if (simulateFkError) {
-          simulateFkError = false;
-          throw Object.assign(new Error("FK constraint failed"), {
-            code: "P2003",
-          });
-        }
-        for (const a of args.data) {
-          assignmentRows.push(a);
-        }
-        return { count: args.data.length };
-      },
-      deleteMany: async (args: { where: { qualityProfileId: number } }) => {
-        assignmentRows = assignmentRows.filter(
-          (a) => a.qualityProfileId !== args.where.qualityProfileId,
-        );
-        return { count: 0 };
-      },
-    },
-  };
-}
+const sqlError = (sqlState: string) =>
+  Object.assign(new Error("constraint violated"), { sqlState });
 
-// ── Prisma stub ───────────────────────────────────────────────────────────────
-
-const prismaQpStub = {
-  qualityProfile: {
-    findMany: mock(async (args?: { orderBy?: unknown; include?: unknown }) => {
-      const rows = [...profileRows.values()];
-      if (
-        args?.orderBy &&
-        typeof args.orderBy === "object" &&
-        "name" in (args.orderBy as object)
-      ) {
-        const dir = (args.orderBy as { name: string }).name === "asc" ? 1 : -1;
-        rows.sort((a, b) => dir * a.name.localeCompare(b.name));
+const { db } = fakeDb({
+  QualityProfile: {
+    all: (q: FakeQuery) => {
+      expect(q.orderBy).toEqual([{ field: "name", dir: "asc" }]);
+      expect(q.include).toEqual(["customFormats"]);
+      return [...profileRows.values()]
+        .sort((x, y) => x.name.localeCompare(y.name))
+        .map(buildProfileWithFormats);
+    },
+    first: (q: FakeQuery) => {
+      const row = profileRows.get(q.eq.id as number);
+      if (!row) return null;
+      return q.include.includes("customFormats")
+        ? buildProfileWithFormats(row)
+        : row;
+    },
+    create: (data: Omit<ProfileRow, "id" | "createdAt" | "updatedAt">) => {
+      if (simulateProfileDuplicate) {
+        simulateProfileDuplicate = false;
+        throw sqlError("23505");
       }
-      return rows.map(buildProfileWithFormats);
-    }),
-    findUnique: mock(async (args: { where: { id: number } }) => {
-      return profileRows.get(args.where.id) ?? null;
-    }),
-    delete: mock(async (args: { where: { id: number } }) => {
-      const row = profileRows.get(args.where.id);
-      if (!row) throw Object.assign(new Error("Not found"), { code: "P2025" });
-      profileRows.delete(args.where.id);
+      const row = {
+        id: nextProfileId++,
+        ...data,
+        createdAt: EPOCH,
+        updatedAt: EPOCH,
+      };
+      profileRows.set(row.id, row);
       return row;
-    }),
-  },
-  libraryMedia: {
-    count: mock(async () => 0),
-  },
-  user: {
-    findUnique: mock(async () => injectedDbUser),
-  },
-  $transaction: mock(
-    async (cb: (tx: ReturnType<typeof buildTxStub>) => Promise<unknown>) => {
-      return cb(buildTxStub());
     },
-  ),
-};
+    updateFirst: (data: Partial<ProfileRow>, q: FakeQuery) => {
+      const row = profileRows.get(q.eq.id as number);
+      if (!row) return null;
+      const updated = { ...row, ...data, updatedAt: new Date() };
+      profileRows.set(row.id, updated);
+      return updated;
+    },
+    deleteFirst: (q: FakeQuery) => {
+      const row = profileRows.get(q.eq.id as number) ?? null;
+      if (row) profileRows.delete(row.id);
+      return row;
+    },
+  },
+  QualityProfileCustomFormat: {
+    createAll: (rows: AssignmentRow[]) => {
+      if (simulateFkError) {
+        simulateFkError = false;
+        throw sqlError("23503");
+      }
+      assignmentRows.push(...rows);
+      return rows;
+    },
+    deleteAll: (q: FakeQuery) => {
+      const before = assignmentRows.length;
+      assignmentRows = assignmentRows.filter((a) => !q.matches(a));
+      return before - assignmentRows.length;
+    },
+  },
+  LibraryMedia: { count: () => libraryItemsUsingProfile },
+});
+
+// The auth middleware still reads the user through Prisma 7.
+const prisma = { user: { findUnique: mock(async () => injectedDbUser) } };
 
 // ── Top-level mocks ───────────────────────────────────────────────────────────
 
-mock.module("@rawkoon/api/db", () => ({ prisma: prismaQpStub }));
+mock.module("@rawkoon/api/db", () => ({ prisma }));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
@@ -332,12 +282,7 @@ describe.serial("Quality Profiles API", () => {
     formatRows = new Map();
     simulateProfileDuplicate = false;
     simulateFkError = false;
-    prismaQpStub.qualityProfile.findMany.mockClear();
-    prismaQpStub.qualityProfile.findUnique.mockClear();
-    prismaQpStub.qualityProfile.delete.mockClear();
-    prismaQpStub.libraryMedia.count.mockClear();
-    prismaQpStub.user.findUnique.mockClear();
-    prismaQpStub.$transaction.mockClear();
+    libraryItemsUsingProfile = 0;
   });
 
   it("POST basic profile → 201 with min_seeders default 0 and empty custom_formats", async () => {

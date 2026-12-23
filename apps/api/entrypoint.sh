@@ -17,7 +17,7 @@ MAX_RETRIES=60
 RETRY_COUNT=0
 
 check_db() {
-  OUTPUT=$(bunx prisma db execute --stdin 2>&1 <<EOF
+  OUTPUT=$(bunx prisma7 db execute --stdin 2>&1 <<EOF
 SELECT 1;
 EOF
 )
@@ -46,7 +46,7 @@ echo "Database is ready."
 run_migrate_deploy() {
   # Capture output so we can decide what to do on failure
   set +e
-  OUT="$(bunx prisma migrate deploy 2>&1)"
+  OUT="$(bunx prisma7 migrate deploy 2>&1)"
   CODE=$?
   set -e
 
@@ -74,7 +74,7 @@ else
 
     # This marks the migration as applied so Prisma doesn't try to recreate stuff.
     # If 0_init doesn't exist locally, this SHOULD fail (and we want it to fail).
-    bunx prisma migrate resolve --applied 0_init
+    bunx prisma7 migrate resolve --applied 0_init
 
     run_migrate_deploy
     echo "Migrations complete after baseline."

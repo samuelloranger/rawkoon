@@ -40,13 +40,14 @@ bun run build                # production web build (vite build + tsc project ch
 
 ## Database
 
-Postgres 17 via Prisma 7 (`@prisma/adapter-pg`), Valkey (Redis-compatible) for cache + BullMQ. Both come from `docker-compose.yml`, which contains **only** `db` and `valkey` — the API and web run on the host in dev.
+Postgres 17 via Prisma, mid-migration from 7 to 8 (see `docs/superpowers/specs/2026-12-23-prisma-8-migration.md`: `prisma` from `@rawkoon/api/db` is 7, `db` from `@rawkoon/api/db/client` is 8), Valkey (Redis-compatible) for cache + BullMQ. Both come from `docker-compose.yml`, which contains **only** `db` and `valkey` — the API and web run on the host in dev.
 
 ```bash
 bun run db:migrate:dev       # dev: create + apply a migration, then generate
-bun run db:migrate:deploy    # prod/CI: prisma migrate deploy (no schema drift prompts)
+bun run db:migrate:deploy    # prod/CI: prisma7 migrate deploy (no schema drift prompts)
 bun run db:migrate:push      # dev throwaway only — bypasses the migration history
-bun run db:generate          # regenerate the client after editing schema.prisma
+bun run db:generate          # regenerate the Prisma 7 client after editing schema.prisma
+bun run db:contract          # emit the Prisma 8 contract after editing contract.prisma (mirror schema.prisma)
 bun run db:studio
 ```
 

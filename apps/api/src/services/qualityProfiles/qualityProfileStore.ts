@@ -1,5 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
-import { qualityProfileFormatsInclude } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 
 export type QualityProfileInput = {
   name: string;
@@ -26,7 +26,7 @@ export type QualityProfileInput = {
 
 // Dedupe by custom_format_id so a repeated id doesn't trip the
 // (quality_profile_id, custom_format_id) unique constraint, which surfaces as
-// a P2002 that would otherwise be misreported as a profile-name conflict.
+// a unique violation that would otherwise be misreported as a profile-name conflict.
 function dedupeCustomFormats<T extends { custom_format_id: number }>(
   formats: T[],
 ): T[] {
@@ -48,44 +48,42 @@ const linkRows = (
   }));
 
 export const listQualityProfiles = () =>
-  prisma.qualityProfile.findMany({
-    orderBy: { name: "asc" },
-    include: qualityProfileFormatsInclude,
-  });
+  db.orm.public.QualityProfile.include("customFormats", (link) =>
+    link.include("customFormat"),
+  )
+    .orderBy((p) => p.name.asc())
+    .all();
 
 export const createQualityProfile = (
   body: QualityProfileInput,
   preferredSearchLanguage: string | null,
 ) =>
-  prisma.$transaction(async (tx) => {
-    const profile = await tx.qualityProfile.create({
-      data: {
-        name: body.name.trim(),
-        minResolution: body.min_resolution,
-        preferredSources: body.preferred_sources,
-        preferredCodecs: body.preferred_codecs,
-        preferredLanguages: body.preferred_languages ?? [],
-        preferredSearchLanguage,
-        prioritizedTrackers: body.prioritized_trackers ?? [],
-        preferTrackerOverQuality: body.prefer_tracker_over_quality ?? false,
-        maxSizeGb: body.max_size_gb ?? null,
-        requireHdr: body.require_hdr,
-        preferHdr: body.prefer_hdr,
-        cutoffResolution: body.cutoff_resolution ?? null,
-        minSeeders: body.min_seeders ?? 0,
-        grabDelayMinutes: body.grab_delay_minutes ?? 0,
-        bypassDelayIfCutoffMet: body.bypass_delay_if_cutoff_met ?? true,
-      },
+  db.transaction(async (tx) => {
+    const profile = await tx.orm.public.QualityProfile.create({
+      name: body.name.trim(),
+      minResolution: body.min_resolution,
+      preferredSources: body.preferred_sources,
+      preferredCodecs: body.preferred_codecs,
+      preferredLanguages: body.preferred_languages ?? [],
+      preferredSearchLanguage,
+      prioritizedTrackers: body.prioritized_trackers ?? [],
+      preferTrackerOverQuality: body.prefer_tracker_over_quality ?? false,
+      maxSizeGb: body.max_size_gb ?? null,
+      requireHdr: body.require_hdr,
+      preferHdr: body.prefer_hdr,
+      cutoffResolution: body.cutoff_resolution ?? null,
+      minSeeders: body.min_seeders ?? 0,
+      grabDelayMinutes: body.grab_delay_minutes ?? 0,
+      bypassDelayIfCutoffMet: body.bypass_delay_if_cutoff_met ?? true,
     });
     if (body.custom_formats !== undefined && body.custom_formats.length > 0) {
-      await tx.qualityProfileCustomFormat.createMany({
-        data: linkRows(profile.id, body.custom_formats),
-      });
+      await tx.orm.public.QualityProfileCustomFormat.createAndCount(
+        linkRows(profile.id, body.custom_formats),
+      );
     }
-    return tx.qualityProfile.findUniqueOrThrow({
-      where: { id: profile.id },
-      include: qualityProfileFormatsInclude,
-    });
+    return tx.orm.public.QualityProfile.whereUnique({ id: profile.id })
+      .include("customFormats", (link) => link.include("customFormat"))
+      .firstOrThrow();
   });
 
 /** Null when the profile does not exist. */
@@ -94,12 +92,13 @@ export const updateQualityProfile = (
   body: QualityProfileInput,
   preferredSearchLanguage: string | null,
 ) =>
-  prisma.$transaction(async (tx) => {
-    const existing = await tx.qualityProfile.findUnique({ where: { id } });
+  db.transaction(async (tx) => {
+    const existing = await tx.orm.public.QualityProfile.whereUnique({
+      id,
+    }).first();
     if (!existing) return null;
-    await tx.qualityProfile.update({
-      where: { id },
-      data: {
+    requireRow(
+      await tx.orm.public.QualityProfile.whereUnique({ id }).updateFirst({
         name: body.name.trim(),
         minResolution: body.min_resolution,
         preferredSources: body.preferred_sources,
@@ -116,22 +115,21 @@ export const updateQualityProfile = (
         grabDelayMinutes: body.grab_delay_minutes ?? existing.grabDelayMinutes,
         bypassDelayIfCutoffMet:
           body.bypass_delay_if_cutoff_met ?? existing.bypassDelayIfCutoffMet,
-      },
-    });
+      }),
+    );
     if (body.custom_formats !== undefined) {
-      await tx.qualityProfileCustomFormat.deleteMany({
-        where: { qualityProfileId: id },
-      });
+      await tx.orm.public.QualityProfileCustomFormat.where({
+        qualityProfileId: id,
+      }).deleteAndCount();
       if (body.custom_formats.length > 0) {
-        await tx.qualityProfileCustomFormat.createMany({
-          data: linkRows(id, body.custom_formats),
-        });
+        await tx.orm.public.QualityProfileCustomFormat.createAndCount(
+          linkRows(id, body.custom_formats),
+        );
       }
     }
-    return tx.qualityProfile.findUniqueOrThrow({
-      where: { id },
-      include: qualityProfileFormatsInclude,
-    });
+    return tx.orm.public.QualityProfile.whereUnique({ id })
+      .include("customFormats", (link) => link.include("customFormat"))
+      .firstOrThrow();
   });
 
 export type DeleteQualityProfileResult =
@@ -140,12 +138,16 @@ export type DeleteQualityProfileResult =
 export async function deleteQualityProfile(
   id: number,
 ): Promise<DeleteQualityProfileResult> {
-  const existing = await prisma.qualityProfile.findUnique({ where: { id } });
+  const existing = await db.orm.public.QualityProfile.whereUnique({
+    id,
+  }).first();
   if (!existing) return { status: "not_found" };
-  const inUse = await prisma.libraryMedia.count({
-    where: { qualityProfileId: id },
-  });
+  const { inUse } = await db.orm.public.LibraryMedia.where({
+    qualityProfileId: id,
+  }).aggregate((agg) => ({ inUse: agg.count() }));
   if (inUse > 0) return { status: "in_use" };
-  await prisma.qualityProfile.delete({ where: { id } });
+  requireRow(
+    await db.orm.public.QualityProfile.whereUnique({ id }).deleteFirst(),
+  );
   return { status: "deleted" };
 }

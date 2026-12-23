@@ -1,13 +1,13 @@
-import { defineConfig } from "prisma/config";
+import { defineConfig as definePostgresConfig } from "@prisma/orm-postgres/config";
+import { definePrismaConfig } from "prisma/config";
 
-// Only migrate/studio need a database; leaving the URL unset lets
-// `prisma generate` (the postinstall) run on a fresh clone with no .env.
-const url = process.env.DATABASE_URL;
+// Prisma 8 only queries for now; prisma7.config.ts still owns migrations.
+const connection = process.env.DATABASE_URL;
 
-export default defineConfig({
-  schema: "prisma/schema.prisma",
-  migrations: {
-    path: "prisma/migrations",
-  },
-  ...(url ? { datasource: { url } } : {}),
+export default definePrismaConfig({
+  orm: definePostgresConfig({
+    contract: "prisma/contract.prisma",
+    output: "src/db/contract",
+    ...(connection ? { db: { connection } } : {}),
+  }),
 });

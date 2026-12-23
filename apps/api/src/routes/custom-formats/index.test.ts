@@ -12,6 +12,7 @@
  */
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 // ── In-memory stub state ──────────────────────────────────────────────────────
 
@@ -56,81 +57,56 @@ let injectedDbUser: FakeUser = null;
 
 // ── Prisma stub ───────────────────────────────────────────────────────────────
 
-const prismaCfStub = {
-  customFormat: {
-    findMany: mock(async (args?: { orderBy?: { name?: string } }) => {
-      const rows = [...formatRows.values()];
-      if (args?.orderBy && "name" in args.orderBy) {
-        const dir = args.orderBy.name === "asc" ? 1 : -1;
-        rows.sort((a, b) => dir * a.name.localeCompare(b.name));
+const uniqueViolation = () =>
+  Object.assign(new Error("duplicate key value"), { sqlState: "23505" });
+
+const { db } = fakeDb({
+  CustomFormat: {
+    all: (q: FakeQuery) => {
+      expect(q.orderBy).toEqual([{ field: "name", dir: "asc" }]);
+      return [...formatRows.values()].sort((x, y) =>
+        x.name.localeCompare(y.name),
+      );
+    },
+    first: (q: FakeQuery) => formatRows.get(q.eq.id as number) ?? null,
+    create: (data: { name: string; conditions: unknown[] }) => {
+      if (simulateDuplicate) {
+        simulateDuplicate = false;
+        throw uniqueViolation();
       }
-      return rows;
-    }),
-    findUnique: mock(async (args: { where: { id: number } }) => {
-      return formatRows.get(args.where.id) ?? null;
-    }),
-    create: mock(
-      async (args: { data: { name: string; conditions: unknown } }) => {
-        if (simulateDuplicate) {
-          simulateDuplicate = false;
-          throw Object.assign(new Error("Unique constraint failed"), {
-            code: "P2002",
-          });
-        }
-        const id = nextId++;
-        const row = {
-          id,
-          name: args.data.name,
-          conditions: args.data.conditions as unknown[],
-          createdAt: EPOCH,
-          updatedAt: EPOCH,
-        };
-        formatRows.set(id, row);
-        return row;
-      },
-    ),
-    update: mock(
-      async (args: {
-        where: { id: number };
-        data: { name: string; conditions: unknown };
-      }) => {
-        const row = formatRows.get(args.where.id);
-        if (!row)
-          throw Object.assign(new Error("Not found"), { code: "P2025" });
-        const updated = {
-          ...row,
-          name: args.data.name,
-          conditions: args.data.conditions as unknown[],
-          updatedAt: new Date(),
-        };
-        formatRows.set(args.where.id, updated);
-        return updated;
-      },
-    ),
-    delete: mock(async (args: { where: { id: number } }) => {
-      const row = formatRows.get(args.where.id);
-      if (!row) throw Object.assign(new Error("Not found"), { code: "P2025" });
-      formatRows.delete(args.where.id);
+      const row = { id: nextId++, ...data, createdAt: EPOCH, updatedAt: EPOCH };
+      formatRows.set(row.id, row);
       return row;
-    }),
+    },
+    updateFirst: (
+      data: { name: string; conditions: unknown[] },
+      q: FakeQuery,
+    ) => {
+      const row = formatRows.get(q.eq.id as number);
+      if (!row) return null;
+      const updated = { ...row, ...data, updatedAt: new Date() };
+      formatRows.set(row.id, updated);
+      return updated;
+    },
+    deleteFirst: (q: FakeQuery) => {
+      const row = formatRows.get(q.eq.id as number) ?? null;
+      if (row) formatRows.delete(row.id);
+      return row;
+    },
   },
-  qualityProfileCustomFormat: {
-    count: mock(async (args?: { where?: { customFormatId?: number } }) => {
-      const formatId = args?.where?.customFormatId;
-      if (formatId === undefined) return 0;
-      return qualityProfileCustomFormatRows.filter(
-        (r) => r.customFormatId === formatId,
-      ).length;
-    }),
+  QualityProfileCustomFormat: {
+    count: (q: FakeQuery) =>
+      qualityProfileCustomFormatRows.filter(q.matches).length,
   },
-  user: {
-    findUnique: mock(async () => injectedDbUser),
-  },
-};
+});
+
+// The auth middleware still reads the user through Prisma 7.
+const prisma = { user: { findUnique: mock(async () => injectedDbUser) } };
 
 // ── Top-level mocks ───────────────────────────────────────────────────────────
 
-mock.module("@rawkoon/api/db", () => ({ prisma: prismaCfStub }));
+mock.module("@rawkoon/api/db", () => ({ prisma }));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 // Stub Better Auth so requireUser's resolveUser reads from injectedDbUser.
 // auth.api.getSession returns a fake session when injectedDbUser is set, or
@@ -218,13 +194,6 @@ describe.serial("Custom Formats API", () => {
     formatRows = new Map();
     simulateDuplicate = false;
     qualityProfileCustomFormatRows = [];
-    prismaCfStub.customFormat.findMany.mockClear();
-    prismaCfStub.customFormat.findUnique.mockClear();
-    prismaCfStub.customFormat.create.mockClear();
-    prismaCfStub.customFormat.update.mockClear();
-    prismaCfStub.customFormat.delete.mockClear();
-    prismaCfStub.qualityProfileCustomFormat.count.mockClear();
-    prismaCfStub.user.findUnique.mockClear();
   });
 
   it("POST valid → 201 returns id and snake_case fields", async () => {

@@ -304,8 +304,8 @@ model QualityProfile {
   id                       Int      @id @default(autoincrement())
   name                     String   @unique
   minResolution            Int      @default(1080) @map("min_resolution") // 480 | 720 | 1080 | 2160
-  preferredSources         String[] @map("preferred_sources")
-  preferredCodecs          String[] @map("preferred_codecs")
+  preferredSources         String[] @default([]) @map("preferred_sources")
+  preferredCodecs          String[] @default([]) @map("preferred_codecs")
   preferredLanguages       String[] @default([]) @map("preferred_languages")
   /// ISO 639-1 title language for indexer queries; null → en at add time.
   /// Distinct from preferredLanguages (audio flags on release names).

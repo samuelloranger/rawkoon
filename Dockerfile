@@ -39,8 +39,8 @@ COPY apps/shared/package.json ./apps/shared/
 COPY apps/web/package.json ./apps/web/
 RUN bun install --frozen-lockfile --production --omit=peer --ignore-scripts --filter '@rawkoon/api'
 COPY apps/api/prisma ./apps/api/prisma
-COPY apps/api/prisma.config.ts ./apps/api/
-RUN cd apps/api && DATABASE_URL=postgresql://build@localhost/build bunx prisma generate
+COPY apps/api/prisma7.config.ts ./apps/api/
+RUN cd apps/api && DATABASE_URL=postgresql://build@localhost/build bunx prisma7 generate
 # Drop sourcemaps and the non-Postgres query-compiler wasm that Prisma ships for every provider.
 RUN find /app/node_modules /app/apps/*/node_modules -name '*.map' -delete 2>/dev/null; \
     find /app/node_modules/.bun -path '*@prisma/client/runtime/*' \( -name 'query_compiler_*_bg.mysql.*' -o -name 'query_compiler_*_bg.sqlite.*' -o -name 'query_compiler_*_bg.sqlserver.*' -o -name 'query_compiler_*_bg.cockroachdb.*' \) -delete; \

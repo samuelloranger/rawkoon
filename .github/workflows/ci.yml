@@ -124,6 +124,8 @@ jobs:
           BETTER_AUTH_SECRET: ci-e2e-throwaway-secret-0123456789abcdef
         run: |
           cd apps/api
-          bunx prisma generate
-          bunx prisma migrate deploy
+          bunx prisma7 generate
+          bunx prisma7 migrate deploy
+          bunx prisma contract emit && git diff --exit-code src/db/contract
+          bunx prisma db verify --schema-only
           bun run e2e:endpoints

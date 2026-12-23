@@ -53,7 +53,7 @@ export function compareMigrations(
   return {
     status: "warn",
     summary: `Migrations need attention: ${parts.join("; ")}.`,
-    fix: "Run `prisma migrate deploy` — the container entrypoint does this on startup.",
+    fix: "Run `prisma7 migrate deploy` — the container entrypoint does this on startup.",
   };
 }
 
