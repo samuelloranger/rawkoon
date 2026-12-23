@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 const dir = mkdtempSync(join(tmpdir(), "grab-existing-"));
@@ -18,20 +19,25 @@ const mediaFileFindMany = mock(async (..._: unknown[]) => files);
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: {
+      first: async () => ({ id: 1, type: mediaType }),
+      // Keeps the `{ data }` shape the assertions read.
+      updateFirst: async (data: unknown) => mediaUpdate({ data }),
+    },
+    LibraryEpisode: { updateFirst: async () => ({}) },
+    DownloadHistory: {
+      first: async () => null,
+      create: async (data: unknown) => historyCreate({ data }),
+      updateFirst: async () => ({}),
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      libraryMedia: {
-        findUnique: async () => ({ id: 1, type: mediaType }),
-        update: mediaUpdate,
-      },
-      libraryEpisode: { update: async () => ({}) },
       mediaFile: { findMany: mediaFileFindMany },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: historyCreate,
-        update: async () => ({}),
-      },
     },
   }),
 );

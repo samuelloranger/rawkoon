@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 // The shared grab pipeline, driven through both adapters (media and book).
 // mock.module leaks across files, so each fake delegates to the real module
@@ -29,18 +30,34 @@ const s = {
   announced: 0,
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    grabBlocklist: { findFirst: async () => null },
-    mediaSettings: { findUnique: async () => null },
-    libraryMedia: {
-      findUnique: async () => ({ id: 7, type: "movie" }),
-      update: async () => {
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    GrabBlocklist: { first: async () => null },
+    MediaSettings: { first: async () => null },
+    LibraryMedia: {
+      first: async () => ({ id: 7, type: "movie" }),
+      updateFirst: async () => {
         if (s.mediaStatusError) throw s.mediaStatusError;
         return {};
       },
     },
-    libraryEpisode: { update: async () => ({}) },
+    LibraryEpisode: { updateFirst: async () => ({}) },
+    DownloadHistory: {
+      create: async (data: Record<string, unknown>) => {
+        if (s.createError) throw s.createError;
+        s.dhCreates.push({ data });
+        return { id: 99 };
+      },
+      updateFirst: async (data: Record<string, unknown>) => {
+        if (data.torrentHash && s.hashWriteError) throw s.hashWriteError;
+        s.dhUpdates.push({ data });
+        return {};
+      },
+    },
+  }).db,
+}));
+mock.module("@rawkoon/api/db", () => ({
+  prisma: {
     mediaFile: { findMany: async () => [] },
     bookEdition: {
       findUnique: async () => ({
@@ -61,16 +78,6 @@ mock.module("@rawkoon/api/db", () => ({
     },
     downloadHistory: {
       findFirst: async () => s.activeBookGrab,
-      create: async (a: Call) => {
-        if (s.createError) throw s.createError;
-        s.dhCreates.push(a);
-        return { id: 99 };
-      },
-      update: async (a: Call) => {
-        if (a.data?.torrentHash && s.hashWriteError) throw s.hashWriteError;
-        s.dhUpdates.push(a);
-        return {};
-      },
     },
   },
 }));

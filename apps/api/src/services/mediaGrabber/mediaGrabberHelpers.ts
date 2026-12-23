@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 
 import { Prisma } from "@prisma/client";
 
+import { or } from "@prisma/orm-postgres/orm-client";
 import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import type { Json, Models, Shape } from "@rawkoon/api/db/types";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
 import {
@@ -26,8 +29,14 @@ type QualityProfileWithFormats = Prisma.QualityProfileGetPayload<{
   include: typeof qualityProfileFormatsInclude;
 }>;
 
+/** A profile with its custom formats, as read by Prisma 8 (`loadProfileWithFormats8`). */
+export type QualityProfileWithFormats8 = Shape<
+  Models.public_QualityProfile,
+  { customFormats: { "+": "customFormat" } }
+>;
+
 export function mapAssignedFormats(
-  p: QualityProfileWithFormats,
+  p: QualityProfileWithFormats | QualityProfileWithFormats8,
 ): AssignedCustomFormat[] {
   return (p.customFormats ?? []).map((link) => ({
     name: link.customFormat.name,
@@ -51,16 +60,25 @@ export async function loadProfileWithFormats(
   });
 }
 
+/** Prisma 8 sibling of `loadProfileWithFormats`. */
+export async function loadProfileWithFormats8(
+  id: number,
+): Promise<QualityProfileWithFormats8 | null> {
+  return db.orm.public.QualityProfile.whereUnique({ id })
+    .include("customFormats", (link) => link.include("customFormat"))
+    .first();
+}
+
 export function profileToScoreInput(
-  p: QualityProfileWithFormats,
+  p: QualityProfileWithFormats | QualityProfileWithFormats8,
 ): QualityProfileScoreInput {
   return {
     minResolution: p.minResolution,
     cutoffResolution: p.cutoffResolution ?? null,
-    preferredSources: p.preferredSources,
-    preferredCodecs: p.preferredCodecs,
-    preferredLanguages: p.preferredLanguages ?? [],
-    prioritizedTrackers: p.prioritizedTrackers ?? [],
+    preferredSources: [...p.preferredSources],
+    preferredCodecs: [...p.preferredCodecs],
+    preferredLanguages: [...(p.preferredLanguages ?? [])],
+    prioritizedTrackers: [...(p.prioritizedTrackers ?? [])],
     preferTrackerOverQuality: p.preferTrackerOverQuality ?? false,
     maxSizeGb: p.maxSizeGb,
     requireHdr: p.requireHdr,
@@ -86,14 +104,14 @@ export async function checkBlocklist(
   releaseTitle: string,
   torrentHash?: string | null,
 ): Promise<string | null> {
-  const conditions: { releaseTitle?: string; torrentHash?: string }[] = [
-    { releaseTitle },
-  ];
-  if (torrentHash) conditions.push({ torrentHash });
-  const entry = await prisma.grabBlocklist.findFirst({
-    where: { OR: conditions },
-    select: { reason: true },
-  });
+  const entry = await db.orm.public.GrabBlocklist.where((r) =>
+    or(
+      r.releaseTitle.eq(releaseTitle),
+      ...(torrentHash ? [r.torrentHash.eq(torrentHash)] : []),
+    ),
+  )
+    .select("reason")
+    .first();
   if (!entry) return null;
   return entry.reason ?? "Release is blocklisted";
 }
@@ -107,12 +125,12 @@ export function qbCategoryForLibraryType(type: string): string {
 export function qualityJsonValue(
   releaseTitle: string,
   qualityParsed: unknown | undefined,
-): Prisma.InputJsonValue {
+): Json {
   if (qualityParsed != null && typeof qualityParsed === "object") {
-    return JSON.parse(JSON.stringify(qualityParsed)) as Prisma.InputJsonValue;
+    return JSON.parse(JSON.stringify(qualityParsed)) as Json;
   }
   const parsed = parseReleaseTitle(releaseTitle);
-  return JSON.parse(JSON.stringify(parsed)) as Prisma.InputJsonValue;
+  return JSON.parse(JSON.stringify(parsed)) as Json;
 }
 
 export async function prowlarrHeadersForTorrentUrl(

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 const addTorrent = mock(async () => ({ hash: "resolvedhash" }));
@@ -8,24 +9,24 @@ const downloadHistoryUpdate = mock(async () => ({}));
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryMedia: {
-        findUnique: async () => ({ id: 1, type: "movie" }),
-        update: async () => ({}),
-      },
-      libraryEpisode: { update: async () => ({}) },
-      downloadHistory: {
-        // No active grab for this target — see the duplicate-grab guard in
-        // grabRelease (ux_download_history_active_target).
-        findFirst: async () => null,
-        create: async () => ({ id: 123 }),
-        update: downloadHistoryUpdate,
-      },
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: {
+      first: async () => ({ id: 1, type: "movie" }),
+      updateFirst: async () => ({}),
     },
-  }),
-);
+    LibraryEpisode: { updateFirst: async () => ({}) },
+    DownloadHistory: {
+      // No active grab for this target — see the duplicate-grab guard in
+      // grabRelease (ux_download_history_active_target).
+      first: async () => null,
+      create: async () => ({ id: 123 }),
+      updateFirst: async (data: Record<string, unknown>, q: FakeQuery) =>
+        downloadHistoryUpdate(data, q),
+    },
+  }).db,
+}));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
   resolveActiveAdapter: async () => ({
@@ -82,9 +83,9 @@ describe("grabRelease via adapter", () => {
       magnetOrUrl:
         "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
     });
-    expect(downloadHistoryUpdate).toHaveBeenCalledWith({
-      where: { id: 123 },
-      data: { torrentHash: "resolvedhash" },
-    });
+    expect(downloadHistoryUpdate).toHaveBeenCalledWith(
+      { torrentHash: "resolvedhash" },
+      expect.objectContaining({ eq: { id: 123 } }),
+    );
   });
 });
