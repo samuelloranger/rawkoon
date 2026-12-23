@@ -3,13 +3,9 @@ import type {
   LanguageFallbackSummary,
   ScoreBreakdownDto,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager";
-import {
-  profileToScoreInput,
-  qualityProfileFormatsInclude,
-} from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { profileToScoreInput } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import {
   buildLanguageFallbackSummary,
@@ -40,12 +36,12 @@ export async function findLibraryMediaType(id: number): Promise<string | null> {
   return media?.type ?? null;
 }
 
-// Stays on Prisma 7: its profile row feeds mediaGrabberHelpers' Prisma 7 types.
 export function findMediaWithQualityProfile(id: number) {
-  return prisma.libraryMedia.findUnique({
-    where: { id },
-    include: { qualityProfile: { include: qualityProfileFormatsInclude } },
-  });
+  return db.orm.public.LibraryMedia.whereUnique({ id })
+    .include("qualityProfile", (p) =>
+      p.include("customFormats", (link) => link.include("customFormat")),
+    )
+    .first();
 }
 
 export function normalizedToInteractive(

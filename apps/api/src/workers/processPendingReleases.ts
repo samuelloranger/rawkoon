@@ -1,4 +1,3 @@
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import { requireRow } from "@rawkoon/api/db/errors";
 import {
@@ -17,7 +16,7 @@ import { AI_DECLINED_REASON } from "@rawkoon/api/constants/libraryGrab";
 import { grabRelease } from "@rawkoon/api/services/mediaGrabber/mediaGrabberGrab";
 import {
   profileToScoreInput,
-  qualityProfileFormatsInclude,
+  loadProfileWithFormats8,
 } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import type { GrabPendingReason } from "@rawkoon/shared/types";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
@@ -230,12 +229,8 @@ export async function processPendingReleases(
       })
         .select("qualityProfileId", "title", "year", "type")
         .first();
-      // shortcut: stays on Prisma 7 because mapAssignedFormats and profileToScoreInput take Prisma 7 profile rows; move when those take Prisma 8 rows.
       const profile = media?.qualityProfileId
-        ? await prisma.qualityProfile.findUnique({
-            where: { id: media.qualityProfileId },
-            include: qualityProfileFormatsInclude,
-          })
+        ? await loadProfileWithFormats8(media.qualityProfileId)
         : null;
 
       // Re-score so a profile edited during the window is honoured; without a

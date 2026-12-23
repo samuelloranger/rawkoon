@@ -1,9 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
+import { type FakeQuery, fakeDb } from "../../test/mocks/prisma8";
 
 type Row = {
   id: number;
   targetKey: string;
+  releaseGuid?: string;
   mediaId: number;
   episodeId: number | null;
   season: number | null;
@@ -39,6 +40,15 @@ const { db } = fakeDb({
       const seen = new Set<string>();
       return out.filter((r) => !seen.has(r.targetKey) && seen.add(r.targetKey));
     },
+    upsert: async (a: { create: Row; update: Partial<Row> }) => {
+      const hit = rows.find(
+        (r) =>
+          r.targetKey === a.create.targetKey &&
+          r.releaseGuid === a.create.releaseGuid,
+      );
+      if (hit) Object.assign(hit, a.update);
+      else rows.push({ ...a.create, createdAt: new Date() });
+    },
     deleteAll: (q: FakeQuery) => {
       const before = rows.length;
       rows = rows.filter((r) => !q.matches(r));
@@ -49,18 +59,16 @@ const { db } = fakeDb({
     first: () => episode && { ...episode, files: episode._count.files },
     all: () => [],
     count: () => 0,
+    updateFirst: async (data: unknown, q: FakeQuery) => {
+      await episodeUpdate({ data, where: q.eq });
+      return { id: 7 };
+    },
   },
   LibraryMedia: { first: () => media },
+  GrabBlocklist: { all: () => blocklisted },
+  QualityProfile: { first: () => null },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: { update: episodeUpdate },
-    grabBlocklist: { findMany: mock(async () => blocklisted) },
-    qualityProfile: { findUnique: mock(async () => null) },
-  },
-}));
 
 const grabRelease = mock(
   async (_o: { downloadUrl: string; grabSource?: string }) =>
@@ -131,6 +139,7 @@ const row = (
 });
 
 const wantedEpisode: NonNullable<EpisodeFixture> = {
+  id: 7,
   monitored: true,
   status: "wanted",
   media: { monitored: true },

@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 const findUniqueMedia = mock(async () => ({
   title: "Show",
@@ -10,13 +11,13 @@ const findUniqueMedia = mock(async () => ({
 const findUniqueEpisode = mock(async () => ({ season: 2, episode: 5 }));
 const findManyBlocklist = mock(async () => [] as { releaseTitle: string }[]);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: findUniqueMedia },
-    libraryEpisode: { findUnique: findUniqueEpisode },
-    qualityProfile: { findUnique: mock(async () => null) },
-    grabBlocklist: { findMany: findManyBlocklist },
-  },
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: { first: findUniqueMedia },
+    LibraryEpisode: { first: findUniqueEpisode },
+    QualityProfile: { first: async () => null },
+    GrabBlocklist: { all: findManyBlocklist },
+  }).db,
 }));
 
 const release = (n: number, seeders: number) => ({

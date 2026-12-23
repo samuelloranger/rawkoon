@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import {
   LIBRARY_FAST_GRAB_ATTEMPTS,
   LIBRARY_SLOW_GRAB_INTERVAL_MS,
@@ -29,14 +30,13 @@ export async function recordMovieMiss(
 ): Promise<void> {
   const next = m.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-  await prisma.libraryMedia.update({
-    where: { id: m.id },
-    data: {
+  requireRow(
+    await db.orm.public.LibraryMedia.whereUnique({ id: m.id }).updateFirst({
       searchAttempts: next,
       lastMissAt: new Date(),
       ...(reachedCap ? { status: "skipped" } : {}),
-    },
-  });
+    }),
+  );
   if (reachedCap) {
     await notifyAdminsLibraryGrabSkipped({
       mediaId: m.id,
@@ -53,14 +53,13 @@ export async function recordEpisodeMiss(
 ): Promise<void> {
   const next = ep.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-  await prisma.libraryEpisode.update({
-    where: { id: ep.id },
-    data: {
+  requireRow(
+    await db.orm.public.LibraryEpisode.whereUnique({ id: ep.id }).updateFirst({
       searchAttempts: next,
       lastMissAt: new Date(),
       ...(reachedCap ? { status: "skipped" } : {}),
-    },
-  });
+    }),
+  );
   if (reachedCap) {
     await notifyAdminsLibraryGrabSkipped({
       mediaId: ep.mediaId,
@@ -82,14 +81,15 @@ export async function recordSeasonPackMiss(
   for (const ep of episodes) {
     const next = ep.searchAttempts + 1;
     const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-    await prisma.libraryEpisode.update({
-      where: { id: ep.id },
-      data: {
-        searchAttempts: next,
-        lastMissAt: new Date(),
-        ...(reachedCap ? { status: "skipped" } : {}),
-      },
-    });
+    requireRow(
+      await db.orm.public.LibraryEpisode.whereUnique({ id: ep.id }).updateFirst(
+        {
+          searchAttempts: next,
+          lastMissAt: new Date(),
+          ...(reachedCap ? { status: "skipped" } : {}),
+        },
+      ),
+    );
     if (reachedCap) anySkipped = true;
   }
   if (anySkipped) {

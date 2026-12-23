@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 
 /**
  * Regression (board task 723): a second grab for an item whose file another
@@ -53,42 +54,41 @@ mock.module("node:fs/promises", () => ({
   access: async () => {},
 }));
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      downloadHistory: {
-        findUnique: async () => state.dh,
-        update: async (args: { data: Record<string, unknown> }) => {
-          state.dhUpdates.push(args.data);
-          return { id: 1 };
-        },
-      },
-      mediaSettings: { findUnique: async () => state.settings },
-      mediaFile: {
-        findMany: async () => state.mediaFiles,
-        findFirst: async () => null,
-        create: async (args: unknown) => {
-          state.mediaFileCreates.push(args);
-          return { id: 999 };
-        },
-        update: async () => ({ id: 1 }),
-      },
-      libraryMedia: { update: async () => ({ id: 1 }) },
-      libraryEpisode: { update: async () => ({ id: 1 }) },
-      bookFile: {
-        findMany: async () => state.bookFiles,
-        create: async (args: unknown) => {
-          state.bookFileCreates.push(args);
-          return { id: 999 };
-        },
-      },
-      bookEdition: {
-        update: async () => ({ id: 1, bookId: 7 }),
-        findUnique: async () => ({ bookId: 7 }),
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    DownloadHistory: {
+      first: async () => state.dh,
+      updateFirst: async (data: Record<string, unknown>) => {
+        state.dhUpdates.push(data);
+        return { id: 1 };
       },
     },
-  }),
-);
+    MediaSettings: { first: async () => state.settings },
+    MediaFile: {
+      all: async () => state.mediaFiles,
+      first: async () => null,
+      create: async (data: unknown) => {
+        state.mediaFileCreates.push(data);
+        return { id: 999 };
+      },
+      updateFirst: async () => ({ id: 1 }),
+    },
+    LibraryMedia: { updateFirst: async () => ({ id: 1 }) },
+    LibraryEpisode: { updateFirst: async () => ({ id: 1 }) },
+    BookFile: {
+      all: async () => state.bookFiles,
+      create: async (data: unknown) => {
+        state.bookFileCreates.push(data);
+        return { id: 999 };
+      },
+    },
+    BookEdition: {
+      updateFirst: async () => ({ id: 1, bookId: 7 }),
+      first: async () => ({ bookId: 7 }),
+    },
+  }).db,
+}));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const { postProcess } = await import(
   "@rawkoon/api/services/postProcessor/postProcessorSingle"

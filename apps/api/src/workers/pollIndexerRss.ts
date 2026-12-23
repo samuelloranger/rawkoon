@@ -1,4 +1,3 @@
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import {
   monitoredSeasonEpisodes,
@@ -25,10 +24,7 @@ import { mapPool } from "@rawkoon/api/utils/medias/fileFingerprint";
  * call at once. A hosted provider rate-limits that; bound the burst instead.
  */
 const GRAB_CONCURRENCY = 3;
-import {
-  profileToScoreInput,
-  qualityProfileFormatsInclude,
-} from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { profileToScoreInput } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import type { AiPickMediaContext } from "@rawkoon/api/utils/medias/buildAiPickPrompt";
 import {
   extractTitleFromRelease,
@@ -277,11 +273,11 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
       profileIds.add(match.media.qualityProfileId);
   }
 
-  // Stays on Prisma 7: the profile rows feed mapAssignedFormats and profileToScoreInput, which take Prisma 7 types.
-  const profiles = await prisma.qualityProfile.findMany({
-    where: { id: { in: [...profileIds] } },
-    include: qualityProfileFormatsInclude,
-  });
+  const profiles = await db.orm.public.QualityProfile.where((p) =>
+    p.id.in([...profileIds]),
+  )
+    .include("customFormats", (link) => link.include("customFormat"))
+    .all();
   const profileMap = new Map(profiles.map((p) => [p.id, p]));
 
   type GrabResult = { grabbed: boolean; ai: boolean };

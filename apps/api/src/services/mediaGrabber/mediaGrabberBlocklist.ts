@@ -1,5 +1,7 @@
-import { prisma } from "@rawkoon/api/db";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
 import type { CandidateRow } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 
 /**
  * Pre-filter blocklisted titles so we don't waste the grab attempt on them.
@@ -13,15 +15,15 @@ export async function dropBlocklistedTitles(
   rows: CandidateRow[],
 ): Promise<CandidateRow[]> {
   const candidateTitles = rows.map((r) => r.title);
-  const blocklistTitles = await prisma.grabBlocklist
-    .findMany({
-      where: {
-        OR: candidateTitles.map((title) => ({
-          releaseTitle: { equals: title, mode: "insensitive" as const },
-        })),
-      },
-      select: { releaseTitle: true },
-    })
+  const blocklistTitles = await db.orm.public.GrabBlocklist.where((r) =>
+    or(
+      ...candidateTitles.map((title) =>
+        r.releaseTitle.ilike(ilikeExactPattern(title)),
+      ),
+    ),
+  )
+    .select("releaseTitle")
+    .all()
     .then((found) => new Set(found.map((r) => r.releaseTitle.toLowerCase())));
 
   return rows.filter(

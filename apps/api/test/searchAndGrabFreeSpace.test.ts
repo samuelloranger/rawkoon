@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { tmpdir } from "node:os";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 // Real statfs on a real directory; sizes force each outcome.
@@ -67,46 +68,51 @@ mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    MediaSettings: {
+      first: async () => ({
+        minFreeSpaceGb: 1,
+        downloadsPath: tmpdir(),
+        moviesLibraryPath: null,
+        showsLibraryPath: null,
+      }),
+    },
+    LibraryMedia: {
+      first: async () => ({
+        id: 42,
+        type: "movie",
+        title: "Some Movie",
+        year: 2026,
+        searchTitle: null,
+        originalTitle: null,
+      }),
+      updateFirst: async () => ({}),
+    },
+    LibraryEpisode: {
+      first: async () => null,
+      updateFirst: async () => ({}),
+    },
+    QualityProfile: { first: async () => null },
+    GrabBlocklist: {
+      all: async () => [],
+      first: async () => null,
+      create: async (a: unknown) => {
+        blocklistWrites.push(a);
+        return {};
+      },
+    },
+    DownloadHistory: {
+      first: async () => null,
+      all: async () => [],
+      create: async () => ({ id: 9001 }),
+      updateFirst: async () => ({ id: 9001 }),
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      mediaSettings: {
-        findUnique: async () => ({
-          minFreeSpaceGb: 1,
-          downloadsPath: tmpdir(),
-          moviesLibraryPath: null,
-          showsLibraryPath: null,
-        }),
-      },
-      libraryMedia: {
-        findUnique: async () => ({
-          id: 42,
-          type: "movie",
-          title: "Some Movie",
-          year: 2026,
-          searchTitle: null,
-          originalTitle: null,
-        }),
-        update: async () => ({}),
-      },
-      libraryEpisode: {
-        findUnique: async () => null,
-        update: async () => ({}),
-      },
-      qualityProfile: { findUnique: async () => null },
-      grabBlocklist: {
-        findMany: async () => [],
-        findFirst: async () => null,
-        create: async (a: unknown) => {
-          blocklistWrites.push(a);
-          return {};
-        },
-      },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: async () => ({ id: 9001 }),
-        update: async () => ({ id: 9001 }),
-      },
       activityLog: { create: async () => ({ id: 1 }) },
     },
   }),

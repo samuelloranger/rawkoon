@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 type Row = {
   targetKey: string;
@@ -10,34 +11,32 @@ type Row = {
 };
 let rows: Row[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    pendingRelease: {
-      findMany: mock(async ({ where }: { where: { targetKey: string } }) =>
-        rows.filter((r) => r.targetKey === where.targetKey),
-      ),
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    PendingRelease: {
+      all: (q: FakeQuery) => rows.filter((r) => r.targetKey === q.eq.targetKey),
       upsert: mock(
         async (a: {
-          where: {
-            targetKey_releaseGuid: { targetKey: string; releaseGuid: string };
-          };
           create: Row;
           update: Partial<Row>;
+          conflictOn: string[];
         }) => {
-          const k = a.where.targetKey_releaseGuid;
           const hit = rows.find(
             (r) =>
-              r.targetKey === k.targetKey && r.releaseGuid === k.releaseGuid,
+              r.targetKey === a.create.targetKey &&
+              r.releaseGuid === a.create.releaseGuid,
           );
           if (hit) Object.assign(hit, a.update);
           else rows.push({ ...a.create, createdAt: new Date() });
         },
       ),
-      deleteMany: mock(async ({ where }: { where: { targetKey: string } }) => {
-        rows = rows.filter((r) => r.targetKey !== where.targetKey);
+      deleteAll: mock(async (q: FakeQuery) => {
+        const before = rows.length;
+        rows = rows.filter((r) => r.targetKey !== q.eq.targetKey);
+        return before - rows.length;
       }),
     },
-  },
+  }).db,
 }));
 
 const { evaluateDelay, meetsCutoff, targetKey, delaySettingsOf, clearPending } =

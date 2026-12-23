@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbModule } from "./prisma";
-import { fakeDb } from "./prisma8";
+import { type FakeQuery, fakeDb } from "./prisma8";
 
 // rescanBookEdition adopts files already sitting in the library. It walks real
 // directories, so these tests use a real tmpdir and mock only the database and
@@ -42,6 +42,8 @@ export async function setupRescanBookHarness() {
     created: Array<Record<string, unknown>>;
     fileUpdates: Array<Record<string, unknown>>;
     renamed: number[];
+    /** Replaces the settings row when a test sets it; null keeps the default paths. */
+    settings: Record<string, unknown> | null;
   } = {
     edition: null,
     files: [],
@@ -53,6 +55,7 @@ export async function setupRescanBookHarness() {
     created: [],
     fileUpdates: [],
     renamed: [],
+    settings: null,
   };
 
   const pushEditionUpdate = (args: {
@@ -77,6 +80,69 @@ export async function setupRescanBookHarness() {
     ...overrides,
   });
 
+  // The rescan itself reads and writes through the Prisma 8 client; the same state backs both.
+  mock.module("@rawkoon/api/db/client", () => ({
+    db: fakeDb({
+      BookChapter: {
+        deleteAll: async () => {
+          state.chapterDeleteCalls += 1;
+          return 0;
+        },
+        create: async (data: Record<string, unknown>) => {
+          state.chaptersCreated.push(data);
+          return data;
+        },
+      },
+      BookEdition: {
+        first: () => Promise.resolve(state.edition),
+        updateFirst: (data: Record<string, unknown>, q: FakeQuery) =>
+          pushEditionUpdate({ where: { id: q.eq.id as number }, data }),
+      },
+      MediaSettings: {
+        upsert: () =>
+          Promise.resolve(
+            state.settings ?? {
+              booksLibraryPath: booksRoot,
+              audiobooksLibraryPath: audiobooksRoot,
+              bookTemplate:
+                "{author}/{title} ({year})/{title} ({year}) [{format}]",
+              audiobookTemplate: "{author}/{title} ({year})/{title}",
+            },
+          ),
+      },
+      BookFile: {
+        all: () => Promise.resolve(state.files),
+        first: (q: FakeQuery) =>
+          Promise.resolve(
+            state.files.find((f) => f.filePath === q.eq.filePath) ?? null,
+          ),
+        deleteFirst: (q: FakeQuery) => {
+          state.deletedIds.push(q.eq.id as number);
+          state.files = state.files.filter((f) => f.id !== q.eq.id);
+          return Promise.resolve({ id: q.eq.id as number });
+        },
+        create: (data: Record<string, unknown>) => {
+          state.created.push(data);
+          const row: Row = {
+            id: state.nextFileId++,
+            editionId: data.editionId as number,
+            filePath: data.filePath as string,
+            fileName: data.fileName as string,
+            sizeBytes: data.sizeBytes as bigint,
+            fileDev: data.fileDev as string | null,
+            fileIno: data.fileIno as string | null,
+            fileMtimeMs: data.fileMtimeMs as bigint | null,
+          };
+          state.files.push(row);
+          return Promise.resolve(row);
+        },
+        updateFirst: (data: Record<string, unknown>) => {
+          state.fileUpdates.push(data);
+          return Promise.resolve({});
+        },
+      },
+    }).db,
+  }));
   mock.module("@rawkoon/api/db", () =>
     dbModule({
       prisma: {
@@ -174,29 +240,6 @@ export async function setupRescanBookHarness() {
     }),
   );
 
-  // Chapter registration (run by rescans) writes through the Prisma 8 client.
-  const { db } = fakeDb({
-    BookChapter: {
-      deleteAll: async () => {
-        state.chapterDeleteCalls += 1;
-        return 0;
-      },
-      create: async (data: Record<string, unknown>) => {
-        state.chaptersCreated.push(data);
-        return data;
-      },
-    },
-    BookFile: { updateFirst: async () => ({}) },
-    BookEdition: {
-      updateFirst: async (
-        data: Record<string, unknown>,
-        q: { eq: Record<string, unknown> },
-      ) => pushEditionUpdate({ where: { id: Number(q.eq.id) }, data }),
-    },
-  });
-  db.transaction = async (fn: (tx: typeof db) => Promise<unknown>) => fn(db);
-  mock.module("@rawkoon/api/db/client", () => ({ db }));
-
   const realMediainfo = await import(
     "@rawkoon/api/utils/medias/mediainfoScanner"
   );
@@ -258,6 +301,7 @@ export async function setupRescanBookHarness() {
     state.created = [];
     state.fileUpdates = [];
     state.renamed = [];
+    state.settings = null;
   };
   const cleanup = () => rm(root, { recursive: true, force: true });
 

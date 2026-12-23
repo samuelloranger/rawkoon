@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { tmpdir } from "node:os";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 // Real statfs on a real directory: the free-space figure is the machine's, so
@@ -20,33 +21,33 @@ const addedTorrents: unknown[] = [];
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    MediaSettings: { first: async () => settings },
+    LibraryMedia: {
+      first: async () => ({ id: 42, type: "movie", title: "Some Movie" }),
+      updateFirst: async () => ({}),
+    },
+    LibraryEpisode: { updateFirst: async () => ({}) },
+    GrabBlocklist: { first: async () => null },
+    DownloadHistory: {
+      first: async () => null,
+      create: async (data: unknown) => {
+        createCalls.push({ data });
+        return { id: 9001 };
+      },
+      updateFirst: async () => ({ id: 9001 }),
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      mediaSettings: { findUnique: async () => settings },
-      libraryMedia: {
-        findUnique: async () => ({
-          id: 42,
-          type: "movie",
-          title: "Some Movie",
-        }),
-        update: async () => ({}),
-      },
-      libraryEpisode: { update: async () => ({}) },
       grabBlocklist: {
-        findFirst: async () => null,
         create: async (a: unknown) => {
           blocklistWrites.push(a);
           return {};
         },
-      },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: async (a: unknown) => {
-          createCalls.push(a);
-          return { id: 9001 };
-        },
-        update: async () => ({ id: 9001 }),
       },
       activityLog: { create: async () => ({ id: 1 }) },
     },

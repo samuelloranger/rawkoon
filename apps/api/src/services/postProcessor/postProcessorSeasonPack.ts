@@ -5,7 +5,8 @@ import type {
 } from "@rawkoon/api/services/postProcessor/postProcessOutcome";
 import { stat, rm } from "node:fs/promises";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { cleanupPackUpgrade } from "./cleanupPackUpgrade";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 import { listVideoFilesUnder } from "@rawkoon/api/utils/medias/fileIdentifier";
@@ -125,9 +126,9 @@ export async function postProcessSeasonPack(
     };
   }
 
-  const episodes = await prisma.libraryEpisode.findMany({
-    where: { mediaId: dh.media.id },
-  });
+  const episodes = await db.orm.public.LibraryEpisode.where({
+    mediaId: dh.media.id,
+  }).all();
 
   const root = settings.showsLibraryPath!.replace(/\/+$/, "");
   const q = qualityStringsFromParsed(dh.qualityParsed, dh.releaseTitle);
@@ -178,14 +179,12 @@ export async function postProcessSeasonPack(
    * blocklisted, or auto-search finds the same pack again and loops.
    */
   const refusePack = async (reason: string): Promise<PostProcessFailure> => {
-    await prisma.grabBlocklist.create({
-      data: {
-        torrentHash: hash,
-        releaseTitle: dh.releaseTitle,
-        mediaId: dh.media.id,
-        kind: "import_rejected",
-        reason,
-      },
+    await db.orm.public.GrabBlocklist.create({
+      torrentHash: hash,
+      releaseTitle: dh.releaseTitle,
+      mediaId: dh.media.id,
+      kind: "import_rejected",
+      reason,
     });
     console.warn(`[postProcess/pack] ${dh.media.title}: ${reason}`);
     return { success: false, reason };
@@ -213,10 +212,10 @@ export async function postProcessSeasonPack(
   // A show-level pack spans seasons the show may already hold; those episodes keep their files unless this is an upgrade.
   const existingFiles =
     dh.season == null && !dh.isUpgrade
-      ? await prisma.mediaFile.findMany({
-          where: { mediaId: dh.media.id, episodeId: { not: null } },
-          select: { episodeId: true, filePath: true },
-        })
+      ? await db.orm.public.MediaFile.where({ mediaId: dh.media.id })
+          .where((f) => f.episodeId.isNotNull())
+          .select("episodeId", "filePath")
+          .all()
       : [];
   const withFiles = new Set(existingFiles.map((f) => f.episodeId));
   const placements = mapping.placements.filter(
@@ -224,17 +223,16 @@ export async function postProcessSeasonPack(
   );
   if (placements.length === 0) {
     // A harmless duplicate, not a failure: record why, keep the torrent seeding, blocklist nothing.
-    await prisma.libraryEpisode.updateMany({
-      where: {
-        id: { in: mapping.placements.map((p) => p.episode.id) },
-        status: { not: "downloaded" },
-      },
-      data: { status: "downloaded" },
-    });
-    await prisma.libraryMedia.update({
-      where: { id: dh.media.id },
-      data: { status: "downloaded" },
-    });
+    await db.orm.public.LibraryEpisode.where((e) =>
+      e.id.in(mapping.placements.map((p) => p.episode.id)),
+    )
+      .where((e) => e.status.neq("downloaded"))
+      .updateAndCount({ status: "downloaded" });
+    requireRow(
+      await db.orm.public.LibraryMedia.whereUnique({
+        id: dh.media.id,
+      }).updateFirst({ status: "downloaded" }),
+    );
     const destinationPath = existingFiles[0]!.filePath;
     return {
       success: true,
@@ -298,10 +296,11 @@ export async function postProcessSeasonPack(
         const fn = primary.fileName;
         const destinationPath = destinationFor(placement);
         const label = `S${ep.season}E${ep.episode}`;
-        const owner = await prisma.mediaFile.findFirst({
-          where: { filePath: destinationPath },
-          select: { episodeId: true },
-        });
+        const owner = await db.orm.public.MediaFile.where({
+          filePath: destinationPath,
+        })
+          .select("episodeId")
+          .first();
         const conflict = packPathConflict({
           sharedInPack: (pathUses.get(destinationPath) ?? 0) > 1,
           ownerEpisodeId: owner?.episodeId ?? null,
@@ -384,10 +383,11 @@ export async function postProcessSeasonPack(
           };
         }
         try {
-          await prisma.libraryEpisode.update({
-            where: { id: ep.id },
-            data: { status: "downloaded", downloadedAt: new Date() },
-          });
+          requireRow(
+            await db.orm.public.LibraryEpisode.whereUnique({
+              id: ep.id,
+            }).updateFirst({ status: "downloaded", downloadedAt: new Date() }),
+          );
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           return {
@@ -447,17 +447,19 @@ export async function postProcessSeasonPack(
     };
   }
 
-  await prisma.libraryMedia.update({
-    where: { id: dh.media.id },
-    data: { status: "downloaded" },
-  });
-  await prisma.downloadHistory.update({
-    where: { id: downloadHistoryId },
-    data: {
+  requireRow(
+    await db.orm.public.LibraryMedia.whereUnique({
+      id: dh.media.id,
+    }).updateFirst({ status: "downloaded" }),
+  );
+  requireRow(
+    await db.orm.public.DownloadHistory.whereUnique({
+      id: downloadHistoryId,
+    }).updateFirst({
       postProcessDestinationPath: firstDest,
       postProcessError: errors.length > 0 ? errors.join("; ") : null,
-    },
-  });
+    }),
+  );
 
   console.log(
     `[postProcess/pack] Processed ${processed} episodes for "${dh.media.title}" (${errors.length} errors)`,

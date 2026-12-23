@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
-import { dbModule } from "../../../test/mocks/prisma";
 import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 // The spend lookup sums two fields in one call each; one fetch is the inputTokens lookup.
@@ -17,17 +16,9 @@ const { db } = fakeDb({
   Integration: {
     first: (q: FakeQuery) => findFirst({ where: { type: q.eq.type } }),
   },
+  LibraryMedia: { first: (q: FakeQuery) => findMedia(q.eq) },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      integration: { findFirst },
-      libraryMedia: { findUnique: findMedia },
-    },
-  }),
-);
 
 const { checkAiAllowed, invalidateAiSpendCache, noteAiSpend } = await import(
   "@rawkoon/api/services/aiProvider/aiGate"

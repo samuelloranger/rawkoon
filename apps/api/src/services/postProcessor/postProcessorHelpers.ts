@@ -11,7 +11,8 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import {
   removeStalePartials,
@@ -229,15 +230,17 @@ export async function markItemDownloaded(dh: {
   episode: { id: number } | null;
 }): Promise<void> {
   if (dh.episode) {
-    await prisma.libraryEpisode.update({
-      where: { id: dh.episode.id },
-      data: { status: "downloaded", downloadedAt: new Date() },
-    });
+    requireRow(
+      await db.orm.public.LibraryEpisode.whereUnique({
+        id: dh.episode.id,
+      }).updateFirst({ status: "downloaded", downloadedAt: new Date() }),
+    );
   } else {
-    await prisma.libraryMedia.update({
-      where: { id: dh.media.id },
-      data: { status: "downloaded" },
-    });
+    requireRow(
+      await db.orm.public.LibraryMedia.whereUnique({
+        id: dh.media.id,
+      }).updateFirst({ status: "downloaded" }),
+    );
   }
 }
 

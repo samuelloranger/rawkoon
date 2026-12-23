@@ -1,22 +1,29 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 type FindFirstResult = { id: number } | null;
 
 let findFirstResult: FindFirstResult = null;
 let createdId = 0;
-let findFirstArgs: unknown = null;
+let findFirstArgs: FakeQuery | null = null;
 
-const findFirst = mock(async (args: unknown) => {
-  findFirstArgs = args;
+const findFirst = mock(async (q: FakeQuery) => {
+  findFirstArgs = q;
   return findFirstResult;
 });
-const update = mock(async ({ where }: { where: { id: number } }) => ({
-  id: where.id,
+const update = mock(async (_data: unknown, q: FakeQuery) => ({
+  id: q.eq.id,
 }));
-const create = mock(async () => ({ id: createdId }));
+const create = mock(async (_data: unknown) => ({ id: createdId }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { bookFile: { findFirst, update, create } },
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    BookFile: {
+      first: findFirst,
+      updateFirst: update,
+      create,
+    },
+  }).db,
 }));
 
 const { upsertBookFile } = await import("./postProcessorBookFiles");
@@ -52,14 +59,14 @@ describe("upsertBookFile", () => {
 
     expect(findFirst).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
-    expect(update).toHaveBeenCalledWith({
-      where: { id: 42 },
-      data: {
+    expect(update).toHaveBeenCalledWith(
+      {
         ...payload,
         scannedAt: expect.any(Date),
         isRetail: false,
       },
-    });
+      expect.objectContaining({ eq: { id: 42 } }),
+    );
     expect(create).not.toHaveBeenCalled();
     expect(result).toEqual({ id: 42, existed: true });
   });
@@ -74,10 +81,11 @@ describe("upsertBookFile", () => {
 
     await upsertBookFile(payload);
 
-    expect(findFirstArgs).toEqual({
-      where: { editionId: payload.editionId, filePath: payload.filePath },
-      select: { id: true },
+    expect(findFirstArgs?.eq).toEqual({
+      editionId: payload.editionId,
+      filePath: payload.filePath,
     });
+    expect(findFirstArgs?.select).toEqual(["id"]);
   });
 
   test("creates a row when none exists and avoids update", async () => {
@@ -88,13 +96,13 @@ describe("upsertBookFile", () => {
 
     expect(findFirst).toHaveBeenCalledTimes(1);
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith({
-      data: {
+    expect(create).toHaveBeenCalledWith(
+      {
         ...payload,
         isRetail: false,
       },
-      select: { id: true },
-    });
+      expect.anything(),
+    );
     expect(update).not.toHaveBeenCalled();
     expect(result).toEqual({ id: 77, existed: false });
   });

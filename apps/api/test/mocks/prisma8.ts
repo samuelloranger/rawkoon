@@ -174,7 +174,7 @@ function describeQuery(model: string, state: Ast): FakeQuery {
     })),
     limit: state.limit,
     offset: state.offset,
-    select: state.selectedFields,
+    select: state.selectedFields?.map((c: string) => names.get(c) ?? c),
     include: state.includes.map((i: Ast) => i.relationName),
     state,
   };

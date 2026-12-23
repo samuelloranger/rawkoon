@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
-import { fakeDb, type FakeQuery } from "./mocks/prisma8";
+import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 /**
@@ -45,97 +45,72 @@ function matchesTarget(
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-// Read by the active show-level grab check on the Prisma 8 client; no show-level grab here.
-const { db } = fakeDb({
-  MediaSettings: { first: async () => null },
-  DownloadHistory: {
-    all: (q: FakeQuery) =>
-      createdRows
-        .filter((row) =>
-          q.matches({
-            ...row,
-            failed: false,
-            completedAt: null,
-            postProcessDestinationPath: null,
-            postProcessSkipReason: null,
-            postProcessError: null,
-          }),
-        )
-        .map((row) => ({
-          mediaId: row.mediaId,
-          releaseTitle: row.releaseTitle,
-        })),
-  },
-});
-mock.module("@rawkoon/api/db/client", () => ({ db }));
-
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    MediaSettings: { first: async () => null },
+    LibraryMedia: {
+      first: async () => mediaRow,
+      updateFirst: async () => mediaRow,
+    },
+    LibraryEpisode: {
+      first: async () => ({ season: episodeSeason }),
+      updateFirst: async () => ({ id: 1 }),
+    },
+    GrabBlocklist: {
+      first: async () => null,
+    },
+    DownloadHistory: {
+      first: async (q: FakeQuery) => {
+        findFirstWhere.push(q.eq);
+        if (activeGrab) return activeGrab;
+        const found = createdRows.find((row) => matchesTarget(row, q.eq));
+        return found ? { id: found.id } : null;
+      },
+      create: async (data: Record<string, unknown>) => {
+        createCalls.push(data);
+        if (createError) throw createError;
+        const row: HistoryRow = {
+          id: nextHistoryId++,
+          mediaId: data.mediaId as number,
+          episodeId: (data.episodeId as number | null) ?? null,
+          season: (data.season as number | null) ?? null,
+          releaseTitle: data.releaseTitle as string,
+        };
+        createdRows.push(row);
+        return { id: row.id };
+      },
+      updateFirst: async () => ({ id: 9001 }),
+      all: async (q: FakeQuery) => {
+        // The show-level check asks for release titles; the pack check for seasons.
+        if (q.select?.includes("releaseTitle"))
+          return createdRows.filter((row) =>
+            q.matches({
+              ...row,
+              failed: false,
+              completedAt: null,
+              postProcessDestinationPath: null,
+              postProcessSkipReason: null,
+              postProcessError: null,
+            }),
+          );
+        // Season- and episode-level rows in flight for one show.
+        return createdRows
+          .filter(
+            (row) =>
+              row.mediaId === q.eq.mediaId &&
+              (row.episodeId !== null || row.season !== null),
+          )
+          .map((row) => ({
+            season: row.season,
+            episode: row.episodeId ? { season: episodeSeason } : null,
+          }));
+      },
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      libraryMedia: {
-        findUnique: async () => mediaRow,
-        update: async () => mediaRow,
-      },
-      libraryEpisode: {
-        findUnique: async () => ({ season: episodeSeason }),
-        update: async () => ({ id: 1 }),
-      },
-      grabBlocklist: {
-        findFirst: async () => null,
-      },
-      downloadHistory: {
-        findFirst: async (args: { where: Record<string, unknown> }) => {
-          findFirstWhere.push(args.where);
-          if (activeGrab) return activeGrab;
-          const found = createdRows.find((row) =>
-            matchesTarget(row, args.where),
-          );
-          return found ? { id: found.id } : null;
-        },
-        findMany: async (args: {
-          where: { mediaId: number | { in: number[] } };
-        }) => {
-          const ids = args.where.mediaId;
-          if (typeof ids === "number") {
-            // Season- and episode-level rows in flight for one show.
-            return createdRows
-              .filter(
-                (row) =>
-                  row.mediaId === ids &&
-                  (row.episodeId !== null || row.season !== null),
-              )
-              .map((row) => ({
-                season: row.season,
-                episode: row.episodeId ? { season: episodeSeason } : null,
-              }));
-          }
-          return createdRows
-            .filter(
-              (row) =>
-                ids.in.includes(row.mediaId) &&
-                row.episodeId === null &&
-                row.season === null,
-            )
-            .map((row) => ({
-              mediaId: row.mediaId,
-              releaseTitle: row.releaseTitle,
-            }));
-        },
-        create: async (args: { data: Record<string, unknown> }) => {
-          createCalls.push(args.data);
-          if (createError) throw createError;
-          const row: HistoryRow = {
-            id: nextHistoryId++,
-            mediaId: args.data.mediaId as number,
-            episodeId: (args.data.episodeId as number | null) ?? null,
-            season: (args.data.season as number | null) ?? null,
-            releaseTitle: args.data.releaseTitle as string,
-          };
-          createdRows.push(row);
-          return { id: row.id };
-        },
-        update: async () => ({ id: 9001 }),
-      },
       activityLog: {
         create: async () => ({ id: 1 }),
       },

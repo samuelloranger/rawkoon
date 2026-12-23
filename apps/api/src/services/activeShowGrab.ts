@@ -25,38 +25,17 @@ async function importWindowMs(): Promise<number> {
   }
 }
 
+type InFlightFilter = (
+  r: ModelAccessor<Contract, "DownloadHistory", "public">,
+) => Condition<Contract>;
+
 /**
  * Grab rows that still own their episodes: the download is running, or it
  * completed and its import hasn't reported yet (no destination, skip or
  * error). Episodes stay "wanted" until the import lands, so season and
  * episode searches must stand down meanwhile.
  */
-export async function inFlightGrabWhere() {
-  const windowMs = await importWindowMs();
-  return {
-    failed: false,
-    OR: [
-      { completedAt: null },
-      ...(windowMs > 0
-        ? [
-            {
-              completedAt: { gte: new Date(Date.now() - windowMs) },
-              postProcessDestinationPath: null,
-              postProcessSkipReason: null,
-              postProcessError: null,
-            },
-          ]
-        : []),
-    ],
-  };
-}
-
-type InFlightFilter = (
-  r: ModelAccessor<Contract, "DownloadHistory", "public">,
-) => Condition<Contract>;
-
-/** `inFlightGrabWhere` as a Prisma 8 `where()` filter. */
-export async function inFlightGrabFilter(): Promise<InFlightFilter> {
+export async function inFlightGrabCondition(): Promise<InFlightFilter> {
   const windowMs = await importWindowMs();
   return (r) =>
     and(
@@ -89,7 +68,7 @@ export async function activeShowGrabCovers(
   mediaIds: number[],
 ): Promise<Map<number, SeasonCover>> {
   if (mediaIds.length === 0) return new Map();
-  const inFlight = await inFlightGrabFilter();
+  const inFlight = await inFlightGrabCondition();
   const rows = await db.orm.public.DownloadHistory.where(inFlight)
     .where({ episodeId: null, season: null })
     .where((r) => r.mediaId.in(mediaIds))

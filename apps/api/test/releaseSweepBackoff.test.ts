@@ -39,25 +39,12 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => new Date("2020-01-01"),
 }));
-// Grab attempts still write through prisma; the lookups below moved to the Prisma 8 client.
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
-        return {};
-      },
-    },
-    libraryEpisode: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        episodeUpdates.push(a.data);
-        return {};
-      },
-    },
-  },
-}));
 const { db } = fakeDb({
   LibraryMedia: {
+    updateFirst: async (data: Record<string, unknown>) => {
+      if (!("lastSearchAt" in data)) mediaUpdates.push(data);
+      return {};
+    },
     all: () => [
       {
         id: 1,
@@ -74,6 +61,10 @@ const { db } = fakeDb({
     ],
   },
   LibraryEpisode: {
+    updateFirst: async (data: Record<string, unknown>) => {
+      episodeUpdates.push(data);
+      return {};
+    },
     all: () => [
       {
         id: 10,

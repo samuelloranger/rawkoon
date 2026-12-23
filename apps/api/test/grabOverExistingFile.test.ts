@@ -19,26 +19,27 @@ const mediaFileFindMany = mock(async (..._: unknown[]) => files);
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-// The show-level grab check reads on the Prisma 8 client; nothing is in flight here.
-const { db } = fakeDb({
-  DownloadHistory: { all: () => [] },
-  MediaSettings: { first: async () => null },
-});
-mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: {
+      first: async () => ({ id: 1, type: mediaType }),
+      // Keeps the `{ data }` shape the assertions read.
+      updateFirst: async (data: unknown) => mediaUpdate({ data }),
+    },
+    LibraryEpisode: { updateFirst: async () => ({}) },
+    MediaSettings: { first: async () => null },
+    DownloadHistory: {
+      first: async () => null,
+      all: () => [],
+      create: async (data: unknown) => historyCreate({ data }),
+      updateFirst: async () => ({}),
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      libraryMedia: {
-        findUnique: async () => ({ id: 1, type: mediaType }),
-        update: mediaUpdate,
-      },
-      libraryEpisode: { update: async () => ({}) },
       mediaFile: { findMany: mediaFileFindMany },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: historyCreate,
-        update: async () => ({}),
-      },
     },
   }),
 );

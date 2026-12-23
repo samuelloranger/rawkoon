@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 let profile: Record<string, unknown> | null = null;
 const pendingUpsert = mock(async (_a: unknown) => undefined);
 const pendingDeleteMany = mock(async (_a: unknown) => undefined);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: mock(async () => ({
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: {
+      first: mock(async () => ({
         title: "Show",
         year: 2020,
         type: "tv",
@@ -15,17 +16,17 @@ mock.module("@rawkoon/api/db", () => ({
         originalTitle: null,
       })),
     },
-    libraryEpisode: {
-      findUnique: mock(async () => ({ season: 2, episode: 5 })),
+    LibraryEpisode: {
+      first: mock(async () => ({ season: 2, episode: 5 })),
     },
-    qualityProfile: { findUnique: mock(async () => profile) },
-    grabBlocklist: { findMany: mock(async () => []) },
-    pendingRelease: {
-      findMany: mock(async () => []),
+    QualityProfile: { first: mock(async () => profile) },
+    GrabBlocklist: { all: mock(async () => []) },
+    PendingRelease: {
+      all: mock(async () => []),
       upsert: pendingUpsert,
-      deleteMany: pendingDeleteMany,
+      deleteAll: pendingDeleteMany,
     },
-  },
+  }).db,
 }));
 
 const recent = new Date(Date.now() - 5 * 60_000).toISOString();

@@ -2,12 +2,21 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
 
 let rows: { id: number; filePath: string }[] = [];
 const del = mock(async (_a: unknown) => undefined);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { bookFile: { findMany: async () => rows, delete: del } },
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    BookFile: {
+      all: async () => rows,
+      deleteFirst: async (q: FakeQuery) => {
+        del(q.eq);
+        return { id: q.eq.id };
+      },
+    },
+  }).db,
 }));
 
 const { dropMissingRows, isUnchanged } = await import(

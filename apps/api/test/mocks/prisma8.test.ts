@@ -53,12 +53,14 @@ describe("fakeDb", () => {
     });
     await spy.orm.public.LibraryMedia.where({ qualityProfileId: 4 })
       .include("qualityProfile")
+      .select("id", "listTitle")
       .orderBy((m: any) => m.addedAt.desc())
       .limit(3)
       .all();
     expect(seen).toMatchObject({
       eq: { qualityProfileId: 4 },
       include: ["qualityProfile"],
+      select: ["id", "listTitle"],
       orderBy: [{ field: "addedAt", dir: "desc" }],
       limit: 3,
     });

@@ -1,5 +1,7 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import type { CreateInput } from "@prisma/orm-postgres/orm-client";
+import { isUniqueViolation, requireRow } from "@rawkoon/api/db/errors";
+import { db } from "@rawkoon/api/db/client";
+import type { Contract } from "../../db/contract/contract.d.ts";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { sendReleaseToClient } from "@rawkoon/api/services/downloadClient/sendRelease";
@@ -75,7 +77,7 @@ export type GrabAdapter = {
   findConflict(releaseTitle: string): Promise<GrabResult | null>;
   /** Target and quality columns of the new DownloadHistory row. */
   historyData(): Omit<
-    Prisma.DownloadHistoryUncheckedCreateInput,
+    CreateInput<Contract, "DownloadHistory", "public">,
     "releaseTitle" | "indexer" | "downloadUrl" | "isUpgrade" | "aiPicked"
   >;
   /** Result when a concurrent grab won the unique-index race. */
@@ -138,29 +140,27 @@ export async function grabTarget(
 
     let dhRow: { id: number };
     try {
-      dhRow = await prisma.downloadHistory.create({
-        data: {
-          ...a.historyData(),
-          releaseTitle,
-          indexer: release.indexer?.trim() || null,
-          downloadUrl,
-          isUpgrade: release.isUpgrade ?? false,
-          aiPicked: release.aiPicked ?? false,
-        },
-        select: { id: true },
+      dhRow = await db.orm.public.DownloadHistory.select("id").create({
+        ...a.historyData(),
+        releaseTitle,
+        indexer: release.indexer?.trim() || null,
+        downloadUrl,
+        isUpgrade: release.isUpgrade ?? false,
+        aiPicked: release.aiPicked ?? false,
       });
     } catch (e) {
       // The unique active-target index: a concurrent grab inserted after our conflict check.
-      if ((e as { code?: string }).code === "P2002") return a.raceRefusal;
+      if (isUniqueViolation(e)) return a.raceRefusal;
       throw e;
     }
     dhId = dhRow.id;
 
     const fail = async (reason: string): Promise<GrabResult> => {
-      await prisma.downloadHistory.update({
-        where: { id: dhRow.id },
-        data: { failed: true, failReason: reason },
-      });
+      requireRow(
+        await db.orm.public.DownloadHistory.whereUnique({
+          id: dhRow.id,
+        }).updateFirst({ failed: true, failReason: reason }),
+      );
       return { grabbed: false, reason };
     };
 
@@ -197,8 +197,9 @@ export async function grabTarget(
     }
 
     queuedTitle = releaseTitle;
-    await prisma.downloadHistory
-      .update({ where: { id: dhRow.id }, data: { torrentHash: sent.hash } })
+    await db.orm.public.DownloadHistory.whereUnique({ id: dhRow.id })
+      .updateFirst({ torrentHash: sent.hash })
+      .then((row) => requireRow(row))
       .catch((e) =>
         console.warn(
           `${a.logPrefix} hash write failed for DH ${dhRow.id} (torrent already queued):`,
@@ -225,11 +226,9 @@ export async function grabTarget(
     const reason =
       e instanceof Error ? e.message : "Unexpected error during grab";
     if (dhId != null) {
-      await prisma.downloadHistory
-        .update({
-          where: { id: dhId },
-          data: { failed: true, failReason: reason },
-        })
+      await db.orm.public.DownloadHistory.whereUnique({ id: dhId })
+        .updateFirst({ failed: true, failReason: reason })
+        .then((row) => requireRow(row))
         .catch((err) =>
           console.warn(`${a.logPrefix} failed to mark history failed:`, err),
         );

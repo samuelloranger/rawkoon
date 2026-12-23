@@ -1,6 +1,5 @@
 import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
 const realSearch = {
@@ -102,6 +101,10 @@ const { db } = fakeDb({
     },
   },
   LibraryEpisode: {
+    updateFirst: (data: unknown, q: FakeQuery) => {
+      writes.push({ where: q.eq, data });
+      return { id: 1 };
+    },
     all: (q: FakeQuery) => {
       // The season filter is applied here; `q.matches` cannot evaluate the file relation.
       const wanted = q.eq.season;
@@ -129,36 +132,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findMany: async () =>
-        activeShowGrab ? [{ mediaId: 1, releaseTitle: activeTitle }] : [],
-    },
-    libraryMedia: {
-      findUnique: async () => media,
-      update: async (a: { data: Record<string, unknown> }) => {
-        // The stored search outcome is the one write a search-on-add may make.
-        if ("lastSearchAt" in a.data) outcomes.push(a.data);
-        else writes.push(a);
-        return {};
-      },
-    },
-    libraryEpisode: {
-      findMany: async (a: { where: { season: number | { gt: number } } }) =>
-        episodes.filter((e) =>
-          typeof a.where.season === "number"
-            ? e.season === a.where.season
-            : e.season > a.where.season.gt,
-        ),
-      update: async (a: unknown) => {
-        writes.push(a);
-        return {};
-      },
-    },
-  },
-}));
 
 const { searchOnAdd } = await import("@rawkoon/api/workers/searchOnAdd");
 

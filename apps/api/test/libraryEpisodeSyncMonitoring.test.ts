@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "./mocks/prisma8";
 
 // The episode sync decides each new episode's monitored flag from the show's new-season setting.
 let monitorNewSeasons = true;
@@ -6,11 +7,11 @@ let known: Array<{ season: number; monitored: boolean }> = [];
 const created: Array<{ season: number; episode: number; monitored: boolean }> =
   [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: async () => ({ monitorNewSeasons }) },
-    libraryEpisode: {
-      findMany: async () => known,
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    LibraryMedia: { first: async () => ({ monitorNewSeasons }) },
+    LibraryEpisode: {
+      all: async () => known,
       upsert: async (a: {
         create: { season: number; episode: number; monitored: boolean };
       }) => {
@@ -18,7 +19,7 @@ mock.module("@rawkoon/api/db", () => ({
         return {};
       },
     },
-  },
+  }).db,
 }));
 
 const realFetch = globalThis.fetch;

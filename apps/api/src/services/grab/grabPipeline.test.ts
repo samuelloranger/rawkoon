@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-
 import { fakeDb } from "../../../test/mocks/prisma8";
 
 // The shared grab pipeline, driven through both adapters (media and book).
@@ -31,55 +30,52 @@ const s = {
   announced: 0,
 };
 
-// The book adapter reads and writes through the Prisma 8 client.
-const { db } = fakeDb({
-  BookEdition: {
-    first: async () => ({
-      kind: "ebook",
-      book: {
-        title: "T",
-        authors: [],
-        language: "en",
-        seriesName: null,
-        seriesPosition: null,
-      },
-      bookQualityProfile: null,
-    }),
-    updateFirst: async (data: Record<string, unknown>) => {
-      s.dhUpdates.push({ where: "edition", data });
-      return { bookId: 1 };
-    },
-  },
-  DownloadHistory: { first: async () => s.activeBookGrab },
-});
-mock.module("@rawkoon/api/db/client", () => ({ db }));
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    grabBlocklist: { findFirst: async () => null },
-    mediaSettings: { findUnique: async () => null },
-    libraryMedia: {
-      findUnique: async () => ({ id: 7, type: "movie" }),
-      update: async () => {
+mock.module("@rawkoon/api/db/client", () => ({
+  db: fakeDb({
+    GrabBlocklist: { first: async () => null },
+    MediaSettings: { first: async () => null },
+    LibraryMedia: {
+      first: async () => ({ id: 7, type: "movie" }),
+      updateFirst: async () => {
         if (s.mediaStatusError) throw s.mediaStatusError;
         return {};
       },
     },
-    libraryEpisode: { update: async () => ({}) },
-    mediaFile: { findMany: async () => [] },
-    downloadHistory: {
-      create: async (a: Call) => {
+    LibraryEpisode: { updateFirst: async () => ({}) },
+    BookEdition: {
+      first: async () => ({
+        kind: "ebook",
+        book: {
+          title: "T",
+          authors: [],
+          language: "en",
+          seriesName: null,
+          seriesPosition: null,
+        },
+        bookQualityProfile: null,
+      }),
+      updateFirst: async (data: Record<string, unknown>) => {
+        s.dhUpdates.push({ where: "edition", data });
+        return { bookId: 1 };
+      },
+    },
+    DownloadHistory: {
+      first: async () => s.activeBookGrab,
+      create: async (data: Record<string, unknown>) => {
         if (s.createError) throw s.createError;
-        s.dhCreates.push(a);
+        s.dhCreates.push({ data });
         return { id: 99 };
       },
-      update: async (a: Call) => {
-        if (a.data?.torrentHash && s.hashWriteError) throw s.hashWriteError;
-        s.dhUpdates.push(a);
+      updateFirst: async (data: Record<string, unknown>) => {
+        if (data.torrentHash && s.hashWriteError) throw s.hashWriteError;
+        s.dhUpdates.push({ data });
         return {};
       },
     },
-  },
+  }).db,
+}));
+mock.module("@rawkoon/api/db", () => ({
+  prisma: { mediaFile: { findMany: async () => [] } },
 }));
 
 const registry = await import("@rawkoon/api/services/downloadClient/registry");

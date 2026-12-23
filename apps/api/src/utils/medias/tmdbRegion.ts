@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 export const DEFAULT_TMDB_REGION = "US";
 
@@ -11,11 +11,12 @@ export function normalizeTmdbRegion(
 }
 
 export async function getGlobalTmdbRegion(): Promise<string> {
-  const settings = await prisma.appSettings.upsert({
-    where: { id: 1 },
-    create: { id: 1, countryCode: DEFAULT_TMDB_REGION },
-    update: {},
-    select: { countryCode: true },
-  });
+  const settings = await db.orm.public.AppSettings.select("countryCode").upsert(
+    {
+      create: { id: 1, countryCode: DEFAULT_TMDB_REGION },
+      update: {},
+      conflictOn: ["id"],
+    },
+  );
   return normalizeTmdbRegion(settings.countryCode);
 }

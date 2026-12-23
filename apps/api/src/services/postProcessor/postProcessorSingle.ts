@@ -1,9 +1,10 @@
 import { basename, extname, join } from "node:path";
 import type { PostProcessOutcome } from "@rawkoon/api/services/postProcessor/postProcessOutcome";
-import type { Models, Shape } from "@rawkoon/api/db/types";
+import type { Json, Models, Shape } from "@rawkoon/api/db/types";
 import { stat, unlink } from "node:fs/promises";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { syncAudioLanguageAlert } from "@rawkoon/api/services/libraryAttention/audioLanguageAlert";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import {
@@ -55,7 +56,9 @@ export async function postProcess(
   dh: MediaPostProcessRow,
 ): Promise<PostProcessOutcome> {
   const downloadHistoryId = dh.id;
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settings = await db.orm.public.MediaSettings.whereUnique({
+    id: 1,
+  }).first();
   if (!dh.media) {
     return { success: false, reason: "Download history or media not found" };
   }
@@ -124,12 +127,13 @@ export async function postProcess(
   // If found, register the file without touching the download client.
   // Skipped for upgrade grabs — the old file is still present and should not short-circuit.
   if (!dh.isUpgrade) {
-    const existingFiles = await prisma.mediaFile.findMany({
-      where: dh.episode
+    const existingFiles = await db.orm.public.MediaFile.where(
+      dh.episode
         ? { episodeId: dh.episode.id }
         : { mediaId: dh.media.id, episodeId: null },
-      select: { id: true, filePath: true },
-    });
+    )
+      .select("id", "filePath")
+      .all();
     for (const ef of existingFiles) {
       try {
         await stat(ef.filePath);
@@ -271,10 +275,11 @@ export async function postProcess(
     const fp = fingerprintFromStats(destStat);
     const mi = await scanMediaInfo(destinationPath);
 
-    const existingFile = await prisma.mediaFile.findFirst({
-      where: { filePath: destinationPath },
-      select: { id: true },
-    });
+    const existingFile = await db.orm.public.MediaFile.where({
+      filePath: destinationPath,
+    })
+      .select("id")
+      .first();
 
     const rtParsed = parseReleaseTitle(dh.releaseTitle);
     const fileData = mi
@@ -299,8 +304,8 @@ export async function postProcess(
           source: mi.source ?? fnData.source,
           audioFormat: rtParsed.audio,
           isProper: rtParsed.isProper,
-          audioTracks: mi.audioTracks as object[],
-          subtitleTracks: mi.subtitleTracks as object[],
+          audioTracks: mi.audioTracks as Json[],
+          subtitleTracks: mi.subtitleTracks as Json[],
           languageTags: classifyLanguageTags(
             mi.audioTracks as LibraryAudioTrack[],
             dh.releaseTitle,
@@ -319,20 +324,21 @@ export async function postProcess(
           hdrFormat: fnData.hdrFormat,
           audioFormat: rtParsed.audio,
           isProper: rtParsed.isProper,
-          audioTracks: [] as object[],
-          subtitleTracks: [] as object[],
+          audioTracks: [] as Json[],
+          subtitleTracks: [] as Json[],
           languageTags: [] as string[],
         };
 
     let newMediaFileId: number | null = null;
     if (existingFile) {
-      await prisma.mediaFile.update({
-        where: { id: existingFile.id },
-        data: fileData,
-      });
+      requireRow(
+        await db.orm.public.MediaFile.whereUnique({
+          id: existingFile.id,
+        }).updateFirst(fileData),
+      );
       newMediaFileId = existingFile.id;
     } else {
-      const created = await prisma.mediaFile.create({ data: fileData });
+      const created = await db.orm.public.MediaFile.create(fileData);
       newMediaFileId = created.id;
     }
 
@@ -346,17 +352,15 @@ export async function postProcess(
 
     // Delete old files after a successful upgrade placement.
     if (dh.isUpgrade && newMediaFileId != null) {
-      const oldFiles = await prisma.mediaFile.findMany({
-        where:
-          dh.episode != null
-            ? { episodeId: dh.episode.id, id: { not: newMediaFileId } }
-            : {
-                mediaId: dh.media!.id,
-                episodeId: null,
-                id: { not: newMediaFileId },
-              },
-        select: { id: true, filePath: true },
-      });
+      const keepId: number = newMediaFileId;
+      const oldFiles = await db.orm.public.MediaFile.where(
+        dh.episode != null
+          ? { episodeId: dh.episode.id }
+          : { mediaId: dh.media!.id, episodeId: null },
+      )
+        .where((f) => f.id.neq(keepId))
+        .select("id", "filePath")
+        .all();
 
       const idsToDelete: number[] = [];
       await Promise.all(
@@ -382,9 +386,9 @@ export async function postProcess(
         }),
       );
       if (idsToDelete.length > 0) {
-        await prisma.mediaFile.deleteMany({
-          where: { id: { in: idsToDelete } },
-        });
+        await db.orm.public.MediaFile.where((f) =>
+          f.id.in(idsToDelete),
+        ).deleteAndCount();
       }
 
       if (oldFiles.length > 0) {
