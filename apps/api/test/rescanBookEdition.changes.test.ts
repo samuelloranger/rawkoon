@@ -156,21 +156,15 @@ describe("rescanBookEdition", () => {
   });
 
   it("reports an error instead of guessing when no library path is set", async () => {
-    const realDb = await import("@rawkoon/api/db");
-    const settings = realDb.prisma.mediaSettings as unknown as {
-      upsert: () => Promise<unknown>;
+    state.settings = {
+      booksLibraryPath: null,
+      audiobooksLibraryPath: audiobooksRoot,
+      bookTemplate: "{author}/{title}",
+      audiobookTemplate: "{author}/{title}",
     };
-    const original = settings.upsert;
-    settings.upsert = () =>
-      Promise.resolve({
-        booksLibraryPath: null,
-        audiobooksLibraryPath: audiobooksRoot,
-        bookTemplate: "{author}/{title}",
-        audiobookTemplate: "{author}/{title}",
-      });
 
     const result = await rescanBookEdition(1);
-    settings.upsert = original;
+    state.settings = null;
 
     expect(result.error).toBe("No ebook library path configured");
     expect(result.registered).toBe(0);
