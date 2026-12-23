@@ -19,7 +19,7 @@
  *   cd apps/api && bun --env-file=../../.env src/scripts/seedBaseline.ts --clean
  */
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 
 /** Reserved id space so seed rows never touch real ones. */
 const TMDB_BASE = 990_000_000;
@@ -63,8 +63,8 @@ async function seedMovies(count: number): Promise<void> {
     const tmdbId = TMDB_BASE + i;
     const title = `Seed Movie ${i}`;
     const year = 1980 + (i % 45);
-    const media = await prisma.libraryMedia.upsert({
-      where: { tmdbId_type: { tmdbId, type: "movie" } },
+    const media = await db.orm.public.LibraryMedia.upsert({
+      conflictOn: ["tmdbId", "type"],
       update: { title, year, listTitle: title, listYear: year },
       create: {
         tmdbId,
@@ -78,19 +78,17 @@ async function seedMovies(count: number): Promise<void> {
       },
     });
 
-    await prisma.mediaFile.deleteMany({ where: { mediaId: media.id } });
-    await prisma.mediaFile.create({
-      data: {
-        mediaId: media.id,
-        filePath: `/library/movies/${title} (${year})/${title} (${year}).mkv`,
-        fileName: `${title} (${year}).mkv`,
-        sizeBytes: BigInt(2_000_000_000 + i * 1000),
-        durationSecs: 5400 + (i % 60) * 60,
-        resolution: RESOLUTIONS[i % RESOLUTIONS.length],
-        source: SOURCES[i % SOURCES.length],
-        videoCodec: "h264",
-        languageTags: ["en"],
-      },
+    await db.orm.public.MediaFile.where({ mediaId: media.id }).deleteAndCount();
+    await db.orm.public.MediaFile.create({
+      mediaId: media.id,
+      filePath: `/library/movies/${title} (${year})/${title} (${year}).mkv`,
+      fileName: `${title} (${year}).mkv`,
+      sizeBytes: BigInt(2_000_000_000 + i * 1000),
+      durationSecs: 5400 + (i % 60) * 60,
+      resolution: RESOLUTIONS[i % RESOLUTIONS.length],
+      source: SOURCES[i % SOURCES.length],
+      videoCodec: "h264",
+      languageTags: ["en"],
     });
   });
 }
@@ -107,8 +105,8 @@ async function seedShows(
       const tmdbId = TMDB_BASE + 500_000 + i;
       const title = `Seed Show ${i}`;
       const year = 1990 + (i % 35);
-      const media = await prisma.libraryMedia.upsert({
-        where: { tmdbId_type: { tmdbId, type: "show" } },
+      const media = await db.orm.public.LibraryMedia.upsert({
+        conflictOn: ["tmdbId", "type"],
         update: { title, year, listTitle: title, listYear: year },
         create: {
           tmdbId,
@@ -124,39 +122,39 @@ async function seedShows(
       });
 
       // Clear children, then recreate deterministically.
-      await prisma.libraryEpisode.deleteMany({ where: { mediaId: media.id } });
-      await prisma.mediaFile.deleteMany({ where: { mediaId: media.id } });
+      await db.orm.public.LibraryEpisode.where({
+        mediaId: media.id,
+      }).deleteAndCount();
+      await db.orm.public.MediaFile.where({
+        mediaId: media.id,
+      }).deleteAndCount();
 
       for (let e = 0; e < episodesPerShow; e++) {
         const season = Math.floor(e / 10) + 1;
         const episode = (e % 10) + 1;
         const downloaded = e % 3 !== 0; // ~2/3 have a file
-        const ep = await prisma.libraryEpisode.create({
-          data: {
-            mediaId: media.id,
-            season,
-            episode,
-            title: `Episode ${episode}`,
-            status: downloaded ? "downloaded" : "wanted",
-            monitored: true,
-            downloadedAt: downloaded ? new Date() : null,
-          },
+        const ep = await db.orm.public.LibraryEpisode.create({
+          mediaId: media.id,
+          season,
+          episode,
+          title: `Episode ${episode}`,
+          status: downloaded ? "downloaded" : "wanted",
+          monitored: true,
+          downloadedAt: downloaded ? new Date() : null,
         });
         if (downloaded) {
           const name = `${title} - S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}.mkv`;
-          await prisma.mediaFile.create({
-            data: {
-              mediaId: media.id,
-              episodeId: ep.id,
-              filePath: `/library/shows/${title}/Season ${season}/${name}`,
-              fileName: name,
-              sizeBytes: BigInt(1_200_000_000 + e * 1000),
-              durationSecs: 2600,
-              resolution: RESOLUTIONS[e % RESOLUTIONS.length],
-              source: SOURCES[e % SOURCES.length],
-              videoCodec: "h265",
-              languageTags: ["en"],
-            },
+          await db.orm.public.MediaFile.create({
+            mediaId: media.id,
+            episodeId: ep.id,
+            filePath: `/library/shows/${title}/Season ${season}/${name}`,
+            fileName: name,
+            sizeBytes: BigInt(1_200_000_000 + e * 1000),
+            durationSecs: 2600,
+            resolution: RESOLUTIONS[e % RESOLUTIONS.length],
+            source: SOURCES[e % SOURCES.length],
+            videoCodec: "h265",
+            languageTags: ["en"],
           });
         }
       }
@@ -171,8 +169,8 @@ async function seedBooks(count: number): Promise<void> {
     Math.max(1, Math.floor(CONCURRENCY / 4)),
     async (i) => {
       const authorName = `${AUTHOR_NAME_PREFIX}${i % Math.max(1, Math.floor(count / 4))}`;
-      const author = await prisma.author.upsert({
-        where: { googleAuthorName: authorName },
+      const author = await db.orm.public.Author.upsert({
+        conflictOn: ["googleAuthorName"],
         update: {},
         create: { googleAuthorName: authorName, sortName: authorName },
       });
@@ -180,8 +178,8 @@ async function seedBooks(count: number): Promise<void> {
       const volumeId = `${BOOK_VOLUME_PREFIX}${i}`;
       const title = `Seed Book ${i}`;
       const year = 1970 + (i % 55);
-      const book = await prisma.libraryBook.upsert({
-        where: { googleVolumeId: volumeId },
+      const book = await db.orm.public.LibraryBook.upsert({
+        conflictOn: ["googleVolumeId"],
         update: {
           title,
           publishedYear: year,
@@ -200,9 +198,13 @@ async function seedBooks(count: number): Promise<void> {
         },
       });
 
-      await prisma.bookAuthor.deleteMany({ where: { bookId: book.id } });
-      await prisma.bookAuthor.create({
-        data: { bookId: book.id, authorId: author.id, role: "author" },
+      await db.orm.public.BookAuthor.where({
+        bookId: book.id,
+      }).deleteAndCount();
+      await db.orm.public.BookAuthor.create({
+        bookId: book.id,
+        authorId: author.id,
+        role: "author",
       });
 
       // One ebook + one audiobook edition, each with a file.
@@ -211,24 +213,24 @@ async function seedBooks(count: number): Promise<void> {
         { kind: "audiobook", format: "m4b", ext: "m4b" },
       ];
       for (const spec of editions) {
-        const edition = await prisma.bookEdition.upsert({
-          where: { bookId_kind: { bookId: book.id, kind: spec.kind } },
+        const edition = await db.orm.public.BookEdition.upsert({
+          conflictOn: ["bookId", "kind"],
           update: { status: "downloaded" },
           create: { bookId: book.id, kind: spec.kind, status: "downloaded" },
         });
-        await prisma.bookFile.deleteMany({ where: { editionId: edition.id } });
-        await prisma.bookFile.create({
-          data: {
-            editionId: edition.id,
-            filePath: `/library/books/${authorName}/${title} (${year})/${title}.${spec.ext}`,
-            fileName: `${title}.${spec.ext}`,
-            sizeBytes: BigInt(
-              spec.kind === "audiobook" ? 400_000_000 : 3_000_000,
-            ),
-            format: spec.format,
-            durationSecs: spec.kind === "audiobook" ? 32000 : null,
-            languageTags: [i % 5 === 0 ? "fr" : "en"],
-          },
+        await db.orm.public.BookFile.where({
+          editionId: edition.id,
+        }).deleteAndCount();
+        await db.orm.public.BookFile.create({
+          editionId: edition.id,
+          filePath: `/library/books/${authorName}/${title} (${year})/${title}.${spec.ext}`,
+          fileName: `${title}.${spec.ext}`,
+          sizeBytes: BigInt(
+            spec.kind === "audiobook" ? 400_000_000 : 3_000_000,
+          ),
+          format: spec.format,
+          durationSecs: spec.kind === "audiobook" ? 32000 : null,
+          languageTags: [i % 5 === 0 ? "fr" : "en"],
         });
       }
     },
@@ -237,17 +239,17 @@ async function seedBooks(count: number): Promise<void> {
 
 /** Remove every seed-namespaced row (cascades handle children). */
 async function clean(): Promise<void> {
-  const media = await prisma.libraryMedia.deleteMany({
-    where: { tmdbId: { gte: TMDB_BASE } },
-  });
-  const books = await prisma.libraryBook.deleteMany({
-    where: { googleVolumeId: { startsWith: BOOK_VOLUME_PREFIX } },
-  });
-  const authors = await prisma.author.deleteMany({
-    where: { googleAuthorName: { startsWith: AUTHOR_NAME_PREFIX } },
-  });
+  const media = await db.orm.public.LibraryMedia.where((r) =>
+    r.tmdbId.gte(TMDB_BASE),
+  ).deleteAndCount();
+  const books = await db.orm.public.LibraryBook.where((r) =>
+    r.googleVolumeId.like(`${BOOK_VOLUME_PREFIX}%`),
+  ).deleteAndCount();
+  const authors = await db.orm.public.Author.where((r) =>
+    r.googleAuthorName.like(`${AUTHOR_NAME_PREFIX}%`),
+  ).deleteAndCount();
   console.log(
-    `Removed ${media.count} library_media, ${books.count} library_books, ${authors.count} authors (seed namespace).`,
+    `Removed ${media} library_media, ${books} library_books, ${authors} authors (seed namespace).`,
   );
 }
 
@@ -279,13 +281,24 @@ async function main(): Promise<void> {
   console.log("  - books + editions");
   await seedBooks(spec.books);
 
+  const countOf = async (total: PromiseLike<{ n: number }>) => (await total).n;
   const [movieCount, showCount, epCount, fileCount, bookCount] =
     await Promise.all([
-      prisma.libraryMedia.count({ where: { type: "movie" } }),
-      prisma.libraryMedia.count({ where: { type: "show" } }),
-      prisma.libraryEpisode.count(),
-      prisma.mediaFile.count(),
-      prisma.libraryBook.count(),
+      countOf(
+        db.orm.public.LibraryMedia.where({ type: "movie" }).aggregate((a) => ({
+          n: a.count(),
+        })),
+      ),
+      countOf(
+        db.orm.public.LibraryMedia.where({ type: "show" }).aggregate((a) => ({
+          n: a.count(),
+        })),
+      ),
+      countOf(
+        db.orm.public.LibraryEpisode.aggregate((a) => ({ n: a.count() })),
+      ),
+      countOf(db.orm.public.MediaFile.aggregate((a) => ({ n: a.count() }))),
+      countOf(db.orm.public.LibraryBook.aggregate((a) => ({ n: a.count() }))),
     ]);
 
   console.log(`\nDone in ${Date.now() - startedAt}ms. Totals now:`);
@@ -304,5 +317,5 @@ main()
     process.exit(1);
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await db.close();
   });
