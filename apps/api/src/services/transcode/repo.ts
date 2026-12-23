@@ -3,7 +3,8 @@ import type {
   TranscodeQueueSettings,
   TranscodeStep,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import type {
   PipelineResult,
   PipelineSource,
@@ -39,8 +40,8 @@ export interface TranscodeRepo {
 }
 
 export async function loadQueueSettings(): Promise<TranscodeQueueSettings> {
-  const s = await prisma.transcodeSettings.upsert({
-    where: { id: 1 },
+  const s = await db.orm.public.TranscodeSettings.upsert({
+    conflictOn: ["id"],
     create: { id: 1 },
     update: {},
   });
@@ -55,22 +56,14 @@ export async function loadQueueSettings(): Promise<TranscodeQueueSettings> {
   };
 }
 
-const jobInclude = {
-  mediaFile: {
-    select: {
-      filePath: true,
-      sizeBytes: true,
-      fileMtimeMs: true,
-      fileDev: true,
-      fileIno: true,
-    },
-  },
-} as const;
-
 type JobRow = Awaited<ReturnType<typeof loadJob>>;
 
 function loadJob(id: number) {
-  return prisma.transcodeJob.findUnique({ where: { id }, include: jobInclude });
+  return db.orm.public.TranscodeJob.whereUnique({ id })
+    .include("mediaFile", (f) =>
+      f.select("filePath", "sizeBytes", "fileMtimeMs", "fileDev", "fileIno"),
+    )
+    .first();
 }
 
 function toClaimed(row: NonNullable<JobRow>): ClaimedJob {
@@ -100,39 +93,58 @@ export const prismaTranscodeRepo: TranscodeRepo = {
   getSettings: loadQueueSettings,
 
   async claimNext() {
-    const rows = await prisma.$queryRaw<{ id: number }[]>`
+    const rows = await db.query(
+      db.raw.sql`
       UPDATE transcode_jobs SET status = 'running', step = 'preflight', started_at = now(), progress = 0, error = NULL
       WHERE id = (
         SELECT id FROM transcode_jobs WHERE status = 'queued'
         ORDER BY position ASC LIMIT 1 FOR UPDATE SKIP LOCKED
       )
-      RETURNING id`;
+      RETURNING id`
+        .returnsRow({ id: db.sql.public.transcode_jobs.columns.id })
+        .build(),
+    );
     if (!rows[0]) return null;
     const row = await loadJob(rows[0].id);
     return row ? toClaimed(row) : null;
   },
 
   async runningJobs() {
-    const rows = await prisma.transcodeJob.findMany({
-      where: { status: "running" },
-      include: jobInclude,
-    });
+    const rows = await db.orm.public.TranscodeJob.where({
+      status: "running",
+    })
+      .include("mediaFile", (f) =>
+        f.select("filePath", "sizeBytes", "fileMtimeMs", "fileDev", "fileIno"),
+      )
+      .all();
     return rows.map(toClaimed);
   },
 
   async requeue(id) {
-    await prisma.transcodeJob.update({
-      where: { id },
-      data: { status: "queued", step: null, progress: null, startedAt: null },
-    });
+    requireRow(
+      await db.orm.public.TranscodeJob.whereUnique({ id }).updateFirst({
+        status: "queued",
+        step: null,
+        progress: null,
+        startedAt: null,
+      }),
+    );
   },
 
   async markStep(id, step) {
-    await prisma.transcodeJob.update({ where: { id }, data: { step } });
+    requireRow(
+      await db.orm.public.TranscodeJob.whereUnique({ id }).updateFirst({
+        step,
+      }),
+    );
   },
 
   async saveProgress(id, progress) {
-    await prisma.transcodeJob.update({ where: { id }, data: { progress } });
+    requireRow(
+      await db.orm.public.TranscodeJob.whereUnique({ id }).updateFirst({
+        progress,
+      }),
+    );
   },
 
   async finish(id, r) {
@@ -144,44 +156,39 @@ export const prismaTranscodeRepo: TranscodeRepo = {
       ssimMin: r.ssimMin ?? null,
     };
     if (r.ok) {
-      await prisma.transcodeJob.update({
-        where: { id },
-        data: {
+      requireRow(
+        await db.orm.public.TranscodeJob.whereUnique({ id }).updateFirst({
           ...base,
           status: "done",
           progress: 1,
           outputBytes: r.outputBytes,
           error: null,
-        },
-      });
+        }),
+      );
     } else {
-      await prisma.transcodeJob.update({
-        where: { id },
-        data: {
+      requireRow(
+        await db.orm.public.TranscodeJob.whereUnique({ id }).updateFirst({
           ...base,
           status: r.cancelled ? "cancelled" : "failed",
           error: r.error,
-        },
-      });
+        }),
+      );
     }
   },
 
   async batchRemaining(batchId) {
-    return prisma.transcodeJob.count({
-      where: { batchId, status: { in: ["queued", "running"] } },
-    });
+    return (
+      await db.orm.public.TranscodeJob.where({ batchId })
+        .where((j) => j.status.in(["queued", "running"]))
+        .aggregate((a) => ({ n: a.count() }))
+    ).n;
   },
 
   async batchSummary(batchId) {
-    const rows = await prisma.transcodeJob.findMany({
-      where: { batchId, status: { in: ["done", "failed"] } },
-      select: {
-        status: true,
-        sourceBytes: true,
-        outputBytes: true,
-        sourceNlink: true,
-      },
-    });
+    const rows = await db.orm.public.TranscodeJob.where({ batchId })
+      .where((j) => j.status.in(["done", "failed"]))
+      .select("status", "sourceBytes", "outputBytes", "sourceNlink")
+      .all();
     let savedBytes = 0n;
     let pendingSeedBytes = 0n;
     for (const r of rows) {

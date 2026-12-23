@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireAdmin: async (
@@ -49,16 +50,16 @@ mock.module("@rawkoon/api/services/transcode/repo", () => ({
   prismaTranscodeRepo: { runningJobs: async () => [] },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    liveActivityDevice: {
-      findUnique: async () => null,
-      upsert: async () => ({}),
-      updateMany: async () => ({ count: 1 }),
-      deleteMany: async () => ({ count: 1 }),
-    },
+const { db } = fakeDb({
+  LiveActivityDevice: {
+    first: () => null,
+    upsert: () => ({}),
+    updateAll: () => 1,
+    deleteAll: () => 1,
   },
-}));
+});
+
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/services/transcode/liveActivity", () => ({
   transcodeLiveActivity: {
