@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll } from "bun:test";
+import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 type Rule = {
   indexerName: string;
@@ -7,34 +8,21 @@ type Rule = {
 };
 const store = new Map<string, Rule>();
 
-// Like the real table: a create for an existing name hits the unique constraint.
-const indexerSeedRule = {
-  findFirst: async () => null,
-  create: async ({ data }: { data: Rule }) => {
-    await Promise.resolve();
-    if (store.has(data.indexerName))
-      throw new Error("Unique constraint failed");
-    store.set(data.indexerName, data);
-    return data;
+// Like the real table: upserts on indexerName insert or update one row per name.
+const { db } = fakeDb({
+  IndexerSeedRule: {
+    first: async (q: FakeQuery) => [...store.values()].find(q.matches) ?? null,
+    upsert: async (args: { create: Rule; update: Partial<Rule> }) => {
+      await Promise.resolve();
+      const key = args.create.indexerName;
+      const cur = store.get(key);
+      const next = cur ? { ...cur, ...args.update } : args.create;
+      store.set(key, next);
+      return next;
+    },
   },
-  update: async () => {
-    throw new Error("update is not expected for a new indexer");
-  },
-  upsert: async ({
-    where,
-    update,
-    create,
-  }: {
-    where: { indexerName: string };
-    update: Partial<Rule>;
-    create: Rule;
-  }) => {
-    const cur = store.get(where.indexerName);
-    const next = cur ? { ...cur, ...update } : create;
-    store.set(where.indexerName, next);
-    return next;
-  },
-};
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
@@ -53,7 +41,6 @@ mock.module("@rawkoon/api/db", () => ({
         navPosition: null,
       }),
     },
-    indexerSeedRule,
   },
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({

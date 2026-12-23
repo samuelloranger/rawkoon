@@ -1,6 +1,7 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { DownloadClientType } from "@rawkoon/api/services/downloadClient/types";
 import { loadSeedContext } from "@rawkoon/api/services/seeding/seedSweep";
+import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 import {
   resolveIndexerRule,
   withoutZeroTargets,
@@ -23,14 +24,13 @@ export async function loadImportSeedRules(input: {
   try {
     const [ctx, rows] = await Promise.all([
       loadSeedContext(),
-      prisma.downloadHistory.findMany({
-        where: {
-          torrentHash: { equals: input.hash, mode: "insensitive" },
-          failed: false,
-          seedReleasedAt: null,
-        },
-        select: { indexer: true },
-      }),
+      db.orm.public.DownloadHistory.where({
+        failed: false,
+        seedReleasedAt: null,
+      })
+        .where((r) => r.torrentHash.ilike(ilikeExactPattern(input.hash)))
+        .select("indexer")
+        .all(),
     ]);
     const indexers = new Set([input.indexer, ...rows.map((r) => r.indexer)]);
     return [...indexers].flatMap((indexer) =>

@@ -1,24 +1,21 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { listKnownIndexers } from "@rawkoon/api/services/seeding/indexerPrivacy";
 import { indexerKey } from "@rawkoon/api/services/seeding/seedPolicy";
 import { loadSeedContext } from "@rawkoon/api/services/seeding/seedSweep";
 import { buildSeedRuleRows } from "@rawkoon/api/services/seeding/seedingView";
+import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 
 export async function loadSeedRuleRows() {
   const [indexers, overrides, ctx, held] = await Promise.all([
     listKnownIndexers(),
-    prisma.indexerSeedRule.findMany(),
+    db.orm.public.IndexerSeedRule.all(),
     loadSeedContext(),
-    prisma.downloadHistory.findMany({
-      where: {
-        completedAt: { not: null },
-        failed: false,
-        seedReleasedAt: null,
-        torrentHash: { not: null },
-      },
-      select: { indexer: true, torrentHash: true },
-      distinct: ["torrentHash"],
-    }),
+    db.orm.public.DownloadHistory.where({ failed: false, seedReleasedAt: null })
+      .where((r) => r.completedAt.isNotNull())
+      .where((r) => r.torrentHash.isNotNull())
+      .select("indexer", "torrentHash")
+      .distinct("torrentHash")
+      .all(),
   ]);
   const heldByIndexer = new Map<string, number>();
   for (const h of held) {
@@ -32,21 +29,22 @@ export async function saveSeedRule(
   name: string,
   rule: { ratio: number | null; seed_time_mins: number | null },
 ) {
-  const existing = await prisma.indexerSeedRule.findFirst({
-    where: { indexerName: { equals: name, mode: "insensitive" } },
-  });
+  const existing = await db.orm.public.IndexerSeedRule.where((r) =>
+    r.indexerName.ilike(ilikeExactPattern(name)),
+  ).first();
   const data = { ratio: rule.ratio, seedTimeMins: rule.seed_time_mins };
   // Upsert so two concurrent first saves can't both hit the unique constraint.
-  return prisma.indexerSeedRule.upsert({
-    where: { indexerName: existing?.indexerName ?? name },
+  // The conflict key is the stored name, so create carries that same value.
+  const indexerName = existing?.indexerName ?? name;
+  return db.orm.public.IndexerSeedRule.upsert({
+    create: { indexerName, ...data },
     update: data,
-    create: { indexerName: name, ...data },
+    conflictOn: ["indexerName"],
   });
 }
 
 export async function deleteSeedRules(name: string): Promise<number> {
-  const res = await prisma.indexerSeedRule.deleteMany({
-    where: { indexerName: { equals: name, mode: "insensitive" } },
-  });
-  return res.count;
+  return db.orm.public.IndexerSeedRule.where((r) =>
+    r.indexerName.ilike(ilikeExactPattern(name)),
+  ).deleteAndCount();
 }

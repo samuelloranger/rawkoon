@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
 import { dbModule } from "./mocks/prisma";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // Regression test for the load-bearing fix: when mediaGrabber adopts an
 // already-complete qBittorrent torrent (re-grab path), it must enqueue
@@ -45,39 +46,51 @@ const state: {
   mediaStatus: "downloaded",
 };
 
+// Writes made by the download outcome module run on the Prisma 8 client; they are recorded in the same shape.
+const { db } = fakeDb({
+  DownloadHistory: {
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      state.dhUpdates.push({ where: { id: q.eq.id as number }, data });
+      return { id: 1 };
+    },
+  },
+  LibraryEpisode: {
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      state.episodeUpdates.push({ where: { id: q.eq.id as number }, data });
+      return { id: 20 };
+    },
+  },
+  LibraryMedia: {
+    first: async () => ({
+      type: "show",
+      tmdbStatus: null,
+      status: state.mediaStatus,
+    }),
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      state.mediaUpdates.push({ where: { id: q.eq.id as number }, data });
+      return { id: 10 };
+    },
+  },
+  MediaSettings: {
+    first: async () => ({ postProcessingEnabled: true }),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      downloadHistory: {
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.dhUpdates.push(args);
-          return Promise.resolve({});
-        },
-      },
       libraryEpisode: {
         // Availability counts aired episodes (total) and those still missing:
         // the one aired episode of this show is downloaded.
         count: ({ where }: { where: { status?: unknown } }) =>
           Promise.resolve(where.status ? 0 : 1),
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.episodeUpdates.push(args);
-          return Promise.resolve({});
-        },
+      },
+      // Read by the request-availability check, which is not converted yet.
+      mediaSettings: {
+        findUnique: () => Promise.resolve({ postProcessingEnabled: true }),
       },
       libraryMedia: {
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.mediaUpdates.push(args);
-          return Promise.resolve({});
-        },
         findUnique: () =>
           Promise.resolve({
             type: "show",
@@ -86,9 +99,6 @@ mock.module("@rawkoon/api/db", () =>
           }),
       },
       grabBlocklist: { findFirst: () => Promise.resolve(null) },
-      mediaSettings: {
-        findUnique: () => Promise.resolve({ postProcessingEnabled: true }),
-      },
       mediaRequest: {
         findFirst: () => Promise.resolve(state.approvedRequest),
         updateMany: (args: {

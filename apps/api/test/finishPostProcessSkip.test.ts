@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { recordingEffects } from "./mocks/outcomeEffects";
+import { fakeDb } from "./mocks/prisma8";
 
 /**
  * Regression (board task 723): a duplicate grab whose file another grab already
@@ -16,28 +17,27 @@ const state: {
 } = { dhUpdates: [], loads: 0, rowsGiven: [] };
 let effects = recordingEffects();
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findUnique: async () => {
-        state.loads += 1;
-        return {
-          id: 1,
-          mediaId: 42,
-          episodeId: null,
-          season: null,
-          bookEditionId: null,
-          isUpgrade: false,
-        };
-      },
-      update: async (args: { data: Record<string, unknown> }) => {
-        state.dhUpdates.push(args.data);
-        return { id: 1 };
-      },
+const { db } = fakeDb({
+  DownloadHistory: {
+    first: async () => {
+      state.loads += 1;
+      return {
+        id: 1,
+        mediaId: 42,
+        episodeId: null,
+        season: null,
+        bookEditionId: null,
+        isUpgrade: false,
+      };
     },
-    mediaSettings: { findUnique: async () => null },
+    updateFirst: async (data: Record<string, unknown>) => {
+      state.dhUpdates.push(data);
+      return { id: 1 };
+    },
   },
-}));
+  MediaSettings: { first: async () => null },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async (row: unknown) => {

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 // Regression test for the recovery handle on /qbittorrent/completed.
 //
@@ -47,52 +48,46 @@ mock.module("@rawkoon/api/services/queueService", () => ({
   addJob: () => Promise.resolve({}),
 }));
 
+// Converted queries (downloadHistory, libraryMedia/Episode writes, mediaSettings) run on the Prisma 8 client.
+const newest = (rows: DhRow[], q: FakeQuery): DhRow | null => {
+  const found = rows.filter(q.matches);
+  if (q.orderBy[0]?.field === "id")
+    found.sort((a, b) =>
+      q.orderBy[0]?.dir === "desc" ? b.id - a.id : a.id - b.id,
+    );
+  return found[0] ?? null;
+};
+const { db } = fakeDb({
+  DownloadHistory: {
+    first: (q: FakeQuery) => newest(state.rows, q),
+    updateFirst: (data: Partial<DhRow>, q: FakeQuery) => {
+      const row = state.rows.find(q.matches);
+      if (row) Object.assign(row, data);
+      return row ?? null;
+    },
+  },
+  LibraryMedia: {
+    updateFirst: () => ({ id: 10 }),
+    updateAll: () => 0,
+  },
+  LibraryEpisode: {
+    updateFirst: () => ({ id: 20 }),
+  },
+  MediaSettings: {
+    first: () => ({ postProcessingEnabled: true }),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    downloadHistory: {
-      findFirst: ({
-        where,
-        orderBy,
-      }: {
-        where: { torrentHash: string; failed: boolean; completedAt?: null };
-        orderBy?: { id?: "asc" | "desc" };
-      }) => {
-        const matches = state.rows.filter(
-          (r) =>
-            r.torrentHash === where.torrentHash &&
-            r.failed === where.failed &&
-            (where.completedAt === undefined ||
-              r.completedAt === where.completedAt),
-        );
-        if (orderBy?.id === "desc") matches.sort((a, b) => b.id - a.id);
-        else if (orderBy?.id === "asc") matches.sort((a, b) => a.id - b.id);
-        return Promise.resolve(matches[0] ?? null);
-      },
-      update: ({
-        where,
-        data,
-      }: {
-        where: { id: number };
-        data: Partial<DhRow>;
-      }) => {
-        const row = state.rows.find((r) => r.id === where.id);
-        if (row) Object.assign(row, data);
-        return Promise.resolve(row);
-      },
-    },
     libraryMedia: {
-      update: () => Promise.resolve({}),
-      updateMany: () => Promise.resolve({ count: 0 }),
       findUnique: () => Promise.resolve({ type: "show", tmdbStatus: null }),
     },
-    libraryEpisode: { update: () => Promise.resolve({}) },
     libraryBook: { update: () => Promise.resolve({}) },
     mediaRequest: {
       findFirst: () => Promise.resolve(null),
       update: () => Promise.resolve({}),
-    },
-    mediaSettings: {
-      findUnique: () => Promise.resolve({ postProcessingEnabled: true }),
     },
   },
 }));

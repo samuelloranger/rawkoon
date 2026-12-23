@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // A book edition whose earlier grab outlived its DownloadHistory row was
 // permanently ungrabbable: the download client still held the torrent, so every
@@ -32,27 +33,33 @@ const state: {
   torrent: null,
 };
 
+// Writes made by the download outcome module run on the Prisma 8 client; they are recorded in the same shape.
+const { db } = fakeDb({
+  DownloadHistory: {
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      state.dhUpdates.push({ where: { id: q.eq.id as number }, data });
+      return { id: 1 };
+    },
+  },
+  BookEdition: {
+    updateFirst: (data: Record<string, unknown>, q: FakeQuery) => {
+      state.editionUpdates.push({ where: { id: q.eq.id as number }, data });
+      return { bookId: 77 };
+    },
+  },
+  LibraryEpisode: { updateFirst: async () => ({ id: 1 }) },
+  LibraryMedia: {
+    updateFirst: async () => ({ id: 1 }),
+    first: async () => null,
+  },
+  MediaSettings: {
+    first: async () => ({ postProcessingEnabled: true }),
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    downloadHistory: {
-      update: (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        state.dhUpdates.push(args);
-        return Promise.resolve({});
-      },
-    },
-    bookEdition: {
-      update: (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        state.editionUpdates.push(args);
-        return Promise.resolve({ bookId: 77 });
-      },
-    },
-    libraryEpisode: { update: () => Promise.resolve({}) },
     libraryMedia: {
       update: () => Promise.resolve({}),
       findUnique: () => Promise.resolve(null),

@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { decrypt, encrypt } from "@rawkoon/api/services/crypto";
 
 /** 32 random bytes, base64url — safe to paste into a shell command unquoted. */
@@ -22,10 +22,9 @@ export function tokensMatch(provided: string, expected: string): boolean {
 }
 
 const readStoredToken = async (): Promise<string | null> => {
-  const settings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { downloadHookToken: true },
-  });
+  const settings = await db.orm.public.MediaSettings.whereUnique({ id: 1 })
+    .select("downloadHookToken")
+    .first();
   const stored = settings?.downloadHookToken;
   if (!stored) return null;
   try {
@@ -47,10 +46,10 @@ const persistToken = async (plaintext: string): Promise<void> => {
   // inserts it — so on a fresh install an `update` throws P2025 before the user
   // has ever saved settings. Matches indexerManager/factory.ts:18.
   const downloadHookToken = encrypt(plaintext);
-  await prisma.mediaSettings.upsert({
-    where: { id: 1 },
-    update: { downloadHookToken },
+  await db.orm.public.MediaSettings.upsert({
     create: { id: 1, downloadHookToken },
+    update: { downloadHookToken },
+    conflictOn: ["id"],
   });
 };
 

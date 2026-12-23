@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type {
   DownloadClientAdapter,
@@ -6,6 +7,7 @@ import type {
 } from "@rawkoon/api/services/downloadClient/types";
 import { emitSeedState } from "@rawkoon/api/services/libraryEvents";
 import { loadIndexerPrivacy } from "@rawkoon/api/services/seeding/indexerPrivacy";
+import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 import {
   governingProgress,
   isRawkoonOwned,
@@ -174,8 +176,8 @@ export async function loadSeedContext(): Promise<
   RuleContext & { moveMode: boolean }
 > {
   const [settings, overrides, privacy] = await Promise.all([
-    prisma.mediaSettings.findUnique({ where: { id: 1 } }),
-    prisma.indexerSeedRule.findMany(),
+    db.orm.public.MediaSettings.whereUnique({ id: 1 }).first(),
+    db.orm.public.IndexerSeedRule.all(),
     loadIndexerPrivacy(),
   ]);
   return {
@@ -208,31 +210,31 @@ export async function loadSeedContext(): Promise<
 export const defaultSweepDeps: SweepDeps = {
   isEnabled: async () =>
     (
-      await prisma.mediaSettings.findUnique({
-        where: { id: 1 },
-        select: { seedSweepEnabled: true },
-      })
+      await db.orm.public.MediaSettings.whereUnique({ id: 1 })
+        .select("seedSweepEnabled")
+        .first()
     )?.seedSweepEnabled ?? false,
   loadContext: loadSeedContext,
   loadRows: async (hash, importedOnly) => {
-    const rows = await prisma.downloadHistory.findMany({
-      where: {
-        completedAt: { not: null },
-        failed: false,
-        seedReleasedAt: null,
-        torrentHash: hash
-          ? { equals: hash, mode: "insensitive" }
-          : { not: null },
-      },
-      select: {
-        id: true,
-        torrentHash: true,
-        indexer: true,
-        postProcessError: true,
-        postProcessDestinationPath: true,
-        postProcessSkipReason: true,
-      },
-    });
+    const rows = await db.orm.public.DownloadHistory.where({
+      failed: false,
+      seedReleasedAt: null,
+    })
+      .where((r) => r.completedAt.isNotNull())
+      .where((r) =>
+        hash
+          ? r.torrentHash.ilike(ilikeExactPattern(hash))
+          : r.torrentHash.isNotNull(),
+      )
+      .select(
+        "id",
+        "torrentHash",
+        "indexer",
+        "postProcessError",
+        "postProcessDestinationPath",
+        "postProcessSkipReason",
+      )
+      .all();
     const sweepRows = rows.flatMap((r) =>
       r.torrentHash
         ? [
@@ -259,23 +261,25 @@ export const defaultSweepDeps: SweepDeps = {
     }));
   },
   loadPendingHashes: async () => {
-    const rows = await prisma.downloadHistory.findMany({
-      where: { completedAt: null, failed: false, torrentHash: { not: null } },
-      select: { torrentHash: true },
-    });
+    const rows = await db.orm.public.DownloadHistory.where({
+      completedAt: null,
+      failed: false,
+    })
+      .where((r) => r.torrentHash.isNotNull())
+      .select("torrentHash")
+      .all();
     return new Set(
       rows.flatMap((r) => (r.torrentHash ? [r.torrentHash.toLowerCase()] : [])),
     );
   },
   resolveAdapter: async () => (await resolveActiveAdapter())?.adapter ?? null,
   stamp: async (rowIds, reason, bytes) => {
-    await prisma.downloadHistory.updateMany({
-      where: { id: { in: rowIds } },
-      data: {
-        seedReleasedAt: new Date(),
-        seedReleaseReason: reason,
-        seedReleasedBytes: bytes,
-      },
+    await db.orm.public.DownloadHistory.where((r) =>
+      r.id.in(rowIds),
+    ).updateAndCount({
+      seedReleasedAt: new Date(),
+      seedReleaseReason: reason,
+      seedReleasedBytes: bytes,
     });
   },
   emit: emitSeedState,
@@ -424,23 +428,21 @@ export async function protectedHashes(
   excludeIds: number[],
 ): Promise<Set<string>> {
   if (hashes.length === 0) return new Set();
-  const byHash = hashes.map((h) => ({
-    torrentHash: { equals: h, mode: "insensitive" as const },
-  }));
-  const rows = await prisma.downloadHistory.findMany({
-    where: {
-      AND: [
-        { OR: byHash },
-        {
-          OR: [
-            { id: { notIn: excludeIds }, failed: false, seedReleasedAt: null },
-            { seedReleaseReason: "adopted" },
-          ],
-        },
-      ],
-    },
-    select: { torrentHash: true },
-  });
+  const rows = await db.orm.public.DownloadHistory.where((r) =>
+    and(
+      or(...hashes.map((h) => r.torrentHash.ilike(ilikeExactPattern(h)))),
+      or(
+        and(
+          r.id.notIn(excludeIds),
+          r.failed.eq(false),
+          r.seedReleasedAt.isNull(),
+        ),
+        r.seedReleaseReason.eq("adopted"),
+      ),
+    ),
+  )
+    .select("torrentHash")
+    .all();
   return new Set(
     rows.flatMap((r) => (r.torrentHash ? [r.torrentHash.toLowerCase()] : [])),
   );
@@ -449,14 +451,13 @@ export async function protectedHashes(
 const defaultAbandonDeps: AbandonDeps = {
   resolveAdapter: async () => (await resolveActiveAdapter())?.adapter ?? null,
   markAbandoned: async (ids) => {
-    await prisma.downloadHistory.updateMany({
-      where: { id: { in: ids } },
-      data: {
-        failed: true,
-        failReason: "Removed from library",
-        seedReleasedAt: new Date(),
-        seedReleaseReason: "manual",
-      },
+    await db.orm.public.DownloadHistory.where((r) =>
+      r.id.in(ids),
+    ).updateAndCount({
+      failed: true,
+      failReason: "Removed from library",
+      seedReleasedAt: new Date(),
+      seedReleaseReason: "manual",
     });
   },
   protectedHashes,

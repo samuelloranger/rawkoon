@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { mkdir, open, unlink, link, rm, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
+import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 type MF = {
   id?: number;
@@ -20,39 +21,31 @@ let bookPaths: Array<{ id: number; filePath: string; fileIno: string | null }> =
   [];
 let bookFileUpdates: Array<{ id: number; data: Record<string, unknown> }> = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: {
-      findUnique: async () => settingsRow,
-    },
-    mediaFile: {
-      findMany: async () =>
-        mediaPaths.map((m, i) => ({
-          id: m.id ?? i + 1,
-          filePath: m.filePath,
-          fileDev: m.fileDev ?? null,
-          fileIno: m.fileIno ?? null,
-        })),
-      update: async (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        mediaFileUpdates.push({ id: args.where.id, data: args.data });
-        return {};
-      },
-    },
-    bookFile: {
-      findMany: async () => bookPaths,
-      update: async (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        bookFileUpdates.push({ id: args.where.id, data: args.data });
-        return {};
-      },
+const { db } = fakeDb({
+  MediaSettings: { first: async () => settingsRow },
+  // The scanner pages by id and writes fingerprints with updateFirst; the stub ignores the cursor and returns every row once.
+  MediaFile: {
+    all: async () =>
+      mediaPaths.map((m, i) => ({
+        id: m.id ?? i + 1,
+        filePath: m.filePath,
+        fileDev: m.fileDev ?? null,
+        fileIno: m.fileIno ?? null,
+      })),
+    updateFirst: async (data: Record<string, unknown>, q: FakeQuery) => {
+      mediaFileUpdates.push({ id: q.eq.id as number, data });
+      return {};
     },
   },
-}));
+  BookFile: {
+    all: async () => bookPaths,
+    updateFirst: async (data: Record<string, unknown>, q: FakeQuery) => {
+      bookFileUpdates.push({ id: q.eq.id as number, data });
+      return {};
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({
   remapPath: (p: string) => p,

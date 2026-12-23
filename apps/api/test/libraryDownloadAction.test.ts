@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
 
@@ -33,6 +34,19 @@ const dhCountCalls: Array<unknown> = [];
 let pauseSucceeds = true;
 let sameHashRows = 0;
 let torrentList: Array<Record<string, unknown>> = [];
+
+// The revert's status writes and its active-grab count run on the Prisma 8 client.
+const { db } = fakeDb({
+  DownloadHistory: {
+    count: (q: FakeQuery) => {
+      dhCountCalls.push(q);
+      return 0;
+    },
+  },
+  LibraryMedia: { updateAll: async () => 0 },
+  LibraryEpisode: { updateAll: async () => 0 },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {

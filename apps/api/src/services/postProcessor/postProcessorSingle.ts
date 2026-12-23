@@ -1,6 +1,6 @@
 import { basename, extname, join } from "node:path";
 import type { PostProcessOutcome } from "@rawkoon/api/services/postProcessor/postProcessOutcome";
-import type { Prisma } from "@prisma/client";
+import type { Models, Shape } from "@rawkoon/api/db/types";
 import { stat, unlink } from "node:fs/promises";
 
 import { prisma } from "@rawkoon/api/db";
@@ -42,9 +42,10 @@ import {
 } from "@rawkoon/api/services/downloadClient/afterImport";
 
 /** The row a media post-process needs, loaded once by `finishPostProcess`. */
-export type MediaPostProcessRow = Prisma.DownloadHistoryGetPayload<{
-  include: { media: true; episode: true };
-}>;
+export type MediaPostProcessRow = Shape<
+  Models.public_DownloadHistory,
+  { media: Record<never, never>; episode: Record<never, never> }
+>;
 
 /**
  * After a library torrent completes: hardlink/move into the configured library tree.

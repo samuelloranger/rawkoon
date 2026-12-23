@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { fakeDb } from "../test/mocks/prisma8";
 
 let clientEnabled = true;
 let clientReachable = true;
@@ -21,21 +22,24 @@ mock.module("@rawkoon/api/db", () => ({
         navPosition: null,
       }),
     },
-    downloadHistory: {
-      findMany: async () => [
-        {
-          id: 4,
-          releaseTitle: "Some.Movie.2020.1080p",
-          torrentHash: "AAA",
-          season: null,
-          episodeId: null,
-          media: { id: 9, title: "Some Movie", type: "movie", posterUrl: null },
-          episode: null,
-        },
-      ],
-    },
   },
 }));
+const { db } = fakeDb({
+  DownloadHistory: {
+    all: async () => [
+      {
+        id: 4,
+        releaseTitle: "Some.Movie.2020.1080p",
+        torrentHash: "AAA",
+        season: null,
+        episodeId: null,
+        media: { id: 9, title: "Some Movie", type: "movie", posterUrl: null },
+        episode: null,
+      },
+    ],
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: { getSession: async () => ({ user: { id: "u1" } }) },

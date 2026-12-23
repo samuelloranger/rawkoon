@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
 import { taggedRowIds } from "@rawkoon/api/services/seeding/seedPolicy";
@@ -21,19 +21,19 @@ export interface OrphanDeps {
 
 export async function loadOwnedRowIds(ids: number[]): Promise<Set<number>> {
   if (ids.length === 0) return new Set();
-  const rows = await prisma.downloadHistory.findMany({
-    where: { id: { in: ids }, failed: false },
-    select: { id: true },
-  });
+  const rows = await db.orm.public.DownloadHistory.where((r) => r.id.in(ids))
+    .where({ failed: false })
+    .select("id")
+    .all();
   return new Set(rows.map((r) => r.id));
 }
 
 export async function loadOwnedHashes(): Promise<Set<string>> {
-  const rows = await prisma.downloadHistory.findMany({
-    where: { failed: false, torrentHash: { not: null } },
-    select: { torrentHash: true },
-    distinct: ["torrentHash"],
-  });
+  const rows = await db.orm.public.DownloadHistory.where({ failed: false })
+    .where((r) => r.torrentHash.isNotNull())
+    .select("torrentHash")
+    .distinct("torrentHash")
+    .all();
   return new Set(
     rows.flatMap((r) => (r.torrentHash ? [r.torrentHash.toLowerCase()] : [])),
   );
