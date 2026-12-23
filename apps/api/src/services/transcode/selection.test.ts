@@ -1,7 +1,23 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 import type { TranscodeJobSettings } from "@rawkoon/shared/types";
 import { parseProbe } from "@rawkoon/api/services/transcode/probe";
-import { exclusionReason } from "@rawkoon/api/services/transcode/selection";
+import { type FakeQuery, fakeDb } from "../../../test/mocks/prisma8";
+
+let seen: FakeQuery | null = null;
+const { db } = fakeDb({
+  MediaFile: {
+    all: (q: FakeQuery) => {
+      seen = q;
+      return [];
+    },
+  },
+});
+
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+
+const { exclusionReason, loadCandidates } = await import(
+  "@rawkoon/api/services/transcode/selection"
+);
 
 const settings: TranscodeJobSettings = {
   codec: "hevc",
@@ -131,5 +147,19 @@ describe("exclusionReason", () => {
         caps,
       }),
     ).toBe("Encoder not available");
+  });
+});
+
+describe("loadCandidates", () => {
+  it("filters by the selected file ids and loads both media titles", async () => {
+    await loadCandidates({ file_ids: [3, 5] });
+    expect(seen?.matches({ id: 3 })).toBe(true);
+    expect(seen?.matches({ id: 4 })).toBe(false);
+    expect(seen?.include).toEqual(["media", "episode"]);
+  });
+  it("refuses a selection with neither file ids nor a media id", async () => {
+    await expect(loadCandidates({})).rejects.toThrow(
+      "Select files or a media item",
+    );
   });
 });

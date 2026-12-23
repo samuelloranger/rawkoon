@@ -3,7 +3,9 @@ import type {
   TranscodeJobSettings,
   TranscodeSelection,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import type { Capabilities } from "@rawkoon/api/services/transcode/capabilities";
 import { targetDims } from "@rawkoon/api/services/transcode/presets";
 import type { SourceProbe } from "@rawkoon/api/services/transcode/probe";
@@ -66,46 +68,40 @@ function pad(n: number): string {
 export async function loadCandidates(
   sel: TranscodeSelection,
 ): Promise<CandidateFile[]> {
-  const where = sel.file_ids?.length
-    ? { id: { in: sel.file_ids } }
-    : sel.season != null
-      ? { episode: { mediaId: sel.media_id, season: sel.season } }
-      : {
-          OR: [
-            { mediaId: sel.media_id },
-            { episode: { mediaId: sel.media_id } },
-          ],
-        };
-  const rows = await prisma.mediaFile.findMany({
-    where,
-    select: {
-      id: true,
-      filePath: true,
-      sizeBytes: true,
-      mediaId: true,
-      fileMtimeMs: true,
-      fileDev: true,
-      fileIno: true,
-      media: { select: { title: true } },
-      episode: {
-        select: {
-          season: true,
-          episode: true,
-          mediaId: true,
-          media: { select: { title: true } },
-        },
-      },
-    },
-    orderBy: [
-      { episode: { season: "asc" } },
-      { episode: { episode: "asc" } },
-      { id: "asc" },
-    ],
-  });
+  const rows = await db.orm.public.MediaFile.where((r) => {
+    if (sel.file_ids?.length) return r.id.in(sel.file_ids);
+    const mediaId = sel.media_id;
+    // shortcut: selectionSchema requires file_ids or media_id, so this never fires; without it an undefined mediaId would match every file.
+    if (mediaId === undefined) throw new Error("Select files or a media item");
+    if (sel.season != null)
+      return r.episode.some({ mediaId, season: sel.season });
+    return or(r.mediaId.eq(mediaId), r.episode.some({ mediaId }));
+  })
+    .select(
+      "id",
+      "filePath",
+      "sizeBytes",
+      "mediaId",
+      "fileMtimeMs",
+      "fileDev",
+      "fileIno",
+    )
+    .include("media", (m) => m.select("title"))
+    .include("episode", (e) =>
+      e
+        .select("season", "episode", "mediaId")
+        .include("media", (m) => m.select("title")),
+    )
+    .orderBy([
+      (r) => r.episode.season.asc(),
+      (r) => r.episode.episode.asc(),
+      (r) => r.id.asc(),
+    ])
+    .all();
   return rows.map((r) => ({
     id: r.id,
     title: r.episode
-      ? `${r.episode.media.title} — S${pad(r.episode.season)}E${pad(r.episode.episode)}`
+      ? `${requireRow(r.episode.media).title} — S${pad(r.episode.season)}E${pad(r.episode.episode)}`
       : (r.media?.title ?? `File ${r.id}`),
     dbPath: r.filePath,
     sizeBytes: r.sizeBytes,
