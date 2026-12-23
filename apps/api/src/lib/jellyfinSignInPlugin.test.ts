@@ -8,6 +8,7 @@ import {
   mock,
   spyOn,
 } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
 Bun.env.SECRET_KEY = "jellyfin-sign-in-test-secret-key-0123456789";
 
@@ -16,23 +17,30 @@ const integrationFindFirst = mock(
   async (_args: unknown): Promise<Row | null> => null,
 );
 const userFindUnique = mock(
-  async (_args: unknown): Promise<Row | null> => null,
+  async (_q: FakeQuery): Promise<Row | null> => null,
 );
-const userCreate = mock(async (_args: unknown): Promise<Row> => ({}));
+const userCreate = mock(
+  async (_data: unknown, _q?: FakeQuery): Promise<Row> => ({}),
+);
 const userUpdate = mock(async (_args: unknown) => ({}));
-const userUpdateMany = mock(async (_args: unknown) => ({ count: 0 }));
+const userUpdateMany = mock(async (_data: unknown, _q: FakeQuery) => 0);
 
+// The plugin's lastLogin write still runs on Prisma 7; the lookups and the
+// account create run on the Prisma 8 client.
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     integration: { findFirst: integrationFindFirst },
-    user: {
-      findUnique: userFindUnique,
-      create: userCreate,
-      update: userUpdate,
-      updateMany: userUpdateMany,
-    },
+    user: { update: userUpdate },
   },
 }));
+const { db } = fakeDb({
+  User: {
+    first: (q: FakeQuery) => userFindUnique(q),
+    create: userCreate,
+    updateAll: userUpdateMany,
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { betterAuth } = await import("better-auth");
 const { bearer } = await import("better-auth/plugins");

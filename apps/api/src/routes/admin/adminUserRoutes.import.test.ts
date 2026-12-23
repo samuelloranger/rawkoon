@@ -7,6 +7,7 @@ import {
   mock,
   spyOn,
 } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 Bun.env.SECRET_KEY = "jellyfin-import-test-secret-key-0123456789ab";
 
@@ -15,25 +16,25 @@ const integrationFindFirst = mock(
   async (_args: unknown): Promise<Row | null> => null,
 );
 const userFindUnique = mock(
-  async (_args: unknown): Promise<Row | null> => null,
+  async (_q: FakeQuery): Promise<Row | null> => null,
 );
-const userFindMany = mock(async (_args: unknown): Promise<Row[]> => []);
-const userCreate = mock(async (_args: unknown): Promise<Row> => ({}));
+const userFindMany = mock(async (_q: FakeQuery): Promise<Row[]> => []);
+const userCreate = mock(async (_data: unknown, _q?: FakeQuery): Promise<Row> => ({}));
 
 mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: integrationFindFirst },
-    user: {
-      findUnique: userFindUnique,
-      findMany: userFindMany,
-      create: userCreate,
-      update: async () => ({}),
-      updateMany: async () => ({ count: 0 }),
-    },
-    baSession: { deleteMany: async () => ({ count: 0 }) },
-    $transaction: async (ops: unknown[]) => Promise.all(ops),
-  },
+  prisma: { integration: { findFirst: integrationFindFirst } },
 }));
+const { db } = fakeDb({
+  User: {
+    first: (q: FakeQuery) => userFindUnique(q),
+    all: userFindMany,
+    create: userCreate,
+    updateFirst: async () => ({}),
+    updateAll: async () => 0,
+  },
+  BaSession: { deleteAll: async () => 0 },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { encrypt } = await import("@rawkoon/api/services/crypto");
 const { invalidateIntegrationConfigCache } = await import(
@@ -87,8 +88,8 @@ beforeEach(() => {
     },
   }));
   userFindUnique.mockImplementation(async () => null);
-  userCreate.mockImplementation(async (args) => ({
-    id: `user-${(args as { data: Row }).data.jellyfinUserId}`,
+  userCreate.mockImplementation(async (data) => ({
+    id: `user-${(data as Row).jellyfinUserId}`,
   }));
 });
 afterEach(() => fetchSpy?.mockRestore());
@@ -97,10 +98,8 @@ describe("POST /users/import-jellyfin", () => {
   it("creates regular users and skips disabled, unknown and linked ones", async () => {
     // A 404 on the avatar fetch keeps the copy a no-op.
     jellyfinUsers([jf("a"), jf("b", true), jf("c")]);
-    userFindUnique.mockImplementation(async (args) =>
-      (args as { where: Row }).where.jellyfinUserId === "c"
-        ? { id: "existing" }
-        : null,
+    userFindUnique.mockImplementation(async (q) =>
+      q.eq.jellyfinUserId === "c" ? { id: "existing" } : null,
     );
     const res = await importUsers([
       { jellyfin_user_id: "a" },
@@ -118,7 +117,7 @@ describe("POST /users/import-jellyfin", () => {
       ],
     });
     expect(userCreate).toHaveBeenCalledTimes(1);
-    const data = (userCreate.mock.calls[0]![0] as { data: Row }).data;
+    const data = userCreate.mock.calls[0]![0] as Row;
     expect(data.isAdmin).toBe(false);
     expect(data.email).toBe("a@jellyfin.invalid");
   });
@@ -129,9 +128,7 @@ describe("POST /users/import-jellyfin", () => {
       { jellyfin_user_id: "a", is_admin: true },
       { jellyfin_user_id: "b", is_admin: false },
     ]);
-    const roles = userCreate.mock.calls.map(
-      (c) => (c[0] as { data: Row }).data.isAdmin,
-    );
+    const roles = userCreate.mock.calls.map((c) => (c[0] as Row).isAdmin);
     expect(roles).toEqual([true, false]);
   });
 
@@ -218,8 +215,8 @@ describe("GET /users", () => {
 
 describe("PATCH /users/:id/jellyfin", () => {
   const link = (userRow: Row) => {
-    userFindUnique.mockImplementation(async (args) =>
-      (args as { where: Row }).where.id === "u1" ? userRow : null,
+    userFindUnique.mockImplementation(async (q) =>
+      q.eq.id === "u1" ? userRow : null,
     );
     jellyfinUsers([]);
     return adminUserRoutes.fetch(

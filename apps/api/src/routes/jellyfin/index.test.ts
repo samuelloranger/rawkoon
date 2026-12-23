@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 const config = {
   website_url: "http://jellyfin.test",
@@ -11,7 +12,7 @@ const getJellyfinConfig = mock(
   async (): Promise<typeof config | null> => config,
 );
 const createUser = mock(
-  async (_args: unknown): Promise<Record<string, unknown>> => ({
+  async (_data: unknown, _q?: FakeQuery): Promise<Record<string, unknown>> => ({
     id: "created-1",
     name: "viewer",
     firstName: null,
@@ -31,7 +32,7 @@ const resolveJellyfinTokenUser = mock(
   }),
 );
 const findUnique = mock(
-  async (): Promise<Record<string, unknown> | null> => ({
+  async (_q: FakeQuery): Promise<Record<string, unknown> | null> => ({
     id: "user-1",
     name: "Viewer",
     firstName: null,
@@ -41,11 +42,10 @@ const findUnique = mock(
 );
 const createSession = mock(async () => ({ token: "session-token" }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: { findUnique, create: createUser, findMany: async () => [] },
-  },
-}));
+const { db } = fakeDb({
+  User: { first: (q: FakeQuery) => findUnique(q), create: createUser },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: { $context: Promise.resolve({ internalAdapter: { createSession } }) },
 }));
@@ -92,9 +92,9 @@ describe("POST /api/jellyfin/session", () => {
       user: { id: "user-1", name: "Viewer", is_admin: false },
     });
     expect(resolveJellyfinTokenUser).toHaveBeenCalledWith(config, "jf-token");
-    expect(findUnique).toHaveBeenCalledWith({
-      where: { jellyfinUserId: "jf-1" },
-    });
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ eq: { jellyfinUserId: "jf-1" } }),
+    );
     expect(createSession).toHaveBeenCalledWith("user-1", false, {
       userAgent: "Jellyfin: TV",
     });
