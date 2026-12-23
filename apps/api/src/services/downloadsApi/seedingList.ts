@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import {
   defaultSweepDeps,
@@ -10,6 +10,7 @@ import {
   supersededIds,
 } from "@rawkoon/api/services/seeding/seedingView";
 import type { ReleasedTorrent, SeedReleaseReason } from "@rawkoon/shared/types";
+import { or } from "@prisma/orm-postgres/orm-client";
 
 const RELEASE_REASONS_SHOWN: SeedReleaseReason[] = [
   "target_met",
@@ -24,38 +25,27 @@ export async function loadSeedingView(
   const [enabled, ctx, rows] = await Promise.all([
     defaultSweepDeps.isEnabled(),
     loadSeedContext(),
-    prisma.downloadHistory.findMany({
-      where: {
-        completedAt: { not: null },
-        failed: false,
-        seedReleasedAt: null,
-        torrentHash: { not: null },
-      },
-      select: {
-        id: true,
-        torrentHash: true,
-        indexer: true,
-        grabbedAt: true,
-        mediaId: true,
-        episodeId: true,
-        bookEditionId: true,
-        media: {
-          select: {
-            id: true,
-            title: true,
-            year: true,
-            posterUrl: true,
-            type: true,
-          },
-        },
-        bookEdition: {
-          select: {
-            kind: true,
-            book: { select: { id: true, title: true, coverUrl: true } },
-          },
-        },
-      },
-    }),
+    db.orm.public.DownloadHistory.where({ failed: false, seedReleasedAt: null })
+      .where((r) => r.completedAt.isNotNull())
+      .where((r) => r.torrentHash.isNotNull())
+      .select(
+        "id",
+        "torrentHash",
+        "indexer",
+        "grabbedAt",
+        "mediaId",
+        "episodeId",
+        "bookEditionId",
+      )
+      .include("media", (m) =>
+        m.select("id", "title", "year", "posterUrl", "type"),
+      )
+      .include("bookEdition", (be) =>
+        be
+          .select("kind")
+          .include("book", (b) => b.select("id", "title", "coverUrl")),
+      )
+      .all(),
   ]);
   const held = rows.flatMap((r) =>
     r.torrentHash
@@ -70,7 +60,7 @@ export async function loadSeedingView(
             bookEditionId: r.bookEditionId,
             media: r.media,
             book: r.bookEdition
-              ? { ...r.bookEdition.book, kind: r.bookEdition.kind }
+              ? { ...r.bookEdition.book!, kind: r.bookEdition.kind }
               : null,
           },
         ]
@@ -84,23 +74,11 @@ export async function loadSeedingView(
       held.flatMap((h) => (h.bookEditionId != null ? [h.bookEditionId] : [])),
     ),
   ];
-  const completed = await prisma.downloadHistory.findMany({
-    where: {
-      completedAt: { not: null },
-      failed: false,
-      OR: [
-        { mediaId: { in: mediaIds } },
-        { bookEditionId: { in: editionIds } },
-      ],
-    },
-    select: {
-      id: true,
-      mediaId: true,
-      episodeId: true,
-      bookEditionId: true,
-      grabbedAt: true,
-    },
-  });
+  const completed = await db.orm.public.DownloadHistory.where({ failed: false })
+    .where((r) => r.completedAt.isNotNull())
+    .where((r) => or(r.mediaId.in(mediaIds), r.bookEditionId.in(editionIds)))
+    .select("id", "mediaId", "episodeId", "bookEditionId", "grabbedAt")
+    .all();
   const torrentsView = buildSeedingTorrents(
     held,
     torrents,
@@ -110,29 +88,31 @@ export async function loadSeedingView(
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const releasedRows = await prisma.downloadHistory.findMany({
-    where: {
-      seedReleasedAt: { gte: startOfDay },
-      seedReleaseReason: { in: RELEASE_REASONS_SHOWN },
-    },
-    select: {
-      torrentHash: true,
-      releaseTitle: true,
-      seedReleaseReason: true,
-      seedReleasedAt: true,
-      seedReleasedBytes: true,
-      media: { select: { title: true } },
-      bookEdition: { select: { book: { select: { title: true } } } },
-    },
-    orderBy: { seedReleasedAt: "desc" },
-  });
+  const releasedRows = await db.orm.public.DownloadHistory.where((r) =>
+    r.seedReleasedAt.gte(startOfDay),
+  )
+    .where((r) => r.seedReleaseReason.in(RELEASE_REASONS_SHOWN))
+    .select(
+      "torrentHash",
+      "releaseTitle",
+      "seedReleaseReason",
+      "seedReleasedAt",
+      "seedReleasedBytes",
+    )
+    .include("media", (m) => m.select("title"))
+    // shortcut: bookEdition also returns its id, because a nested select cannot name zero scalars; only book.title is read.
+    .include("bookEdition", (be) =>
+      be.select("id").include("book", (b) => b.select("title")),
+    )
+    .orderBy((r) => r.seedReleasedAt.desc())
+    .all();
   const releasedByHash = new Map<string, ReleasedTorrent>();
   for (const r of releasedRows) {
     const hash = r.torrentHash?.toLowerCase();
     if (!hash || releasedByHash.has(hash) || !r.seedReleasedAt) continue;
     releasedByHash.set(hash, {
       hash,
-      title: r.media?.title ?? r.bookEdition?.book.title ?? r.releaseTitle,
+      title: r.media?.title ?? r.bookEdition?.book!.title ?? r.releaseTitle,
       reason: r.seedReleaseReason as SeedReleaseReason,
       released_at: r.seedReleasedAt.toISOString(),
       size_bytes:

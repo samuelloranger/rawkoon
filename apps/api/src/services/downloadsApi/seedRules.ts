@@ -3,6 +3,7 @@ import { listKnownIndexers } from "@rawkoon/api/services/seeding/indexerPrivacy"
 import { indexerKey } from "@rawkoon/api/services/seeding/seedPolicy";
 import { loadSeedContext } from "@rawkoon/api/services/seeding/seedSweep";
 import { buildSeedRuleRows } from "@rawkoon/api/services/seeding/seedingView";
+import { ilikeExactPattern } from "@rawkoon/api/utils/ilikeExactPattern";
 
 export async function loadSeedRuleRows() {
   const [indexers, overrides, ctx, held] = await Promise.all([
@@ -24,15 +25,12 @@ export async function loadSeedRuleRows() {
   return buildSeedRuleRows(indexers, overrides, heldByIndexer, ctx);
 }
 
-/** The ILIKE pattern that matches `name` case-insensitively and nothing else: `%`, `_` and `\\` are escaped. */
-const sameNameIgnoringCase = (name: string) => name.replace(/[\\%_]/g, "\\$&");
-
 export async function saveSeedRule(
   name: string,
   rule: { ratio: number | null; seed_time_mins: number | null },
 ) {
   const existing = await db.orm.public.IndexerSeedRule.where((r) =>
-    r.indexerName.ilike(sameNameIgnoringCase(name)),
+    r.indexerName.ilike(ilikeExactPattern(name)),
   ).first();
   const data = { ratio: rule.ratio, seedTimeMins: rule.seed_time_mins };
   // Upsert so two concurrent first saves can't both hit the unique constraint.
@@ -47,6 +45,6 @@ export async function saveSeedRule(
 
 export async function deleteSeedRules(name: string): Promise<number> {
   return db.orm.public.IndexerSeedRule.where((r) =>
-    r.indexerName.ilike(sameNameIgnoringCase(name)),
+    r.indexerName.ilike(ilikeExactPattern(name)),
   ).deleteAndCount();
 }

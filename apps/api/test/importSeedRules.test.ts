@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 let contextFails = false;
 let sharedIndexers: Array<string | null> = [];
@@ -21,13 +22,16 @@ mock.module("@rawkoon/api/services/seeding/seedSweep", () => ({
   },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findMany: async () => sharedIndexers.map((indexer) => ({ indexer })),
+let lastLookup: FakeQuery | null = null;
+const { db } = fakeDb({
+  DownloadHistory: {
+    all: async (q: FakeQuery) => {
+      lastLookup = q;
+      return sharedIndexers.map((indexer) => ({ indexer }));
     },
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { loadImportSeedRules } = await import(
   "@rawkoon/api/services/seeding/importSeedRule"
@@ -101,5 +105,21 @@ describe("loadImportSeedRules", () => {
     } finally {
       contextFails = false;
     }
+  });
+});
+
+describe("loadImportSeedRules lookup", () => {
+  it("matches the torrent hash ignoring case, with the underscore taken literally", async () => {
+    sharedIndexers = ["Priv"];
+    const hash = `a_${"b".repeat(38)}`;
+    await loadImportSeedRules({ ...base, hash, indexer: "Priv" });
+    const row = (torrentHash: string, failed = false) => ({
+      torrentHash,
+      failed,
+      seedReleasedAt: null,
+    });
+    expect(lastLookup!.matches(row(hash.toUpperCase()))).toBe(true);
+    expect(lastLookup!.matches(row(`aX${"b".repeat(38)}`))).toBe(false);
+    expect(lastLookup!.matches(row(hash, true))).toBe(false);
   });
 });
