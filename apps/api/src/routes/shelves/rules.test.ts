@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import type { FakeQuery } from "../../../test/mocks/prisma8";
 
 const lookups: string[] = [];
 mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => ({
@@ -41,27 +42,32 @@ const HORROR = { genres_any: [27], genres_none: [35], votes_min: 300 };
 
 const row = (tmdbId: number, over: Record<string, unknown> = {}) => ({
   id: tmdbId + 1000,
-  tmdb_id: tmdbId,
+  tmdbId,
   type: "movie",
   title: `Film ${tmdbId}`,
   year: 1990 + (tmdbId % 10),
-  poster_url: `https://image.tmdb.org/t/p/w342/${tmdbId}.jpg`,
+  posterUrl: `https://image.tmdb.org/t/p/w342/${tmdbId}.jpg`,
   overrides: null,
-  genre_ids: [27],
-  keyword_ids: [],
-  company_ids: [],
-  network_ids: [],
-  tmdb_collection_id: null,
+  genreIds: [27],
+  keywordIds: [],
+  companyIds: [],
+  networkIds: [],
+  tmdbCollectionId: null,
   certification: null,
-  vote_count: 500,
-  vote_average: 7,
+  voteCount: 500,
+  voteAverage: 7,
   ...over,
 });
 
-// The excluded query is the only one without a negated condition
+/** The matches query negates its `*_none` overlaps; the excluded one never does. */
+const negatesOverlap = (query: FakeQuery) =>
+  JSON.stringify(query.state.filters).includes(
+    '"kind":"not","expr":{"kind":"raw-expr"',
+  );
+
 const answer = (matches: unknown[], excluded: unknown[] = []) => {
-  state.queryRows = (sql: string) =>
-    sql.includes("NOT (") ? matches : excluded;
+  state.queryRows = (query: FakeQuery) =>
+    negatesOverlap(query) ? matches : excluded;
 };
 
 beforeEach(() => {
@@ -82,7 +88,7 @@ describe("rules on a shelf", () => {
       sendJson("PATCH", `/${shelf.id}`, { rules: HORROR }),
     ];
     for (const res of await Promise.all(calls)) expect(res.status).toBe(403);
-    expect(state.allSql).toHaveLength(0);
+    expect(state.queries).toHaveLength(0);
   });
 
   it("stores rules, allows auto-join only with rules, and drops it when they are cleared", async () => {
@@ -160,7 +166,7 @@ describe("preview", () => {
       title: "Film 3",
       excluded: true,
     });
-    answer([row(1), row(2)], [row(4, { genre_ids: [27, 35] })]);
+    answer([row(1), row(2)], [row(4, { genreIds: [27, 35] })]);
 
     const res = await sendJson("POST", `/${shelf.id}/preview`, {
       rules: HORROR,
@@ -191,10 +197,11 @@ describe("preview", () => {
     ]);
     expect(body.truncated).toBe(false);
 
-    const sql = state.allSql.map((q) => q.sql).join("\n");
-    expect(sql).toContain("FROM library_media");
-    expect(sql).not.toContain("Horror");
-    expect(state.allSql[0]?.values).toContainEqual([27]);
+    // One library query per list; the rule values are bound, never spelled into the query.
+    expect(state.queries).toHaveLength(2);
+    const plans = JSON.stringify(state.queries.map((q) => q.state));
+    expect(plans).not.toContain("Horror");
+    expect(plans).toContain('"value":"27"');
   });
 
   it("caps the lists and says so", async () => {
@@ -216,7 +223,7 @@ describe("preview", () => {
       await sendJson("POST", `/${shelf.id}/preview`, { rules: {} })
     ).json()) as { matches: unknown[] };
     expect(body.matches).toEqual([]);
-    expect(state.allSql).toHaveLength(0);
+    expect(state.queries).toHaveLength(0);
   });
 });
 
@@ -347,7 +354,7 @@ describe("auto-join", () => {
     answer([row(1)]);
     expect(await autoJoinShelves()).toEqual({ shelves: 0, added: 0 });
     expect(state.entries).toHaveLength(0);
-    expect(state.allSql).toHaveLength(0);
+    expect(state.queries).toHaveLength(0);
   });
 });
 

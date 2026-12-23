@@ -1,6 +1,13 @@
-import { Prisma } from "@prisma/client";
+import type {
+  Condition,
+  ModelAccessor,
+  ModelCallbackTools,
+} from "@prisma/orm-postgres/orm-client";
+import { all, and, not, or } from "@prisma/orm-postgres/orm-client";
+import { param } from "@prisma/orm-postgres/runtime";
 import type { ShelfRules } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import type { Contract } from "../../db/contract/contract.d.ts";
 
 /** Rules with nothing to select on match nothing, so a blank shelf never swallows the library. */
 export function hasRules(rules: ShelfRules | null | undefined): boolean {
@@ -10,52 +17,77 @@ export function hasRules(rules: ShelfRules | null | undefined): boolean {
   );
 }
 
-const overlaps = (column: string, ids: number[]) =>
-  Prisma.sql`${Prisma.raw(column)} && ${ids}::int[]`;
+type LibraryMediaFields = ModelAccessor<Contract, "LibraryMedia", "public">;
+type LibraryMediaTools = ModelCallbackTools<Contract, "LibraryMedia", "public">;
+type RuleCondition = Condition<Contract>;
+
+/** A `where()` callback for library titles, built from one rule set. */
+export type RuleFilter = (
+  m: LibraryMediaFields,
+  tools: LibraryMediaTools,
+) => RuleCondition;
+
+/**
+ * The title's id list shares an id with the rule's. The ids travel as one text
+ * parameter that SQL splits back into an int array, so nothing is spliced into the SQL.
+ */
+const overlaps = (
+  column: LibraryMediaFields["genreIds"],
+  ids: number[],
+  fns: LibraryMediaTools["fns"],
+): RuleCondition =>
+  fns.raw`${column} && string_to_array(${ids.join(",")}, ',')::int[]`.returns(
+    "pg/bool@1",
+  );
 
 /** The "must match" conditions: everything but the `*_none` exclusions. */
-function includeConditions(rules: ShelfRules): Prisma.Sql[] {
-  const c: Prisma.Sql[] = [];
-  const any = (column: string, ids?: number[]) => {
-    if (ids?.length) c.push(overlaps(column, ids));
+function includeConditions(
+  rules: ShelfRules,
+  m: LibraryMediaFields,
+  { fns }: LibraryMediaTools,
+): RuleCondition[] {
+  const c: RuleCondition[] = [];
+  const any = (column: LibraryMediaFields["genreIds"], ids?: number[]) => {
+    if (ids?.length) c.push(overlaps(column, ids, fns));
   };
-  if (rules.types?.length) c.push(Prisma.sql`type = ANY(${rules.types})`);
-  any("genre_ids", rules.genres_any);
-  any("keyword_ids", rules.keywords_any);
-  any("company_ids", rules.companies_any);
-  any("network_ids", rules.networks_any);
+  if (rules.types?.length) c.push(m.type.in(rules.types));
+  any(m.genreIds, rules.genres_any);
+  any(m.keywordIds, rules.keywords_any);
+  any(m.companyIds, rules.companies_any);
+  any(m.networkIds, rules.networks_any);
   if (rules.tmdb_collection != null) {
-    c.push(Prisma.sql`tmdb_collection_id = ${rules.tmdb_collection}`);
+    c.push(m.tmdbCollectionId.eq(rules.tmdb_collection));
   }
-  if (rules.year_min != null) c.push(Prisma.sql`year >= ${rules.year_min}`);
-  if (rules.year_max != null) c.push(Prisma.sql`year <= ${rules.year_max}`);
-  if (rules.votes_min != null) {
-    c.push(Prisma.sql`vote_count >= ${rules.votes_min}`);
-  }
-  if (rules.rating_min != null) {
-    c.push(Prisma.sql`vote_average >= ${rules.rating_min}`);
-  }
+  if (rules.year_min != null) c.push(m.year.gte(rules.year_min));
+  if (rules.year_max != null) c.push(m.year.lte(rules.year_max));
+  if (rules.votes_min != null) c.push(m.voteCount.gte(rules.votes_min));
+  if (rules.rating_min != null) c.push(m.voteAverage.gte(rules.rating_min));
   if (rules.certifications?.length) {
     c.push(
-      Prisma.sql`upper(certification) = ANY(${rules.certifications.map((r) => r.toUpperCase())})`,
+      fns.raw`upper(${m.certification}) = ANY(${param(
+        rules.certifications.map((r) => r.toUpperCase()),
+        { codecId: "pg/text-array@1" },
+      )})`.returns("pg/bool@1"),
     );
   }
   return c;
 }
 
 /** The exclusion tests, any one of which removes a title. */
-function excludeConditions(rules: ShelfRules): Prisma.Sql[] {
-  const c: Prisma.Sql[] = [];
+function excludeConditions(
+  rules: ShelfRules,
+  m: LibraryMediaFields,
+  { fns }: LibraryMediaTools,
+): RuleCondition[] {
+  const c: RuleCondition[] = [];
   if (rules.genres_none?.length) {
-    c.push(overlaps("genre_ids", rules.genres_none));
+    c.push(overlaps(m.genreIds, rules.genres_none, fns));
   }
   if (rules.keywords_none?.length) {
-    c.push(overlaps("keyword_ids", rules.keywords_none));
+    c.push(overlaps(m.keywordIds, rules.keywords_none, fns));
   }
   return c;
 }
-
-const and = (parts: Prisma.Sql[]) => Prisma.join(parts, " AND ");
 
 /**
  * WHERE for the titles the rules select. Titles whose facts haven't been fetched
@@ -64,23 +96,21 @@ const and = (parts: Prisma.Sql[]) => Prisma.join(parts, " AND ");
 export function rulesWhere(
   rules: ShelfRules,
   mode: "matches" | "excluded" = "matches",
-): Prisma.Sql {
-  const parts = [
-    Prisma.sql`facts_fetched_at IS NOT NULL`,
-    ...includeConditions(rules),
-  ];
-  const none = excludeConditions(rules);
-  if (mode === "matches") {
-    parts.push(...none.map((cond) => Prisma.sql`NOT (${cond})`));
-  } else {
-    // An excluded title passes every include rule but trips an exclusion
-    parts.push(
-      none.length
-        ? Prisma.sql`(${Prisma.join(none, " OR ")})`
-        : Prisma.sql`FALSE`,
-    );
-  }
-  return and(parts);
+): RuleFilter {
+  return (m, tools) => {
+    const parts: RuleCondition[] = [
+      m.factsFetchedAt.isNotNull(),
+      ...includeConditions(rules, m, tools),
+    ];
+    const none = excludeConditions(rules, m, tools);
+    if (mode === "matches") {
+      parts.push(...none.map((cond) => not(cond)));
+    } else {
+      // An excluded title passes every include rule but trips an exclusion
+      parts.push(none.length ? or(...none) : not(all()));
+    }
+    return and(...parts);
+  };
 }
 
 export interface RuleMatchRow {
@@ -108,14 +138,41 @@ export async function findRuleTitles(
   limit?: number,
 ): Promise<RuleMatchRow[]> {
   if (!hasRules(rules)) return [];
-  const cap = limit != null ? Prisma.sql`LIMIT ${limit}` : Prisma.empty;
-  return prisma.$queryRaw<RuleMatchRow[]>(Prisma.sql`
-    SELECT id, tmdb_id, type, title, year, poster_url, overrides, genre_ids,
-           keyword_ids, company_ids, network_ids, tmdb_collection_id,
-           certification, vote_count, vote_average
-    FROM library_media
-    WHERE ${rulesWhere(rules, mode)}
-    ORDER BY vote_count DESC NULLS LAST, id
-    ${cap}
-  `);
+  const query = db.orm.public.LibraryMedia.where(rulesWhere(rules, mode))
+    .orderBy([(r) => r.voteCount.desc({ nulls: "last" }), (r) => r.id.asc()])
+    .select(
+      "id",
+      "tmdbId",
+      "type",
+      "title",
+      "year",
+      "posterUrl",
+      "overrides",
+      "genreIds",
+      "keywordIds",
+      "companyIds",
+      "networkIds",
+      "tmdbCollectionId",
+      "certification",
+      "voteCount",
+      "voteAverage",
+    );
+  const rows = await (limit != null ? query.limit(limit) : query).all();
+  return rows.map((r) => ({
+    id: r.id,
+    tmdb_id: r.tmdbId,
+    type: r.type,
+    title: r.title,
+    year: r.year,
+    poster_url: r.posterUrl,
+    overrides: r.overrides,
+    genre_ids: [...r.genreIds],
+    keyword_ids: [...r.keywordIds],
+    company_ids: [...r.companyIds],
+    network_ids: [...r.networkIds],
+    tmdb_collection_id: r.tmdbCollectionId,
+    certification: r.certification,
+    vote_count: r.voteCount,
+    vote_average: r.voteAverage,
+  }));
 }

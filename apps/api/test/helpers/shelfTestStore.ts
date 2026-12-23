@@ -4,6 +4,8 @@
  * database.
  */
 
+import { fakeDb, type FakeQuery } from "../mocks/prisma8";
+
 export type ShelfRec = {
   id: number;
   name: string;
@@ -64,9 +66,9 @@ export const state = {
   media: [] as MediaRec[],
   shelfId: 1,
   entryId: 1,
-  /** What the next `$queryRaw` answers, and the SQL it last received. */
-  queryRows: [] as unknown[] | ((sql: string) => unknown[]),
-  allSql: [] as Array<{ sql: string; values: unknown[] }>,
+  /** What the next library query answers (a function gets the query), and the library queries run so far. */
+  queryRows: [] as unknown[] | ((query: FakeQuery) => unknown[]),
+  queries: [] as FakeQuery[],
 };
 
 /** A JSON column holds plain objects; Prisma's JsonNull sentinel reads back as null. */
@@ -80,7 +82,7 @@ export function resetState() {
   state.shelfId = 1;
   state.entryId = 1;
   state.queryRows = [];
-  state.allSql = [];
+  state.queries = [];
 }
 
 const matches = (rec: Record<string, unknown>, where: Where = {}): boolean =>
@@ -294,13 +296,19 @@ export const fakePrisma = {
   $transaction: async (ops: Promise<unknown>[] | ((tx: unknown) => unknown)) =>
     typeof ops === "function" ? ops(fakePrisma) : Promise.all(ops),
   $executeRaw: async () => 0,
-  $queryRaw: async (query: { text: string; values: unknown[] }) => {
-    state.allSql.push({ sql: query.text, values: query.values });
-    return typeof state.queryRows === "function"
-      ? state.queryRows(query.text)
-      : state.queryRows;
-  },
 };
+
+/** Prisma 8 handlers over the same state, for the queries that have moved. */
+export const { db: shelfDb } = fakeDb({
+  LibraryMedia: {
+    all: (query: FakeQuery) => {
+      state.queries.push(query);
+      return typeof state.queryRows === "function"
+        ? state.queryRows(query)
+        : state.queryRows;
+    },
+  },
+});
 
 export function seedShelf(overrides: Partial<ShelfRec> = {}): ShelfRec {
   const rec: ShelfRec = {
