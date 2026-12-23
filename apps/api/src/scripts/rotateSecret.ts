@@ -19,7 +19,9 @@ import {
   createHash,
   randomBytes,
 } from "node:crypto";
-import { prisma } from "../db";
+import { db } from "../db/client";
+import { requireRow } from "../db/errors";
+import type { Json } from "../db/types";
 import { invalidateDownloadClientIntegrationConfigCache } from "../services/downloadClient/config";
 
 const ALGORITHM = "aes-256-gcm";
@@ -102,9 +104,11 @@ async function main() {
   console.log(`Rotating secrets (${commit ? "COMMIT" : "dry run"})...\n`);
   let fieldCount = 0;
 
-  const integrations = await prisma.integration.findMany({
-    select: { id: true, type: true, config: true },
-  });
+  const integrations = await db.orm.public.Integration.select(
+    "id",
+    "type",
+    "config",
+  ).all();
   const integrationUpdates: { id: number; config: Record<string, unknown> }[] =
     [];
   for (const row of integrations) {
@@ -125,9 +129,11 @@ async function main() {
     }
   }
 
-  const providers = await prisma.oidcProvider.findMany({
-    select: { id: true, slug: true, clientSecret: true },
-  });
+  const providers = await db.orm.public.OidcProvider.select(
+    "id",
+    "slug",
+    "clientSecret",
+  ).all();
   const providerUpdates: { id: string; clientSecret: string }[] = [];
   for (const p of providers) {
     if (isEncrypted(p.clientSecret)) {
@@ -146,7 +152,7 @@ async function main() {
 
   if (fieldCount === 0) {
     console.log("Nothing to rotate.");
-    await prisma.$disconnect();
+    await db.close();
     return;
   }
 
@@ -154,30 +160,33 @@ async function main() {
     console.log(
       "\nDry run — no changes written. Re-run with --commit to apply.",
     );
-    await prisma.$disconnect();
+    await db.close();
     return;
   }
 
-  await prisma.$transaction([
-    ...integrationUpdates.map((u) =>
-      prisma.integration.update({
-        where: { id: u.id },
-        data: { config: u.config as object },
-      }),
-    ),
-    ...providerUpdates.map((u) =>
-      prisma.oidcProvider.update({
-        where: { id: u.id },
-        data: { clientSecret: u.clientSecret },
-      }),
-    ),
-  ]);
+  // One transaction: a failed write rolls back every earlier one, as the batch did.
+  await db.transaction(async (tx) => {
+    for (const u of integrationUpdates) {
+      requireRow(
+        await tx.orm.public.Integration.whereUnique({ id: u.id }).updateFirst({
+          config: u.config as Json,
+        }),
+      );
+    }
+    for (const u of providerUpdates) {
+      requireRow(
+        await tx.orm.public.OidcProvider.whereUnique({ id: u.id }).updateFirst({
+          clientSecret: u.clientSecret,
+        }),
+      );
+    }
+  });
   await invalidateDownloadClientIntegrationConfigCache();
 
   console.log(
     "\nDone. Now set SECRET_KEY to the new value and restart the app.",
   );
-  await prisma.$disconnect();
+  await db.close();
 }
 
 main().catch(async (error) => {
@@ -186,6 +195,6 @@ main().catch(async (error) => {
       error instanceof Error ? error.message : String(error)
     }`,
   );
-  await prisma.$disconnect();
+  await db.close();
   process.exit(1);
 });
