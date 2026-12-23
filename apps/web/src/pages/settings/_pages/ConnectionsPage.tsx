@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { ConnectionEdits } from "@/pages/settings/_component/integrations/ConnectionEdits";
 import { AdvancedDisclosure } from "@/components/ui/advanced-disclosure";
 import { SettingsPageShell } from "@/pages/settings/_component/SettingsPageShell";
 import { DownloadClientHookSection } from "@/pages/settings/_component/integrations/DownloadClientHookSection";
@@ -12,18 +13,20 @@ export function ConnectionsPage() {
   const { t } = useTranslation("common");
   return (
     <SettingsPageShell id="connections">
-      <div className="space-y-3">
-        <TmdbIntegrationSection />
-        <FanartIntegrationSection />
-        <JellyfinIntegrationSection />
-      </div>
-      <IndexersCard />
-      <div className="space-y-3">
-        <DownloadClientIntegrationSection />
-        <AdvancedDisclosure label={t("settings.connections.hookAdvanced")}>
-          <DownloadClientHookSection />
-        </AdvancedDisclosure>
-      </div>
+      <ConnectionEdits>
+        <div className="space-y-3">
+          <TmdbIntegrationSection />
+          <FanartIntegrationSection />
+          <JellyfinIntegrationSection />
+        </div>
+        <IndexersCard />
+        <div className="space-y-3">
+          <DownloadClientIntegrationSection />
+          <AdvancedDisclosure label={t("settings.connections.hookAdvanced")}>
+            <DownloadClientHookSection />
+          </AdvancedDisclosure>
+        </div>
+      </ConnectionEdits>
     </SettingsPageShell>
   );
 }

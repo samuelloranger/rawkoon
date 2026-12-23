@@ -71,7 +71,10 @@ function JellyfinIntegrationSectionImpl({
         sign_in_enabled: signInEnabled,
         open_sign_in: openSignIn,
       })
-      .then(() => toast.success(t("settings.integrations.saveSuccess")))
+      .then(() => {
+        setApiKey((current) => (current === apiKey ? "" : current));
+        toast.success(t("settings.integrations.saveSuccess"));
+      })
       .catch((error) =>
         toast.error(
           apiErrorMessage(error, t("settings.integrations.saveError")),

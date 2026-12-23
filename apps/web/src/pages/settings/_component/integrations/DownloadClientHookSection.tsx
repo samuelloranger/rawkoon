@@ -12,6 +12,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import { IntegrationUrlInput } from "./IntegrationUrlInput";
 import { HOOK_I18N } from "./downloadClientHookI18n";
 import { LabeledField } from "./DownloadClientFields";
+import { useConnectionEdits } from "./ConnectionEdits";
 import { HookStatusBanner, ScriptCollapse } from "./DownloadClientHookParts";
 
 export function DownloadClientHookSection() {
@@ -72,6 +73,7 @@ function DownloadClientHookSectionImpl({
       (Number.isFinite(secs) ? secs : -1) !== config.activeHookedSecs
     );
   }, [activeHookedSecs, autoConfigure, callbackUrl, config]);
+  useConnectionEdits(isDirty);
 
   const save = useMutation({
     mutationFn: (body: {

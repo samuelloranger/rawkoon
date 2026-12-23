@@ -100,7 +100,10 @@ export function IndexerManagerIntegrationSection({
       enabled,
       rss_indexers: rssIndexers,
     })
-      .then(() => toast.success(t("settings.integrations.saveSuccess")))
+      .then(() => {
+        setApiKey((current) => (current === apiKey ? "" : current));
+        toast.success(t("settings.integrations.saveSuccess"));
+      })
       .catch((error) =>
         toast.error(
           apiErrorMessage(error, t("settings.integrations.saveError")),
