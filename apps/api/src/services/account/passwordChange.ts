@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { hashPassword, verifyPassword } from "@rawkoon/api/utils/password";
 
 export type PasswordChangeResult =
@@ -11,10 +12,9 @@ export async function changeUserPassword(
   newPassword: string,
   keepSessionId?: string,
 ): Promise<PasswordChangeResult> {
-  const dbUser = await prisma.user.findFirst({
-    where: { id: userId },
-    select: { id: true, passwordHash: true },
-  });
+  const dbUser = await db.orm.public.User.where({ id: userId })
+    .select("id", "passwordHash")
+    .first();
   if (!dbUser) return { ok: false, reason: "user_not_found" };
   if (!dbUser.passwordHash) return { ok: false, reason: "no_password" };
 
@@ -25,19 +25,20 @@ export async function changeUserPassword(
   if (!isCurrentValid) return { ok: false, reason: "incorrect" };
 
   const passwordHash = await hashPassword(newPassword);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
-    prisma.baAccount.updateMany({
-      where: { userId, providerId: "credential" },
-      data: { password: passwordHash },
-    }),
+  await db.transaction(async (tx) => {
+    requireRow(
+      await tx.orm.public.User.whereUnique({ id: userId }).updateFirst({
+        passwordHash,
+      }),
+    );
+    await tx.orm.public.BaAccount.where({
+      userId,
+      providerId: "credential",
+    }).updateAndCount({ password: passwordHash });
     // Keep the session making the change so the user stays signed in on this device.
-    prisma.baSession.deleteMany({
-      where: {
-        userId,
-        ...(keepSessionId ? { id: { not: keepSessionId } } : {}),
-      },
-    }),
-  ]);
+    await tx.orm.public.BaSession.where({ userId })
+      .with((q) => keepSessionId && q.where((r) => r.id.neq(keepSessionId)))
+      .deleteAndCount();
+  });
   return { ok: true };
 }
