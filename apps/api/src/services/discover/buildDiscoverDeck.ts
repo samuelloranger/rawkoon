@@ -1,5 +1,5 @@
 import type { DiscoverDeckResponse } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { loadAllLibraryTmdbIds } from "@rawkoon/api/routes/medias/tmdb/tmdbRouteHelpers";
 import { assembleDeck, MIN_SEEDS } from "./assembleDeck";
 import type { RecommendationProvider } from "./types";
@@ -18,10 +18,11 @@ export async function buildDiscoverDeck(
   const { allTmdbIds, movieTmdbIds, showTmdbIds } =
     await loadAllLibraryTmdbIds();
 
-  const dismissals = await prisma.discoverDismissal.findMany({
-    where: { userId: input.userId },
-    select: { tmdbId: true },
-  });
+  const dismissals = await db.orm.public.DiscoverDismissal.where({
+    userId: input.userId,
+  })
+    .select("tmdbId")
+    .all();
 
   const excludedTmdbIds = new Set<number>(allTmdbIds);
   for (const d of dismissals) excludedTmdbIds.add(d.tmdbId);

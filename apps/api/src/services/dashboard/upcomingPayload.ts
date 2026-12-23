@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import {
   DEFAULT_UPCOMING_LANGUAGE,
   collectTmdbUpcoming,
@@ -17,9 +17,9 @@ export const buildUpcomingPayload = async (
   region: string,
   tmdbLanguage: string = DEFAULT_UPCOMING_LANGUAGE,
 ): Promise<{ enabled: true; items: DashboardUpcomingItem[] } | null> => {
-  const appSettings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-  });
+  const appSettings = await db.orm.public.AppSettings.whereUnique({
+    id: 1,
+  }).first();
 
   const upcomingWindowMonths = appSettings?.upcomingWindowMonths ?? 12;
   const upcomingLanguages = appSettings?.upcomingLanguages ?? "en,fr";
