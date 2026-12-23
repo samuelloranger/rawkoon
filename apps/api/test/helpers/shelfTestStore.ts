@@ -302,6 +302,12 @@ export const fakePrisma = {
 export const { db: shelfDb } = fakeDb({
   LibraryMedia: {
     all: (query: FakeQuery) => {
+      // Rule queries carry raw predicates, which the fake cannot evaluate: they get the preset rows.
+      if (!JSON.stringify(query.state.filters).includes('"raw-expr"')) {
+        return state.media
+          .filter(query.matches)
+          .map((media) => ({ ...media, episodes: media.episodes ?? [] }));
+      }
       state.queries.push(query);
       return typeof state.queryRows === "function"
         ? state.queryRows(query)
