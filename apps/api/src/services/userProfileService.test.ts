@@ -14,9 +14,11 @@ let saveFails = false;
 
 // A first-run setup account as stored before first/last were populated:
 // only `name` carries the entered name.
-const baseProfileUser = {
+const baseProfileUser: AppUser = {
   id: "u1",
   email: "qa-admin@example.test",
+  emailVerified: true,
+  passwordHash: null,
   name: "QA Admin",
   firstName: null,
   lastName: null,
@@ -24,12 +26,16 @@ const baseProfileUser = {
   locale: null,
   lastLogin: null,
   createdAt: new Date("2026-12-18"),
+  updatedAt: new Date("2026-12-18"),
   lastActivity: null,
   navPosition: null,
   avatarUrl: "/api/avatars/old.webp",
+  dashboardConfig: null,
+  notificationPreferences: null,
+  calendarToken: null,
+  jellyfinUserId: null,
 };
-let profileUser: Record<string, unknown> = { ...baseProfileUser };
-const asUser = (u: Record<string, unknown>) => u as unknown as AppUser;
+let profileUser: AppUser = { ...baseProfileUser };
 
 // Writes are recorded in camelCase without updated_at, as the assertions below read them.
 const { db } = fakeTables({
@@ -108,7 +114,7 @@ describe("updateUserProfileFields name sync", () => {
     const user = await updateUserProfileFields(
       "u1",
       { first_name: "", last_name: "" },
-      asUser(profileUser),
+      profileUser,
     );
     expect(updateData().name).toBe("qa-admin@example.test");
     const mapped = mapUser(user);
@@ -126,7 +132,7 @@ describe("updateUserProfileFields name sync", () => {
     const user = await updateUserProfileFields(
       "u1",
       { first_name: "  ", last_name: " " },
-      asUser(profileUser),
+      profileUser,
     );
     expect(updateData().name).toBe("qa-admin@example.test");
     const mapped = mapUser(user);
@@ -139,7 +145,7 @@ describe("updateUserProfileFields name sync", () => {
     const user = await updateUserProfileFields(
       "u1",
       { first_name: "Ada", last_name: "Lovelace" },
-      asUser(profileUser),
+      profileUser,
     );
     expect(updateData().name).toBe("Ada Lovelace");
     const mapped = mapUser(user);
@@ -154,11 +160,7 @@ describe("updateUserProfileFields name sync", () => {
       lastName: "Lovelace",
       name: "Ada Lovelace",
     };
-    await updateUserProfileFields(
-      "u1",
-      { first_name: "Augusta" },
-      asUser(profileUser),
-    );
+    await updateUserProfileFields("u1", { first_name: "Augusta" }, profileUser);
     expect(updateData().name).toBe("Augusta Lovelace");
     // The untouched side is persisted too so the columns stay consistent with `name`.
     expect(updateData().lastName).toBe("Lovelace");
@@ -169,7 +171,7 @@ describe("updateUserProfileFields name sync", () => {
     const user = await updateUserProfileFields(
       "u1",
       { first_name: "Ada" },
-      asUser(profileUser),
+      profileUser,
     );
     expect(updateData().firstName).toBe("Ada");
     expect(updateData().lastName).toBe("Admin");
@@ -183,7 +185,7 @@ describe("updateUserProfileFields name sync", () => {
     const user = await updateUserProfileFields(
       "u1",
       { last_name: "Boss" },
-      asUser(profileUser),
+      profileUser,
     );
     expect(updateData().firstName).toBe("QA");
     expect(updateData().lastName).toBe("Boss");
@@ -194,7 +196,7 @@ describe("updateUserProfileFields name sync", () => {
   });
 
   it("leaves `name` untouched when no name field is saved", async () => {
-    await updateUserProfileFields("u1", { locale: "fr" }, asUser(profileUser));
+    await updateUserProfileFields("u1", { locale: "fr" }, profileUser);
     expect(updateData()).toEqual({ locale: "fr" });
   });
 });

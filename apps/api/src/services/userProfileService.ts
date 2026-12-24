@@ -133,6 +133,15 @@ export async function updateUserProfileFields(
     updateData.navPosition = input.nav_position;
   }
 
+  if (Object.keys(updateData).length === 0) {
+    const row = await db
+      .selectFrom("users")
+      .selectAll()
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+    return camelRow(row);
+  }
+
   return camelRow(
     await touch(db, "users")
       .set(toColumns(updateData))
