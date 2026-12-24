@@ -38,6 +38,8 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/shared/package.json ./apps/shared/
 COPY apps/web/package.json ./apps/web/
 RUN bun install --frozen-lockfile --production --omit=peer --ignore-scripts --filter '@rawkoon/api'
+# --ignore-scripts skips the migration engine download; fetch it here so a container boots without internet access.
+RUN cd apps/api && bunx prisma7 version && ls /app/node_modules/.bun/@prisma+engines@*/node_modules/@prisma/engines/schema-engine-*
 # Drop sourcemaps.
 RUN find /app/node_modules /app/apps/*/node_modules -name '*.map' -delete 2>/dev/null; true
 
