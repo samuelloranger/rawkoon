@@ -1,4 +1,5 @@
 import { beforeEach, mock, afterAll } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 export type Req = {
   id: number;
@@ -90,7 +91,34 @@ export const state: {
   settingsExtra: {},
 };
 
+// Users are read through Kysely; the admin rows and the per-user target come from `state`.
+function installMediaRequestUserMock() {
+  mock.module("@rawkoon/api/db/kysely", () => ({
+    db: fakeTables({
+      "select users": (q) => {
+        if (q.where.is_admin)
+          return state.admins.map((a) => ({
+            id: a.id,
+            locale: a.locale ?? null,
+            notification_preferences: a.notificationPreferences ?? null,
+          }));
+        if ("id" in q.where)
+          return {
+            id: q.where.id as string,
+            locale: null,
+            notification_preferences: null,
+          };
+        return state.admins.map((a) => ({
+          id: a.id,
+          locale: a.locale ?? null,
+        }));
+      },
+    }).db,
+  }));
+}
+
 function installMediaRequestDbMock() {
+  installMediaRequestUserMock();
   mock.module("@rawkoon/api/db", () => ({
     prisma: {
       libraryMedia: {
@@ -270,26 +298,6 @@ function installMediaRequestDbMock() {
               ? { id: where.bookId }
               : null,
           ),
-      },
-      user: {
-        findMany: ({ where }: { where?: { isAdmin?: boolean } } = {}) => {
-          if (where?.isAdmin) {
-            return Promise.resolve(
-              state.admins.map((a) => ({
-                id: a.id,
-                locale: a.locale ?? null,
-                notificationPreferences: a.notificationPreferences ?? null,
-              })),
-            );
-          }
-          return Promise.resolve(state.admins);
-        },
-        findUnique: ({ where }: { where: { id: string } }) =>
-          Promise.resolve({
-            id: where.id,
-            locale: null,
-            notificationPreferences: null,
-          }),
       },
       mediaSettings: {
         findUnique: () =>

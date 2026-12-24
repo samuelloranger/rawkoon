@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 type UserRow = {
   id: string;
@@ -7,54 +8,39 @@ type UserRow = {
 };
 let users: UserRow[] = [];
 
-const findUnique = mock(
-  async (args: { where: { id?: string; calendarToken?: string } }) => {
-    const { id, calendarToken } = args.where;
-    return (
-      users.find((u) =>
-        id !== undefined ? u.id === id : u.calendarToken === calendarToken,
-      ) ?? null
-    );
-  },
-);
-const updateMany = mock(
-  async (args: {
-    where: { id: string; calendarToken: null };
-    data: { calendarToken: string };
-  }) => {
-    const user = users.find(
-      (u) => u.id === args.where.id && u.calendarToken === null,
-    );
-    if (user) user.calendarToken = args.data.calendarToken;
-    return { count: user ? 1 : 0 };
-  },
-);
-const update = mock(
-  async (args: { where: { id: string }; data: { calendarToken: string } }) => {
-    const user = users.find((u) => u.id === args.where.id);
-    if (!user) throw new Error("not found");
-    user.calendarToken = args.data.calendarToken;
-    return user;
-  },
-);
-const movieFindMany = mock(async () => [
+const movieFind = mock(async () => [
   {
     id: 9,
     title: "The Movie",
     overview: null,
     overrides: null,
-    titles: [],
     status: "wanted",
-    digitalReleaseDate: new Date(),
+    digital_release_date: new Date(),
   },
 ]);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: { findUnique, updateMany, update },
-    libraryEpisode: { findMany: async () => [] },
-    libraryMedia: { findMany: movieFindMany },
-  },
+// Only fills an empty token when the query says so, as the service's guarded update does.
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": (q) => {
+      const user =
+        "calendar_token" in q.where
+          ? users.find((u) => u.calendarToken === q.where.calendar_token)
+          : users.find((u) => u.id === q.where.id);
+      return user && { ...user, calendar_token: user.calendarToken };
+    },
+    "update users": (q) => {
+      const user = users.find(
+        (u) =>
+          u.id === q.where.id &&
+          (!("calendar_token is" in q.where) || u.calendarToken === null),
+      );
+      if (!user) return null;
+      user.calendarToken = q.values.calendar_token as string;
+      return { id: user.id };
+    },
+    "select library_media": movieFind,
+  }).db,
 }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (
@@ -80,7 +66,7 @@ async function subscription(path = "/subscription", init?: RequestInit) {
 describe("calendar routes", () => {
   beforeEach(() => {
     users = [{ id: "u1", locale: "fr-CA", calendarToken: null }];
-    movieFindMany.mockClear();
+    movieFind.mockClear();
   });
 
   it("creates a token on first view and keeps it after", async () => {
@@ -112,7 +98,7 @@ describe("calendar routes", () => {
     ]) {
       expect((await request(path)).status).toBe(404);
     }
-    expect(movieFindMany).not.toHaveBeenCalled();
+    expect(movieFind).not.toHaveBeenCalled();
   });
 
   it("regenerate kills the old URL", async () => {

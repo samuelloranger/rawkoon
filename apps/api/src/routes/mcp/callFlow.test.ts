@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
-// Same seams as index.test.ts (apiKeyApi, prisma owner row, Valkey, and the
+// Same seams as index.test.ts (apiKeyApi, Kysely owner row, Valkey, and the
 // inner dispatcher); this file exercises the tools/call pipeline end to end.
 
 const ownerRow = {
@@ -45,12 +46,8 @@ mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ownerRow,
-    },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": () => ownerRow }).db,
 }));
 
 const store = new Map<string, string>();

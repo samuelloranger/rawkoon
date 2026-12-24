@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   formatSeason,
   formatSeasonEpisode,
@@ -24,17 +24,18 @@ type EpisodeContext = {
 export async function loadMediaContext(
   mediaId: number,
 ): Promise<MediaContext | null> {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-    select: { id: true, title: true, year: true, type: true, posterUrl: true },
-  });
+  const media = await db
+    .selectFrom("library_media")
+    .select(["id", "title", "year", "type", "poster_url"])
+    .where("id", "=", mediaId)
+    .executeTakeFirst();
   if (!media) return null;
   return {
     mediaId: media.id,
     title: media.title,
     year: media.year,
     type: media.type as "movie" | "show",
-    posterUrl: media.posterUrl,
+    posterUrl: media.poster_url,
     label: showLabel(media.title, media.year),
   };
 }
@@ -42,10 +43,11 @@ export async function loadMediaContext(
 export async function loadEpisodeContext(
   episodeId: number,
 ): Promise<EpisodeContext | null> {
-  const episode = await prisma.libraryEpisode.findUnique({
-    where: { id: episodeId },
-    select: { season: true, episode: true, title: true },
-  });
+  const episode = await db
+    .selectFrom("library_episodes")
+    .select(["season", "episode", "title"])
+    .where("id", "=", episodeId)
+    .executeTakeFirst();
   if (!episode) return null;
   return {
     season: episode.season,

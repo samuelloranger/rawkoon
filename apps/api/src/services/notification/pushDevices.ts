@@ -110,7 +110,8 @@ export async function registerApnsDevice(
   userId: string,
   device: ApnsRegistration,
 ): Promise<void> {
-  const data = toColumns({ userId, ...device, updatedAt: new Date() });
+  const data = toColumns({ userId, ...device });
+  const updatedAt = new Date();
   // An APNs token identifies an app installation, not an account, so it
   // must belong to exactly one user. Without the delete, signing out and
   // signing in as someone else leaves the previous user's row in place
@@ -124,9 +125,11 @@ export async function registerApnsDevice(
       .execute();
     await trx
       .insertInto("apns_devices")
-      .values(data)
+      .values({ ...data, updated_at: updatedAt })
       .onConflict((oc) =>
-        oc.columns(["user_id", "device_token"]).doUpdateSet(data),
+        oc
+          .columns(["user_id", "device_token"])
+          .doUpdateSet({ ...data, updated_at: updatedAt }),
       )
       .execute();
   });
