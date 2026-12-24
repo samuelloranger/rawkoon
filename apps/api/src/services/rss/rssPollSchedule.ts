@@ -5,7 +5,7 @@ import {
   rssPollCron,
   type RssPollIntervalMinutes,
 } from "@rawkoon/shared/utils";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type { SCHEDULED_JOB_NAMES } from "@rawkoon/api/services/queueService";
 import { scheduledTasksQueue } from "@rawkoon/api/services/queueService";
 
@@ -16,11 +16,12 @@ export const RSS_POLL_JOB_NAME =
 type SchedulerQueue = Pick<Queue, "upsertJobScheduler">;
 
 async function readStoredInterval(): Promise<number | undefined> {
-  const row = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { rssPollIntervalMinutes: true },
-  });
-  return row?.rssPollIntervalMinutes;
+  const row = await db
+    .selectFrom("media_settings")
+    .select("rss_poll_interval_minutes")
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  return row?.rss_poll_interval_minutes;
 }
 
 /** The stored interval, or the default when the row is missing or holds an interval no longer offered. */
