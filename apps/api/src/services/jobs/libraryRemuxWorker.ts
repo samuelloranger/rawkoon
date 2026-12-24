@@ -1,6 +1,8 @@
 import type { Job } from "bullmq";
 import { stat } from "node:fs/promises";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import type { Json } from "@rawkoon/api/db/types";
 import {
   fingerprintDbFields,
   fingerprintFromStats,
@@ -44,10 +46,11 @@ export async function processLibraryRemuxFileJob(
     throw new Error("mkvmerge not found — add mkvtoolnix to the Docker image");
   }
 
-  const file = await prisma.mediaFile.findUnique({
-    where: { id: file_id },
-    select: { id: true, filePath: true },
-  });
+  const file = await db
+    .selectFrom("media_files")
+    .select(["id", "file_path as filePath"])
+    .where("id", "=", file_id)
+    .executeTakeFirst();
   if (!file) return { status: "error", message: "File not found in database" };
   if (!file.filePath.toLowerCase().endsWith(".mkv")) {
     return { status: "skipped", message: "Not an MKV file" };
@@ -152,16 +155,20 @@ export async function processLibraryRemuxFileJob(
     } catch {
       /* keep prior fingerprint */
     }
-    await prisma.mediaFile.update({
-      where: { id: file.id },
-      data: {
-        ...fpFields,
-        audioTracks: mi.audioTracks as object[],
-        subtitleTracks: mi.subtitleTracks as object[],
-        languageTags: tags,
-        scannedAt: new Date(),
-      },
-    });
+    await db
+      .updateTable("media_files")
+      .set(
+        toColumns({
+          ...fpFields,
+          audioTracks: jsonb(mi.audioTracks as Json),
+          subtitleTracks: jsonb(mi.subtitleTracks as Json),
+          languageTags: tags,
+          scannedAt: new Date(),
+        }),
+      )
+      .where("id", "=", file.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   }
 
   return { status: "remuxed" };
