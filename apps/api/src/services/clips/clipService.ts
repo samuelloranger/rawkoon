@@ -432,6 +432,7 @@ export async function getClipProgress(): Promise<ClipProgress> {
       .executeTakeFirstOrThrow(),
     clipWithTitle()
       .where("preview_clips.status", "=", "running")
+      .orderBy("preview_clips.id", "asc")
       .limit(1)
       .executeTakeFirst(),
     clipWithTitle()

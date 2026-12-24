@@ -121,7 +121,8 @@ export async function assertClipsRootSafe(): Promise<void> {
     const hit = await db
       .selectFrom("media_files")
       .select("id")
-      .where(sql<boolean>`starts_with(file_path, ${`${prefix}/`})`)
+      // Like Prisma's startsWith: an underscore or percent in the path still acts as a wildcard.
+      .where("file_path", "like", `${prefix}/%`)
       .limit(1)
       .executeTakeFirst();
     if (hit)
