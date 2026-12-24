@@ -111,7 +111,8 @@ export async function listInvitations() {
         .where("id", "in", inviterIds)
         .execute()
     : [];
-  const byId = new Map(inviters.map((user) => [user.id, user]));
+  // The inviter's id keys the lookup only; Prisma's select never returned it.
+  const byId = new Map(inviters.map(({ id, ...user }) => [id, user]));
   return rows.map((row) => ({
     ...camelRow(row),
     inviter: (row.invited_by && byId.get(row.invited_by)) || null,
