@@ -23,7 +23,8 @@ export async function findRecentActivityLogs(take: number) {
         .where("id", "in", userIds)
         .execute()
     : [];
-  const byId = new Map(users.map((user) => [user.id, user]));
+  // The user's id keys the lookup only; Prisma's select never returned it.
+  const byId = new Map(users.map(({ id, ...user }) => [id, user]));
 
   return logs.map((log) => ({
     ...camelRow(log),

@@ -1,5 +1,17 @@
-import type { Prisma } from "@prisma/client";
 import { addJob, QUEUE_NAMES } from "@rawkoon/api/services/queueService";
+
+type ActivityLogPayloadObject = {
+  readonly [key: string]: ActivityLogPayload | null | undefined;
+};
+type ActivityLogPayloadArray = readonly (ActivityLogPayload | null)[];
+type ActivityLogPayload =
+  | string
+  | number
+  | boolean
+  | null
+  | ActivityLogPayloadObject
+  | ActivityLogPayloadArray
+  | { toJSON(): unknown };
 
 export type ActivityLogType =
   | "integration_updated"
@@ -23,7 +35,7 @@ export type ActivityLogType =
 export async function logActivity(input: {
   type: ActivityLogType;
   userId?: string | null;
-  payload?: Prisma.InputJsonValue;
+  payload?: ActivityLogPayload;
   createdAt?: Date;
 }): Promise<void> {
   try {

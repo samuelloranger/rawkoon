@@ -2,12 +2,11 @@ import type { Job } from "bullmq";
 import { db } from "@rawkoon/api/db/kysely";
 import { jsonb } from "@rawkoon/api/db/rows";
 import type { Json } from "@rawkoon/api/db/types";
-import type { Prisma } from "@prisma/client";
 
 export interface ActivityLogJobData {
   type: string;
   userId?: string | null;
-  payload?: Prisma.InputJsonValue;
+  payload?: Json;
   createdAt?: string; // ISO string for serialization
 }
 
@@ -21,7 +20,7 @@ export async function processActivityLogJob(job: Job<ActivityLogJobData>) {
         type,
         user_id: userId ?? null,
         // A missing payload is SQL NULL, not the JSON null that jsonb() would write.
-        payload: payload == null ? null : jsonb(payload as Json),
+        payload: payload == null ? null : jsonb(payload),
         created_at: createdAt ? new Date(createdAt) : new Date(),
       })
       .execute();
