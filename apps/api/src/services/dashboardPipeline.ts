@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
@@ -42,29 +42,43 @@ export const defaultPipelineSources: PipelineSources = {
   loadMediaRows: loadActiveGrabRows,
   loadBookRows: loadActiveBookGrabRows,
   countDelayedTargets: async () =>
-    (await prisma.pendingRelease.groupBy({ by: ["targetKey"] })).length,
+    (
+      await db
+        .selectFrom("pending_releases")
+        .select("target_key")
+        .groupBy("target_key")
+        .execute()
+    ).length,
   countOpenAlerts: countOpenLibraryAttention,
   openAlertMediaIds: async () => {
     const { items } = await listOpenLibraryAttentionForApi();
     return items.map((i) => i.media_id);
   },
   // Same rule as the iOS Needs-attention card: a wanted title whose last search ended in no match or an error.
-  countWantedMisses: (excludeMediaIds) =>
-    prisma.libraryMedia.count({
-      where: {
-        status: "wanted",
-        lastSearchOutcome: { in: ["no_match", "error"] },
-        id: { notIn: excludeMediaIds },
-      },
-    }),
+  countWantedMisses: async (excludeMediaIds) => {
+    const { n } = await db
+      .selectFrom("library_media")
+      .select((eb) => eb.fn.countAll().as("n"))
+      .where("status", "=", "wanted")
+      .where("last_search_outcome", "in", ["no_match", "error"])
+      .where("id", "not in", excludeMediaIds)
+      .executeTakeFirstOrThrow();
+    return Number(n);
+  },
   lastRssRun: getLastRssRun,
   nextRssRunAt: getNextRssRunAt,
   // Plain counts: buildSummary also purges history, which a polled GET must not do.
   countReencode: async () => {
-    const [running, queued] = await Promise.all([
-      prisma.transcodeJob.count({ where: { status: "running" } }),
-      prisma.transcodeJob.count({ where: { status: "queued" } }),
-    ]);
+    const [running, queued] = await Promise.all(
+      ["running", "queued"].map(async (status) => {
+        const { n } = await db
+          .selectFrom("transcode_jobs")
+          .select((eb) => eb.fn.countAll().as("n"))
+          .where("status", "=", status)
+          .executeTakeFirstOrThrow();
+        return Number(n);
+      }),
+    );
     return { running, queued };
   },
 };
