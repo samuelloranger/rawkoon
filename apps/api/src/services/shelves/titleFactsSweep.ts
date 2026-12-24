@@ -1,4 +1,7 @@
-import { prisma } from "@rawkoon/api/db";
+import type { SelectQueryBuilder } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
+import { touch } from "@rawkoon/api/db/touch";
 import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
 import { shelfTypeOf } from "./shelfMapping";
@@ -50,6 +53,16 @@ const EMPTY_FACTS: TitleFacts = {
 };
 
 type Target = { id: number; tmdbId: number; type: string };
+
+/** The ids, TMDB ids and kinds of the titles a query selects. */
+const targetsWhere = async (
+  query: SelectQueryBuilder<DB, "library_media", object>,
+): Promise<Target[]> =>
+  (await query.select(["id", "tmdb_id", "type"]).execute()).map((row) => ({
+    id: row.id,
+    tmdbId: row.tmdb_id,
+    type: row.type,
+  }));
 
 /**
  * Fetch facts for `targets` in small concurrent batches. `store` writes one
@@ -125,34 +138,48 @@ export async function runTitleFactsSweep(
 
   // shortcut: a title that fails every night (not 404/429) stays at the head of this
   // queue; if hundreds ever do, add an attempted-at column to rotate past them
-  const fresh = await prisma.libraryMedia.findMany({
-    where: { factsFetchedAt: null },
-    orderBy: { id: "asc" },
-    take: maxTitles,
-    select: { id: true, tmdbId: true, type: true },
-  });
+  const fresh = await targetsWhere(
+    db
+      .selectFrom("library_media")
+      .where("facts_fetched_at", "is", null)
+      .orderBy("id", "asc")
+      .limit(maxTitles),
+  );
   await processTargets(
     fresh,
     country,
     apiKey,
     opts,
     async (target, facts) => {
-      await prisma.libraryMedia.update({
-        where: { id: target.id },
-        data: { ...(facts ?? EMPTY_FACTS), factsFetchedAt: new Date() },
-      });
+      const f = facts ?? EMPTY_FACTS;
+      await touch(db, "library_media")
+        .set({
+          genre_ids: f.genreIds,
+          keyword_ids: f.keywordIds,
+          company_ids: f.companyIds,
+          network_ids: f.networkIds,
+          tmdb_collection_id: f.tmdbCollectionId,
+          certification: f.certification,
+          vote_count: f.voteCount,
+          vote_average: f.voteAverage,
+          facts_fetched_at: new Date(),
+        })
+        .where("id", "=", target.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     },
     result,
     "filled",
   );
 
   if (!result.rateLimited) {
-    const stale = await prisma.libraryMedia.findMany({
-      where: { factsFetchedAt: { lt: new Date(Date.now() - STALE_AFTER_MS) } },
-      orderBy: { factsFetchedAt: "asc" },
-      take: maxTitles,
-      select: { id: true, tmdbId: true, type: true },
-    });
+    const stale = await targetsWhere(
+      db
+        .selectFrom("library_media")
+        .where("facts_fetched_at", "<", new Date(Date.now() - STALE_AFTER_MS))
+        .orderBy("facts_fetched_at", "asc")
+        .limit(maxTitles),
+    );
     await processTargets(
       stale,
       country,
@@ -161,16 +188,19 @@ export async function runTitleFactsSweep(
       async (target, facts) => {
         // Genres and keywords rarely change; votes do. Only they are refreshed.
         // A title TMDB dropped keeps the numbers it had
-        await prisma.libraryMedia.update({
-          where: { id: target.id },
-          data: facts
-            ? {
-                voteCount: facts.voteCount,
-                voteAverage: facts.voteAverage,
-                factsFetchedAt: new Date(),
-              }
-            : { factsFetchedAt: new Date() },
-        });
+        await touch(db, "library_media")
+          .set(
+            facts
+              ? {
+                  vote_count: facts.voteCount,
+                  vote_average: facts.voteAverage,
+                  facts_fetched_at: new Date(),
+                }
+              : { facts_fetched_at: new Date() },
+          )
+          .where("id", "=", target.id)
+          .returning("id")
+          .executeTakeFirstOrThrow();
       },
       result,
       "refreshed",
