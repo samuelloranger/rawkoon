@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@rawkoon/api/db";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
@@ -151,7 +152,7 @@ export async function grabTarget(
       });
     } catch (e) {
       // The unique active-target index: a concurrent grab inserted after our conflict check.
-      if ((e as { code?: string }).code === "P2002") return a.raceRefusal;
+      if (isUniqueViolation(e)) return a.raceRefusal;
       throw e;
     }
     dhId = dhRow.id;

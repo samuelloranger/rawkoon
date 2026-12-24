@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { prisma } from "@rawkoon/api/db";
 import { Prisma } from "@prisma/client";
 import { buildAttentionCandidates } from "@rawkoon/api/services/libraryAttention/libraryAttentionCandidates";
@@ -105,10 +106,7 @@ export async function syncLibraryAttentionAlerts(): Promise<{
           console.warn("[libraryAttention] notification failed:", e);
         }
       } catch (e) {
-        const isUniqueViolation =
-          e instanceof Prisma.PrismaClientKnownRequestError &&
-          e.code === "P2002";
-        if (!isUniqueViolation) {
+        if (!isUniqueViolation(e)) {
           console.error(
             "[libraryAttention] create failed (non-unique-violation):",
             e,

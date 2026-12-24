@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { prisma } from "@rawkoon/api/db";
 import { hashPassword } from "@rawkoon/api/utils/password";
 import { createCredentialUser } from "@rawkoon/api/services/account/credentialUser";
@@ -64,7 +65,7 @@ export async function setJellyfinLink(
       prisma.baSession.deleteMany({ where: jellyfinSessionWhere(userId) }),
     ]);
   } catch (error) {
-    if ((error as { code?: string }).code === "P2002") {
+    if (isUniqueViolation(error)) {
       return { kind: "conflict" };
     }
     throw error;

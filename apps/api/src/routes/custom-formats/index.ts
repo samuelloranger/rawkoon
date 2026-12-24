@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { CustomFormat, Prisma } from "@prisma/client";
@@ -34,12 +35,6 @@ const upsertBody = z.object({
   name: z.string().min(1),
   conditions: z.array(z.record(z.string(), z.any())),
 });
-
-const isUniqueViolation = (e: unknown): boolean =>
-  !!e &&
-  typeof e === "object" &&
-  "code" in e &&
-  (e as { code: string }).code === "P2002";
 
 // Mounted at /api/custom-formats by the edge.
 export const customFormatsRoutes = new Hono<Env>()

@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { prisma } from "@rawkoon/api/db";
 import {
   generateOpaqueToken,
@@ -57,7 +58,7 @@ export async function createInvitation(
     });
     return { kind: "created", token, invitation };
   } catch (error) {
-    if ((error as { code?: string }).code === "P2002") {
+    if (isUniqueViolation(error)) {
       return { kind: "pending_exists" };
     }
     throw error;
