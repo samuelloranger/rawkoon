@@ -202,14 +202,18 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   const episodeIds = files.flatMap((f) =>
     f.episodeId == null ? [] : [f.episodeId],
   );
-  await touch(db, "library_attention_alerts")
-    .set({ status: "resolved_auto", resolved_at: new Date() })
-    .where("media_id", "=", opts.mediaId)
-    .where("scope_type", "=", "episode")
-    .where("episode_id", "in", episodeIds)
-    .where("status", "=", "open")
-    .where("kind", "in", KINDS)
-    .execute();
+  // An empty `in` list is a syntax error in SQL; Prisma matched nothing, so the
+  // whole UPDATE is skipped rather than run without the episode condition.
+  if (episodeIds.length > 0) {
+    await touch(db, "library_attention_alerts")
+      .set({ status: "resolved_auto", resolved_at: new Date() })
+      .where("media_id", "=", opts.mediaId)
+      .where("scope_type", "=", "episode")
+      .where("episode_id", "in", episodeIds)
+      .where("status", "=", "open")
+      .where("kind", "in", KINDS)
+      .execute();
+  }
 
   const flagged: { status: "mismatch" | "warn"; languages: string[] }[] = [];
   let judged = 0;

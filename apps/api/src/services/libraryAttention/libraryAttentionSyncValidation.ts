@@ -128,18 +128,30 @@ export async function buildValidationContext(
             grabbedAt: Date;
           }>,
         ),
-    db
-      .selectFrom("library_media")
-      .select((eb) => [
-        "id",
-        "status",
-        "type",
-        "monitored",
-        "search_attempts as searchAttempts",
-        mediaFileCount(eb).as("fileCount"),
-      ])
-      .where("id", "in", mediaIds)
-      .execute(),
+    // An empty `in` list is a syntax error in SQL, where Prisma matched nothing.
+    mediaIds.length > 0
+      ? db
+          .selectFrom("library_media")
+          .select((eb) => [
+            "id",
+            "status",
+            "type",
+            "monitored",
+            "search_attempts as searchAttempts",
+            mediaFileCount(eb).as("fileCount"),
+          ])
+          .where("id", "in", mediaIds)
+          .execute()
+      : Promise.resolve(
+          [] as Array<{
+            id: number;
+            status: string;
+            type: string;
+            monitored: boolean;
+            searchAttempts: number;
+            fileCount: number;
+          }>,
+        ),
     episodeIds.length > 0
       ? db
           .selectFrom("library_episodes")

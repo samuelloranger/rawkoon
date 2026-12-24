@@ -73,16 +73,20 @@ async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
     .orderBy("episode", "asc")
     .execute();
   // Lowest id first: the same file every run, where the old query's order was unspecified.
-  const files = await db
-    .selectFrom("media_files")
-    .select(["episode_id", "duration_secs as durationSecs"])
-    .where(
-      "episode_id",
-      "in",
-      episodes.map((episode) => episode.id),
-    )
-    .orderBy("id", "asc")
-    .execute();
+  // An empty `in` list is a syntax error in SQL, where Prisma answered no rows.
+  const files =
+    episodes.length === 0
+      ? []
+      : await db
+          .selectFrom("media_files")
+          .select(["episode_id", "duration_secs as durationSecs"])
+          .where(
+            "episode_id",
+            "in",
+            episodes.map((episode) => episode.id),
+          )
+          .orderBy("id", "asc")
+          .execute();
   const firstFile = new Map<number, { durationSecs: number | null }>();
   for (const file of files) {
     if (file.episode_id != null && !firstFile.has(file.episode_id)) {
