@@ -5,7 +5,7 @@
  * Run with: cd apps/api && bun test test/jackettSearch.test.ts
  */
 import { beforeAll, describe, expect, it } from "bun:test";
-import { prisma } from "../src/db";
+import { db } from "../src/db/client";
 import { normalizeJackettConfig } from "../src/utils/integrations/normalizers";
 import { JackettAdapter } from "../src/services/indexerManager/jackettAdapter";
 
@@ -22,10 +22,11 @@ describe("Jackett search — French accented title fix", () => {
 
   beforeAll(async () => {
     if (!hasDb) return;
-    const integration = await prisma.integration.findFirst({
-      where: { type: "jackett" },
-      select: { enabled: true, config: true },
-    });
+    const integration = await db.orm.public.Integration.where({
+      type: "jackett",
+    })
+      .select("enabled", "config")
+      .first();
     if (!integration?.enabled) return;
     const config = normalizeJackettConfig(integration.config);
     if (!config) return;

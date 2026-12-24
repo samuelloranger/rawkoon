@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll } from "bun:test";
 import { app } from "../src/index";
-import { prisma } from "../src/db";
+import { db } from "../src/db/client";
 import { hashPassword } from "../src/utils/password";
 
 const hasDb = !!process.env.DATABASE_URL;
@@ -13,20 +13,18 @@ describe("Users API", () => {
   beforeAll(async () => {
     if (!hasDb) return;
 
-    const existing = await prisma.user.findFirst({
-      where: { email: testEmail },
-    });
+    const existing = await db.orm.public.User.where({
+      email: testEmail,
+    }).first();
     if (!existing) {
       const pwdHash = await hashPassword(testPassword);
-      await prisma.user.create({
-        data: {
-          email: testEmail,
-          passwordHash: pwdHash,
-          firstName: "Users",
-          lastName: "Test",
-          isAdmin: false,
-          createdAt: new Date(),
-        },
+      await db.orm.public.User.create({
+        email: testEmail,
+        passwordHash: pwdHash,
+        firstName: "Users",
+        lastName: "Test",
+        isAdmin: false,
+        createdAt: new Date(),
       });
     }
 

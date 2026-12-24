@@ -1,15 +1,10 @@
-import { join } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { Result } from "./assert";
 import type { Context } from "./context";
 import { hashPassword } from "@rawkoon/api/utils/password";
 import { request } from "./httpClient";
 
 const PASSWORD = "Password123!";
-const REPAIR_MIGRATION = join(
-  import.meta.dir,
-  "../prisma/migrations/20261223030000_credential_account_id/migration.sql",
-);
 
 // The sweep only sees status codes, so an account that is created but can never sign in passes it.
 export async function checkSignInJourneys(ctx: Context): Promise<Result[]> {
@@ -95,27 +90,40 @@ async function invitedUserSignsIn(ctx: Context): Promise<string> {
   return "invited user is signed in and can sign in again";
 }
 
-// Prisma prepares raw queries, which allows one statement per call.
+// The two statements of prisma/migrations/20261223030000_credential_account_id, verbatim.
+// Prisma 8 runs one statement per call and cannot take a SQL string, so they are inlined.
 async function runRepairMigration(): Promise<void> {
-  const sql = await Bun.file(REPAIR_MIGRATION).text();
-  const statements = sql
-    .replace(/^--.*$/gm, "")
-    .split(";")
-    .filter((statement) => statement.trim());
-  for (const statement of statements) {
-    await prisma.$executeRawUnsafe(statement);
-  }
+  await db.execute(
+    db.raw.sql`DELETE FROM "ba_accounts" AS stale
+USING "ba_accounts" AS valid
+WHERE stale."provider_id" = 'credential'
+  AND stale."account_id" <> stale."user_id"
+  AND valid."provider_id" = 'credential'
+  AND valid."user_id" = stale."user_id"
+  AND valid."account_id" = valid."user_id"`
+      .affectedCount()
+      .build(),
+  );
+  await db.execute(
+    db.raw.sql`UPDATE "ba_accounts"
+SET "account_id" = "user_id"
+WHERE "provider_id" = 'credential' AND "account_id" <> "user_id"`
+      .affectedCount()
+      .build(),
+  );
 }
 
 async function repairedUserSignsIn(ctx: Context): Promise<string> {
   const email = "journey-repaired@e2e.test";
   const userId = await addUser(ctx, email);
-  await prisma.baAccount.updateMany({
-    where: { userId, providerId: "credential" },
-    data: { accountId: email },
-  });
-  await prisma.baAccount.create({
-    data: { userId, providerId: "sso", accountId: "sso-subject" },
+  await db.orm.public.BaAccount.where({
+    userId,
+    providerId: "credential",
+  }).updateAndCount({ accountId: email });
+  await db.orm.public.BaAccount.create({
+    userId,
+    providerId: "sso",
+    accountId: "sso-subject",
   });
   const before = await signInStatus(email);
   expectThat(before === 401, `unrepaired sign-in returned ${before}`);
@@ -124,9 +132,10 @@ async function repairedUserSignsIn(ctx: Context): Promise<string> {
 
   const after = await signInStatus(email);
   expectThat(after === 200, `repaired sign-in returned ${after}`);
-  const sso = await prisma.baAccount.findFirst({
-    where: { userId, providerId: "sso" },
-  });
+  const sso = await db.orm.public.BaAccount.where({
+    userId,
+    providerId: "sso",
+  }).first();
   expectThat(sso?.accountId === "sso-subject", "migration changed an SSO row");
   return "account keyed by email signs in after the migration";
 }
@@ -135,18 +144,20 @@ async function staleRowIsDropped(ctx: Context): Promise<string> {
   const email = "journey-reset@e2e.test";
   const oldPassword = "OldPassword123!";
   const userId = await addUser(ctx, email);
-  await prisma.baAccount.create({
-    data: {
-      userId,
-      providerId: "credential",
-      accountId: email,
-      password: await hashPassword(oldPassword),
-    },
+  await db.orm.public.BaAccount.create({
+    userId,
+    providerId: "credential",
+    accountId: email,
+    password: await hashPassword(oldPassword),
   });
 
   await runRepairMigration();
 
-  const rows = await prisma.baAccount.count({ where: { userId } });
+  const rows = (
+    await db.orm.public.BaAccount.where({ userId }).aggregate((a) => ({
+      n: a.count(),
+    }))
+  ).n;
   expectThat(rows === 1, `${rows} credential rows left`);
   const current = await signInStatus(email);
   expectThat(current === 200, `current password returned ${current}`);
