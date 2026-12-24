@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import type { AiFeature, AiTrigger } from "@rawkoon/shared/types";
 import type { AiProviderConfig } from "@rawkoon/api/utils/integrations/types";
@@ -53,15 +54,14 @@ export async function blocklistedTitles(
 ): Promise<Set<string>> {
   if (titles.length === 0) return new Set();
   try {
-    const rows = await prisma.grabBlocklist.findMany({
-      where: {
-        OR: titles.map((title) => ({
-          releaseTitle: { equals: title, mode: "insensitive" as const },
-        })),
-      },
-      select: { releaseTitle: true },
-    });
-    return new Set(rows.map((r) => r.releaseTitle.toLowerCase()));
+    const rows = await db
+      .selectFrom("grab_blocklist")
+      .select("release_title")
+      .where(sql`lower(release_title)`, "in", [
+        ...new Set(titles.map((t) => t.toLowerCase())),
+      ])
+      .execute();
+    return new Set(rows.map((r) => r.release_title.toLowerCase()));
   } catch (e) {
     console.warn("[pickReleaseForGrab] blocklist lookup failed:", e);
     return new Set();

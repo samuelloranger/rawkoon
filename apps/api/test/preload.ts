@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, mock } from "bun:test";
+import { fakeKysely } from "./mocks/kysely";
 
 /**
  * bunfig cannot set --isolate (oven-sh/bun#38728). mock.module + ESM caching
@@ -138,6 +139,9 @@ mock.module("../src/db", () => ({
     },
   ),
 }));
+
+// No database: every query answers with no rows. Suites mock this with their own fakeKysely().
+mock.module("../src/db/kysely", () => ({ db: fakeKysely().db }));
 
 // A partial prisma mock crashes the code under test, whose try/catch logs and
 // swallows the TypeError, so the test passes without running its path.

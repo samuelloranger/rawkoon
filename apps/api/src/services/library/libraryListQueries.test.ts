@@ -1,117 +1,105 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../../test/mocks/kysely";
 
-const findMany = mock(async (_args: unknown) => [] as unknown[]);
-const groupBy = mock(async (_args: unknown) => []);
-const queryRaw = mock(async (_q: unknown) => [] as unknown[]);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findMany, groupBy }, $queryRaw: queryRaw },
-}));
+const { db, queries } = fakeKysely();
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { queryLibraryList } = await import("./libraryListQueries");
 
-const base = { titleLanguage: "en" as const };
+type Params = Parameters<typeof queryLibraryList>[0];
 
-type Call = { where: Record<string, unknown>; orderBy?: unknown };
-const lastFind = () => findMany.mock.calls.at(-1)?.[0] as Call;
+/** The list and count queries one request sends. */
+async function sent(params: Partial<Params> = {}) {
+  await queryLibraryList({ titleLanguage: "en", ...params });
+  const count = queries.find((q) => q.sql.includes("group by"));
+  const list = queries.find((q) => q !== count);
+  if (!list || !count) throw new Error("expected a list and a count query");
+  return { list, count };
+}
+const orderBy = (sql: string) => sql.slice(sql.lastIndexOf('order by "m"'));
 
-describe("queryLibraryList status and airing filters", () => {
-  beforeEach(() => {
-    findMany.mockClear();
-    groupBy.mockClear();
-    queryRaw.mockClear();
-  });
+beforeEach(() => {
+  queries.length = 0;
+});
 
+describe("queryLibraryList filters", () => {
   it("filters the stored acquisition status as is", async () => {
-    await queryLibraryList({ ...base, status: "downloaded" });
-    expect(lastFind().where).toEqual({ status: "downloaded" });
+    const { list, count } = await sent({ status: "downloaded" });
+    for (const q of [list, count]) {
+      expect(q.sql).toContain('"m"."status" = $');
+      expect(q.parameters).toContain("downloaded");
+    }
   });
 
-  it("leaves an absent status out of the query", async () => {
-    await queryLibraryList({ ...base });
-    expect(lastFind().where).toEqual({});
+  it("leaves absent filters out of the query", async () => {
+    const { count } = await sent();
+    expect(count.sql).not.toContain(" where ");
   });
 
-  it("turns the airing param into a show and TMDB status condition for the list and counts", async () => {
-    await queryLibraryList({ ...base, airing: "returning", type: "movie" });
-    const expected = [
-      { type: "show", tmdbStatus: { in: ["Returning Series"] } },
-    ];
-    // The type filter must not overwrite the show condition from airing.
-    expect(lastFind().where.AND).toEqual(expected);
-    expect(lastFind().where.type).toBe("movie");
-    const countWhere = (groupBy.mock.calls[0]?.[0] as { where: unknown }).where;
-    expect(countWhere).toEqual({ AND: expected });
+  it("keeps airing's show condition next to a conflicting type", async () => {
+    const { list, count } = await sent({ airing: "returning", type: "movie" });
+    expect(list.sql.match(/"m"\."type" = \$/g)).toHaveLength(2);
+    expect(list.parameters).toContain("Returning Series");
+    // Counts cover both types, so they drop the requested one.
+    expect(count.sql.match(/"m"\."type" = \$/g)).toHaveLength(1);
+    expect(count.parameters).toContain("show");
   });
 
-  it("combines status and airing", async () => {
-    await queryLibraryList({
-      ...base,
-      status: "downloaded",
-      airing: "ended",
-    });
-    expect(lastFind().where).toEqual({
-      status: "downloaded",
-      AND: [{ type: "show", tmdbStatus: { in: ["Ended", "Canceled"] } }],
-    });
+  it("searches both titles in another language, for the list and its count", async () => {
+    const { list, count } = await sent({ titleLanguage: "fr", q: "parrain" });
+    for (const q of [list, count]) {
+      expect(q.sql).toContain('("t"."title" ilike $');
+      expect(q.sql).toContain('or "m"."title" ilike $');
+    }
   });
 
-  it("applies both filters on the localized SQL path", async () => {
-    await queryLibraryList({
-      titleLanguage: "fr",
-      status: "downloaded",
-      airing: "planned",
-      page: 1,
-    });
-    const sql = queryRaw.mock.calls[0]?.[0] as {
-      strings: string[];
-      values: unknown[];
-    };
-    const text = sql.strings.join("?");
-    expect(text).toContain('m."status" = ?');
-    expect(text).toContain('m."tmdb_status" IN');
-    expect(sql.values).toContain("downloaded");
-    expect(sql.values).toContain("Planned");
+  it("searches only the stored title in English", async () => {
+    const { list } = await sent({ q: "father" });
+    expect(list.sql).not.toContain('"t"."title" ilike');
+  });
+
+  it("binds a hostile search as a value", async () => {
+    const q = `'; drop table users; --`;
+    const { list } = await sent({ q });
+    expect(list.sql).not.toContain("drop table");
+    expect(list.parameters).toContain(`%${q}%`);
   });
 });
 
-describe("queryLibraryList sorted by status", () => {
-  beforeEach(() => {
-    findMany.mockClear();
-    queryRaw.mockClear();
+describe("queryLibraryList paging and order", () => {
+  it("asks for one row more than the page", async () => {
+    const { list } = await sent({ page: 2, limit: 3 });
+    expect(list.parameters.slice(-2)).toEqual([4, 3]);
   });
 
-  it("sorts on the stored column in Prisma and pages with skip/take", async () => {
-    await queryLibraryList({
-      ...base,
-      page: 2,
-      limit: 3,
-      sort_by: "status",
-      sort_dir: "desc",
-    });
-    const args = findMany.mock.calls.at(-1)?.[0] as {
-      orderBy: unknown;
-      skip: number;
-      take: number;
-    };
-    expect(args.orderBy).toEqual([{ status: "desc" }, { id: "desc" }]);
-    expect(args.skip).toBe(3);
-    expect(args.take).toBe(4);
-    expect(queryRaw).not.toHaveBeenCalled();
+  it.each([
+    ["added_at", "desc", '"m"."added_at" desc'],
+    ["status", "asc", '"m"."status" asc'],
+    ["title", "asc", '"m"."list_title" asc'],
+    ["year", "desc", '"m"."list_year" desc nulls last'],
+    [
+      "digital_release_date",
+      "asc",
+      '"m"."digital_release_date" asc nulls last',
+    ],
+    ["file_size", "desc", '"m"."total_size_bytes" desc nulls last'],
+    ["last_grabbed_at", "asc", '"m"."last_grabbed_at" asc nulls first'],
+    ["last_grabbed_at", "desc", '"m"."last_grabbed_at" desc nulls last'],
+  ])("sorts by %s %s with an id tie-break", async (sort_by, sort_dir, sql) => {
+    const { list } = await sent({ page: 1, sort_by, sort_dir });
+    expect(orderBy(list.sql)).toStartWith(
+      `order by ${sql}, "m"."id" ${sort_dir} limit`,
+    );
   });
 
-  it("sorts the localized path on the stored column too", async () => {
-    queryRaw.mockImplementation(async () => []);
-    await queryLibraryList({
+  it("sorts by the translated title unless one was set by hand", async () => {
+    const { list } = await sent({
       titleLanguage: "fr",
       page: 1,
-      sort_by: "status",
-      sort_dir: "asc",
+      sort_by: "title",
+      sort_dir: "desc",
     });
-    const text = (
-      queryRaw.mock.calls.at(-1)?.[0] as { strings: string[] }
-    ).strings.join("?");
-    expect(text).toContain('m."status" ASC');
-    expect(text).not.toContain("CASE");
+    expect(list.sql).toContain("coalesce(t.sort_title, m.list_title)");
+    expect(list.sql).toContain("m.overrides->>'title' is not null");
   });
 });

@@ -13,17 +13,18 @@ import type { SearchOutcome } from "@rawkoon/shared/types";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 
 export function computeTotalSizeBytes(
-  files: { sizeBytes: bigint }[],
+  files: { sizeBytes?: bigint }[],
   episodes: { files: { sizeBytes: bigint }[] }[],
 ): string | null {
   let total = 0n;
-  for (const f of files) total += f.sizeBytes;
+  for (const f of files) total += f.sizeBytes ?? 0n;
   for (const ep of episodes) for (const f of ep.files) total += f.sizeBytes;
   return total === 0n ? null : total.toString();
 }
 
 type MappableFile = {
-  sizeBytes: bigint;
+  /** Only needed when the item carries no totalSizeBytes. */
+  sizeBytes?: bigint;
   resolution: number | null;
   videoCodec: string | null;
   hdrFormat: string | null;

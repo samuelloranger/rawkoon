@@ -1,44 +1,41 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../../test/mocks/kysely";
 
 type Row = {
-  targetKey: string;
-  releaseGuid: string;
+  target_key: string;
+  release_guid: string;
   score: number;
-  grabAfter: Date;
-  createdAt: Date;
+  grab_after: Date;
+  created_at: Date;
   [k: string]: unknown;
 };
 let rows: Row[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    pendingRelease: {
-      findMany: mock(async ({ where }: { where: { targetKey: string } }) =>
-        rows.filter((r) => r.targetKey === where.targetKey),
-      ),
-      upsert: mock(
-        async (a: {
-          where: {
-            targetKey_releaseGuid: { targetKey: string; releaseGuid: string };
-          };
-          create: Row;
-          update: Partial<Row>;
-        }) => {
-          const k = a.where.targetKey_releaseGuid;
-          const hit = rows.find(
-            (r) =>
-              r.targetKey === k.targetKey && r.releaseGuid === k.releaseGuid,
-          );
-          if (hit) Object.assign(hit, a.update);
-          else rows.push({ ...a.create, createdAt: new Date() });
-        },
-      ),
-      deleteMany: mock(async ({ where }: { where: { targetKey: string } }) => {
-        rows = rows.filter((r) => r.targetKey !== where.targetKey);
-      }),
-    },
-  },
-}));
+// Just enough of the pending_releases table to keep rows between calls.
+const { db } = fakeKysely(({ sql, parameters }) => {
+  if (sql.startsWith("insert")) {
+    const columns = [
+      ...(/\((.*?)\) values/.exec(sql)?.[1] ?? "").matchAll(/"(\w+)"/g),
+    ];
+    const row = Object.fromEntries(
+      columns.map(([, name], i) => [name, parameters[i]]),
+    ) as Row;
+    const held = rows.find(
+      (r) =>
+        r.target_key === row.target_key && r.release_guid === row.release_guid,
+    );
+    if (held) Object.assign(held, row);
+    else rows.push({ ...row, created_at: new Date() });
+    return [];
+  }
+  const [key] = parameters;
+  if (sql.startsWith("delete")) {
+    rows = rows.filter((r) => r.target_key !== key);
+    return [];
+  }
+  return rows.filter((r) => r.target_key === key);
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { evaluateDelay, meetsCutoff, targetKey, delaySettingsOf, clearPending } =
   await import("./grabDelay");
@@ -121,7 +118,7 @@ describe("evaluateDelay", () => {
     });
     expect(d.delay).toBe(true);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.grabAfter.getTime()).toBe(NOW.getTime() + 50 * 60_000);
+    expect(rows[0]!.grab_after.getTime()).toBe(NOW.getTime() + 50 * 60_000);
   });
 
   it("lets a release grab once its window has elapsed", async () => {
@@ -173,7 +170,7 @@ describe("evaluateDelay", () => {
 
     // Next poll, 61 minutes later: the first-seen time has elapsed, so the held
     // row is due for processPendingReleases rather than given a fresh window.
-    rows[0]!.createdAt = NOW;
+    rows[0]!.created_at = NOW;
     const later = new Date(NOW.getTime() + 61 * 60_000);
     await evaluateDelay({
       target,
@@ -183,7 +180,7 @@ describe("evaluateDelay", () => {
       now: later,
     });
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.grabAfter.getTime()).toBe(NOW.getTime() + 60 * 60_000);
+    expect(rows[0]!.grab_after.getTime()).toBe(NOW.getTime() + 60 * 60_000);
   });
 
   it("collects a better candidate arriving inside the window", async () => {
@@ -205,7 +202,7 @@ describe("evaluateDelay", () => {
       now: NOW,
     });
     expect(d.delay).toBe(true);
-    expect(rows.map((r) => r.releaseGuid).sort()).toEqual(["high", "low"]);
+    expect(rows.map((r) => r.release_guid).sort()).toEqual(["high", "low"]);
     // Window is anchored on the earliest publish, not the newcomer.
     if (d.delay) {
       expect(d.grabAfter.getTime()).toBe(NOW.getTime() + 40 * 60_000);
@@ -252,7 +249,7 @@ describe("held rows own the target", () => {
       now: later,
     });
     expect(d.delay).toBe(true);
-    expect(rows.map((r) => r.releaseGuid).sort()).toEqual(["x1080", "y720"]);
+    expect(rows.map((r) => r.release_guid).sort()).toEqual(["x1080", "y720"]);
   });
 
   it("still lets a cutoff-meeting release through while rows are held", async () => {
@@ -283,7 +280,7 @@ describe("held rows own the target", () => {
       now: NOW,
     });
     expect(d.delay).toBe(true);
-    expect(rows[0]!.grabAfter.getTime()).toBe(NOW.getTime() + 60 * 60_000);
+    expect(rows[0]!.grab_after.getTime()).toBe(NOW.getTime() + 60 * 60_000);
   });
 });
 
@@ -304,6 +301,6 @@ describe("clearPending", () => {
       now: NOW,
     });
     await clearPending(target);
-    expect(rows.map((r) => r.targetKey)).toEqual(["m:2"]);
+    expect(rows.map((r) => r.target_key)).toEqual(["m:2"]);
   });
 });

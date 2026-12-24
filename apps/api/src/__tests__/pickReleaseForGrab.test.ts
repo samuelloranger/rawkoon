@@ -1,4 +1,5 @@
 import { describe, it, expect, mock } from "bun:test";
+import { fakeKysely } from "../../test/mocks/kysely";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import {
   pickReleaseForGrab,
@@ -16,14 +17,10 @@ mock.module("@rawkoon/api/services/aiProvider/client", () => ({
 }));
 
 let blocklisted: string[] = [];
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    grabBlocklist: {
-      findMany: async () =>
-        blocklisted.map((releaseTitle) => ({ releaseTitle })),
-    },
-  },
-}));
+const { db } = fakeKysely(() =>
+  blocklisted.map((release_title) => ({ release_title })),
+);
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 function release(guid: string, title: string): NormalizedRelease {
   return {

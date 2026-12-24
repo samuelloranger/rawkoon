@@ -15,6 +15,7 @@
     "e2e:server": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/server.ts",
     "e2e:manifest": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/genManifest.ts",
     "e2e:endpoints": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/run.ts",
+    "db:types": "set -a && . ../../.env && set +a && kysely-codegen --dialect postgres --out-file src/db/types.ts --exclude-pattern _prisma_migrations --type-mapping '{\"int8\":\"bigint\"}'",
     "db:generate": "set -a && . ../../.env && set +a && bunx prisma generate",
     "db:migrate:dev": "set -a && . ../../.env && set +a && bunx prisma migrate dev && bunx prisma generate",
     "db:migrate": "set -a && . ../../.env && set +a && bunx prisma migrate deploy",
@@ -55,6 +56,8 @@
     "hono-rate-limiter": "^0.5.4",
     "ioredis": "^6.2.0",
     "ipaddr.js": "^2.5.0",
+    "kysely": "0.29.8",
+    "pg": "8.23.1",
     "prisma": "7.10.1",
     "sharp": "^0.35.6",
     "ua-parser-js": "^2.0.11",
@@ -62,7 +65,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "@types/web-push": "^3.6.4",
-    "bun-types": "^1.4.5"
+    "bun-types": "^1.4.5",
+    "kysely-codegen": "0.20.0"
   }
 }

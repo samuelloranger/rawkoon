@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../test/mocks/kysely";
 
 type Row = {
   id: number;
@@ -68,11 +69,15 @@ mock.module("@rawkoon/api/db", () => ({
       update: episodeUpdate,
       count: mock(async () => 0),
     },
-    grabBlocklist: { findMany: mock(async () => blocklisted) },
     libraryMedia: { findUnique: mock(async () => media) },
     qualityProfile: { findUnique: mock(async () => null) },
   },
 }));
+
+const { db } = fakeKysely(() =>
+  blocklisted.map((b) => ({ release_title: b.releaseTitle })),
+);
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const grabRelease = mock(
   async (_o: { downloadUrl: string; grabSource?: string }) =>

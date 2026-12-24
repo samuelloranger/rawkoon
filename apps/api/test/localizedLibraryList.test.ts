@@ -1,15 +1,12 @@
 /**
- * buildLocalizedIdQuery is raw SQL, so only a real Postgres proves the LEFT
- * JOIN, the COALESCE ordering and the two-column ILIKE. Skips without a
- * DATABASE_URL, matching the other integration-mode suites here.
+ * Only a real Postgres proves the join, the COALESCE ordering and the
+ * two-column search. Skips without a DATABASE_URL, matching the other
+ * integration-mode suites here.
  */
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import {
-  buildLocalizedCountQuery,
-  buildLocalizedIdQuery,
-} from "../src/routes/library/libraryLocalizedListQuery";
+import { createKysely } from "../src/db/createKysely";
 
 const hasDb = !!process.env.DATABASE_URL;
 
@@ -23,15 +20,27 @@ const prisma = hasDb
     })
   : (null as unknown as PrismaClient);
 
+const db = createKysely(process.env.DATABASE_URL);
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+const { queryLibraryList } = await import(
+  "../src/services/library/libraryListQueries"
+);
+
 const TMDB_BASE = 991_000_000;
 const ids: number[] = [];
 
-async function run(
-  input: Parameters<typeof buildLocalizedIdQuery>[0],
-): Promise<number[]> {
-  const rows = await prisma.$queryRaw<{ id: number }[]>(
-    buildLocalizedIdQuery(input),
-  );
+const list = (titleLanguage: "en" | "fr", q: string) =>
+  queryLibraryList({
+    titleLanguage,
+    q,
+    sort_by: "title",
+    sort_dir: "asc",
+    page: 1,
+    limit: 100,
+  });
+
+async function run(titleLanguage: "en" | "fr", q: string): Promise<number[]> {
+  const { rows } = await list(titleLanguage, q);
   return rows.map((r) => r.id).filter((id) => ids.includes(id));
 }
 
@@ -78,24 +87,13 @@ describe("localized library list query", () => {
       await prisma.libraryMedia.deleteMany({ where: { id: { in: ids } } });
     }
     await prisma.$disconnect();
+    await db.destroy();
   });
 
   it("orders by the French sort title, reversing the English order", async () => {
     if (!hasDb) return;
-    const fr = await run({
-      language: "fr",
-      sortBy: "title",
-      sortDir: "asc",
-      take: 100,
-      skip: 0,
-    });
-    const en = await run({
-      language: "en",
-      sortBy: "title",
-      sortDir: "asc",
-      take: 100,
-      skip: 0,
-    });
+    const fr = await run("fr", "Widget");
+    const en = await run("en", "Widget");
     expect(fr).toEqual([...en].reverse());
   });
 
@@ -106,13 +104,7 @@ describe("localized library list query", () => {
       data: { overrides: { title: "Aardvark" } },
     });
     try {
-      const found = await run({
-        language: "fr",
-        sortBy: "title",
-        sortDir: "asc",
-        take: 100,
-        skip: 0,
-      });
+      const found = await run("fr", "Widget");
       expect(found.slice(0, 2)).toEqual([ids[0], ids[1]]);
     } finally {
       await prisma.libraryMedia.update({
@@ -124,35 +116,19 @@ describe("localized library list query", () => {
 
   it("finds a media by its French substring", async () => {
     if (!hasDb) return;
-    const found = await run({
-      language: "fr",
-      q: "Zulu Machin",
-      sortBy: "title",
-      sortDir: "asc",
-      take: 100,
-      skip: 0,
-    });
+    const found = await run("fr", "Zulu Machin");
     expect(found).toEqual([ids[0] as number]);
   });
 
   it("counts matches using the same French title filter as the list", async () => {
     if (!hasDb) return;
-    const counts = await prisma.$queryRaw<{ type: string; _count: number }[]>(
-      buildLocalizedCountQuery({ language: "fr", q: "Zulu Machin" }),
-    );
-    expect(counts.find((row) => row.type === "movie")?._count).toBe(1);
+    const { movie_count } = await list("fr", "Zulu Machin");
+    expect(movie_count).toBe(1);
   });
 
   it("still finds it by its English substring from a French list", async () => {
     if (!hasDb) return;
-    const found = await run({
-      language: "fr",
-      q: "Alpha Widget",
-      sortBy: "title",
-      sortDir: "asc",
-      take: 100,
-      skip: 0,
-    });
+    const found = await run("fr", "Alpha Widget");
     expect(found).toEqual([ids[0] as number]);
   });
 
@@ -167,14 +143,7 @@ describe("localized library list query", () => {
       },
     });
     ids.push(orphan.id);
-    const found = await run({
-      language: "fr",
-      q: "Orphan Widget",
-      sortBy: "title",
-      sortDir: "asc",
-      take: 100,
-      skip: 0,
-    });
+    const found = await run("fr", "Orphan Widget");
     expect(found).toEqual([orphan.id]);
   });
 });
