@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { dbModule } from "./mocks/prisma";
 
 const grabRelease = mock(async () => ({
@@ -19,6 +20,18 @@ const state = {
   showEpisodes: [] as Array<{ id: number; season: number; episode: number }>,
 };
 
+const { db } = fakeDb({
+  MediaFile: { all: async () => [] },
+  // Show episodes are resolved through the Prisma 8 client.
+  LibraryEpisode: {
+    first: (q: FakeQuery) =>
+      state.showEpisodes.find((e) =>
+        q.matches({ ...e, mediaId: q.eq.mediaId }),
+      ) ?? null,
+    all: () => state.showEpisodes,
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
