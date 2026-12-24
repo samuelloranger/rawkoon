@@ -79,6 +79,43 @@ In tests, `fakeTables({ "select users": () => row })` answers by verb and table,
 
 `fakeKysely` does not check SQL, so a green unit test proves nothing about a query.
 
+### Recipe
+
+Imports: `db` from `db/kysely`, `touch` from `db/touch`, `camelRow`, `toColumns` and `jsonb` from `db/rows`, error checks from `db/errors`.
+Examples: `services/admin/adminUsers.ts`, `services/account/users.ts`, `services/qualityProfiles/profileRows.ts`,
+`services/library/libraryListQueries.ts`, `services/library/exportLibrary.ts`.
+
+| Prisma | Kysely |
+|---|---|
+| `findMany` / `findUnique` / `findFirst` | `.execute()` / `.executeTakeFirst()`, which gives `undefined`, not `null`: add `?? null` where callers see it. `findFirst` also needs `.limit(1)` |
+| `findUniqueOrThrow` | `.executeTakeFirstOrThrow()` |
+| whole row passed to a camelCase caller | `.selectAll()`, then `camelRow(row)` |
+| `include` / nested `select` | a second query with `where(fk, "in", ids)` grouped in code, or a join for a to-one relation. That is what Prisma did, and dates and big integers stay correct |
+| relation filter `some` / `none` | `eb.exists(...)` / `eb.not(eb.exists(...))` |
+| `create` | `.insertInto(t).values(...).returningAll().executeTakeFirstOrThrow()`; set `updated_at` |
+| `createMany` | the same with an array; return early when it is empty. `skipDuplicates`: `.onConflict((oc) => oc.doNothing())` |
+| `update` (throws on a missing row) | `touch(db, t)...returning("id").executeTakeFirstOrThrow()`; leave the throw out only where the old code swallowed it |
+| `updateMany` / `deleteMany` | `Number(result.numUpdatedRows)` / `numDeletedRows` from `.executeTakeFirstOrThrow()` |
+| `upsert` | `.onConflict((oc) => oc.columns([...]).doUpdateSet({ ... }))`. With `update: {}`, update the key to itself so the row is still returned |
+| `count` | `eb.fn.countAll()`, wrapped in `Number(...)` |
+| `{ increment: 1 }` | `.set((eb) => ({ n: eb("n", "+", 1) }))` |
+| `contains` / `mode: "insensitive"` | `like` / `ilike` with `%${value}%` |
+| `$transaction([...])` and `$transaction(fn)` | `db.transaction().execute(async (trx) => ...)`; give `trx` to every helper |
+| `$queryRaw` | `` sql<Row>`...`.execute(db) ``, keeping the SQL. `${value}` binds; a list is `sql.join(ids)`, and an empty one is a syntax error |
+
+What changes silently:
+
+1. `where: { x: undefined }` meant no filter. In Kysely it matches nothing. Use `$if` or a conditional `where`.
+2. JSON columns: wrap written values in `jsonb(...)`. A bare array is sent as a Postgres array. `null` writes SQL NULL.
+3. `count` and `sum` of integers come back as `bigint`; `sum` of big integers and `avg` as text. Convert them.
+4. Two `.where()` mean AND. For OR, use `eb.or([...])`.
+5. `not: value` leaves out NULL rows in both. `{ not: null }` is `is not null`; `!= null` matches nothing.
+6. `distinct` kept the first row in the requested order. `distinctOn` needs that column first in `orderBy`; otherwise do it in code.
+7. A claim or a guarded update keeps its whole condition in the one `UPDATE`.
+8. An error aborts the transaction: catch unique violations outside it.
+9. `in` with an empty list is safe: it matches nothing, as before.
+10. An `update` that changed nothing still set `updated_at`; `touch` does too.
+
 ## Phase 5: migrations
 
 - Move `prisma/migrations/*/migration.sql` to `migrations/`, unchanged. History is not rewritten.

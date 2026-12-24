@@ -85,7 +85,7 @@ export interface Authors {
   id: Generated<number>;
   image_url: string | null;
   last_checked_at: Timestamp | null;
-  monitor_edition_kinds: Generated<string[] | null>;
+  monitor_edition_kinds: Generated<string[]>;
   monitor_from: Timestamp | null;
   monitor_languages: Generated<string[]>;
   monitored: Generated<boolean>;
@@ -210,7 +210,7 @@ export interface BookEditions {
   kind: string;
   last_grabbed_at: Timestamp | null;
   monitored: Generated<boolean>;
-  narrators: Generated<string[] | null>;
+  narrators: Generated<string[]>;
   offline_ready: Generated<boolean>;
   search_attempts: Generated<number>;
   status: Generated<string>;
@@ -240,7 +240,7 @@ export interface BookFiles {
   format: string;
   id: Generated<number>;
   is_retail: Generated<boolean>;
-  language_tags: Generated<string[] | null>;
+  language_tags: Generated<string[]>;
   release_group: string | null;
   scanned_at: Generated<Timestamp>;
   sha256: string | null;
@@ -283,7 +283,7 @@ export interface BookQualityProfileCustomFormats {
 }
 
 export interface BookQualityProfiles {
-  allowed_formats: Generated<string[] | null>;
+  allowed_formats: Generated<string[]>;
   created_at: Generated<Timestamp>;
   cutoff_format: string | null;
   id: Generated<number>;
@@ -294,8 +294,8 @@ export interface BookQualityProfiles {
   name: string;
   prefer_retail: Generated<boolean>;
   prefer_tracker_over_quality: Generated<boolean>;
-  preferred_languages: Generated<string[] | null>;
-  prioritized_trackers: Generated<string[] | null>;
+  preferred_languages: Generated<string[]>;
+  prioritized_trackers: Generated<string[]>;
   updated_at: Timestamp;
 }
 
@@ -432,16 +432,16 @@ export interface LibraryAttentionAlerts {
 
 export interface LibraryBooks {
   added_at: Generated<Timestamp>;
-  authors: Generated<string[] | null>;
+  authors: Generated<string[]>;
   cover_url: string | null;
-  genres: Generated<string[] | null>;
+  genres: Generated<string[]>;
   google_volume_id: string;
   id: Generated<number>;
   isbn13: string | null;
   language: Generated<string>;
   list_title: Generated<string>;
   list_year: number | null;
-  narrators: Generated<string[] | null>;
+  narrators: Generated<string[]>;
   overrides: Json | null;
   overview: string | null;
   page_count: number | null;
@@ -492,7 +492,7 @@ export interface LibraryHealthLog {
   status: string;
   summary: Json;
   trigger: Generated<string>;
-  warnings: Generated<string[] | null>;
+  warnings: Generated<string[]>;
 }
 
 export interface LibraryMedia {
@@ -580,7 +580,7 @@ export interface MediaFiles {
   height: number | null;
   id: Generated<number>;
   is_proper: Generated<boolean>;
-  language_tags: Generated<string[] | null>;
+  language_tags: Generated<string[]>;
   media_id: number | null;
   release_group: string | null;
   resolution: number | null;
@@ -622,8 +622,8 @@ export interface MediaSettings {
   ask_before_adding: Generated<boolean>;
   audiobook_template: Generated<string>;
   audiobooks_library_path: string | null;
-  blocked_extensions: Generated<string[] | null>;
-  book_metadata_source_order: Generated<string[] | null>;
+  blocked_extensions: Generated<string[]>;
+  book_metadata_source_order: Generated<string[]>;
   book_template: Generated<string>;
   books_library_path: string | null;
   default_book_quality_profile_id: number | null;
@@ -774,11 +774,11 @@ export interface QualityProfiles {
   name: string;
   prefer_hdr: Generated<boolean>;
   prefer_tracker_over_quality: Generated<boolean>;
-  preferred_codecs: string[] | null;
-  preferred_languages: Generated<string[] | null>;
+  preferred_codecs: Generated<string[]>;
+  preferred_languages: Generated<string[]>;
   preferred_search_language: string | null;
-  preferred_sources: string[] | null;
-  prioritized_trackers: Generated<string[] | null>;
+  preferred_sources: Generated<string[]>;
+  prioritized_trackers: Generated<string[]>;
   require_hdr: Generated<boolean>;
   updated_at: Timestamp;
 }

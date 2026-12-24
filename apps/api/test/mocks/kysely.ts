@@ -5,6 +5,7 @@ import {
   PostgresIntrospector,
   PostgresQueryCompiler,
 } from "kysely";
+import { plugins } from "@rawkoon/api/db/createKysely";
 import type { DB } from "@rawkoon/api/db/types";
 
 type Query = { sql: string; parameters: readonly unknown[] };
@@ -18,6 +19,7 @@ export function fakeKysely(
 ) {
   const queries: Query[] = [];
   const db = new Kysely<DB>({
+    plugins,
     dialect: {
       createAdapter: () => new PostgresAdapter(),
       createIntrospector: (k) => new PostgresIntrospector(k),
