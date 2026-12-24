@@ -1,5 +1,5 @@
 import type { LibraryHealthIssue } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   getLibraryTmdbApiKey,
   tmdbApiFetch,
@@ -27,6 +27,86 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+type ShowPageEpisode = {
+  id: number;
+  season: number;
+  episode: number;
+  tmdbEpisodeId: number | null;
+  /** The episode's first file, as the check reads it; empty when it has none. */
+  files: { durationSecs: number | null }[];
+};
+
+type ShowPageRow = {
+  id: number;
+  tmdbId: number;
+  title: string;
+  episodes: ShowPageEpisode[];
+};
+
+/** One page of shows with their episodes in season order, and each episode's first file. */
+async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
+  const shows = await db
+    .selectFrom("library_media")
+    .select(["id", "tmdb_id as tmdbId", "title"])
+    .where("type", "=", "show")
+    .$if(cursor !== undefined, (q) => q.where("id", ">", cursor!.id))
+    .orderBy("id", "asc")
+    .limit(SHOW_TMDB_PAGE_SIZE)
+    .execute();
+  if (shows.length === 0) return [];
+
+  const episodes = await db
+    .selectFrom("library_episodes")
+    .select([
+      "id",
+      "media_id",
+      "season",
+      "episode",
+      "tmdb_episode_id as tmdbEpisodeId",
+    ])
+    .where(
+      "media_id",
+      "in",
+      shows.map((show) => show.id),
+    )
+    .orderBy("season", "asc")
+    .orderBy("episode", "asc")
+    .execute();
+  // Lowest id first: the same file every run, where the old query's order was unspecified.
+  const files = await db
+    .selectFrom("media_files")
+    .select(["episode_id", "duration_secs as durationSecs"])
+    .where(
+      "episode_id",
+      "in",
+      episodes.map((episode) => episode.id),
+    )
+    .orderBy("id", "asc")
+    .execute();
+  const firstFile = new Map<number, { durationSecs: number | null }>();
+  for (const file of files) {
+    if (file.episode_id != null && !firstFile.has(file.episode_id)) {
+      firstFile.set(file.episode_id, { durationSecs: file.durationSecs });
+    }
+  }
+
+  return shows.map((show) => ({
+    ...show,
+    episodes: episodes
+      .filter((episode) => episode.media_id === show.id)
+      .map((episode) => {
+        const file = firstFile.get(episode.id);
+        return {
+          id: episode.id,
+          season: episode.season,
+          episode: episode.episode,
+          tmdbEpisodeId: episode.tmdbEpisodeId,
+          files: file ? [file] : [],
+        };
+      }),
+  }));
+}
+
 export async function collectEpisodeNumberMismatches(
   warnings: string[],
 ): Promise<LibraryHealthIssue[]> {
@@ -42,27 +122,7 @@ export async function collectEpisodeNumberMismatches(
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const shows = await prisma.libraryMedia.findMany({
-      take: SHOW_TMDB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { type: "show" },
-      select: {
-        id: true,
-        tmdbId: true,
-        title: true,
-        episodes: {
-          select: {
-            id: true,
-            season: true,
-            episode: true,
-            tmdbEpisodeId: true,
-            files: { select: { durationSecs: true } },
-          },
-          orderBy: [{ season: "asc" }, { episode: "asc" }],
-        },
-      },
-      orderBy: { id: "asc" },
-    });
+    const shows = await loadShowPage(cursor);
 
     if (shows.length === 0) break;
 
