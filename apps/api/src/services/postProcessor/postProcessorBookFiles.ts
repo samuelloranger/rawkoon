@@ -105,7 +105,10 @@ export async function loadEditionContext(editionId: number) {
     .insertInto("media_settings")
     .values({ id: 1, updated_at: new Date() })
     .onConflict((oc) =>
-      oc.column("id").doUpdateSet({ id: (eb) => eb.ref("excluded.id") }),
+      oc.column("id").doUpdateSet({
+        id: (eb) => eb.ref("excluded.id"),
+        updated_at: (eb) => eb.ref("media_settings.updated_at"),
+      }),
     )
     .returningAll()
     .executeTakeFirstOrThrow();

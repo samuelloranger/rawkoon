@@ -306,7 +306,10 @@ export async function runProgressSync(
       .insertInto("book_reading_progress")
       .values({ ...toColumns(fields), user_id: userId, edition_id: ebook.id })
       .onConflict((oc) =>
-        oc.columns(["user_id", "edition_id"]).doUpdateSet(toColumns(fields)),
+        oc.columns(["user_id", "edition_id"]).doUpdateSet({
+          ...toColumns(fields),
+          updated_at: listening.updatedAt,
+        }),
       )
       .execute();
     await deps.setLast(lastKey, { positionSecs: listening.positionSecs });
@@ -378,7 +381,10 @@ export async function runProgressSync(
     .insertInto("book_listening_progress")
     .values({ ...toColumns(fields), user_id: userId, edition_id: audiobook.id })
     .onConflict((oc) =>
-      oc.columns(["user_id", "edition_id"]).doUpdateSet(toColumns(fields)),
+      oc.columns(["user_id", "edition_id"]).doUpdateSet({
+        ...toColumns(fields),
+        updated_at: reading.updatedAt,
+      }),
     )
     .execute();
   await deps.setLast(lastKey, {

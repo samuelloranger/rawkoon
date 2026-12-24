@@ -328,6 +328,7 @@ export async function saveReadingProgress(
         .doUpdateSet({
           ...baseData,
           ...(body.finished === undefined ? {} : { finished: body.finished }),
+          updated_at: updatedAt,
         })
         // Same race as the listening save: the newer client timestamp wins.
         .whereRef(
