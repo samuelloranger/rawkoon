@@ -15,6 +15,7 @@
       "!**/dist",
       "!**/routeTree.gen.ts",
       "!**/worker-configuration.d.ts",
+      "!apps/api/src/db/types.ts",
       "!**/*.css",
       "!apps/web/playwright-report",
       "!apps/web/test-results"
