@@ -1,17 +1,21 @@
 import { describe, it, expect, afterEach, beforeEach, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const createCall = mock<
   (args: { data: Record<string, unknown> }) => Promise<unknown>
 >(async () => ({}));
 let integration: { enabled: boolean; config: unknown } | null = null;
 let blocklisted: string[] = [];
+const { db } = fakeTables({
+  "select grab_blocklist": (q) =>
+    blocklisted
+      .filter((t) => (q.where["release_title in"] as string[]).includes(t))
+      .map((release_title) => ({ release_title })),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     aiCall: { create: createCall },
-    grabBlocklist: {
-      findMany: async () =>
-        blocklisted.map((releaseTitle) => ({ releaseTitle })),
-    },
     integration: { findFirst: async () => integration },
   },
 }));
