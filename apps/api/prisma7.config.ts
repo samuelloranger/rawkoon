@@ -1,7 +1,6 @@
 import { defineConfig } from "@prisma/prisma7/config";
 
-// Only migrate/studio need a database; leaving the URL unset lets
-// `prisma generate` (the postinstall) run on a fresh clone with no .env.
+// Only the commands that connect need the URL, so an unset one must not fail here.
 const url = process.env.DATABASE_URL;
 
 export default defineConfig({

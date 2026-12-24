@@ -84,6 +84,8 @@ the tests `routes/quality-profiles/index.test.ts`, `routes/custom-formats/index.
 14. **An update with an empty object does nothing**: `updateAndCount({})` returns 0, where Prisma 7 returned the matched
     count and bumped `updatedAt`. Handle data that can be empty before the call.
 15. **`onConflict: "skip"` refuses a row whose unique key has a NULL**. Insert those rows without the option.
+16. **`updateFirst` and `deleteFirst` are atomic only when the filter pins a unique key.** Otherwise they select a row, then
+    write by id without checking the filter again. Write a claim as `updateAndCount` and compare the returned number.
 
 ### Tests
 
