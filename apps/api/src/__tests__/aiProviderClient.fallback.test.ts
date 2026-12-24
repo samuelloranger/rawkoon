@@ -9,6 +9,7 @@ import {
   mockSequence,
   pickReleaseWithAi,
   pickReleaseWithAiCtx,
+  settleLedger,
   responseFormatOf,
   rows,
   useAiClientHooks,
@@ -105,6 +106,7 @@ describe("pickReleaseWithAi usage ledger", () => {
     mockCompletion('{"release_key":"r0","reasoning":"Best seeds"}');
     await pickReleaseWithAi(at("ledger-ok"), media, candidates);
 
+    await settleLedger();
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toMatchObject({
       feature: "release_pick_rss",
@@ -127,6 +129,7 @@ describe("pickReleaseWithAi usage ledger", () => {
     mockCompletion('{"release_key":"nope","reasoning":"x"}');
     await pickReleaseWithAi(at("ledger-invalid"), media, candidates);
 
+    await settleLedger();
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toMatchObject({
       status: "invalid_pick",
@@ -140,6 +143,7 @@ describe("pickReleaseWithAi usage ledger", () => {
     await pickReleaseWithAi(at("ledger-error"), media, candidates);
 
     // Structured attempt and its json_object retry both failed.
+    await settleLedger();
     expect(rows().map((r) => r.status)).toEqual(["error", "error"]);
     expect(rows()[0]?.error).toContain("HTTP 401");
     expect(rows()[0]?.inputTokens).toBeNull();
@@ -152,6 +156,7 @@ describe("pickReleaseWithAi usage ledger", () => {
     ]);
     await pickReleaseWithAi(at("ledger-fallback"), media, candidates);
 
+    await settleLedger();
     expect(rows().map((r) => [r.status, r.structured])).toEqual([
       ["error", true],
       ["ok", false],
@@ -185,6 +190,7 @@ describe("pickReleaseWithAi usage ledger", () => {
   it("records rate_limited for a 429 and agreement with the classic pick", async () => {
     mockSequence([{ status: 429 }]);
     await pickReleaseWithAiCtx(at("ledger-429"), media, candidates, ctx);
+    await settleLedger();
     expect(rows()[0]?.status).toBe("rate_limited");
 
     createCall.mockClear();
@@ -198,6 +204,7 @@ describe("pickReleaseWithAi usage ledger", () => {
     await withClassic("B");
     await withClassic("A");
     await pickReleaseWithAi(at("ledger-agree"), media, candidates);
+    await settleLedger();
     expect(rows().map((r) => [r.trigger, r.agreedWithClassic])).toEqual([
       ["rss", true],
       ["rss", false],

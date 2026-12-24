@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, mock } from "bun:test";
+import { camelRow } from "@rawkoon/api/db/rows";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const createCall = mock<
   (args: { data: Record<string, unknown> }) => Promise<unknown>
@@ -7,13 +9,19 @@ let integration: { enabled: boolean; config: unknown } | null = null;
 let blocklisted: string[] = [];
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    aiCall: { create: createCall },
     grabBlocklist: {
       findMany: async () =>
         blocklisted.map((releaseTitle) => ({ releaseTitle })),
     },
-    integration: { findFirst: async () => integration },
   },
+}));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "insert ai_calls": async (q) => {
+      await createCall({ data: camelRow(q.values) });
+    },
+    "select integrations": async () => integration,
+  }).db,
 }));
 
 const { pickBookCandidate } = await import(
@@ -290,6 +298,8 @@ describe("pickBookCandidate", () => {
   it("records the ledger context", async () => {
     reply('{"release_key":"r1","reasoning":"right tome"}');
     await pickBookCandidate(edition, releases, "manual_search", describe_);
+    // Ledger writes are fire-and-forget; let the pending one reach createCall.
+    await new Promise<void>((done) => setTimeout(done, 0));
     const row = createCall.mock.calls[0]![0].data;
     expect(row.feature).toBe("book_release_pick");
     expect(row.trigger).toBe("manual_search");

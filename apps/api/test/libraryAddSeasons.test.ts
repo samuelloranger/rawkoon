@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { fakeTables } from "./mocks/kysely";
 
 // Profile and season options on POST /api/library, the manage-seasons PATCH, and the new settings.
 const realTmdb = { ...(await import("@rawkoon/api/services/libraryFromTmdb")) };
@@ -72,6 +74,24 @@ mock.module("@rawkoon/api/middleware/hono/auth", () => ({
 mock.module("@rawkoon/api/services/mediaRequestNotifications", () => ({
   ...realNotify,
   recheckRequestAvailable: async () => {},
+}));
+// media_settings reads and writes moved to Kysely; the other Prisma tables stay here.
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": async () =>
+      settings ? { id: 1, ...toColumns(settings) } : null,
+    "update media_settings": (q) => {
+      // updated_at is set by the write itself; the assertions cover the settings only.
+      const { updated_at: _updatedAt, ...changes } = q.values;
+      settingsUpdates.push(camelRow(changes));
+      return {
+        id: 1,
+        updated_at: new Date(),
+        ...(settings ? toColumns(settings) : {}),
+        ...q.values,
+      };
+    },
+  }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {

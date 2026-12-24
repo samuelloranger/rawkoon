@@ -26,6 +26,7 @@ mock.module("@rawkoon/api/db", () => ({
 }));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
+    "select integrations": (q) => integrationFindFirst(q),
     "select users": listLinked,
     "delete ba_sessions": deleteSessions,
   }).db,

@@ -25,6 +25,7 @@ mock.module("@rawkoon/api/db", () => ({
 }));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
+    "select integrations": (q) => integrationFindFirst(q),
     "select users": findUser,
     "update users": updateUser,
     "select ba_passkeys": async () => ({ n: String(await passkeyCount()) }),

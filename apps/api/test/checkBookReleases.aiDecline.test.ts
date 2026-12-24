@@ -1,11 +1,16 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 const searchCalls: number[] = [];
 const grabCalls: unknown[] = [];
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select app_settings": async () => ({ books_enabled: true }),
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    appSettings: { findUnique: () => Promise.resolve({ booksEnabled: true }) },
     bookEdition: {
       findMany: () =>
         Promise.resolve([
