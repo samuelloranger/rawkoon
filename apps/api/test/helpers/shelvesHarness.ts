@@ -4,7 +4,7 @@
  */
 
 import { mock } from "bun:test";
-import { fakePrisma, resetState } from "./shelfTestStore";
+import { fakeShelfDb, resetState } from "./shelfTestStore";
 
 export { addEntry, resetState, seedShelf, state } from "./shelfTestStore";
 
@@ -21,7 +21,7 @@ export const tmdb: { key: string | null; discoverFails: boolean } = {
   discoverFails: false,
 };
 
-mock.module("@rawkoon/api/db", () => ({ prisma: fakePrisma }));
+mock.module("@rawkoon/api/db/kysely", () => ({ db: fakeShelfDb }));
 mock.module("@rawkoon/api/middleware/auth", () => ({
   resolveUser: async () => session.user,
 }));
