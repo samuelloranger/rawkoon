@@ -2,7 +2,7 @@
 // screenshots. Mock data only — never point DATABASE_URL at a real deployment.
 // Run AFTER `prisma migrate deploy`, BEFORE starting the API:
 //   DATABASE_URL=... bun scripts/screenshot/seed.ts
-import { prisma } from "../../apps/api/src/db";
+import { db } from "../../apps/api/src/db/client";
 import { DEMO_USER } from "./demoUser";
 
 const IMG = "https://image.tmdb.org/t/p/w500";
@@ -36,70 +36,60 @@ const LIBRARY: Array<{
 ];
 
 // ── Demo admin (credential account; public sign-up is disabled) ────────────
-const user = await prisma.user.create({
-  data: {
-    email: DEMO_USER.email,
-    name: DEMO_USER.name,
-    emailVerified: true,
-    isAdmin: true,
-    createdAt: new Date(),
-  },
+const user = await db.orm.public.User.create({
+  email: DEMO_USER.email,
+  name: DEMO_USER.name,
+  emailVerified: true,
+  isAdmin: true,
+  createdAt: new Date(),
 });
-await prisma.baAccount.create({
-  data: {
-    accountId: user.id,
-    providerId: "credential",
-    userId: user.id,
-    password: await Bun.password.hash(DEMO_USER.password),
-  },
+await db.orm.public.BaAccount.create({
+  accountId: user.id,
+  providerId: "credential",
+  userId: user.id,
+  password: await Bun.password.hash(DEMO_USER.password),
 });
 
 // ── Quality profile ─────────────────────────────────────────────────────────
-const profile = await prisma.qualityProfile.create({
-  data: {
-    name: "HD-1080p+",
-    minResolution: 1080,
-    preferredSources: ["bluray", "web"],
-    preferredCodecs: ["x265", "x264"],
-    cutoffResolution: 2160,
-  },
+const profile = await db.orm.public.QualityProfile.create({
+  name: "HD-1080p+",
+  minResolution: 1080,
+  preferredSources: ["bluray", "web"],
+  preferredCodecs: ["x265", "x264"],
+  cutoffResolution: 2160,
 });
 
 // ── Library ─────────────────────────────────────────────────────────────────
 const idByTmdb = new Map<number, number>();
 for (const m of LIBRARY) {
-  const row = await prisma.libraryMedia.create({
-    data: {
-      tmdbId: m.tmdbId,
-      type: m.type,
-      title: m.title,
-      sortTitle: m.title.toLowerCase(),
-      year: m.year,
-      status: m.status,
-      monitored: true,
-      posterUrl: `${IMG}${m.poster}`,
-      digitalReleaseDate: m.digitalReleaseDate,
-      qualityProfileId: profile.id,
-      addedAt: hoursAgo(Math.floor(Math.random() * 24 * 30)),
-    },
+  const row = await db.orm.public.LibraryMedia.create({
+    tmdbId: m.tmdbId,
+    type: m.type,
+    title: m.title,
+    sortTitle: m.title.toLowerCase(),
+    year: m.year,
+    status: m.status,
+    monitored: true,
+    posterUrl: `${IMG}${m.poster}`,
+    digitalReleaseDate: m.digitalReleaseDate,
+    qualityProfileId: profile.id,
+    addedAt: hoursAgo(Math.floor(Math.random() * 24 * 30)),
   });
   idByTmdb.set(m.tmdbId, row.id);
 }
 
 // Files for a couple of downloaded movies (quality chips on cards)
 const file = (mediaId: number, name: string, res: number, codec: string) =>
-  prisma.mediaFile.create({
-    data: {
-      mediaId,
-      filePath: `/data/movies/${name}`,
-      fileName: name,
-      sizeBytes: BigInt(Math.floor(8 + Math.random() * 40) * 1024 ** 3),
-      videoCodec: codec,
-      resolution: res,
-      source: "bluray",
-      audioFormat: "TrueHD Atmos",
-      languageTags: ["en"],
-    },
+  db.orm.public.MediaFile.create({
+    mediaId,
+    filePath: `/data/movies/${name}`,
+    fileName: name,
+    sizeBytes: BigInt(Math.floor(8 + Math.random() * 40) * 1024 ** 3),
+    videoCodec: codec,
+    resolution: res,
+    source: "bluray",
+    audioFormat: "TrueHD Atmos",
+    languageTags: ["en"],
   });
 await file(idByTmdb.get(872585)!, "Oppenheimer.2023.2160p.BluRay.x265-GROUP.mkv", 2160, "x265");
 await file(idByTmdb.get(157336)!, "Interstellar.2014.2160p.BluRay.x265-GROUP.mkv", 2160, "x265");
@@ -111,31 +101,27 @@ await file(idByTmdb.get(414906)!, "The.Batman.2022.1080p.BluRay.x264-GROUP.mkv",
 // demo content for README shots.
 const severance = idByTmdb.get(95396)!;
 for (let e = 1; e <= 3; e++) {
-  await prisma.libraryEpisode.create({
-    data: {
-      mediaId: severance,
-      season: 1,
-      episode: e,
-      title: `Episode ${e}`,
-      status: "downloaded",
-      airDate: daysFromNow(-(30 - e)),
-      downloadedAt: daysFromNow(-(29 - e)),
-    },
+  await db.orm.public.LibraryEpisode.create({
+    mediaId: severance,
+    season: 1,
+    episode: e,
+    title: `Episode ${e}`,
+    status: "downloaded",
+    airDate: daysFromNow(-(30 - e)).toISOString().slice(0, 10),
+    downloadedAt: daysFromNow(-(29 - e)),
   });
 }
 
 // Recent grab activity (dashboard feed)
 const grab = (mediaId: number, releaseTitle: string, agoH: number, opts: Partial<{ completed: boolean; aiPicked: boolean }> = {}) =>
-  prisma.downloadHistory.create({
-    data: {
-      mediaId,
-      releaseTitle,
-      indexer: "demo-indexer",
-      torrentHash: `demo${mediaId}${agoH}`,
-      grabbedAt: hoursAgo(agoH),
-      completedAt: opts.completed ? hoursAgo(agoH - 1) : null,
-      aiPicked: opts.aiPicked ?? false,
-    },
+  db.orm.public.DownloadHistory.create({
+    mediaId,
+    releaseTitle,
+    indexer: "demo-indexer",
+    torrentHash: `demo${mediaId}${agoH}`,
+    grabbedAt: hoursAgo(agoH),
+    completedAt: opts.completed ? hoursAgo(agoH - 1) : null,
+    aiPicked: opts.aiPicked ?? false,
   });
 await grab(idByTmdb.get(693134)!, "Dune.Part.Two.2024.2160p.WEB-DL.DV.HDR.x265-GROUP", 2);
 await grab(idByTmdb.get(106379)!, "Fallout.S02E01.1080p.WEB.h264-GROUP", 5, { aiPicked: true });

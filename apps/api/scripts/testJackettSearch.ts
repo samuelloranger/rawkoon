@@ -5,7 +5,7 @@
  * Run with:
  *   cd apps/api && bun run --env-file ../../.env scripts/testJackettSearch.ts
  */
-import { prisma } from "../src/db";
+import { db } from "../src/db/client";
 import { normalizeJackettConfig } from "../src/utils/integrations/normalizers";
 import { JackettAdapter } from "../src/services/indexerManager/jackettAdapter";
 
@@ -13,10 +13,9 @@ const RAW_QUERY = "Jérémie: rendez-vous à la plage";
 const NORMALIZED_QUERY = "Jeremie rendez-vous a la plage";
 
 async function main() {
-  const integration = await prisma.integration.findFirst({
-    where: { type: "jackett" },
-    select: { enabled: true, config: true },
-  });
+  const integration = await db.orm.public.Integration.where({ type: "jackett" })
+    .select("enabled", "config")
+    .first();
 
   if (!integration?.enabled) {
     console.error("Jackett integration not found or disabled.");
@@ -71,7 +70,7 @@ async function main() {
     );
   }
 
-  await prisma.$disconnect();
+  await db.close();
 }
 
 main().catch((err) => {
