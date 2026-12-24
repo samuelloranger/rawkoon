@@ -1,4 +1,3 @@
-import { prisma } from "@rawkoon/api/db";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type {
   DownloadClientAdapter,
@@ -6,6 +5,16 @@ import type {
 } from "@rawkoon/api/services/downloadClient/types";
 import { emitSeedState } from "@rawkoon/api/services/libraryEvents";
 import { loadIndexerPrivacy } from "@rawkoon/api/services/seeding/indexerPrivacy";
+import {
+  markRowsAbandoned,
+  selectPendingTorrentHashes,
+  selectProtectedTorrentHashes,
+  selectSeedOverrides,
+  selectSeedSettings,
+  selectSweepCandidates,
+  selectSweepEnabled,
+  stampReleasedRows,
+} from "@rawkoon/api/services/seeding/seedSweepStore";
 import {
   governingProgress,
   isRawkoonOwned,
@@ -174,8 +183,8 @@ export async function loadSeedContext(): Promise<
   RuleContext & { moveMode: boolean }
 > {
   const [settings, overrides, privacy] = await Promise.all([
-    prisma.mediaSettings.findUnique({ where: { id: 1 } }),
-    prisma.indexerSeedRule.findMany(),
+    selectSeedSettings(),
+    selectSeedOverrides(),
     loadIndexerPrivacy(),
   ]);
   return {
@@ -206,33 +215,10 @@ export async function loadSeedContext(): Promise<
 }
 
 export const defaultSweepDeps: SweepDeps = {
-  isEnabled: async () =>
-    (
-      await prisma.mediaSettings.findUnique({
-        where: { id: 1 },
-        select: { seedSweepEnabled: true },
-      })
-    )?.seedSweepEnabled ?? false,
+  isEnabled: selectSweepEnabled,
   loadContext: loadSeedContext,
   loadRows: async (hash, importedOnly) => {
-    const rows = await prisma.downloadHistory.findMany({
-      where: {
-        completedAt: { not: null },
-        failed: false,
-        seedReleasedAt: null,
-        torrentHash: hash
-          ? { equals: hash, mode: "insensitive" }
-          : { not: null },
-      },
-      select: {
-        id: true,
-        torrentHash: true,
-        indexer: true,
-        postProcessError: true,
-        postProcessDestinationPath: true,
-        postProcessSkipReason: true,
-      },
-    });
+    const rows = await selectSweepCandidates(hash);
     const sweepRows = rows.flatMap((r) =>
       r.torrentHash
         ? [
@@ -258,26 +244,12 @@ export const defaultSweepDeps: SweepDeps = {
       indexer,
     }));
   },
-  loadPendingHashes: async () => {
-    const rows = await prisma.downloadHistory.findMany({
-      where: { completedAt: null, failed: false, torrentHash: { not: null } },
-      select: { torrentHash: true },
-    });
-    return new Set(
-      rows.flatMap((r) => (r.torrentHash ? [r.torrentHash.toLowerCase()] : [])),
-    );
-  },
+  loadPendingHashes: async () =>
+    new Set(
+      (await selectPendingTorrentHashes()).map((hash) => hash.toLowerCase()),
+    ),
   resolveAdapter: async () => (await resolveActiveAdapter())?.adapter ?? null,
-  stamp: async (rowIds, reason, bytes) => {
-    await prisma.downloadHistory.updateMany({
-      where: { id: { in: rowIds } },
-      data: {
-        seedReleasedAt: new Date(),
-        seedReleaseReason: reason,
-        seedReleasedBytes: bytes,
-      },
-    });
-  },
+  stamp: stampReleasedRows,
   emit: emitSeedState,
 };
 
@@ -424,41 +396,13 @@ export async function protectedHashes(
   excludeIds: number[],
 ): Promise<Set<string>> {
   if (hashes.length === 0) return new Set();
-  const byHash = hashes.map((h) => ({
-    torrentHash: { equals: h, mode: "insensitive" as const },
-  }));
-  const rows = await prisma.downloadHistory.findMany({
-    where: {
-      AND: [
-        { OR: byHash },
-        {
-          OR: [
-            { id: { notIn: excludeIds }, failed: false, seedReleasedAt: null },
-            { seedReleaseReason: "adopted" },
-          ],
-        },
-      ],
-    },
-    select: { torrentHash: true },
-  });
-  return new Set(
-    rows.flatMap((r) => (r.torrentHash ? [r.torrentHash.toLowerCase()] : [])),
-  );
+  const rows = await selectProtectedTorrentHashes(hashes, excludeIds);
+  return new Set(rows.map((hash) => hash.toLowerCase()));
 }
 
 const defaultAbandonDeps: AbandonDeps = {
   resolveAdapter: async () => (await resolveActiveAdapter())?.adapter ?? null,
-  markAbandoned: async (ids) => {
-    await prisma.downloadHistory.updateMany({
-      where: { id: { in: ids } },
-      data: {
-        failed: true,
-        failReason: "Removed from library",
-        seedReleasedAt: new Date(),
-        seedReleaseReason: "manual",
-      },
-    });
-  },
+  markAbandoned: markRowsAbandoned,
   protectedHashes,
 };
 

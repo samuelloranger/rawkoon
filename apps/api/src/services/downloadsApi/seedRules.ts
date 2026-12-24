@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
 import { listKnownIndexers } from "@rawkoon/api/services/seeding/indexerPrivacy";
 import { indexerKey } from "@rawkoon/api/services/seeding/seedPolicy";
 import { loadSeedContext } from "@rawkoon/api/services/seeding/seedSweep";
@@ -7,46 +9,75 @@ import { buildSeedRuleRows } from "@rawkoon/api/services/seeding/seedingView";
 export async function loadSeedRuleRows() {
   const [indexers, overrides, ctx, held] = await Promise.all([
     listKnownIndexers(),
-    prisma.indexerSeedRule.findMany(),
+    db.selectFrom("indexer_seed_rule").selectAll().execute(),
     loadSeedContext(),
-    prisma.downloadHistory.findMany({
-      where: {
-        completedAt: { not: null },
-        failed: false,
-        seedReleasedAt: null,
-        torrentHash: { not: null },
-      },
-      select: { indexer: true, torrentHash: true },
-      distinct: ["torrentHash"],
-    }),
+    db
+      .selectFrom("download_history")
+      .select(["indexer", "torrent_hash as torrentHash"])
+      .distinctOn("torrent_hash")
+      .where("completed_at", "is not", null)
+      .where("failed", "=", false)
+      .where("seed_released_at", "is", null)
+      .where("torrent_hash", "is not", null)
+      .orderBy("torrent_hash")
+      .execute(),
   ]);
   const heldByIndexer = new Map<string, number>();
   for (const h of held) {
     const key = indexerKey(h.indexer);
     if (key) heldByIndexer.set(key, (heldByIndexer.get(key) ?? 0) + 1);
   }
-  return buildSeedRuleRows(indexers, overrides, heldByIndexer, ctx);
+  return buildSeedRuleRows(
+    indexers,
+    overrides.map((o) => camelRow(o)),
+    heldByIndexer,
+    ctx,
+  );
 }
 
 export async function saveSeedRule(
   name: string,
   rule: { ratio: number | null; seed_time_mins: number | null },
 ) {
-  const existing = await prisma.indexerSeedRule.findFirst({
-    where: { indexerName: { equals: name, mode: "insensitive" } },
-  });
-  const data = { ratio: rule.ratio, seedTimeMins: rule.seed_time_mins };
+  const existing = await db
+    .selectFrom("indexer_seed_rule")
+    .select("indexer_name")
+    .where((eb) =>
+      eb(eb.fn("lower", ["indexer_name"]), "=", eb.fn("lower", [eb.val(name)])),
+    )
+    .limit(1)
+    .executeTakeFirst();
+  const data = { ratio: rule.ratio, seed_time_mins: rule.seed_time_mins };
+  const updatedAt = new Date();
+  if (existing) {
+    const updated = await touch(db, "indexer_seed_rule")
+      .set(data)
+      .where("indexer_name", "=", existing.indexer_name)
+      .returningAll()
+      .executeTakeFirst();
+    if (updated) return camelRow(updated);
+  }
   // Upsert so two concurrent first saves can't both hit the unique constraint.
-  return prisma.indexerSeedRule.upsert({
-    where: { indexerName: existing?.indexerName ?? name },
-    update: data,
-    create: { indexerName: name, ...data },
-  });
+  return camelRow(
+    await db
+      .insertInto("indexer_seed_rule")
+      .values({ indexer_name: name, ...data, updated_at: updatedAt })
+      .onConflict((oc) =>
+        oc
+          .column("indexer_name")
+          .doUpdateSet({ ...data, updated_at: updatedAt }),
+      )
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
 }
 
 export async function deleteSeedRules(name: string): Promise<number> {
-  const res = await prisma.indexerSeedRule.deleteMany({
-    where: { indexerName: { equals: name, mode: "insensitive" } },
-  });
-  return res.count;
+  const res = await db
+    .deleteFrom("indexer_seed_rule")
+    .where((eb) =>
+      eb(eb.fn("lower", ["indexer_name"]), "=", eb.fn("lower", [eb.val(name)])),
+    )
+    .executeTakeFirstOrThrow();
+  return Number(res.numDeletedRows);
 }

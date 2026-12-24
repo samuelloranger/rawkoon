@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type { DownloadClientType } from "@rawkoon/api/services/downloadClient/types";
 import { loadSeedContext } from "@rawkoon/api/services/seeding/seedSweep";
 import {
@@ -23,14 +23,19 @@ export async function loadImportSeedRules(input: {
   try {
     const [ctx, rows] = await Promise.all([
       loadSeedContext(),
-      prisma.downloadHistory.findMany({
-        where: {
-          torrentHash: { equals: input.hash, mode: "insensitive" },
-          failed: false,
-          seedReleasedAt: null,
-        },
-        select: { indexer: true },
-      }),
+      db
+        .selectFrom("download_history")
+        .select("indexer")
+        .where((eb) =>
+          eb(
+            eb.fn("lower", ["torrent_hash"]),
+            "=",
+            eb.fn("lower", [eb.val(input.hash)]),
+          ),
+        )
+        .where("failed", "=", false)
+        .where("seed_released_at", "is", null)
+        .execute(),
     ]);
     const indexers = new Set([input.indexer, ...rows.map((r) => r.indexer)]);
     return [...indexers].flatMap((indexer) =>

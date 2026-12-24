@@ -1,19 +1,44 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type { PendingReleaseItem } from "@rawkoon/shared/types";
 
 export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
-  const rows = await prisma.pendingRelease.findMany({
-    orderBy: [{ grabAfter: "asc" }, { score: "desc" }],
-    include: { media: { select: { title: true, posterUrl: true } } },
-  });
+  const rows = (
+    await db
+      .selectFrom("pending_releases as pr")
+      .innerJoin("library_media as m", "m.id", "pr.media_id")
+      .select([
+        "pr.target_key as targetKey",
+        "pr.media_id as mediaId",
+        "pr.episode_id as episodeId",
+        "pr.season",
+        "pr.score",
+        "pr.release_title as releaseTitle",
+        "pr.grab_after as grabAfter",
+        "m.title as mediaTitle",
+        "m.poster_url as mediaPosterUrl",
+      ])
+      .orderBy("pr.grab_after", "asc")
+      .orderBy("pr.score", "desc")
+      .execute()
+  ).map((r) => ({
+    targetKey: r.targetKey,
+    mediaId: r.mediaId,
+    episodeId: r.episodeId,
+    season: r.season,
+    score: r.score,
+    releaseTitle: r.releaseTitle,
+    grabAfter: r.grabAfter,
+    media: { title: r.mediaTitle, posterUrl: r.mediaPosterUrl },
+  }));
   const episodeIds = [
     ...new Set(rows.flatMap((r) => (r.episodeId == null ? [] : [r.episodeId]))),
   ];
   const episodes = episodeIds.length
-    ? await prisma.libraryEpisode.findMany({
-        where: { id: { in: episodeIds } },
-        select: { id: true, season: true, episode: true },
-      })
+    ? await db
+        .selectFrom("library_episodes")
+        .select(["id", "season", "episode"])
+        .where("id", "in", episodeIds)
+        .execute()
     : [];
   const episodeById = new Map(episodes.map((e) => [e.id, e]));
 
@@ -50,9 +75,10 @@ export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
 
 /** Pulls the hold window forward; returns how many candidates matched. */
 export async function releaseHeldTarget(targetKey: string): Promise<number> {
-  const moved = await prisma.pendingRelease.updateMany({
-    where: { targetKey },
-    data: { grabAfter: new Date() },
-  });
-  return moved.count;
+  const moved = await db
+    .updateTable("pending_releases")
+    .set({ grab_after: new Date() })
+    .where("target_key", "=", targetKey)
+    .executeTakeFirstOrThrow();
+  return Number(moved.numUpdatedRows);
 }

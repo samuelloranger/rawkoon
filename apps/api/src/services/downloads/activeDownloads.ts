@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import type {
@@ -75,27 +75,51 @@ export function buildProgressSummary(
 }
 
 /** Grabs still in flight for movies and shows, oldest first. */
-export function loadActiveGrabRows(): Promise<ActiveGrabRow[]> {
-  return prisma.downloadHistory.findMany({
-    where: {
-      completedAt: null,
-      failed: false,
-      torrentHash: { not: null },
-      mediaId: { not: null },
-    },
-    orderBy: { grabbedAt: "asc" },
-    select: {
-      id: true,
-      releaseTitle: true,
-      torrentHash: true,
-      season: true,
-      episodeId: true,
-      media: {
-        select: { id: true, title: true, type: true, posterUrl: true },
-      },
-      episode: { select: { season: true, episode: true } },
-    },
-  });
+export async function loadActiveGrabRows(): Promise<ActiveGrabRow[]> {
+  const rows = await db
+    .selectFrom("download_history as dh")
+    .leftJoin("library_media as m", "m.id", "dh.media_id")
+    .leftJoin("library_episodes as e", "e.id", "dh.episode_id")
+    .select([
+      "dh.id",
+      "dh.release_title as releaseTitle",
+      "dh.torrent_hash as torrentHash",
+      "dh.season",
+      "dh.episode_id as episodeId",
+      "m.id as mediaId",
+      "m.title as mediaTitle",
+      "m.type as mediaType",
+      "m.poster_url as mediaPosterUrl",
+      "e.id as episodeRowId",
+      "e.season as episodeSeason",
+      "e.episode as episodeNumber",
+    ])
+    .where("dh.completed_at", "is", null)
+    .where("dh.failed", "=", false)
+    .where("dh.torrent_hash", "is not", null)
+    .where("dh.media_id", "is not", null)
+    .orderBy("dh.grabbed_at", "asc")
+    .execute();
+  return rows.map((r) => ({
+    id: r.id,
+    releaseTitle: r.releaseTitle,
+    torrentHash: r.torrentHash,
+    season: r.season,
+    episodeId: r.episodeId,
+    media:
+      r.mediaId == null
+        ? null
+        : {
+            id: r.mediaId,
+            title: r.mediaTitle!,
+            type: r.mediaType!,
+            posterUrl: r.mediaPosterUrl,
+          },
+    episode:
+      r.episodeRowId == null
+        ? null
+        : { season: r.episodeSeason!, episode: r.episodeNumber! },
+  }));
 }
 
 export interface ActiveBookGrabRow {
@@ -105,19 +129,30 @@ export interface ActiveBookGrabRow {
 }
 
 /** Book grabs still in flight, oldest first. */
-export function loadActiveBookGrabRows(): Promise<ActiveBookGrabRow[]> {
-  return prisma.downloadHistory.findMany({
-    where: {
-      completedAt: null,
-      failed: false,
-      torrentHash: { not: null },
-      bookEditionId: { not: null },
-    },
-    orderBy: { grabbedAt: "asc" },
-    select: {
-      id: true,
-      torrentHash: true,
-      bookEdition: { select: { book: { select: { id: true, title: true } } } },
-    },
-  });
+export async function loadActiveBookGrabRows(): Promise<ActiveBookGrabRow[]> {
+  const rows = await db
+    .selectFrom("download_history as dh")
+    .leftJoin("book_editions as be", "be.id", "dh.book_edition_id")
+    .leftJoin("library_books as lb", "lb.id", "be.book_id")
+    .select([
+      "dh.id",
+      "dh.torrent_hash as torrentHash",
+      "be.id as editionRowId",
+      "lb.id as bookId",
+      "lb.title as bookTitle",
+    ])
+    .where("dh.completed_at", "is", null)
+    .where("dh.failed", "=", false)
+    .where("dh.torrent_hash", "is not", null)
+    .where("dh.book_edition_id", "is not", null)
+    .orderBy("dh.grabbed_at", "asc")
+    .execute();
+  return rows.map((r) => ({
+    id: r.id,
+    torrentHash: r.torrentHash,
+    bookEdition:
+      r.editionRowId == null
+        ? null
+        : { book: { id: r.bookId!, title: r.bookTitle! } },
+  }));
 }
