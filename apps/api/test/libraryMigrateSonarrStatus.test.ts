@@ -3,12 +3,15 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 // Re-running the Sonarr migration refreshes a downloaded show's status from
 // its files, whether or not TMDB still lists the show as airing.
 
-let existing: { id: number; status: string; tmdbStatus?: string } | null;
-const upsert = mock(async (_args: unknown) => ({ id: 1 }));
+import { fakeKysely } from "./mocks/kysely";
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findUnique: async () => existing, upsert } },
-}));
+let existing: { id: number; status: string } | null;
+// The job reads the show, then upserts it; the upsert returns the row id.
+const fake = fakeKysely(async (query) =>
+  query.sql.startsWith("select") ? (existing ? [existing] : []) : [{ id: 1 }],
+);
+
+mock.module("@rawkoon/api/db/kysely", () => ({ db: fake.db }));
 
 const realArrHelpers = await import(
   "@rawkoon/api/services/jobs/libraryMigrateArrHelpers"
@@ -55,14 +58,18 @@ async function migrate(episodeFileCount: number): Promise<string> {
     result: {} as never,
     push: async () => {},
   } as never);
-  const args = upsert.mock.calls.at(-1)?.[0] as {
-    update: { status: string };
-  };
-  return args.update.status;
+  // The status written when the show already exists: the ON CONFLICT update.
+  const upsertQuery = fake.queries.findLast((query) =>
+    query.sql.startsWith('insert into "library_media"'),
+  );
+  const index = upsertQuery?.sql.match(
+    /do update set .*"status" = \$(\d+)/,
+  )?.[1];
+  return String(upsertQuery?.parameters[Number(index) - 1]);
 }
 
 describe("migrateFromSonarr show status", () => {
-  beforeEach(() => upsert.mockClear());
+  beforeEach(() => fake.queries.splice(0));
 
   it("re-derives the status of a downloaded show from its files", async () => {
     existing = { id: 1, status: "downloaded", tmdbStatus: "Returning Series" };
