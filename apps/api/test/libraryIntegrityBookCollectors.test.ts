@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // The health page is the only place that tells an admin a book is downloaded
 // but unreadable. Two behaviours matter: an edition marked downloaded with no
@@ -9,16 +10,21 @@ import * as realFs from "node:fs/promises";
 
 const state: {
   booksEnabled: boolean;
+  /** Rows as the edition query returns them: book columns and the file count. */
   editions: Array<{
     id: number;
     kind: string;
-    book: { id: number; title: string };
-    _count: { files: number };
+    bookId: number;
+    bookTitle: string;
+    fileCount: number;
   }>;
   files: Array<{
     id: number;
     filePath: string;
-    edition: { id: number; kind: string; book: { id: number; title: string } };
+    editionId: number;
+    editionKind: string;
+    bookId: number;
+    bookTitle: string;
   }>;
   existingPaths: Set<string>;
   editionQueries: number;
@@ -33,28 +39,21 @@ const state: {
 };
 
 /** Paged collectors stop on an empty page; serve the rows once, then nothing. */
-function pageOnce<T>(rows: T[], args: { cursor?: unknown }): Promise<T[]> {
-  return Promise.resolve(args.cursor ? [] : rows);
-}
+const pageOnce = (rows: object[], q: FakeQuery) =>
+  q.where["id >"] === undefined ? rows : [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: {
-      findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select app_settings": () => ({ booksEnabled: state.booksEnabled }),
+    "select book_editions": (q: FakeQuery) => {
+      state.editionQueries += 1;
+      return pageOnce(state.editions, q);
     },
-    bookEdition: {
-      findMany: (args: { cursor?: unknown }) => {
-        state.editionQueries += 1;
-        return pageOnce(state.editions, args);
-      },
+    "select book_files": (q: FakeQuery) => {
+      state.fileQueries += 1;
+      return pageOnce(state.files, q);
     },
-    bookFile: {
-      findMany: (args: { cursor?: unknown }) => {
-        state.fileQueries += 1;
-        return pageOnce(state.files, args);
-      },
-    },
-  },
+  }).db,
 }));
 
 function installIntegrityFsMock() {
@@ -83,14 +82,16 @@ describe("collectDownloadedBookEditionsWithoutFiles", () => {
       {
         id: 11,
         kind: "ebook",
-        book: { id: 7, title: "La voisine" },
-        _count: { files: 0 },
+        bookId: 7,
+        bookTitle: "La voisine",
+        fileCount: 0,
       },
       {
         id: 12,
         kind: "audiobook",
-        book: { id: 7, title: "La voisine" },
-        _count: { files: 2 },
+        bookId: 7,
+        bookTitle: "La voisine",
+        fileCount: 2,
       },
     ];
   });
@@ -128,20 +129,18 @@ describe("collectMissingBookFilePaths", () => {
       {
         id: 21,
         filePath: "/books/present.epub",
-        edition: {
-          id: 11,
-          kind: "ebook",
-          book: { id: 7, title: "La voisine" },
-        },
+        editionId: 11,
+        editionKind: "ebook",
+        bookId: 7,
+        bookTitle: "La voisine",
       },
       {
         id: 22,
         filePath: "/books/gone.epub",
-        edition: {
-          id: 11,
-          kind: "ebook",
-          book: { id: 7, title: "La voisine" },
-        },
+        editionId: 11,
+        editionKind: "ebook",
+        bookId: 7,
+        bookTitle: "La voisine",
       },
     ];
   });

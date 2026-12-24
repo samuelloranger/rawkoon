@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // A space refusal must leave the item wanted: no attempt bump, no skip, no
 // notification. Any other failure still counts as an attempt.
@@ -46,6 +47,40 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => new Date("2020-01-01"),
 }));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": () => [
+      {
+        id: 1,
+        title: "Some Movie",
+        searchTitle: null,
+        originalTitle: null,
+        year: 2020,
+        qualityProfileId: null,
+        searchAttempts: 39,
+        digitalReleaseDate: new Date("2020-01-01"),
+      },
+    ],
+    // The episode query joins its show; the per-season count is the grouped one.
+    "select library_episodes": (q: FakeQuery) =>
+      q.sql.includes("group by")
+        ? [{ media_id: 2, season: 1, count: monitoredTotal }]
+        : [
+            {
+              id: 10,
+              media_id: 2,
+              season: 1,
+              episode: 1,
+              search_attempts: 39,
+              mm_id: 2,
+              mm_title: "Some Show",
+              mm_search_title: null,
+              mm_original_title: null,
+              mm_quality_profile_id: null,
+            },
+          ],
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: {
@@ -56,43 +91,12 @@ mock.module("@rawkoon/api/db", () => ({
         })),
     },
     libraryMedia: {
-      findMany: async () => [
-        {
-          id: 1,
-          title: "Some Movie",
-          searchTitle: null,
-          originalTitle: null,
-          year: 2020,
-          qualityProfileId: null,
-          searchAttempts: 39,
-          digitalReleaseDate: new Date("2020-01-01"),
-        },
-      ],
       update: async (a: { data: Record<string, unknown> }) => {
         if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
         return {};
       },
     },
     libraryEpisode: {
-      findMany: async () => [
-        {
-          id: 10,
-          mediaId: 2,
-          season: 1,
-          episode: 1,
-          searchAttempts: 39,
-          media: {
-            id: 2,
-            title: "Some Show",
-            searchTitle: null,
-            originalTitle: null,
-            qualityProfileId: null,
-          },
-        },
-      ],
-      groupBy: async () => [
-        { mediaId: 2, season: 1, _count: { _all: monitoredTotal } },
-      ],
       update: async (a: { data: Record<string, unknown> }) => {
         episodeUpdates.push(a.data);
         return {};
