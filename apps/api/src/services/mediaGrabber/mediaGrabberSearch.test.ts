@@ -1,4 +1,6 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
+import { dbModule } from "../../../test/mocks/prisma";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const findUniqueMedia = mock(async () => ({
   title: "Show",
@@ -10,14 +12,14 @@ const findUniqueMedia = mock(async () => ({
 const findUniqueEpisode = mock(async () => ({ season: 2, episode: 5 }));
 const findManyBlocklist = mock(async () => [] as { releaseTitle: string }[]);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: findUniqueMedia },
-    libraryEpisode: { findUnique: findUniqueEpisode },
-    qualityProfile: { findUnique: mock(async () => null) },
-    grabBlocklist: { findMany: findManyBlocklist },
-  },
-}));
+const { db } = fakeTables({
+  "select library_media": () => findUniqueMedia(),
+  "select library_episodes": () => findUniqueEpisode(),
+  "select grab_blocklist": async () =>
+    (await findManyBlocklist()).map((r) => ({ release_title: r.releaseTitle })),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const release = (n: number, seeders: number) => ({
   title: `Show.S02E05.${n}.1080p.WEB-DL-GRP`,

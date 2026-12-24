@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 /**
@@ -30,93 +31,82 @@ const createCalls: Record<string, unknown>[] = [];
 const findFirstWhere: Record<string, unknown>[] = [];
 const addedTorrents: unknown[] = [];
 
+// A column's value in a where: absent means IS NULL, which fakeTables keys as "col is".
+const valueOf = (where: Record<string, unknown>, column: string) =>
+  column in where ? where[column] : null;
+
 function matchesTarget(
   row: HistoryRow,
   where: Record<string, unknown>,
 ): boolean {
   return (
-    row.mediaId === where.mediaId &&
-    row.episodeId === (where.episodeId ?? null) &&
-    row.season === (where.season ?? null)
+    row.mediaId === valueOf(where, "media_id") &&
+    row.episodeId === valueOf(where, "episode_id") &&
+    row.season === valueOf(where, "season")
   );
 }
+
+const { db } = fakeTables({
+  "select library_media": () => mediaRow,
+  "update library_media": () => mediaRow,
+  "select library_episodes": () => ({ season: episodeSeason }),
+  "update library_episodes": () => ({ id: 1 }),
+  "select download_history": (q) => {
+    if (q.sql.includes("left join")) {
+      // Season- and episode-level rows in flight for one show.
+      const ids = valueOf(q.where, "media_id");
+      return createdRows
+        .filter(
+          (row) =>
+            row.mediaId === ids &&
+            (row.episodeId !== null || row.season !== null),
+        )
+        .map((row) => ({
+          season: row.season,
+          episode_season: row.episodeId ? episodeSeason : null,
+        }));
+    }
+    if (q.sql.includes("release_title")) {
+      const ids = q.where["media_id in"] as number[];
+      return createdRows
+        .filter(
+          (row) =>
+            ids.includes(row.mediaId) &&
+            row.episodeId === null &&
+            row.season === null,
+        )
+        .map((row) => ({
+          media_id: row.mediaId,
+          release_title: row.releaseTitle,
+        }));
+    }
+    // The duplicate-grab lookup: the first active row for the target.
+    findFirstWhere.push(q.where);
+    if (activeGrab) return activeGrab;
+    const found = createdRows.find((row) => matchesTarget(row, q.where));
+    return found ? { id: found.id } : null;
+  },
+  "insert download_history": (q) => {
+    createCalls.push(q.values);
+    if (createError) throw createError;
+    const row: HistoryRow = {
+      id: nextHistoryId++,
+      mediaId: q.values.media_id as number,
+      episodeId: (q.values.episode_id as number | null) ?? null,
+      season: (q.values.season as number | null) ?? null,
+      releaseTitle: q.values.release_title as string,
+    };
+    createdRows.push(row);
+    return { id: row.id };
+  },
+  "update download_history": () => ({ id: 9001 }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryMedia: {
-        findUnique: async () => mediaRow,
-        update: async () => mediaRow,
-      },
-      libraryEpisode: {
-        findUnique: async () => ({ season: episodeSeason }),
-        update: async () => ({ id: 1 }),
-      },
-      grabBlocklist: {
-        findFirst: async () => null,
-      },
-      downloadHistory: {
-        findFirst: async (args: { where: Record<string, unknown> }) => {
-          findFirstWhere.push(args.where);
-          if (activeGrab) return activeGrab;
-          const found = createdRows.find((row) =>
-            matchesTarget(row, args.where),
-          );
-          return found ? { id: found.id } : null;
-        },
-        findMany: async (args: {
-          where: { mediaId: number | { in: number[] } };
-        }) => {
-          const ids = args.where.mediaId;
-          if (typeof ids === "number") {
-            // Season- and episode-level rows in flight for one show.
-            return createdRows
-              .filter(
-                (row) =>
-                  row.mediaId === ids &&
-                  (row.episodeId !== null || row.season !== null),
-              )
-              .map((row) => ({
-                season: row.season,
-                episode: row.episodeId ? { season: episodeSeason } : null,
-              }));
-          }
-          return createdRows
-            .filter(
-              (row) =>
-                ids.in.includes(row.mediaId) &&
-                row.episodeId === null &&
-                row.season === null,
-            )
-            .map((row) => ({
-              mediaId: row.mediaId,
-              releaseTitle: row.releaseTitle,
-            }));
-        },
-        create: async (args: { data: Record<string, unknown> }) => {
-          createCalls.push(args.data);
-          if (createError) throw createError;
-          const row: HistoryRow = {
-            id: nextHistoryId++,
-            mediaId: args.data.mediaId as number,
-            episodeId: (args.data.episodeId as number | null) ?? null,
-            season: (args.data.season as number | null) ?? null,
-            releaseTitle: args.data.releaseTitle as string,
-          };
-          createdRows.push(row);
-          return { id: row.id };
-        },
-        update: async () => ({ id: 9001 }),
-      },
-      activityLog: {
-        create: async () => ({ id: 1 }),
-      },
-    },
-  }),
-);
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({
@@ -191,10 +181,10 @@ describe("grabRelease duplicate-grab guard", () => {
     });
 
     expect(findFirstWhere[0]).toEqual({
-      mediaId: 42,
-      episodeId: 77,
-      season: null,
-      completedAt: null,
+      media_id: 42,
+      episode_id: 77,
+      "season is": null,
+      "completed_at is": null,
       failed: false,
     });
   });
@@ -208,13 +198,13 @@ describe("grabRelease duplicate-grab guard", () => {
     });
 
     expect(findFirstWhere[0]).toMatchObject({
-      mediaId: 500,
-      episodeId: null,
+      media_id: 500,
+      "episode_id is": null,
       season: 3,
     });
     expect(createCalls[0]).toMatchObject({
-      mediaId: 500,
-      episodeId: null,
+      media_id: 500,
+      episode_id: null,
       season: 3,
     });
   });
@@ -229,13 +219,13 @@ describe("grabRelease duplicate-grab guard", () => {
     });
 
     expect(findFirstWhere[0]).toMatchObject({
-      mediaId: 500,
-      episodeId: null,
+      media_id: 500,
+      "episode_id is": null,
       season: 2,
     });
     expect(createCalls[0]).toMatchObject({
-      mediaId: 500,
-      episodeId: null,
+      media_id: 500,
+      episode_id: null,
       season: 2,
     });
   });
@@ -281,11 +271,11 @@ describe("grabRelease duplicate-grab guard", () => {
     expect(addedTorrents).toHaveLength(1);
   });
 
-  it("treats a P2002 on the unique index as a duplicate, not a crash", async () => {
+  it("treats a unique violation on the index as a duplicate, not a crash", async () => {
     // The pre-check passed but a concurrent grab inserted first — the exact
     // race the two colliding crons produced.
     createError = Object.assign(new Error("Unique constraint failed"), {
-      code: "P2002",
+      code: "23505",
     });
 
     const result = await grabRelease({
@@ -321,8 +311,8 @@ describe("grabRelease complete-series pack", () => {
 
       expect(result.grabbed).toBe(true);
       expect(createCalls[0]).toMatchObject({
-        mediaId: 500,
-        episodeId: null,
+        media_id: 500,
+        episode_id: null,
         season: null,
       });
     },

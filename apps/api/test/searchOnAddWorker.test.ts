@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../test/mocks/kysely";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
 const realSearch = {
@@ -80,12 +81,15 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => refreshedDate,
 }));
+// The show-pack lookup goes through Kysely.
+const { db } = fakeTables({
+  "select download_history": () =>
+    activeShowGrab ? [{ media_id: 1, release_title: activeTitle }] : [],
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    downloadHistory: {
-      findMany: async () =>
-        activeShowGrab ? [{ mediaId: 1, releaseTitle: activeTitle }] : [],
-    },
     libraryMedia: {
       findUnique: async () => media,
       update: async (a: { data: Record<string, unknown> }) => {

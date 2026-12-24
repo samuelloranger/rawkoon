@@ -1,6 +1,7 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import type { Json } from "@rawkoon/api/db/types";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { sendReleaseToClient } from "@rawkoon/api/services/downloadClient/sendRelease";
@@ -65,6 +66,15 @@ export async function preflightGrab(opts: {
   return { downloadUrl, releaseTitle, isMagnet, active };
 }
 
+/** Target and quality of a DownloadHistory row, by camelCase name. */
+export type GrabHistoryTarget = {
+  mediaId?: number | null;
+  episodeId?: number | null;
+  season?: number | null;
+  bookEditionId?: number | null;
+  qualityParsed?: Json;
+};
+
 /** What differs between grabbing a movie/episode and a book edition. */
 export type GrabAdapter = {
   logPrefix: string;
@@ -74,11 +84,8 @@ export type GrabAdapter = {
   spaceKind: string;
   /** A refusal when the target already has an active grab. */
   findConflict(releaseTitle: string): Promise<GrabResult | null>;
-  /** Target and quality columns of the new DownloadHistory row. */
-  historyData(): Omit<
-    Prisma.DownloadHistoryUncheckedCreateInput,
-    "releaseTitle" | "indexer" | "downloadUrl" | "isUpgrade" | "aiPicked"
-  >;
+  /** Target and quality of the new DownloadHistory row. */
+  historyData(): GrabHistoryTarget;
   /** Result when a concurrent grab won the unique-index race. */
   raceRefusal: GrabResult;
   /** Take over a torrent the client already holds; true when adopted. */
@@ -137,19 +144,26 @@ export async function grabTarget(
     const conflict = await a.findConflict(releaseTitle);
     if (conflict) return conflict;
 
+    const { qualityParsed, ...target } = a.historyData();
     let dhRow: { id: number };
     try {
-      dhRow = await prisma.downloadHistory.create({
-        data: {
-          ...a.historyData(),
-          releaseTitle,
-          indexer: release.indexer?.trim() || null,
-          downloadUrl,
-          isUpgrade: release.isUpgrade ?? false,
-          aiPicked: release.aiPicked ?? false,
-        },
-        select: { id: true },
-      });
+      dhRow = await db
+        .insertInto("download_history")
+        .values({
+          ...toColumns({
+            ...target,
+            releaseTitle,
+            indexer: release.indexer?.trim() || null,
+            downloadUrl,
+            isUpgrade: release.isUpgrade ?? false,
+            aiPicked: release.aiPicked ?? false,
+          }),
+          ...(qualityParsed === undefined
+            ? {}
+            : { quality_parsed: jsonb(qualityParsed) }),
+        })
+        .returning("id")
+        .executeTakeFirstOrThrow();
     } catch (e) {
       // The unique active-target index: a concurrent grab inserted after our conflict check.
       if (isUniqueViolation(e)) return a.raceRefusal;
@@ -158,10 +172,12 @@ export async function grabTarget(
     dhId = dhRow.id;
 
     const fail = async (reason: string): Promise<GrabResult> => {
-      await prisma.downloadHistory.update({
-        where: { id: dhRow.id },
-        data: { failed: true, failReason: reason },
-      });
+      await db
+        .updateTable("download_history")
+        .set({ failed: true, fail_reason: reason })
+        .where("id", "=", dhRow.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       return { grabbed: false, reason };
     };
 
@@ -198,8 +214,12 @@ export async function grabTarget(
     }
 
     queuedTitle = releaseTitle;
-    await prisma.downloadHistory
-      .update({ where: { id: dhRow.id }, data: { torrentHash: sent.hash } })
+    await db
+      .updateTable("download_history")
+      .set({ torrent_hash: sent.hash })
+      .where("id", "=", dhRow.id)
+      .returning("id")
+      .executeTakeFirstOrThrow()
       .catch((e) =>
         console.warn(
           `${a.logPrefix} hash write failed for DH ${dhRow.id} (torrent already queued):`,
@@ -226,11 +246,12 @@ export async function grabTarget(
     const reason =
       e instanceof Error ? e.message : "Unexpected error during grab";
     if (dhId != null) {
-      await prisma.downloadHistory
-        .update({
-          where: { id: dhId },
-          data: { failed: true, failReason: reason },
-        })
+      await db
+        .updateTable("download_history")
+        .set({ failed: true, fail_reason: reason })
+        .where("id", "=", dhId)
+        .returning("id")
+        .executeTakeFirstOrThrow()
         .catch((err) =>
           console.warn(`${a.logPrefix} failed to mark history failed:`, err),
         );

@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import {
   LIBRARY_FAST_GRAB_ATTEMPTS,
   LIBRARY_SLOW_GRAB_INTERVAL_MS,
@@ -29,14 +30,15 @@ export async function recordMovieMiss(
 ): Promise<void> {
   const next = m.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-  await prisma.libraryMedia.update({
-    where: { id: m.id },
-    data: {
-      searchAttempts: next,
-      lastMissAt: new Date(),
+  await touch(db, "library_media")
+    .set({
+      search_attempts: next,
+      last_miss_at: new Date(),
       ...(reachedCap ? { status: "skipped" } : {}),
-    },
-  });
+    })
+    .where("id", "=", m.id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   if (reachedCap) {
     await notifyAdminsLibraryGrabSkipped({
       mediaId: m.id,
@@ -53,14 +55,16 @@ export async function recordEpisodeMiss(
 ): Promise<void> {
   const next = ep.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-  await prisma.libraryEpisode.update({
-    where: { id: ep.id },
-    data: {
-      searchAttempts: next,
-      lastMissAt: new Date(),
+  await db
+    .updateTable("library_episodes")
+    .set({
+      search_attempts: next,
+      last_miss_at: new Date(),
       ...(reachedCap ? { status: "skipped" } : {}),
-    },
-  });
+    })
+    .where("id", "=", ep.id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   if (reachedCap) {
     await notifyAdminsLibraryGrabSkipped({
       mediaId: ep.mediaId,
@@ -82,14 +86,16 @@ export async function recordSeasonPackMiss(
   for (const ep of episodes) {
     const next = ep.searchAttempts + 1;
     const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-    await prisma.libraryEpisode.update({
-      where: { id: ep.id },
-      data: {
-        searchAttempts: next,
-        lastMissAt: new Date(),
+    await db
+      .updateTable("library_episodes")
+      .set({
+        search_attempts: next,
+        last_miss_at: new Date(),
         ...(reachedCap ? { status: "skipped" } : {}),
-      },
-    });
+      })
+      .where("id", "=", ep.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
     if (reachedCap) anySkipped = true;
   }
   if (anySkipped) {

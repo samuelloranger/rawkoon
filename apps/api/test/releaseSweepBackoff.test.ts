@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../test/mocks/kysely";
 
 // Past the fast misses, the release sweep searches a movie or episode about
 // once a day instead of on every run, so the miss cap spans weeks, not days.
@@ -38,6 +39,19 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => new Date("2020-01-01"),
 }));
+// Miss counts are written through Kysely.
+const { db } = fakeTables({
+  "update library_media": (q) => {
+    mediaUpdates.push(q.values);
+    return { id: 1 };
+  },
+  "update library_episodes": (q) => {
+    episodeUpdates.push(q.values);
+    return { id: 10 };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     libraryMedia: {
@@ -55,6 +69,7 @@ mock.module("@rawkoon/api/db", () => ({
           digitalReleaseCheckedAt: new Date(),
         },
       ],
+      // searchResult still writes outcomes through Prisma.
       update: async (a: { data: Record<string, unknown> }) => {
         if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
         return {};
@@ -82,7 +97,7 @@ mock.module("@rawkoon/api/db", () => ({
         { mediaId: 2, season: 1, _count: { _all: monitoredInSeason } },
       ],
       update: async (a: { data: Record<string, unknown> }) => {
-        episodeUpdates.push(a.data);
+        if (!("lastSearchAt" in a.data)) episodeUpdates.push(a.data);
         return {};
       },
     },
@@ -147,7 +162,11 @@ describe("release sweep backoff", () => {
     lastMissAt = null;
     await checkMovieReleases();
     expect(mediaUpdates).toEqual([
-      { searchAttempts: 1, lastMissAt: expect.any(Date) },
+      {
+        search_attempts: 1,
+        last_miss_at: expect.any(Date),
+        updated_at: expect.any(Date),
+      },
     ]);
   });
 

@@ -1,5 +1,4 @@
-import { Prisma } from "@prisma/client";
-
+import type { Json } from "@rawkoon/api/db/types";
 import { claimExistingTorrent } from "@rawkoon/api/services/downloadClient/claimExisting";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
 import { adoptDownload } from "@rawkoon/api/services/downloads/downloadOutcome";
@@ -28,7 +27,7 @@ export async function tryAdoptDuplicate(ctx: {
   mediaType: string;
   torrentHash: string | null;
   releaseTitle: string;
-  qJson: Prisma.InputJsonValue;
+  qJson: Json;
   isUpgrade?: boolean;
 }): Promise<{ adopted: true; completed: boolean } | null> {
   const {

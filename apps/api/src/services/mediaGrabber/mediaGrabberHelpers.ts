@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 
-import { Prisma } from "@prisma/client";
-
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import type { Json } from "@rawkoon/api/db/types";
+import {
+  profilesWithFormats,
+  type ProfileWithFormats,
+} from "@rawkoon/api/services/qualityProfiles/profileRows";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
 import {
@@ -22,12 +25,8 @@ export const qualityProfileFormatsInclude = {
   customFormats: { include: { customFormat: true } },
 } as const;
 
-type QualityProfileWithFormats = Prisma.QualityProfileGetPayload<{
-  include: typeof qualityProfileFormatsInclude;
-}>;
-
 export function mapAssignedFormats(
-  p: QualityProfileWithFormats,
+  p: ProfileWithFormats,
 ): AssignedCustomFormat[] {
   return (p.customFormats ?? []).map((link) => ({
     name: link.customFormat.name,
@@ -42,17 +41,31 @@ export function mapAssignedFormats(
   }));
 }
 
+/** The fields a release must match, or null when the library item is gone. */
+export async function loadSearchMedia(mediaId: number) {
+  return (
+    (await db
+      .selectFrom("library_media")
+      .select([
+        "title",
+        "year",
+        "type",
+        "search_title as searchTitle",
+        "original_title as originalTitle",
+      ])
+      .where("id", "=", mediaId)
+      .executeTakeFirst()) ?? null
+  );
+}
+
 export async function loadProfileWithFormats(
   id: number,
-): Promise<QualityProfileWithFormats | null> {
-  return prisma.qualityProfile.findUnique({
-    where: { id },
-    include: qualityProfileFormatsInclude,
-  });
+): Promise<ProfileWithFormats | null> {
+  return (await profilesWithFormats({ id }))[0] ?? null;
 }
 
 export function profileToScoreInput(
-  p: QualityProfileWithFormats,
+  p: ProfileWithFormats,
 ): QualityProfileScoreInput {
   return {
     minResolution: p.minResolution,
@@ -86,14 +99,17 @@ export async function checkBlocklist(
   releaseTitle: string,
   torrentHash?: string | null,
 ): Promise<string | null> {
-  const conditions: { releaseTitle?: string; torrentHash?: string }[] = [
-    { releaseTitle },
-  ];
-  if (torrentHash) conditions.push({ torrentHash });
-  const entry = await prisma.grabBlocklist.findFirst({
-    where: { OR: conditions },
-    select: { reason: true },
-  });
+  const entry = await db
+    .selectFrom("grab_blocklist")
+    .select("reason")
+    .where((eb) =>
+      eb.or([
+        eb("release_title", "=", releaseTitle),
+        ...(torrentHash ? [eb("torrent_hash", "=", torrentHash)] : []),
+      ]),
+    )
+    .limit(1)
+    .executeTakeFirst();
   if (!entry) return null;
   return entry.reason ?? "Release is blocklisted";
 }
@@ -107,12 +123,12 @@ export function qbCategoryForLibraryType(type: string): string {
 export function qualityJsonValue(
   releaseTitle: string,
   qualityParsed: unknown | undefined,
-): Prisma.InputJsonValue {
+): Json {
   if (qualityParsed != null && typeof qualityParsed === "object") {
-    return JSON.parse(JSON.stringify(qualityParsed)) as Prisma.InputJsonValue;
+    return JSON.parse(JSON.stringify(qualityParsed)) as Json;
   }
   const parsed = parseReleaseTitle(releaseTitle);
-  return JSON.parse(JSON.stringify(parsed)) as Prisma.InputJsonValue;
+  return JSON.parse(JSON.stringify(parsed)) as Json;
 }
 
 export async function prowlarrHeadersForTorrentUrl(
