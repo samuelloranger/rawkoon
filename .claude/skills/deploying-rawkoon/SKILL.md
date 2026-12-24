@@ -75,7 +75,7 @@ Then on the production host: the container should already be running the new ima
 ```bash
 docker compose -f docker-compose.prod.yml pull rawkoon
 docker compose -f docker-compose.prod.yml up -d rawkoon
-docker compose -f docker-compose.prod.yml logs -f rawkoon   # expect: DB ready → prisma generate → migrate deploy → Starting API server
+docker compose -f docker-compose.prod.yml logs -f rawkoon   # expect: DB ready → migrate deploy → Starting API server
 curl -fsS https://<host>/api/health                          # {"status":"ok"}
 ```
 

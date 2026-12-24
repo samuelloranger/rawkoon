@@ -1,7 +1,7 @@
 # Prisma 7 to 8 migration
 
-Prisma 8 is a new client, not a version bump: `@prisma/client` has no version 8. Both clients run side by side on
-one database until every query is converted. Prisma 7 is supported until June 2028, so each step can ship on its own.
+Prisma 8 is a new client, not a version bump: `@prisma/client` has no version 8. Every query now runs on Prisma 8.
+Prisma 7 stays as the migration tool only, and is supported until June 2028.
 
 ## State
 
@@ -9,10 +9,10 @@ one database until every query is converted. Prisma 7 is supported until June 20
 |---|---|---|
 | 1 | Prisma 7 moves to the `prisma7` command and `prisma7.config.ts` | done |
 | 2 | Prisma 8 client (`src/db/client.ts`), contract, list-column migration, error helpers, test fake | done |
-| 3 | Convert queries, lane by lane | in progress: services/library remains |
+| 3 | Convert every query, script and test; remove `@prisma/client` | done |
 | 4a | better-auth and the auth middleware on `@prisma/orm-better-auth` | done |
 | 4b | Prisma 8 owns migrations | to do |
-| 5 | Remove Prisma 7 | to do |
+| 5 | Remove the `prisma7` command and `schema.prisma` | to do |
 
 Until phase 4, `prisma/schema.prisma` and `prisma7 migrate` still own the database. Mirror each schema change in
 `prisma/contract.prisma`, then run `bun run db:contract`. CI runs `prisma db verify`, which fails when the two disagree.
@@ -70,8 +70,8 @@ the tests `routes/quality-profiles/index.test.ts`, `routes/custom-formats/index.
 5. **`@db.Date` fields** (`movieReleaseDate`, `airDate`, `BookListeningDaily.day`) read and write `"YYYY-MM-DD"` strings, not `Date`.
    Convert at the query so the function returns what it returned before.
 6. **An error inside a transaction aborts it**, as before. Catch a unique violation outside `db.transaction`.
-7. **A transaction covers one client.** Inside `db.transaction`, a helper that still uses `prisma` runs outside the
-   transaction. Convert the helper too, or leave the whole transaction on Prisma 7.
+7. **A transaction covers what receives it.** Inside `db.transaction`, pass `tx` to every helper; one that uses `db` runs
+   outside the transaction.
 8. **Raw SQL parameters:** wrap a `Date` as `param(date, { codecId: "pg/timestamp-date@1" })`, from
    `@prisma/orm-postgres/runtime`. `Prisma.join(ids)` has no equivalent: prefer the ORM's `.in(ids)`. Use `"pg/int8number@1"`
    for a count read as a number and `"pg/int8@1"` for a bigint.
@@ -88,8 +88,7 @@ the tests `routes/quality-profiles/index.test.ts`, `routes/custom-formats/index.
 ### Tests
 
 Mock the new module: `mock.module("@rawkoon/api/db/client", () => ({ db }))` with `db` from `fakeDb({...})` in
-`test/mocks/prisma8.ts`. Its header documents the handlers. Keep `mock.module("@rawkoon/api/db", ...)` while anything the
-test loads still uses `prisma`. A test keeps every assertion it had: same cases, same expected results. When a test
+`test/mocks/prisma8.ts`. Its header documents the handlers. A test keeps every assertion it had: same cases, same expected results. When a test
 asserted call arguments (`toHaveBeenCalledWith({ where: ... })`), assert the same facts on the handler's arguments
 (`q.eq`, `q.matches`, the data).
 

@@ -40,18 +40,17 @@ bun run build                # production web build (vite build + tsc project ch
 
 ## Database
 
-Postgres 17 via Prisma, mid-migration from 7 to 8 (see `docs/superpowers/specs/2026-12-23-prisma-8-migration.md`: `prisma` from `@rawkoon/api/db` is 7, `db` from `@rawkoon/api/db/client` is 8), Valkey (Redis-compatible) for cache + BullMQ. Both come from `docker-compose.yml`, which contains **only** `db` and `valkey` — the API and web run on the host in dev.
+Postgres 17 via the Prisma 8 client (`db` from `@rawkoon/api/db/client`; Prisma 7 still owns migrations, see `docs/superpowers/specs/2026-12-23-prisma-8-migration.md`), Valkey (Redis-compatible) for cache + BullMQ. Both come from `docker-compose.yml`, which contains **only** `db` and `valkey` — the API and web run on the host in dev.
 
 ```bash
-bun run db:migrate:dev       # dev: create + apply a migration, then generate
+bun run db:migrate:dev       # dev: create + apply a migration, then emit the contract
 bun run db:migrate:deploy    # prod/CI: prisma7 migrate deploy (no schema drift prompts)
 bun run db:migrate:push      # dev throwaway only — bypasses the migration history
-bun run db:contract          # re-emit the Prisma 8 contract after editing contract.prisma
 bun run db:contract          # emit the Prisma 8 contract after editing contract.prisma (mirror schema.prisma)
 bun run db:studio
 ```
 
-Every `db:*` script sources the **root** `.env` before invoking prisma (`set -a && . ../../.env`), so a missing root `.env` is the usual cause of "DATABASE_URL not found". In production the container's `entrypoint.sh` waits for the DB, runs `prisma generate`, then `prisma migrate deploy` on every start — and has a baseline fallback that resolves `0_init` if it detects a pre-existing schema. Never run `db:migrate:dev` or `db:push` against production.
+Every `db:*` script sources the **root** `.env` before invoking prisma (`set -a && . ../../.env`), so a missing root `.env` is the usual cause of "DATABASE_URL not found". In production the container's `entrypoint.sh` waits for the DB, runs `prisma7 migrate deploy` on every start — and has a baseline fallback that resolves `0_init` if it detects a pre-existing schema. Never run `db:migrate:dev` or `db:push` against production.
 
 ## Conventions and gotchas
 
@@ -65,7 +64,7 @@ Every `db:*` script sources the **root** `.env` before invoking prisma (`set -a 
 - **TS config is strict and unforgiving** — `noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns` are on. Typechecking is `tsc --noEmit` (TypeScript 7); the `tsgo` native-preview binary was folded into `tsc` at GA, so one typechecker, one CI gate.
 - **Biome covers all three apps** (`apps/web`, `apps/api`, `apps/shared`) for lint and format; prettier is gone. One `bun run formatCheck` / `bun run lint` checks the whole workspace.
 - **Shared types are the contract.** API responses are typed from `@rawkoon/shared/types`; change the type there, not in one side only. Web query keys are centralized in `apps/web/src/lib/queryKeys.ts`.
-- **Tests are colocated** (`*.test.ts` next to the code) plus `apps/api/test/`. API tests mock `@rawkoon/api/db`; a real `DATABASE_URL` in the env switches some suites to integration mode.
+- **Tests are colocated** (`*.test.ts` next to the code) plus `apps/api/test/`. API tests mock `@rawkoon/api/db/client` with `fakeDb` (`test/mocks/prisma8.ts`); a real `DATABASE_URL` in the env switches some suites to integration mode.
 - **Path aliases:** API code imports itself as `@rawkoon/api/<path>` (package `exports` maps `./*` → `./src/*.ts`), not by relative path. Follow that.
 - **Comments say why, in one line.** Write a comment only where the reason isn't obvious from the code, and keep it to a single short sentence. Let names and types carry the rest.
 
