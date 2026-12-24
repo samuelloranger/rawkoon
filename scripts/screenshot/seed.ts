@@ -1,6 +1,6 @@
 // Seeds the database with a demo admin + a realistic media library for README
 // screenshots. Mock data only — never point DATABASE_URL at a real deployment.
-// Run AFTER the migrations, BEFORE starting the API:
+// Run AFTER `prisma migrate deploy`, BEFORE starting the API:
 //   DATABASE_URL=... bun scripts/screenshot/seed.ts
 import { db } from "../../apps/api/src/db/kysely";
 import { DEMO_USER } from "./demoUser";
