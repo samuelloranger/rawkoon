@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import type { ExpressionBuilder } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import {
   LIBRARY_ATTENTION_ISSUE_LOOKBACK_DAYS,
   LIBRARY_ATTENTION_STUCK_PENDING_HOURS,
@@ -52,6 +54,18 @@ type ValidationContext = {
   >;
 };
 
+const mediaFileCount = (eb: ExpressionBuilder<DB, "library_media">) =>
+  eb
+    .selectFrom("media_files")
+    .select((e) => e.fn.countAll().as("n"))
+    .whereRef("media_files.media_id", "=", "library_media.id");
+
+const episodeFileCount = (eb: ExpressionBuilder<DB, "library_episodes">) =>
+  eb
+    .selectFrom("media_files")
+    .select((e) => e.fn.countAll().as("n"))
+    .whereRef("media_files.episode_id", "=", "library_episodes.id");
+
 export async function buildValidationContext(
   openAlerts: Array<{
     kind: string;
@@ -93,17 +107,18 @@ export async function buildValidationContext(
 
   const [dhs, medias, episodes, seasonEps] = await Promise.all([
     dhIds.length > 0
-      ? prisma.downloadHistory.findMany({
-          where: { id: { in: dhIds } },
-          select: {
-            id: true,
-            failed: true,
-            failReason: true,
-            postProcessError: true,
-            completedAt: true,
-            grabbedAt: true,
-          },
-        })
+      ? db
+          .selectFrom("download_history")
+          .select([
+            "id",
+            "failed",
+            "fail_reason as failReason",
+            "post_process_error as postProcessError",
+            "completed_at as completedAt",
+            "grabbed_at as grabbedAt",
+          ])
+          .where("id", "in", dhIds)
+          .execute()
       : Promise.resolve(
           [] as Array<{
             id: number;
@@ -113,29 +128,31 @@ export async function buildValidationContext(
             grabbedAt: Date;
           }>,
         ),
-    prisma.libraryMedia.findMany({
-      where: { id: { in: mediaIds } },
-      select: {
-        id: true,
-        status: true,
-        type: true,
-        monitored: true,
-        searchAttempts: true,
-        _count: { select: { files: true } },
-      },
-    }),
+    db
+      .selectFrom("library_media")
+      .select((eb) => [
+        "id",
+        "status",
+        "type",
+        "monitored",
+        "search_attempts as searchAttempts",
+        mediaFileCount(eb).as("fileCount"),
+      ])
+      .where("id", "in", mediaIds)
+      .execute(),
     episodeIds.length > 0
-      ? prisma.libraryEpisode.findMany({
-          where: { id: { in: episodeIds } },
-          select: {
-            id: true,
-            mediaId: true,
-            status: true,
-            monitored: true,
-            searchAttempts: true,
-            _count: { select: { files: true } },
-          },
-        })
+      ? db
+          .selectFrom("library_episodes")
+          .select((eb) => [
+            "id",
+            "media_id as mediaId",
+            "status",
+            "monitored",
+            "search_attempts as searchAttempts",
+            episodeFileCount(eb).as("fileCount"),
+          ])
+          .where("id", "in", episodeIds)
+          .execute()
       : Promise.resolve(
           [] as Array<{
             id: number;
@@ -143,21 +160,31 @@ export async function buildValidationContext(
             status: string;
             monitored: boolean;
             searchAttempts: number;
-            _count: { files: number };
+            fileCount: number | bigint;
           }>,
         ),
     seasonPairs.length > 0
-      ? prisma.libraryEpisode.findMany({
-          where: { OR: seasonPairs },
-          select: {
-            mediaId: true,
-            season: true,
-            status: true,
-            monitored: true,
-            searchAttempts: true,
-            _count: { select: { files: true } },
-          },
-        })
+      ? db
+          .selectFrom("library_episodes")
+          .select((eb) => [
+            "media_id as mediaId",
+            "season",
+            "status",
+            "monitored",
+            "search_attempts as searchAttempts",
+            episodeFileCount(eb).as("fileCount"),
+          ])
+          .where((eb) =>
+            eb.or(
+              seasonPairs.map((p) =>
+                eb.and([
+                  eb("media_id", "=", p.mediaId),
+                  eb("season", "=", p.season),
+                ]),
+              ),
+            ),
+          )
+          .execute()
       : Promise.resolve(
           [] as Array<{
             mediaId: number;
@@ -165,7 +192,7 @@ export async function buildValidationContext(
             status: string;
             monitored: boolean;
             searchAttempts: number;
-            _count: { files: number };
+            fileCount: number | bigint;
           }>,
         ),
   ]);
@@ -179,7 +206,7 @@ export async function buildValidationContext(
         type: m.type,
         monitored: m.monitored,
         searchAttempts: m.searchAttempts,
-        fileCount: m._count.files,
+        fileCount: Number(m.fileCount),
       },
     ]),
   );
@@ -190,7 +217,7 @@ export async function buildValidationContext(
         status: ep.status,
         monitored: ep.monitored,
         searchAttempts: ep.searchAttempts,
-        fileCount: ep._count.files,
+        fileCount: Number(ep.fileCount),
         mediaMonitored: mediaMap.get(ep.mediaId)?.monitored ?? false,
       },
     ]),
@@ -213,7 +240,7 @@ export async function buildValidationContext(
       status: ep.status,
       monitored: ep.monitored,
       searchAttempts: ep.searchAttempts,
-      fileCount: ep._count.files,
+      fileCount: Number(ep.fileCount),
       mediaMonitored: mediaMap.get(ep.mediaId)?.monitored ?? false,
     });
     seasonEpisodes.set(key, arr);

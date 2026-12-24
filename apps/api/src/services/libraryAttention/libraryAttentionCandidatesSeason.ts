@@ -1,5 +1,7 @@
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
-import { prisma } from "@rawkoon/api/db";
+import type { ExpressionBuilder, SelectQueryBuilder } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import { LIBRARY_ATTENTION_WARN_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
 import {
   APP_DISPLAY_TIMEZONE,
@@ -15,24 +17,36 @@ export function inferSeasonFromReleaseTitle(title: string): number | null {
 
 type SeasonKey = { mediaId: number; season: number };
 
+type EpisodeQuery = SelectQueryBuilder<DB, "library_episodes", {}>;
+
 /** Extra predicate that the whole monitored season must satisfy to group as a pack. */
-function packMemberFilter(kind: "grab_skipped" | "auto_grab_stalled") {
-  if (kind === "grab_skipped") return { status: "skipped" };
+function packMemberFilter(
+  query: EpisodeQuery,
+  kind: "grab_skipped" | "auto_grab_stalled",
+): EpisodeQuery {
+  if (kind === "grab_skipped") return query.where("status", "=", "skipped");
 
   const nowMinusGrace = new Date(Date.now() - 60 * 60 * 1000);
   const cutoff = toUtcMidnightDate(
     localDateYmd(APP_DISPLAY_TIMEZONE, nowMinusGrace),
   );
-  return {
-    status: "wanted",
-    airDate: { lte: cutoff },
-    files: { none: {} },
-    // Match the auto_grab_stalled candidate query (this scope's only caller):
-    // stalled = attempts at/over the warn threshold with no upper bound, so a
-    // season with some cron-exhausted episodes still groups as one pack alert
-    // instead of fragmenting into per-episode alerts.
-    searchAttempts: { gte: LIBRARY_ATTENTION_WARN_ATTEMPTS },
-  };
+  // Match the auto_grab_stalled candidate query (this scope's only caller):
+  // stalled = attempts at/over the warn threshold with no upper bound, so a
+  // season with some cron-exhausted episodes still groups as one pack alert
+  // instead of fragmenting into per-episode alerts.
+  return query
+    .where("status", "=", "wanted")
+    .where("air_date", "<=", cutoff)
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom("media_files")
+            .select("media_files.id")
+            .whereRef("media_files.episode_id", "=", "library_episodes.id"),
+        ),
+      ),
+    )
+    .where("search_attempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS);
 }
 
 /**
@@ -51,27 +65,32 @@ export async function resolveSeasonPackScopes(
   );
   if (pending.length === 0) return cache;
 
-  const scope = {
-    OR: pending.map((s) => ({ mediaId: s.mediaId, season: s.season })),
-  };
+  const inScope = (eb: ExpressionBuilder<DB, "library_episodes">) =>
+    eb.or(
+      pending.map((s) =>
+        eb.and([eb("media_id", "=", s.mediaId), eb("season", "=", s.season)]),
+      ),
+    );
+  const monitoredInScope = () =>
+    db
+      .selectFrom("library_episodes")
+      .where(inScope)
+      .where("monitored", "=", true);
+  const countBySeason = (query: EpisodeQuery) =>
+    query
+      .select(["media_id", "season", (eb) => eb.fn.countAll().as("count")])
+      .groupBy(["media_id", "season"])
+      .execute();
   const [totals, matching] = await Promise.all([
-    prisma.libraryEpisode.groupBy({
-      by: ["mediaId", "season"],
-      where: { ...scope, monitored: true },
-      _count: { _all: true },
-    }),
-    prisma.libraryEpisode.groupBy({
-      by: ["mediaId", "season"],
-      where: { ...scope, monitored: true, ...packMemberFilter(kind) },
-      _count: { _all: true },
-    }),
+    countBySeason(monitoredInScope()),
+    countBySeason(packMemberFilter(monitoredInScope(), kind)),
   ]);
 
   const matchedCounts = new Map(
-    matching.map((r) => [`${r.mediaId}:${r.season}`, r._count._all]),
+    matching.map((r) => [`${r.media_id}:${r.season}`, Number(r.count)]),
   );
   const totalCounts = new Map(
-    totals.map((r) => [`${r.mediaId}:${r.season}`, r._count._all]),
+    totals.map((r) => [`${r.media_id}:${r.season}`, Number(r.count)]),
   );
 
   for (const s of pending) {
