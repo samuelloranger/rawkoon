@@ -16,6 +16,8 @@ export function createKysely(
 ): Kysely<DB> {
   const pool = new Pool({
     connectionString,
+    // Without it, transactions that each wait for a second connection hang forever.
+    connectionTimeoutMillis: 10_000,
     types: {
       getTypeParser: (oid: number, format?: "text" | "binary") =>
         (format !== "binary" && parsers.get(oid)) ||

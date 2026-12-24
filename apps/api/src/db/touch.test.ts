@@ -6,23 +6,40 @@ import { touch } from "./touch";
 
 const SRC = join(import.meta.dir, "..");
 
-/** Writes to a table with `updated_at` that leave it unchanged. */
+/** Text between the parenthesis at `open` and the one that closes it. */
+function argumentAt(source: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "(") depth++;
+    if (source[i] === ")" && --depth === 0) return source.slice(open + 1, i);
+  }
+  return source.slice(open);
+}
+
+/** Writes to a table with `updated_at` whose `set` leaves it out. */
 function forgotten(source: string, tables: Set<string>): string[] {
-  const updates = [
-    ...source.matchAll(/\.updateTable\(\s*"(\w+)"[\s\S]*?(?=\.execute|;)/g),
-    ...source.matchAll(
-      /\.insertInto\(\s*"(\w+)"(?:(?!\.execute|;)[\s\S])*?(?=\.doUpdateSet)/g,
-    ),
-  ];
-  return updates
-    .filter((m) => tables.has(m[1]!))
-    .filter((m) => {
-      const isUpsert = m[0].startsWith(".insertInto");
-      const rest = source.slice(m.index! + m[0].length);
-      const set = isUpsert ? rest.slice(0, rest.search(/\.execute|;/)) : m[0];
-      return !set.includes("updated_at");
-    })
-    .map((m) => m[1]!);
+  const found: string[] = [];
+  const writes =
+    /\.(updateTable|insertInto)\(\s*(?:"(\w+)[^"]*"|([^)]*))\s*\)/g;
+  for (const write of source.matchAll(writes)) {
+    const [text, method, table, variable] = write;
+    // Only touch() may update a table it is given.
+    if (method === "updateTable" && variable) found.push(variable);
+    if (!table || !tables.has(table)) continue;
+    const start = write.index + text.length;
+    const statement = source.slice(start).split(/\.execute|;/)[0]!;
+    const setter = method === "updateTable" ? ".set(" : ".doUpdateSet(";
+    const sets: string[] = [];
+    for (let i = statement.indexOf(setter); i !== -1; ) {
+      const open = i + setter.length - 1;
+      sets.push(argumentAt(statement, open));
+      i = statement.indexOf(setter, open);
+    }
+    const writesRow = method === "updateTable" || sets.length > 0;
+    if (writesRow && !sets.some((set) => /\bupdated_at\b/.test(set)))
+      found.push(table);
+  }
+  return found;
 }
 
 async function touchedTables(): Promise<Set<string>> {
@@ -60,7 +77,7 @@ describe("updated_at", () => {
     expect(tables.has("users")).toBe(true);
     const found: string[] = [];
     for await (const path of new Glob("**/*.ts").scan(SRC)) {
-      if (path.endsWith(".test.ts")) continue;
+      if (path.endsWith(".test.ts") || path === "db/touch.ts") continue;
       const source = await Bun.file(join(SRC, path)).text();
       found.push(...forgotten(source, tables).map((t) => `${path}: ${t}`));
     }
@@ -76,6 +93,16 @@ describe("updated_at", () => {
     expect(
       check('db.updateTable("users").set({ updated_at }).execute()'),
     ).toEqual([]);
+    // Mentioning the column elsewhere is not setting it.
+    for (const source of [
+      'db.updateTable("users").set({ a }).where("updated_at", "<", d).execute()',
+      'db.updateTable("users").set({ a: f(b) }).returning("updated_at").execute()',
+      'db.updateTable("users as u").set({ a }).execute()',
+    ])
+      expect(check(source)).toEqual(["users"]);
+    expect(check("db.updateTable(table).set({ a }).execute()")).toEqual([
+      "table",
+    ]);
     expect(check('db.updateTable("other").set({ a }).execute()')).toEqual([]);
     expect(
       check(
