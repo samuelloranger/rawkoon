@@ -1,5 +1,7 @@
 import { join } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import type { Result } from "./assert";
 import type { Context } from "./context";
 import { hashPassword } from "@rawkoon/api/utils/password";
@@ -95,28 +97,36 @@ async function invitedUserSignsIn(ctx: Context): Promise<string> {
   return "invited user is signed in and can sign in again";
 }
 
-// Prisma prepares raw queries, which allows one statement per call.
+// One statement per call: the driver prepares each one.
 async function runRepairMigration(): Promise<void> {
-  const sql = await Bun.file(REPAIR_MIGRATION).text();
-  const statements = sql
+  const migration = await Bun.file(REPAIR_MIGRATION).text();
+  const statements = migration
     .replace(/^--.*$/gm, "")
     .split(";")
     .filter((statement) => statement.trim());
   for (const statement of statements) {
-    await prisma.$executeRawUnsafe(statement);
+    await sql.raw(statement).execute(db);
   }
 }
 
 async function repairedUserSignsIn(ctx: Context): Promise<string> {
   const email = "journey-repaired@e2e.test";
   const userId = await addUser(ctx, email);
-  await prisma.baAccount.updateMany({
-    where: { userId, providerId: "credential" },
-    data: { accountId: email },
-  });
-  await prisma.baAccount.create({
-    data: { userId, providerId: "sso", accountId: "sso-subject" },
-  });
+  await touch(db, "ba_accounts")
+    .set({ account_id: email })
+    .where("user_id", "=", userId)
+    .where("provider_id", "=", "credential")
+    .execute();
+  await db
+    .insertInto("ba_accounts")
+    .values({
+      id: crypto.randomUUID(),
+      user_id: userId,
+      provider_id: "sso",
+      account_id: "sso-subject",
+      updated_at: new Date(),
+    })
+    .execute();
   const before = await signInStatus(email);
   expectThat(before === 401, `unrepaired sign-in returned ${before}`);
 
@@ -124,10 +134,14 @@ async function repairedUserSignsIn(ctx: Context): Promise<string> {
 
   const after = await signInStatus(email);
   expectThat(after === 200, `repaired sign-in returned ${after}`);
-  const sso = await prisma.baAccount.findFirst({
-    where: { userId, providerId: "sso" },
-  });
-  expectThat(sso?.accountId === "sso-subject", "migration changed an SSO row");
+  const sso = await db
+    .selectFrom("ba_accounts")
+    .select("account_id")
+    .where("user_id", "=", userId)
+    .where("provider_id", "=", "sso")
+    .limit(1)
+    .executeTakeFirst();
+  expectThat(sso?.account_id === "sso-subject", "migration changed an SSO row");
   return "account keyed by email signs in after the migration";
 }
 
@@ -135,18 +149,26 @@ async function staleRowIsDropped(ctx: Context): Promise<string> {
   const email = "journey-reset@e2e.test";
   const oldPassword = "OldPassword123!";
   const userId = await addUser(ctx, email);
-  await prisma.baAccount.create({
-    data: {
-      userId,
-      providerId: "credential",
-      accountId: email,
+  await db
+    .insertInto("ba_accounts")
+    .values({
+      id: crypto.randomUUID(),
+      user_id: userId,
+      provider_id: "credential",
+      account_id: email,
       password: await hashPassword(oldPassword),
-    },
-  });
+      updated_at: new Date(),
+    })
+    .execute();
 
   await runRepairMigration();
 
-  const rows = await prisma.baAccount.count({ where: { userId } });
+  const { n } = await db
+    .selectFrom("ba_accounts")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("user_id", "=", userId)
+    .executeTakeFirstOrThrow();
+  const rows = Number(n);
   expectThat(rows === 1, `${rows} credential rows left`);
   const current = await signInStatus(email);
   expectThat(current === 200, `current password returned ${current}`);
