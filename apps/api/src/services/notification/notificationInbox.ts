@@ -1,5 +1,5 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
 
 export type ListNotificationsInput = {
   userId: string;
@@ -9,31 +9,47 @@ export type ListNotificationsInput = {
 };
 
 export async function listNotifications(input: ListNotificationsInput) {
-  const where: Prisma.NotificationWhereInput = { userId: input.userId };
+  let read: boolean | undefined;
   if (input.read === "true") {
-    where.read = true;
+    read = true;
   } else if (input.read === "false") {
-    where.read = false;
+    read = false;
   }
+  const inbox = () =>
+    db
+      .selectFrom("notifications")
+      .where("user_id", "=", input.userId)
+      .$if(read !== undefined, (qb) => qb.where("read", "=", read === true));
 
-  const total = await prisma.notification.count({ where });
-  const rows = await prisma.notification.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: input.limit,
-    skip: (input.page - 1) * input.limit,
-  });
-  return { rows, total };
+  const { n } = await inbox()
+    .select((eb) => eb.fn.countAll().as("n"))
+    .executeTakeFirstOrThrow();
+  const rows = await inbox()
+    .selectAll()
+    .orderBy("created_at", "desc")
+    .limit(input.limit)
+    .offset((input.page - 1) * input.limit)
+    .execute();
+  return { rows: rows.map(camelRow), total: Number(n) };
 }
 
-export const countUnread = (userId: string) =>
-  prisma.notification.count({ where: { userId, read: false } });
+export async function countUnread(userId: string): Promise<number> {
+  const { n } = await db
+    .selectFrom("notifications")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("user_id", "=", userId)
+    .where("read", "=", false)
+    .executeTakeFirstOrThrow();
+  return Number(n);
+}
 
 export async function listUnreadIds(userId: string): Promise<number[]> {
-  const unread = await prisma.notification.findMany({
-    where: { userId, read: false },
-    select: { id: true },
-  });
+  const unread = await db
+    .selectFrom("notifications")
+    .select("id")
+    .where("user_id", "=", userId)
+    .where("read", "=", false)
+    .execute();
   return unread.map((n) => n.id);
 }
 
@@ -41,16 +57,22 @@ export async function markNotificationRead(
   userId: string,
   id: number,
 ): Promise<"not_found" | "ok"> {
-  const notification = await prisma.notification.findFirst({
-    where: { id, userId },
-  });
+  const notification = await db
+    .selectFrom("notifications")
+    .select("read")
+    .where("id", "=", id)
+    .where("user_id", "=", userId)
+    .limit(1)
+    .executeTakeFirst();
   if (!notification) return "not_found";
 
   if (!notification.read) {
-    await prisma.notification.update({
-      where: { id },
-      data: { read: true, readAt: new Date().toISOString() },
-    });
+    await db
+      .updateTable("notifications")
+      .set({ read: true, read_at: new Date().toISOString() })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   }
   return "ok";
 }
@@ -58,21 +80,31 @@ export async function markNotificationRead(
 export async function markAllNotificationsRead(
   userId: string,
 ): Promise<number> {
-  const result = await prisma.notification.updateMany({
-    where: { userId, read: false },
-    data: { read: true, readAt: new Date().toISOString() },
-  });
-  return result.count;
+  const result = await db
+    .updateTable("notifications")
+    .set({ read: true, read_at: new Date().toISOString() })
+    .where("user_id", "=", userId)
+    .where("read", "=", false)
+    .executeTakeFirstOrThrow();
+  return Number(result.numUpdatedRows);
 }
 
 export async function deleteNotification(
   userId: string,
   id: number,
 ): Promise<"not_found" | "ok"> {
-  const notification = await prisma.notification.findFirst({
-    where: { id, userId },
-  });
+  const notification = await db
+    .selectFrom("notifications")
+    .select("id")
+    .where("id", "=", id)
+    .where("user_id", "=", userId)
+    .limit(1)
+    .executeTakeFirst();
   if (!notification) return "not_found";
-  await prisma.notification.delete({ where: { id } });
+  await db
+    .deleteFrom("notifications")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return "ok";
 }

@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { addJob, QUEUE_NAMES } from "@rawkoon/api/services/queueService";
 
 export type ActivityLogType =

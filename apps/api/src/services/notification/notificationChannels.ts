@@ -1,25 +1,47 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import type { JsonObject } from "@rawkoon/api/db/types";
+import { camelRow, jsonb } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
 
-export function listChannels(userId: string) {
-  return prisma.notificationChannel.findMany({
-    where: { userId },
-    orderBy: { createdAt: "asc" },
-  });
+export async function listChannels(userId: string) {
+  const rows = await db
+    .selectFrom("notification_channels")
+    .selectAll()
+    .where("user_id", "=", userId)
+    .orderBy("created_at", "asc")
+    .execute();
+  return rows.map(camelRow);
 }
 
-export function createChannel(data: {
+export async function createChannel(data: {
   userId: string;
   type: string;
   label: string;
   config: object;
 }) {
-  return prisma.notificationChannel.create({
-    data: { ...data, enabled: true },
-  });
+  const row = await db
+    .insertInto("notification_channels")
+    .values({
+      user_id: data.userId,
+      type: data.type,
+      label: data.label,
+      config: jsonb(data.config as JsonObject),
+      enabled: true,
+      updated_at: new Date(),
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  return camelRow(row);
 }
 
-export function findChannel(id: number, userId: string) {
-  return prisma.notificationChannel.findFirst({ where: { id, userId } });
+export async function findChannel(id: number, userId: string) {
+  const row = await db
+    .selectFrom("notification_channels")
+    .selectAll()
+    .where("id", "=", id)
+    .where("user_id", "=", userId)
+    .executeTakeFirst();
+  return row ? camelRow(row) : null;
 }
 
 export async function updateChannel(
@@ -27,21 +49,31 @@ export async function updateChannel(
   userId: string,
   patch: { label?: string; enabled?: boolean; config?: object },
 ) {
-  const result = await prisma.notificationChannel.updateMany({
-    where: { id, userId },
-    data: {
+  const result = await touch(db, "notification_channels")
+    .set({
       ...(patch.label !== undefined ? { label: patch.label } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-      ...(patch.config !== undefined ? { config: patch.config } : {}),
-    },
-  });
-  if (result.count === 0) return null;
-  return prisma.notificationChannel.findUnique({ where: { id } });
+      ...(patch.config !== undefined
+        ? { config: jsonb(patch.config as JsonObject) }
+        : {}),
+    })
+    .where("id", "=", id)
+    .where("user_id", "=", userId)
+    .executeTakeFirstOrThrow();
+  if (Number(result.numUpdatedRows) === 0) return null;
+  const row = await db
+    .selectFrom("notification_channels")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  return row ? camelRow(row) : null;
 }
 
 export async function deleteChannel(id: number, userId: string) {
-  const result = await prisma.notificationChannel.deleteMany({
-    where: { id, userId },
-  });
-  return result.count > 0;
+  const result = await db
+    .deleteFrom("notification_channels")
+    .where("id", "=", id)
+    .where("user_id", "=", userId)
+    .executeTakeFirstOrThrow();
+  return Number(result.numDeletedRows) > 0;
 }

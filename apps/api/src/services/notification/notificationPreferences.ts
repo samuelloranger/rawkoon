@@ -1,5 +1,7 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
+import type { Json } from "@rawkoon/api/db/types";
 import {
   type NotificationPreferences,
   resolveNotificationPreference,
@@ -13,9 +15,7 @@ export type NotificationTarget = {
   notificationPreferences: NotificationPreferences;
 };
 
-function parsePreferences(
-  raw: Prisma.JsonValue | null,
-): NotificationPreferences {
+function parsePreferences(raw: Json | null): NotificationPreferences {
   if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
     return {};
   }
@@ -23,7 +23,7 @@ function parsePreferences(
 }
 
 export function userNotificationPreferences(
-  raw: Prisma.JsonValue | null | undefined,
+  raw: Json | null | undefined,
 ): NotificationPreferences {
   return parsePreferences(raw ?? null);
 }
@@ -31,15 +31,16 @@ export function userNotificationPreferences(
 export async function getAdminNotificationTargets(): Promise<
   NotificationTarget[]
 > {
-  const admins = await prisma.user.findMany({
-    where: { isAdmin: true },
-    select: { id: true, locale: true, notificationPreferences: true },
-  });
+  const admins = await db
+    .selectFrom("users")
+    .select(["id", "locale", "notification_preferences"])
+    .where("is_admin", "=", true)
+    .execute();
   return admins.map((u) => ({
     id: u.id,
     locale: u.locale,
     notificationPreferences: userNotificationPreferences(
-      u.notificationPreferences,
+      u.notification_preferences,
     ),
   }));
 }
@@ -47,16 +48,17 @@ export async function getAdminNotificationTargets(): Promise<
 export async function getNotificationTarget(
   userId: string,
 ): Promise<NotificationTarget | null> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, locale: true, notificationPreferences: true },
-  });
+  const user = await db
+    .selectFrom("users")
+    .select(["id", "locale", "notification_preferences"])
+    .where("id", "=", userId)
+    .executeTakeFirst();
   if (!user) return null;
   return {
     id: user.id,
     locale: user.locale,
     notificationPreferences: userNotificationPreferences(
-      user.notificationPreferences,
+      user.notification_preferences,
     ),
   };
 }
@@ -75,12 +77,10 @@ export async function updateUserNotificationPreferences(
   userId: string,
   prefs: NotificationPreferences,
 ): Promise<NotificationPreferences> {
-  const user = await prisma.user.update({
-    where: { id: userId },
-    data: {
-      notificationPreferences: prefs as Prisma.InputJsonValue,
-    },
-    select: { notificationPreferences: true },
-  });
-  return userNotificationPreferences(user.notificationPreferences);
+  const user = await touch(db, "users")
+    .set({ notification_preferences: jsonb(prefs) })
+    .where("id", "=", userId)
+    .returning("notification_preferences")
+    .executeTakeFirstOrThrow();
+  return userNotificationPreferences(user.notification_preferences);
 }

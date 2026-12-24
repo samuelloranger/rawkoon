@@ -6,25 +6,22 @@ const findUser = mock(async (): Promise<Row | null> => null);
 const findOtherAdmin = mock(async (): Promise<Row | null> => null);
 const updateUser = mock(async (q: FakeQuery) => ({ id: "u1", ...q.values }));
 const removeUser = mock(async (): Promise<Row | null> => ({ id: "u1" }));
-const invitationFindFirst = mock(
-  async (_a: unknown): Promise<Row | null> => null,
+const invitationFind = mock(async (): Promise<Row | null> => null);
+// A guarded update answers with the row it changed, or nothing when it lost the race.
+const invitationUpdate = mock(
+  async (_q: FakeQuery): Promise<Row | null> => ({
+    id: 1,
+  }),
 );
-const invitationUpdateMany = mock(async (_a: unknown) => ({ count: 1 }));
 
 const { db, queries } = fakeTables({
   "select users": (q) => ("id !=" in q.where ? findOtherAdmin() : findUser()),
   "update users": updateUser,
   "delete users": removeUser,
+  "select invitations": invitationFind,
+  "update invitations": invitationUpdate,
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    invitation: {
-      findFirst: invitationFindFirst,
-      updateMany: invitationUpdateMany,
-    },
-  },
-}));
 
 const { setUserRole, deleteUser } = await import("./adminUsers");
 const { regenerateInvitation, revokeInvitation } = await import(
@@ -37,8 +34,8 @@ beforeEach(() => {
     findOtherAdmin,
     updateUser,
     removeUser,
-    invitationFindFirst,
-    invitationUpdateMany,
+    invitationFind,
+    invitationUpdate,
   ]) {
     m.mockClear();
   }
@@ -46,8 +43,8 @@ beforeEach(() => {
   findUser.mockImplementation(async () => null);
   findOtherAdmin.mockImplementation(async () => null);
   removeUser.mockImplementation(async () => ({ id: "u1" }));
-  invitationFindFirst.mockImplementation(async () => null);
-  invitationUpdateMany.mockImplementation(async () => ({ count: 1 }));
+  invitationFind.mockImplementation(async () => null);
+  invitationUpdate.mockImplementation(async () => ({ id: 1 }));
 });
 
 describe("setUserRole", () => {
@@ -97,21 +94,25 @@ describe("deleteUser", () => {
 
 describe("invitation state changes", () => {
   it("rejects non-pending invitations", async () => {
-    invitationFindFirst.mockImplementation(async () => ({ status: "revoked" }));
+    invitationFind.mockImplementation(async () => ({ status: "revoked" }));
     expect(await regenerateInvitation(1)).toEqual({ kind: "not_pending" });
     expect(await revokeInvitation(1)).toEqual({ kind: "not_pending" });
   });
 
   it("reports a lost race on the guarded update", async () => {
-    invitationFindFirst.mockImplementation(async () => ({ status: "pending" }));
-    invitationUpdateMany.mockImplementation(async () => ({ count: 0 }));
+    invitationFind.mockImplementation(async () => ({ status: "pending" }));
+    invitationUpdate.mockImplementation(async () => null);
     expect(await regenerateInvitation(1)).toEqual({ kind: "raced" });
     expect(await revokeInvitation(1)).toEqual({ kind: "raced" });
   });
 
   it("returns a fresh token on regenerate", async () => {
-    invitationFindFirst.mockImplementation(async () => ({ status: "pending" }));
+    invitationFind.mockImplementation(async () => ({ status: "pending" }));
     const result = await regenerateInvitation(1);
     expect(result.kind).toBe("ok");
+    expect(invitationUpdate.mock.calls.at(-1)?.[0].where).toMatchObject({
+      id: 1,
+      status: "pending",
+    });
   });
 });
