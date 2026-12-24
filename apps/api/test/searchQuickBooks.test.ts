@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 
 // Quick search is the one place a user types a title without first choosing a
 // section, so a books install that answers movie titles only feels broken. The
@@ -16,7 +17,7 @@ const state: {
     listYear: number | null;
   }>;
   users: unknown[];
-  userQueries: unknown[];
+  userQueries: FakeQuery[];
 } = {
   booksEnabled: true,
   bookQueries: [],
@@ -25,25 +26,19 @@ const state: {
   userQueries: [],
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: {
-      findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select app_settings": () => ({ booksEnabled: state.booksEnabled }),
+    "select users": (query) => {
+      state.userQueries.push(query);
+      return state.users as object[];
     },
-    user: {
-      findMany: (args: unknown) => {
-        state.userQueries.push(args);
-        return Promise.resolve(state.users);
-      },
+    "select library_media": () => [],
+    "select library_books": (query) => {
+      state.bookQueries.push(query);
+      return state.books;
     },
-    libraryMedia: { findMany: () => Promise.resolve([]) },
-    libraryBook: {
-      findMany: (args: unknown) => {
-        state.bookQueries.push(args);
-        return Promise.resolve(state.books);
-      },
-    },
-  },
+  }).db,
 }));
 
 // requireUser resolves the session user; stub it so the route runs as a signed-in
@@ -127,8 +122,13 @@ describe("GET /api/search/quick — users", () => {
     const result = await call("lovelace");
 
     expect(result.users).toEqual([{ id: "2", name: "Ada Lovelace" }]);
-    const where = JSON.stringify(state.userQueries[0]);
-    expect(where).toContain('{"NOT":{"name":{"contains":"@"}}}');
-    expect(where).not.toContain('"email":{"contains"');
+    const query = state.userQueries[0]!;
+    expect(query.where["name ilike"]).toBe("%@%");
+    expect(query.where["first_name ilike"]).toBe("%lovelace%");
+    expect(
+      Object.keys(query.where).some((key) => key.startsWith("email")),
+    ).toBe(false);
+    expect(query.sql).toContain('not "name" ilike');
+    expect(query.parameters).toContain("%@%");
   });
 });

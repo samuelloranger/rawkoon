@@ -1,5 +1,20 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { dbModule } from "../../../test/mocks/prisma";
+import { fakeTables } from "../../../test/mocks/kysely";
+
+type FakeMediaProfile = {
+  minResolution: string;
+  preferredSources: unknown[];
+  preferredCodecs: unknown[];
+  preferredLanguages: string[];
+  customFormats: unknown[];
+};
+type FakeMedia = {
+  title: string;
+  searchTitle: string | null;
+  originalTitle: string | null;
+  qualityProfile?: FakeMediaProfile;
+};
 
 const aggregate = mock(async (_args?: unknown) => ({
   _sum: { inputTokens: 0, outputTokens: 0 },
@@ -8,17 +23,51 @@ const createCall = mock(
   async (_args: { data: Record<string, unknown> }) => ({}),
 );
 const findFirst = mock(async (_args?: unknown) => null as unknown);
-const findMedia = mock(async (_args?: unknown) => null as unknown);
+const findMedia = mock(
+  async (_args?: unknown): Promise<FakeMedia | null> => null,
+);
 
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
       aiCall: { aggregate, create: createCall },
       integration: { findFirst },
-      libraryMedia: { findUnique: findMedia },
     },
   }),
 );
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": async () => {
+      const media = await findMedia();
+      return media
+        ? [
+            {
+              id: 9,
+              title: media.title,
+              search_title: media.searchTitle,
+              original_title: media.originalTitle,
+              quality_profile_id: media.qualityProfile ? 1 : null,
+            },
+          ]
+        : [];
+    },
+    "select quality_profiles": async () => {
+      const profile = (await findMedia())?.qualityProfile;
+      return profile
+        ? [
+            {
+              id: 1,
+              name: "p",
+              min_resolution: profile.minResolution,
+              preferred_sources: profile.preferredSources,
+              preferred_codecs: profile.preferredCodecs,
+              preferred_languages: profile.preferredLanguages,
+            },
+          ]
+        : [];
+    },
+  }).db,
+}));
 
 const { checkAiAllowed, invalidateAiSpendCache, noteAiSpend } = await import(
   "@rawkoon/api/services/aiProvider/aiGate"
