@@ -19,6 +19,7 @@ import {
   createHash,
   randomBytes,
 } from "node:crypto";
+import { sql } from "kysely";
 import { db } from "../db/kysely";
 import { jsonb } from "../db/rows";
 import type { Json } from "../db/types";
@@ -168,7 +169,11 @@ async function main() {
     for (const u of integrationUpdates) {
       await trx
         .updateTable("integrations")
-        .set({ config: jsonb(u.config as Json) })
+        // Integration.updatedAt has no @updatedAt: Prisma left it untouched.
+        .set({
+          config: jsonb(u.config as Json),
+          updated_at: sql`"integrations"."updated_at"`,
+        })
         .where("id", "=", u.id)
         .returning("id")
         .executeTakeFirstOrThrow();
