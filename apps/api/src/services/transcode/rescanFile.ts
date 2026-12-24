@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb, toColumns } from "@rawkoon/api/db/rows";
 import { emitLibraryUpdate } from "@rawkoon/api/services/libraryEvents";
 import { triggerJellyfinLibraryScan } from "@rawkoon/api/services/jellyfin/jellyfinLibraryRefresh";
 import {
@@ -20,33 +21,41 @@ export async function rescanTranscodedFile(
   if (!fp) throw new Error("Output file not found after replace");
   const mi = await scanMediaInfo(finalDbPath);
   if (!mi) throw new Error("mediainfo could not read the output");
-  const row = await prisma.mediaFile.update({
-    where: { id: mediaFileId },
-    data: {
-      filePath: finalDbPath,
-      fileName: basename(finalDbPath),
-      ...fingerprintDbFields(fp),
-      durationSecs: mi.durationSecs,
-      videoCodec: mi.videoCodec,
-      videoProfile: mi.videoProfile,
+  const row = await db
+    .updateTable("media_files")
+    .set({
+      file_path: finalDbPath,
+      file_name: basename(finalDbPath),
+      ...toColumns(fingerprintDbFields(fp)),
+      duration_secs: mi.durationSecs,
+      video_codec: mi.videoCodec,
+      video_profile: mi.videoProfile,
       width: mi.width,
       height: mi.height,
-      frameRate: mi.frameRate,
-      bitDepth: mi.bitDepth,
-      videoBitrate: mi.videoBitrate,
-      hdrFormat: mi.hdrFormat,
+      frame_rate: mi.frameRate,
+      bit_depth: mi.bitDepth,
+      video_bitrate: mi.videoBitrate,
+      hdr_format: mi.hdrFormat,
       resolution: mi.resolution,
-      audioTracks: mi.audioTracks as object[],
-      subtitleTracks: mi.subtitleTracks as object[],
-      languageTags: classifyLanguageTags(
+      audio_tracks: jsonb(mi.audioTracks),
+      subtitle_tracks: jsonb(mi.subtitleTracks),
+      language_tags: classifyLanguageTags(
         mi.audioTracks as LibraryAudioTrack[],
         null,
       ),
-      scannedAt: new Date(),
-    },
-    select: { mediaId: true, episode: { select: { mediaId: true } } },
-  });
-  const mediaId = row.mediaId ?? row.episode?.mediaId;
+      scanned_at: new Date(),
+    })
+    .where("id", "=", mediaFileId)
+    .returning((eb) => [
+      "media_id",
+      eb
+        .selectFrom("library_episodes")
+        .select("library_episodes.media_id")
+        .whereRef("library_episodes.id", "=", "media_files.episode_id")
+        .as("episode_media_id"),
+    ])
+    .executeTakeFirstOrThrow();
+  const mediaId = row.media_id ?? row.episode_media_id;
   if (mediaId) emitLibraryUpdate(mediaId);
   void triggerJellyfinLibraryScan().catch(() => {});
 }

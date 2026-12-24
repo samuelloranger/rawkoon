@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import {
   governingProgress,
@@ -47,42 +47,48 @@ export interface FreeSourceDeps {
 }
 
 async function heldRows(mediaId: number, episodeId: number | null) {
-  const rows = await prisma.downloadHistory.findMany({
-    where: {
-      mediaId,
-      // A season pack row has no episode of its own; it still holds this file.
-      ...(episodeId != null
-        ? { OR: [{ episodeId }, { episodeId: null }] }
-        : {}),
-      completedAt: { not: null },
-      failed: false,
-      seedReleasedAt: null,
-      torrentHash: { not: null },
-    },
-    select: { torrentHash: true, indexer: true },
-  });
+  const rows = await db
+    .selectFrom("download_history")
+    .select(["torrent_hash", "indexer"])
+    .where("media_id", "=", mediaId)
+    // A season pack row has no episode of its own; it still holds this file.
+    .$if(episodeId != null, (q) =>
+      q.where((eb) =>
+        eb.or([
+          eb("episode_id", "=", episodeId!),
+          eb("episode_id", "is", null),
+        ]),
+      ),
+    )
+    .where("completed_at", "is not", null)
+    .where("failed", "=", false)
+    .where("seed_released_at", "is", null)
+    .where("torrent_hash", "is not", null)
+    .execute();
   return rows.flatMap((r) =>
-    r.torrentHash
-      ? [{ hash: r.torrentHash.trim().toLowerCase(), indexer: r.indexer }]
+    r.torrent_hash
+      ? [{ hash: r.torrent_hash.trim().toLowerCase(), indexer: r.indexer }]
       : [],
   );
 }
 
 const defaultFreeDeps: FreeSourceDeps = {
   loadJob: async (id) => {
-    const row = await prisma.transcodeJob.findUnique({
-      where: { id },
-      select: {
-        status: true,
-        mediaId: true,
-        mediaFile: { select: { episodeId: true } },
-      },
-    });
+    const row = await db
+      .selectFrom("transcode_jobs")
+      .leftJoin("media_files", "media_files.id", "transcode_jobs.media_file_id")
+      .select([
+        "transcode_jobs.status",
+        "transcode_jobs.media_id",
+        "media_files.episode_id",
+      ])
+      .where("transcode_jobs.id", "=", id)
+      .executeTakeFirst();
     return row
       ? {
           status: row.status,
-          mediaId: row.mediaId,
-          episodeId: row.mediaFile?.episodeId ?? null,
+          mediaId: row.media_id,
+          episodeId: row.episode_id ?? null,
         }
       : null;
   },
@@ -122,10 +128,12 @@ const defaultFreeDeps: FreeSourceDeps = {
   },
   release: (hash) => releaseTorrentNow(hash),
   markFreed: async (jobId) => {
-    await prisma.transcodeJob.update({
-      where: { id: jobId },
-      data: { sourceNlink: 1 },
-    });
+    await db
+      .updateTable("transcode_jobs")
+      .set({ source_nlink: 1 })
+      .where("id", "=", jobId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 };
 
@@ -201,19 +209,21 @@ export interface DiscardDeps {
 
 const defaultDiscardDeps: DiscardDeps = {
   loadJob: async (id) => {
-    const row = await prisma.transcodeJob.findUnique({
-      where: { id },
-      select: {
-        status: true,
-        mediaFileId: true,
-        mediaFile: { select: { filePath: true } },
-      },
-    });
+    const row = await db
+      .selectFrom("transcode_jobs")
+      .leftJoin("media_files", "media_files.id", "transcode_jobs.media_file_id")
+      .select([
+        "transcode_jobs.status",
+        "transcode_jobs.media_file_id",
+        "media_files.file_path",
+      ])
+      .where("transcode_jobs.id", "=", id)
+      .executeTakeFirst();
     return row
       ? {
           status: row.status,
-          mediaFileId: row.mediaFileId,
-          filePath: row.mediaFile?.filePath ?? null,
+          mediaFileId: row.media_file_id,
+          filePath: row.file_path ?? null,
         }
       : null;
   },
@@ -221,7 +231,11 @@ const defaultDiscardDeps: DiscardDeps = {
   fs: nodeSwapFs,
   mapPath: remapPath,
   deleteRow: async (id) => {
-    await prisma.transcodeJob.delete({ where: { id } });
+    await db
+      .deleteFrom("transcode_jobs")
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 };
 

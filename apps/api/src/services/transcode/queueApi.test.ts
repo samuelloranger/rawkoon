@@ -1,39 +1,33 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 let status = "queued";
 const cancelled: number[] = [];
 let ticks = 0;
-const settingsRow = {
+const settingsRow: Record<string, unknown> = {
   paused: false,
-  windowEnabled: true,
-  windowStart: "01:00",
-  windowEnd: "08:00",
-  ssimThreshold: 0.97,
-  ssimClipMin: 0.95,
-  cpuThreads: null,
+  window_enabled: true,
+  window_start: "01:00",
+  window_end: "08:00",
+  ssim_threshold: 0.97,
+  ssim_clip_min: 0.95,
+  cpu_threads: null,
 };
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    transcodeJob: {
-      findUnique: async () => ({ status }),
-      // The dispatcher claims the row between our read and our write.
-      updateMany: async ({ where }: { where: { status: string } }) => {
-        status = "running";
-        return { count: where.status === status ? 1 : 0 };
-      },
-      update: async () => {
-        throw new Error("unconditional update must not be used");
-      },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select transcode_jobs": () => ({ status }),
+    // The dispatcher claims the row between our read and our write.
+    "update transcode_jobs": (q) => {
+      status = "running";
+      return q.where.status === status ? { id: 1 } : null;
     },
-    transcodeSettings: {
-      upsert: async () => settingsRow,
-      update: async ({ data }: { data: Partial<typeof settingsRow> }) => {
-        for (const [k, v] of Object.entries(data))
-          if (v !== undefined) Object.assign(settingsRow, { [k]: v });
-        return settingsRow;
-      },
+    "insert transcode_settings": () => settingsRow,
+    "update transcode_settings": (q) => {
+      for (const [k, v] of Object.entries(q.values))
+        if (v !== undefined) Object.assign(settingsRow, { [k]: v });
+      return { id: 1 };
     },
-  },
+  }).db,
 }));
 mock.module("@rawkoon/api/services/transcode/index", () => ({
   transcodeDispatcher: {

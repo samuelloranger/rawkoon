@@ -1,9 +1,10 @@
+import { sql } from "kysely";
 import type {
   TranscodeJobSettings,
   TranscodeQueueSettings,
   TranscodeStep,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type {
   PipelineResult,
   PipelineSource,
@@ -39,155 +40,199 @@ export interface TranscodeRepo {
 }
 
 export async function loadQueueSettings(): Promise<TranscodeQueueSettings> {
-  const s = await prisma.transcodeSettings.upsert({
-    where: { id: 1 },
-    create: { id: 1 },
-    update: {},
-  });
+  const s = await db
+    .insertInto("transcode_settings")
+    .values({ id: 1, updated_at: new Date() })
+    .onConflict((oc) => oc.column("id").doUpdateSet({ id: 1 }))
+    .returningAll()
+    .executeTakeFirstOrThrow();
   return {
     paused: s.paused,
-    window_enabled: s.windowEnabled,
-    window_start: s.windowStart,
-    window_end: s.windowEnd,
-    ssim_threshold: s.ssimThreshold,
-    ssim_clip_min: s.ssimClipMin,
-    cpu_threads: s.cpuThreads,
+    window_enabled: s.window_enabled,
+    window_start: s.window_start,
+    window_end: s.window_end,
+    ssim_threshold: s.ssim_threshold,
+    ssim_clip_min: s.ssim_clip_min,
+    cpu_threads: s.cpu_threads,
   };
 }
 
-const jobInclude = {
-  mediaFile: {
-    select: {
-      filePath: true,
-      sizeBytes: true,
-      fileMtimeMs: true,
-      fileDev: true,
-      fileIno: true,
-    },
-  },
-} as const;
+/** A job with the file it encodes; the file fields are null when the file row is gone. */
+const jobWithFile = () =>
+  db
+    .selectFrom("transcode_jobs")
+    .leftJoin("media_files", "media_files.id", "transcode_jobs.media_file_id")
+    .select([
+      "transcode_jobs.id",
+      "transcode_jobs.batch_id",
+      "transcode_jobs.title",
+      "transcode_jobs.media_id",
+      "transcode_jobs.media_file_id",
+      (eb) =>
+        eb
+          .ref("transcode_jobs.settings")
+          .$castTo<TranscodeJobSettings>()
+          .as("settings"),
+      "transcode_jobs.estimated_bytes",
+      "transcode_jobs.step",
+      "media_files.file_path",
+      "media_files.size_bytes",
+      "media_files.file_mtime_ms",
+      "media_files.file_dev",
+      "media_files.file_ino",
+    ]);
 
-type JobRow = Awaited<ReturnType<typeof loadJob>>;
+type JobRow = {
+  id: number;
+  batch_id: string;
+  title: string;
+  media_id: number | null;
+  media_file_id: number | null;
+  settings: TranscodeJobSettings;
+  estimated_bytes: bigint | null;
+  step: string | null;
+  file_path: string | null;
+  size_bytes: bigint | null;
+  file_mtime_ms: bigint | null;
+  file_dev: string | null;
+  file_ino: string | null;
+};
 
-function loadJob(id: number) {
-  return prisma.transcodeJob.findUnique({ where: { id }, include: jobInclude });
-}
-
-function toClaimed(row: NonNullable<JobRow>): ClaimedJob {
-  const f = row.mediaFile;
+function toClaimed(row: JobRow): ClaimedJob {
   return {
     id: row.id,
-    batchId: row.batchId,
+    batchId: row.batch_id,
     title: row.title,
-    mediaId: row.mediaId,
-    mediaFileId: row.mediaFileId,
-    settings: row.settings as unknown as TranscodeJobSettings,
-    estimatedBytes: row.estimatedBytes,
+    mediaId: row.media_id,
+    mediaFileId: row.media_file_id,
+    settings: row.settings,
+    estimatedBytes: row.estimated_bytes,
     step: row.step,
-    source: f
-      ? {
-          dbPath: f.filePath,
-          sizeBytes: f.sizeBytes,
-          fileMtimeMs: f.fileMtimeMs,
-          fileDev: f.fileDev,
-          fileIno: f.fileIno,
-        }
-      : null,
+    source:
+      row.file_path != null && row.size_bytes != null
+        ? {
+            dbPath: row.file_path,
+            sizeBytes: row.size_bytes,
+            fileMtimeMs: row.file_mtime_ms,
+            fileDev: row.file_dev,
+            fileIno: row.file_ino,
+          }
+        : null,
   };
+}
+
+function loadJob(id: number) {
+  return jobWithFile().where("transcode_jobs.id", "=", id).executeTakeFirst();
 }
 
 export const prismaTranscodeRepo: TranscodeRepo = {
   getSettings: loadQueueSettings,
 
   async claimNext() {
-    const rows = await prisma.$queryRaw<{ id: number }[]>`
+    const { rows } = await sql<{ id: number }>`
       UPDATE transcode_jobs SET status = 'running', step = 'preflight', started_at = now(), progress = 0, error = NULL
       WHERE id = (
         SELECT id FROM transcode_jobs WHERE status = 'queued'
         ORDER BY position ASC LIMIT 1 FOR UPDATE SKIP LOCKED
       )
-      RETURNING id`;
+      RETURNING id`.execute(db);
     if (!rows[0]) return null;
     const row = await loadJob(rows[0].id);
     return row ? toClaimed(row) : null;
   },
 
   async runningJobs() {
-    const rows = await prisma.transcodeJob.findMany({
-      where: { status: "running" },
-      include: jobInclude,
-    });
+    const rows = await jobWithFile()
+      .where("transcode_jobs.status", "=", "running")
+      .execute();
     return rows.map(toClaimed);
   },
 
   async requeue(id) {
-    await prisma.transcodeJob.update({
-      where: { id },
-      data: { status: "queued", step: null, progress: null, startedAt: null },
-    });
+    await db
+      .updateTable("transcode_jobs")
+      .set({ status: "queued", step: null, progress: null, started_at: null })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 
   async markStep(id, step) {
-    await prisma.transcodeJob.update({ where: { id }, data: { step } });
+    await db
+      .updateTable("transcode_jobs")
+      .set({ step })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 
   async saveProgress(id, progress) {
-    await prisma.transcodeJob.update({ where: { id }, data: { progress } });
+    await db
+      .updateTable("transcode_jobs")
+      .set({ progress })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 
   async finish(id, r) {
     const base = {
-      finishedAt: new Date(),
+      finished_at: new Date(),
       step: null,
-      sourceNlink: r.nlink ?? null,
-      ssimAvg: r.ssimAvg ?? null,
-      ssimMin: r.ssimMin ?? null,
+      source_nlink: r.nlink ?? null,
+      ssim_avg: r.ssimAvg ?? null,
+      ssim_min: r.ssimMin ?? null,
     };
     if (r.ok) {
-      await prisma.transcodeJob.update({
-        where: { id },
-        data: {
+      await db
+        .updateTable("transcode_jobs")
+        .set({
           ...base,
           status: "done",
           progress: 1,
-          outputBytes: r.outputBytes,
+          output_bytes: r.outputBytes,
           error: null,
-        },
-      });
+        })
+        .where("id", "=", id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     } else {
-      await prisma.transcodeJob.update({
-        where: { id },
-        data: {
+      await db
+        .updateTable("transcode_jobs")
+        .set({
           ...base,
           status: r.cancelled ? "cancelled" : "failed",
           error: r.error,
-        },
-      });
+        })
+        .where("id", "=", id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     }
   },
 
   async batchRemaining(batchId) {
-    return prisma.transcodeJob.count({
-      where: { batchId, status: { in: ["queued", "running"] } },
-    });
+    const { count } = await db
+      .selectFrom("transcode_jobs")
+      .select((eb) => eb.fn.countAll().as("count"))
+      .where("batch_id", "=", batchId)
+      .where("status", "in", ["queued", "running"])
+      .executeTakeFirstOrThrow();
+    return Number(count);
   },
 
   async batchSummary(batchId) {
-    const rows = await prisma.transcodeJob.findMany({
-      where: { batchId, status: { in: ["done", "failed"] } },
-      select: {
-        status: true,
-        sourceBytes: true,
-        outputBytes: true,
-        sourceNlink: true,
-      },
-    });
+    const rows = await db
+      .selectFrom("transcode_jobs")
+      .select(["status", "source_bytes", "output_bytes", "source_nlink"])
+      .where("batch_id", "=", batchId)
+      .where("status", "in", ["done", "failed"])
+      .execute();
     let savedBytes = 0n;
     let pendingSeedBytes = 0n;
     for (const r of rows) {
-      if (r.status !== "done" || r.outputBytes == null) continue;
-      const diff = r.sourceBytes - r.outputBytes;
-      if ((r.sourceNlink ?? 1) > 1) pendingSeedBytes += diff;
+      if (r.status !== "done" || r.output_bytes == null) continue;
+      const diff = r.source_bytes - r.output_bytes;
+      if ((r.source_nlink ?? 1) > 1) pendingSeedBytes += diff;
       else savedBytes += diff;
     }
     return {
