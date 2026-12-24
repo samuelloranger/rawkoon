@@ -1,16 +1,14 @@
 import { describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
-const sessionDeleteMany = mock(async (_a: unknown) => ({ count: 0 }));
-const prismaMock = {
-  user: {
-    findFirst: async () => ({ id: "u1", passwordHash: "hash" }),
-    update: async () => ({}),
-  },
-  baAccount: { updateMany: async () => ({}) },
-  baSession: { deleteMany: sessionDeleteMany },
-  $transaction: async (ops: unknown[]) => Promise.all(ops),
-};
-mock.module("@rawkoon/api/db", () => ({ prisma: prismaMock }));
+const deleteSessions = mock((_q: FakeQuery) => []);
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": () => ({ password_hash: "hash" }),
+    "update users": () => ({ id: "u1" }),
+    "delete ba_sessions": deleteSessions,
+  }).db,
+}));
 mock.module("@rawkoon/api/utils/password", () => ({
   hashPassword: async () => "new-hash",
   verifyPassword: async () => true,
@@ -21,8 +19,9 @@ const { changeUserPassword } = await import("./passwordChange");
 describe("changeUserPassword", () => {
   it("revokes other sessions but keeps the one making the change", async () => {
     await changeUserPassword("u1", "old", "new", "s1");
-    expect(sessionDeleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1", id: { not: "s1" } },
+    expect(deleteSessions.mock.calls[0]![0].where).toEqual({
+      user_id: "u1",
+      "id !=": "s1",
     });
   });
 });

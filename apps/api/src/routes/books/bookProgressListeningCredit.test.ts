@@ -8,6 +8,7 @@
 import { describe, expect, mock, test, beforeEach } from "bun:test";
 import { Hono } from "hono";
 import { dbModule } from "../../../test/mocks/prisma";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const EPOCH = new Date(0);
 
@@ -40,9 +41,6 @@ let progressUpsertCount = 0;
 
 const prismaStub = {
   oidcProvider: { findMany: async () => [] },
-  user: {
-    findUnique: mock(async () => injectedDbUser),
-  },
   bookEdition: {
     findUnique: mock(async (args: { where: { id: number } }) =>
       args.where.id === 1 ? { id: 1 } : null,
@@ -64,6 +62,9 @@ const prismaStub = {
   },
 };
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+}));
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 
 mock.module("@rawkoon/api/lib/auth", () => ({
@@ -120,7 +121,6 @@ describe.serial("PUT /api/books/editions/:id/progress listening credit", () => {
     prismaStub.bookListeningProgress.findUnique.mockClear();
     prismaStub.bookListeningProgress.upsert.mockClear();
     prismaStub.bookListeningDaily.upsert.mockClear();
-    prismaStub.user.findUnique.mockClear();
   });
 
   test("applied forward PUT credits today", async () => {

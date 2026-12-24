@@ -7,19 +7,24 @@ import {
   mock,
   spyOn,
 } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 const realImageService = await import("@rawkoon/api/services/imageService");
 
 type Row = Record<string, unknown>;
-const findUnique = mock(async (_args: unknown): Promise<Row | null> => null);
+const findUser = mock(async (_q: FakeQuery): Promise<Row | null> => null);
 const create = mock(
-  async (_args: unknown): Promise<Row> => ({ id: "new-user" }),
+  async (_q: FakeQuery): Promise<Row> => ({ id: "new-user" }),
 );
-const updateMany = mock(async (_args: unknown) => ({ count: 1 }));
+const update = mock(async (_q: FakeQuery) => ({ id: "u1" }));
 const saveImage = mock(async (_file: File) => "saved.jpg");
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique, create, updateMany } },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": findUser,
+    "insert users": create,
+    "update users": update,
+  }).db,
 }));
 mock.module("@rawkoon/api/services/imageService", () => ({
   ...realImageService,
@@ -49,25 +54,25 @@ const fetchImage = (res: () => Response | Promise<Response>) => {
 };
 
 beforeEach(() => {
-  for (const m of [findUnique, create, updateMany, saveImage]) m.mockClear();
-  findUnique.mockImplementation(async () => null);
+  for (const m of [findUser, create, update, saveImage]) m.mockClear();
+  findUser.mockImplementation(async () => null);
   create.mockImplementation(async () => ({ id: "new-user" }));
 });
 afterEach(() => fetchSpy?.mockRestore());
 
 describe("resolveOrCreateJellyfinRawkoonUser", () => {
   it("returns the user linked to the Jellyfin id", async () => {
-    findUnique.mockImplementation(async () => ({ id: "u1" }));
+    findUser.mockImplementation(async () => ({ id: "u1" }));
     const res = await resolveOrCreateJellyfinRawkoonUser(jf, base);
     expect(res as unknown).toEqual({ status: "ok", user: { id: "u1" } });
-    expect(findUnique).toHaveBeenCalledWith({
-      where: { jellyfinUserId: "jf-1" },
+    expect(findUser.mock.calls[0]![0].where).toEqual({
+      jellyfin_user_id: "jf-1",
     });
     expect(create).not.toHaveBeenCalled();
   });
 
   it("denies a disabled Jellyfin user even when linked", async () => {
-    findUnique.mockImplementation(async () => ({ id: "u1" }));
+    findUser.mockImplementation(async () => ({ id: "u1" }));
     const res = await resolveOrCreateJellyfinRawkoonUser(
       { ...jf, disabled: true },
       open,
@@ -94,23 +99,22 @@ describe("resolveOrCreateJellyfinRawkoonUser", () => {
     fetchImage(() => new Response(null, { status: 404 }));
     const res = await resolveOrCreateJellyfinRawkoonUser(jf, open);
     expect(res.status).toBe("ok");
-    const data = (create.mock.calls[0]![0] as { data: Row }).data;
+    const data = create.mock.calls[0]![0].values;
     expect(data).toMatchObject({
       name: "viewer",
-      firstName: "viewer",
+      first_name: "viewer",
       email: "jf-1@jellyfin.invalid",
-      isAdmin: false,
-      jellyfinUserId: "jf-1",
+      is_admin: false,
+      jellyfin_user_id: "jf-1",
     });
-    expect(data.passwordHash).toBeUndefined();
+    expect(data.password_hash).toBeUndefined();
   });
 
   it("never matches an existing account by name or email", async () => {
-    // Only the jellyfinUserId lookup may resolve a user.
-    findUnique.mockImplementation(async (args) => {
-      const where = (args as { where: Row }).where;
-      return where.jellyfinUserId ? null : { id: "existing-admin" };
-    });
+    // Only the jellyfin_user_id lookup may resolve a user.
+    findUser.mockImplementation(async ({ where }) =>
+      where.jellyfin_user_id ? null : { id: "existing-admin" },
+    );
     const closed = await resolveOrCreateJellyfinRawkoonUser(
       { ...jf, name: "admin" },
       base,
@@ -130,11 +134,11 @@ describe("resolveOrCreateJellyfinRawkoonUser", () => {
 
   it("returns the winner of a create race", async () => {
     let lookups = 0;
-    findUnique.mockImplementation(async () =>
+    findUser.mockImplementation(async () =>
       ++lookups === 1 ? null : { id: "winner" },
     );
     create.mockImplementation(async () => {
-      throw Object.assign(new Error("unique"), { code: "P2002" });
+      throw Object.assign(new Error("unique"), { code: "23505" });
     });
     const res = await resolveOrCreateJellyfinRawkoonUser(jf, open);
     expect(res as unknown).toEqual({ status: "ok", user: { id: "winner" } });
@@ -155,7 +159,7 @@ describe("copyJellyfinAvatar", () => {
     });
 
   beforeEach(() => {
-    findUnique.mockImplementation(async () => ({ avatarUrl: null }));
+    findUser.mockImplementation(async () => ({ avatar_url: null }));
   });
 
   it("sets avatarUrl from a 200 image, only where it is still null", async () => {
@@ -163,10 +167,9 @@ describe("copyJellyfinAvatar", () => {
     await copyJellyfinAvatar(base, "jf-1", "u1");
     expect(saveImage).toHaveBeenCalledTimes(1);
     expect(saveImage.mock.calls[0]![0].name).toBe("jellyfin.jpg");
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { id: "u1", avatarUrl: null },
-      data: { avatarUrl: "/avatars/saved.jpg" },
-    });
+    const query = update.mock.calls[0]![0];
+    expect(query.where).toEqual({ id: "u1", "avatar_url is": null });
+    expect(query.values.avatar_url).toBe("/avatars/saved.jpg");
     expect(String(fetchSpy!.mock.calls[0]![0])).toBe(
       "http://jellyfin.test/Users/jf-1/Images/Primary",
     );
@@ -176,13 +179,13 @@ describe("copyJellyfinAvatar", () => {
     fetchImage(() => new Response(null, { status: 404 }));
     await copyJellyfinAvatar(base, "jf-1", "u1");
     expect(saveImage).not.toHaveBeenCalled();
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("swallows a 5xx", async () => {
     fetchImage(() => new Response(null, { status: 503 }));
     await copyJellyfinAvatar(base, "jf-1", "u1");
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("swallows a timeout", async () => {
@@ -190,7 +193,7 @@ describe("copyJellyfinAvatar", () => {
       throw new DOMException("timed out", "TimeoutError");
     });
     await copyJellyfinAvatar(base, "jf-1", "u1");
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("ignores a non-image type", async () => {
@@ -206,11 +209,11 @@ describe("copyJellyfinAvatar", () => {
   });
 
   it("never overwrites an existing avatar", async () => {
-    findUnique.mockImplementation(async () => ({ avatarUrl: "/mine.png" }));
+    findUser.mockImplementation(async () => ({ avatar_url: "/mine.png" }));
     fetchImage(() => image());
     await copyJellyfinAvatar(base, "jf-1", "u1");
     expect(saveImage).not.toHaveBeenCalled();
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 });
 

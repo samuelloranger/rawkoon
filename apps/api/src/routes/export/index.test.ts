@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
-import { fakeKysely } from "../../../test/mocks/kysely";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 import type { ExportLibraryResponse } from "@rawkoon/shared/types";
 
 let rows: unknown[] = [];
-const { db, queries } = fakeKysely(() => rows);
+const queries: FakeQuery[] = [];
+const { db } = fakeTables({
+  "select users": () => findUser(),
+  "select library_media": (query) => {
+    queries.push(query);
+    return rows as object[];
+  },
+});
 const okKey = { valid: true, key: { referenceId: "u1" } };
 const verifyApiKey = mock(async (_args: unknown) => okKey as unknown);
-const findUser = mock(async (_args: unknown) => ({ isAdmin: true }));
+const findUser = mock(async () => ({ is_admin: true }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique: findUser } },
-}));
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   apiKeyApi: { verifyApiKey },
@@ -74,7 +78,7 @@ describe("Export API", () => {
     rows = [];
     verifyApiKey.mockClear();
     verifyApiKey.mockImplementation(async () => okKey);
-    findUser.mockImplementation(async () => ({ isAdmin: true }));
+    findUser.mockImplementation(async () => ({ is_admin: true }));
   });
 
   it("rejects a missing api key", async () => {
@@ -90,7 +94,7 @@ describe("Export API", () => {
   });
 
   it("rejects a valid key owned by a non-admin", async () => {
-    findUser.mockImplementation(async () => ({ isAdmin: false }));
+    findUser.mockImplementation(async () => ({ is_admin: false }));
     const res = await get("/library");
     expect(res.status).toBe(403);
     expect(queries).toHaveLength(0);

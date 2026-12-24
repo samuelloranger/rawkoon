@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 type Rule = {
   indexerName: string;
@@ -36,23 +37,25 @@ const indexerSeedRule = {
   },
 };
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": async () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin: true,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin: true,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
     indexerSeedRule,
   },
 }));

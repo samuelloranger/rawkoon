@@ -1,8 +1,4 @@
-import { describe, expect, it, mock } from "bun:test";
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { oidcProvider: { findMany: async () => [] } },
-}));
+import { describe, expect, it } from "bun:test";
 
 const { auth } = await import("./auth");
 

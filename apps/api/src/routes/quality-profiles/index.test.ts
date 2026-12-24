@@ -6,12 +6,13 @@
  * pattern: top-level mock.module() + describe.serial().
  *
  * Auth is controlled by mocking @rawkoon/api/lib/auth (BetterAuth) and
- * prisma.user.findUnique — so the REAL requireUser middleware runs but
+ * the "select users" query — so the REAL requireUser middleware runs but
  * resolves to our injected fake user. This survives test/index.test.ts
  * pre-loading the entire app because mock.module updates live ESM bindings.
  */
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 // ── In-memory stub state ──────────────────────────────────────────────────────
 
@@ -215,9 +216,6 @@ const prismaQpStub = {
   libraryMedia: {
     count: mock(async () => 0),
   },
-  user: {
-    findUnique: mock(async () => injectedDbUser),
-  },
   $transaction: mock(
     async (cb: (tx: ReturnType<typeof buildTxStub>) => Promise<unknown>) => {
       return cb(buildTxStub());
@@ -227,6 +225,9 @@ const prismaQpStub = {
 
 // ── Top-level mocks ───────────────────────────────────────────────────────────
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({ prisma: prismaQpStub }));
 
 mock.module("@rawkoon/api/lib/auth", () => ({
@@ -336,7 +337,6 @@ describe.serial("Quality Profiles API", () => {
     prismaQpStub.qualityProfile.findUnique.mockClear();
     prismaQpStub.qualityProfile.delete.mockClear();
     prismaQpStub.libraryMedia.count.mockClear();
-    prismaQpStub.user.findUnique.mockClear();
     prismaQpStub.$transaction.mockClear();
   });
 
