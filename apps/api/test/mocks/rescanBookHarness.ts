@@ -23,6 +23,20 @@ export type Row = {
   fileMtimeMs?: bigint | null;
 };
 
+type EditionFixture = {
+  id: number;
+  bookId: number;
+  kind: string;
+  book: {
+    title: string;
+    authors: string[];
+    language: string;
+    publishedYear: number;
+  };
+  bookQualityProfile: { allowedFormats: string[] };
+  [key: string]: unknown;
+};
+
 /** Fresh tmpdir, state and module mocks; each test file calls it once. */
 export async function setupRescanBookHarness() {
   const root = await mkdtemp(join(tmpdir(), "rawkoon-rescan-"));
@@ -30,7 +44,7 @@ export async function setupRescanBookHarness() {
   const audiobooksRoot = join(root, "Audiobooks");
 
   const state: {
-    edition: Record<string, unknown> | null;
+    edition: EditionFixture | null;
     files: Row[];
     nextFileId: number;
     chapterDeleteCalls: number;
@@ -56,15 +70,9 @@ export async function setupRescanBookHarness() {
     renamed: [],
   };
 
-  const pushEditionUpdate = (args: {
-    where: { id: number };
-    data: Record<string, unknown>;
-  }) => {
-    state.editionUpdates.push(args);
-    return Promise.resolve({ bookId: 9 });
-  };
-
-  const editionFixture = (overrides: Record<string, unknown> = {}) => ({
+  const editionFixture = (
+    overrides: Partial<EditionFixture> = {},
+  ): EditionFixture => ({
     id: 1,
     bookId: 9,
     kind: "ebook",
@@ -77,6 +85,14 @@ export async function setupRescanBookHarness() {
     bookQualityProfile: { allowedFormats: ["epub", "pdf"] },
     ...overrides,
   });
+
+  const pushEditionUpdate = (args: {
+    where: { id: number };
+    data: Record<string, unknown>;
+  }) => {
+    state.editionUpdates.push(args);
+    return Promise.resolve({ bookId: 9 });
+  };
 
   mock.module("@rawkoon/api/db", () =>
     dbModule({
@@ -179,7 +195,8 @@ export async function setupRescanBookHarness() {
   mock.module("@rawkoon/api/db/kysely", () => ({
     db: fakeTables({
       "select book_files": () => state.files,
-      "select book_editions": () => ({ title: state.edition.book.title }),
+      "select book_editions": () =>
+        state.edition ? { title: state.edition.book.title } : null,
       "delete book_chapters": () => {
         state.chapterDeleteCalls += 1;
         return {};

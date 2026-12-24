@@ -79,44 +79,56 @@ export const createBookQualityProfile = async (
 export const updateBookQualityProfile = async (
   id: number,
   body: BookQualityProfilePatch,
-) =>
-  camelRow(
+) => {
+  const fields = {
+    ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+    ...(body.kind !== undefined ? { kind: body.kind } : {}),
+    ...(body.allowed_formats !== undefined
+      ? { allowed_formats: body.allowed_formats }
+      : {}),
+    ...(body.cutoff_format !== undefined
+      ? { cutoff_format: body.cutoff_format }
+      : {}),
+    ...(body.prefer_retail !== undefined
+      ? { prefer_retail: body.prefer_retail }
+      : {}),
+    ...(body.max_size_mb !== undefined
+      ? { max_size_mb: body.max_size_mb }
+      : {}),
+    ...(body.min_seeders !== undefined
+      ? { min_seeders: body.min_seeders }
+      : {}),
+    ...(body.min_audio_bitrate !== undefined
+      ? { min_audio_bitrate: body.min_audio_bitrate }
+      : {}),
+    ...(body.preferred_languages !== undefined
+      ? { preferred_languages: body.preferred_languages }
+      : {}),
+    ...(body.prioritized_trackers !== undefined
+      ? { prioritized_trackers: body.prioritized_trackers }
+      : {}),
+    ...(body.prefer_tracker_over_quality !== undefined
+      ? { prefer_tracker_over_quality: body.prefer_tracker_over_quality }
+      : {}),
+  };
+  // An empty update left updated_at alone in Prisma but still threw on a missing row.
+  if (Object.keys(fields).length === 0) {
+    return camelRow(
+      await db
+        .selectFrom("book_quality_profiles")
+        .selectAll()
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow(),
+    );
+  }
+  return camelRow(
     await touch(db, "book_quality_profiles")
-      .set({
-        ...(body.name !== undefined ? { name: body.name.trim() } : {}),
-        ...(body.kind !== undefined ? { kind: body.kind } : {}),
-        ...(body.allowed_formats !== undefined
-          ? { allowed_formats: body.allowed_formats }
-          : {}),
-        ...(body.cutoff_format !== undefined
-          ? { cutoff_format: body.cutoff_format }
-          : {}),
-        ...(body.prefer_retail !== undefined
-          ? { prefer_retail: body.prefer_retail }
-          : {}),
-        ...(body.max_size_mb !== undefined
-          ? { max_size_mb: body.max_size_mb }
-          : {}),
-        ...(body.min_seeders !== undefined
-          ? { min_seeders: body.min_seeders }
-          : {}),
-        ...(body.min_audio_bitrate !== undefined
-          ? { min_audio_bitrate: body.min_audio_bitrate }
-          : {}),
-        ...(body.preferred_languages !== undefined
-          ? { preferred_languages: body.preferred_languages }
-          : {}),
-        ...(body.prioritized_trackers !== undefined
-          ? { prioritized_trackers: body.prioritized_trackers }
-          : {}),
-        ...(body.prefer_tracker_over_quality !== undefined
-          ? { prefer_tracker_over_quality: body.prefer_tracker_over_quality }
-          : {}),
-      })
+      .set(fields)
       .where("id", "=", id)
       .returningAll()
       .executeTakeFirstOrThrow(),
   );
+};
 
 export const deleteBookQualityProfile = async (id: number) => {
   await db

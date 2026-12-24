@@ -98,7 +98,8 @@ const { db } = fakeTables({
         code: "23505",
       });
     }
-    state.updates.push(camelRow(q.values));
+    const { updated_at: _updatedAt, ...data } = q.values;
+    state.updates.push(camelRow(data));
     return { id: 1 };
   },
   "insert book_external_ids": (q) => {

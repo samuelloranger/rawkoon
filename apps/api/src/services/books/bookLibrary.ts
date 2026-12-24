@@ -21,23 +21,33 @@ import type { BookEditionKind } from "@rawkoon/shared/types";
 type Trx = Transaction<DB>;
 
 /** Find or create an author by name; a second add of the same name reuses its row. */
-const upsertAuthor = (trx: Trx, name: string) =>
-  trx
+const upsertAuthor = async (trx: Trx, name: string) => {
+  const existing = await trx
+    .selectFrom("authors")
+    .select("id")
+    .where("google_author_name", "=", name)
+    .executeTakeFirst();
+  if (existing) return existing.id;
+  const inserted = await trx
     .insertInto("authors")
     .values({
       google_author_name: name,
       sort_name: name,
       updated_at: new Date(),
     })
-    .onConflict((oc) =>
-      oc.column("google_author_name").doUpdateSet((eb) => ({
-        google_author_name: eb.ref("authors.google_author_name"),
-      })),
-    )
+    .onConflict((oc) => oc.column("google_author_name").doNothing())
     .returning("id")
+    .executeTakeFirst();
+  if (inserted) return inserted.id;
+  const raced = await trx
+    .selectFrom("authors")
+    .select("id")
+    .where("google_author_name", "=", name)
     .executeTakeFirstOrThrow();
+  return raced.id;
+};
 
-const upsertEdition = (
+const upsertEdition = async (
   trx: Trx,
   values: {
     bookId: number;
@@ -45,8 +55,15 @@ const upsertEdition = (
     monitored: boolean;
     bookQualityProfileId: number | null;
   },
-) =>
-  trx
+) => {
+  const existing = await trx
+    .selectFrom("book_editions")
+    .select("id")
+    .where("book_id", "=", values.bookId)
+    .where("kind", "=", values.kind)
+    .executeTakeFirst();
+  if (existing) return;
+  await trx
     .insertInto("book_editions")
     .values({
       book_id: values.bookId,
@@ -57,6 +74,25 @@ const upsertEdition = (
     })
     .onConflict((oc) => oc.columns(["book_id", "kind"]).doNothing())
     .execute();
+};
+
+const linkBookAuthor = async (trx: Trx, authorId: number, bookId: number) => {
+  const existing = await trx
+    .selectFrom("book_authors")
+    .select("id")
+    .where("author_id", "=", authorId)
+    .where("book_id", "=", bookId)
+    .where("role", "=", "author")
+    .executeTakeFirst();
+  if (existing) return;
+  await trx
+    .insertInto("book_authors")
+    .values({ author_id: authorId, book_id: bookId, role: "author" })
+    .onConflict((oc) =>
+      oc.columns(["author_id", "book_id", "role"]).doNothing(),
+    )
+    .execute();
+};
 
 export type AddBookOutcome =
   | { added: true; bookId: number; created: boolean }
@@ -187,14 +223,8 @@ export async function addBookFromVolume(opts: {
     // Authors go through the join table; the trigger refreshes
     // LibraryBook.authors from role='author' rows.
     for (const name of meta.authors) {
-      const author = await upsertAuthor(trx, name);
-      await trx
-        .insertInto("book_authors")
-        .values({ author_id: author.id, book_id: created.id, role: "author" })
-        .onConflict((oc) =>
-          oc.columns(["author_id", "book_id", "role"]).doNothing(),
-        )
-        .execute();
+      const authorId = await upsertAuthor(trx, name);
+      await linkBookAuthor(trx, authorId, created.id);
     }
 
     // A book with no editions is invisible to every worker, so always create
@@ -308,14 +338,8 @@ export async function addBookFromMetadata(opts: {
 
     const authorName = opts.author?.trim();
     if (authorName) {
-      const author = await upsertAuthor(trx, authorName);
-      await trx
-        .insertInto("book_authors")
-        .values({ author_id: author.id, book_id: book.id, role: "author" })
-        .onConflict((oc) =>
-          oc.columns(["author_id", "book_id", "role"]).doNothing(),
-        )
-        .execute();
+      const authorId = await upsertAuthor(trx, authorName);
+      await linkBookAuthor(trx, authorId, book.id);
     }
 
     for (const kind of kinds) {

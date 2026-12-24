@@ -72,24 +72,29 @@ export const updateEdition = async (
     status?: string;
     bookQualityProfileId?: number | null;
   },
-) =>
-  withRelations(
-    camelRow(
-      await touch(db, "book_editions")
-        .set({
-          ...(data.monitored !== undefined
-            ? { monitored: data.monitored }
-            : {}),
-          ...(data.status !== undefined ? { status: data.status } : {}),
-          ...(data.bookQualityProfileId !== undefined
-            ? { book_quality_profile_id: data.bookQualityProfileId }
-            : {}),
-        })
-        .where("id", "=", id)
-        .returning(editionColumns)
-        .executeTakeFirstOrThrow(),
-    ),
-  );
+) => {
+  const fields = {
+    ...(data.monitored !== undefined ? { monitored: data.monitored } : {}),
+    ...(data.status !== undefined ? { status: data.status } : {}),
+    ...(data.bookQualityProfileId !== undefined
+      ? { book_quality_profile_id: data.bookQualityProfileId }
+      : {}),
+  };
+  // An empty update left updated_at alone in Prisma but still threw on a missing row.
+  const row =
+    Object.keys(fields).length === 0
+      ? await db
+          .selectFrom("book_editions")
+          .select(editionColumns)
+          .where("id", "=", id)
+          .executeTakeFirstOrThrow()
+      : await touch(db, "book_editions")
+          .set(fields)
+          .where("id", "=", id)
+          .returning(editionColumns)
+          .executeTakeFirstOrThrow();
+  return withRelations(camelRow(row));
+};
 
 export const bookExists = async (id: number): Promise<boolean> =>
   (await db

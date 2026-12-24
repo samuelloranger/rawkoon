@@ -227,9 +227,7 @@ describe("refreshBookMetadata", () => {
       ],
     });
     expect(outcome.ok && outcome.changedFields).toEqual(["rating"]);
-    expect(
-      Object.keys(state.updates.at(-1) ?? {}).filter((k) => k !== "updatedAt"),
-    ).toEqual(["rating"]);
+    expect(Object.keys(state.updates.at(-1) ?? {})).toEqual(["rating"]);
   });
 
   test("writes nothing at all when every value already matches", async () => {
