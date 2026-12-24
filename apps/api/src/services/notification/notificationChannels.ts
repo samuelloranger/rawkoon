@@ -49,6 +49,19 @@ export async function updateChannel(
   userId: string,
   patch: { label?: string; enabled?: boolean; config?: object },
 ) {
+  if (
+    patch.label === undefined &&
+    patch.enabled === undefined &&
+    patch.config === undefined
+  ) {
+    const row = await db
+      .selectFrom("notification_channels")
+      .selectAll()
+      .where("id", "=", id)
+      .where("user_id", "=", userId)
+      .executeTakeFirst();
+    return row ? camelRow(row) : null;
+  }
   const result = await touch(db, "notification_channels")
     .set({
       ...(patch.label !== undefined ? { label: patch.label } : {}),
