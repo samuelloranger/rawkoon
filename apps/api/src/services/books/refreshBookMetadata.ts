@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { prisma } from "@rawkoon/api/db";
 import type { BookMetadataSource } from "@rawkoon/shared/types";
 import { normalizeSourceOrder } from "@rawkoon/shared/utils";
@@ -408,7 +409,7 @@ export async function refreshBookMetadata(
   try {
     written = await runWrites(rebound);
   } catch (e) {
-    if (!rebound || (e as { code?: string }).code !== "P2002") throw e;
+    if (!rebound || !isUniqueViolation(e)) throw e;
     console.warn(
       `[books] volume ${rebound.volumeId} was claimed by another book while refreshing book ${book.id} — keeping current identity`,
     );

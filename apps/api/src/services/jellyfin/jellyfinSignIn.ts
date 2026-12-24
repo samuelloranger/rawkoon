@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import type { User } from "@prisma/client";
 import { prisma } from "@rawkoon/api/db";
 import {
@@ -57,7 +58,7 @@ export async function createJellyfinRawkoonUser(
     });
     return { user, created: true };
   } catch (error) {
-    if ((error as { code?: string }).code !== "P2002") throw error;
+    if (!isUniqueViolation(error)) throw error;
     const winner = await prisma.user.findUnique({
       where: { jellyfinUserId: jellyfinUser.id },
     });

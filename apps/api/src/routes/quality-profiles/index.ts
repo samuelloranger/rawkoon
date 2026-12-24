@@ -1,3 +1,7 @@
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -95,11 +99,6 @@ const profileBody = z.object({
     .optional(),
 });
 
-const codeOf = (e: unknown): string | null =>
-  e && typeof e === "object" && "code" in e
-    ? (e as { code: string }).code
-    : null;
-
 // Mounted at /api/quality-profiles by the edge.
 export const qualityProfilesRoutes = new Hono<Env>()
   .use("*", requireUser)
@@ -137,9 +136,9 @@ export const qualityProfilesRoutes = new Hono<Env>()
       const created = await createQualityProfile(body, preferredSearchLanguage);
       return ok({ profile: mapProfile(created) }, 201);
     } catch (e: unknown) {
-      const code = codeOf(e);
-      if (code === "P2003") return badRequest("unknown custom_format_id");
-      if (code === "P2002")
+      if (isForeignKeyViolation(e))
+        return badRequest("unknown custom_format_id");
+      if (isUniqueViolation(e))
         return conflict("A profile with this name already exists");
       return serverError("Failed to create quality profile");
     }
@@ -177,9 +176,9 @@ export const qualityProfilesRoutes = new Hono<Env>()
       if (!updated) return notFound("Quality profile not found");
       return ok({ profile: mapProfile(updated) });
     } catch (e: unknown) {
-      const code = codeOf(e);
-      if (code === "P2003") return badRequest("unknown custom_format_id");
-      if (code === "P2002")
+      if (isForeignKeyViolation(e))
+        return badRequest("unknown custom_format_id");
+      if (isUniqueViolation(e))
         return conflict("A profile with this name already exists");
       return serverError("Failed to update quality profile");
     }

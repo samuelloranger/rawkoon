@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
 import { MCP_SCOPES } from "@rawkoon/shared/types";
@@ -94,7 +95,7 @@ export const adminApiKeyRoutes = new Hono<Env>()
         // `key` (the plaintext) is returned exactly once and never stored.
         return ok({ key: result.key, api_key: mapApiKey(result.row) }, 201);
       } catch (error) {
-        if ((error as { code?: string }).code === "P2002") {
+        if (isUniqueViolation(error)) {
           return badRequest("An API key with this name already exists");
         }
         console.error("Error creating API key:", error);

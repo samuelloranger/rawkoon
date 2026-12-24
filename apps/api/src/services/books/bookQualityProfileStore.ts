@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { prisma } from "@rawkoon/api/db";
 
 export type BookQualityProfileInput = {
@@ -50,7 +51,7 @@ export const createBookQualityProfile = async (
     });
     return { created: true as const, profile };
   } catch (e) {
-    if ((e as { code?: string }).code === "P2002") {
+    if (isUniqueViolation(e)) {
       return { created: false as const, reason: "duplicate_name" as const };
     }
     throw e;

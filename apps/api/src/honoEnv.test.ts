@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { NoResultError } from "kysely";
 import { z } from "zod";
 import { honoOnError } from "@rawkoon/api/honoEnv";
 import { jsonV } from "@rawkoon/api/middleware/validate";
@@ -22,6 +23,9 @@ const app = new Hono()
   })
   .get("/p2025", () => {
     throw Object.assign(new Error("not found"), { code: "P2025" });
+  })
+  .get("/no-row", () => {
+    throw new NoResultError({} as never);
   })
   .onError(honoOnError);
 
@@ -65,6 +69,10 @@ describe("honoOnError", () => {
     const res = await app.request("/p2025");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Not found" });
+  });
+
+  test("a missing Kysely row maps to 404", async () => {
+    expect((await app.request("/no-row")).status).toBe(404);
   });
 
   test("other throws stay a neutral 500", async () => {

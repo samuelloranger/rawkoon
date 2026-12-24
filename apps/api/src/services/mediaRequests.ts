@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { createAndQueueNotification } from "@rawkoon/api/workers/notificationService";
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { prisma } from "@rawkoon/api/db";
@@ -158,7 +159,7 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
         },
       });
     } catch (error) {
-      if ((error as { code?: string }).code === "P2002") {
+      if (isUniqueViolation(error)) {
         return { ok: false, reason: "already_requested" };
       }
       throw error;
@@ -222,7 +223,7 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
       },
     });
   } catch (error) {
-    if ((error as { code?: string }).code === "P2002") {
+    if (isUniqueViolation(error)) {
       return { ok: false, reason: "already_requested" };
     }
     throw error;

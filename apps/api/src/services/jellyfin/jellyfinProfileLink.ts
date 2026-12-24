@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { prisma } from "@rawkoon/api/db";
 import { jellyfinSessionWhere } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 
@@ -35,7 +36,7 @@ export async function linkJellyfinUser(
       }),
     ]);
   } catch (error) {
-    if ((error as { code?: string }).code === "P2002") return "conflict";
+    if (isUniqueViolation(error)) return "conflict";
     throw error;
   }
   return "linked";
