@@ -7,7 +7,7 @@ import type {
   ShelfRules,
   ShelfSummary,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { posterUrlOf } from "./shelfTmdb";
 import { isVisibleNow, sortEntries } from "./shelfVisibility";
 
@@ -92,27 +92,28 @@ export async function loadLibraryRefs(
   const refs = new Map<string, LibraryRef>();
   if (!entries.length) return refs;
   const tmdbIds = [...new Set(entries.map((e) => e.tmdbId))];
-  const rows = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: tmdbIds } },
-    select: {
-      id: true,
-      tmdbId: true,
-      type: true,
-      title: true,
-      year: true,
-      posterUrl: true,
-      overrides: true,
-      voteAverage: true,
-    },
-  });
+  const rows = await db
+    .selectFrom("library_media")
+    .select([
+      "id",
+      "tmdb_id",
+      "type",
+      "title",
+      "year",
+      "poster_url",
+      "overrides",
+      "vote_average",
+    ])
+    .where("tmdb_id", "in", tmdbIds)
+    .execute();
   for (const row of rows) {
-    refs.set(refKey(row.type, row.tmdbId), {
+    refs.set(refKey(row.type, row.tmdb_id), {
       id: row.id,
       title: row.title,
       year: row.year,
-      posterUrl: row.posterUrl,
+      posterUrl: row.poster_url,
       overrides: row.overrides,
-      voteAverage: row.voteAverage,
+      voteAverage: row.vote_average,
     });
   }
   return refs;
@@ -137,21 +138,33 @@ export async function loadLibrarySeasons(
   ];
   const seasons: SeasonAvailability = new Map();
   if (!tmdbIds.length) return seasons;
-  const rows = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: tmdbIds }, type: "show" },
-    select: {
-      tmdbId: true,
-      episodes: {
-        where: { status: "downloaded" },
-        select: { season: true },
-        distinct: ["season"],
-      },
-    },
-  });
-  for (const row of rows) {
+  const shows = await db
+    .selectFrom("library_media")
+    .select(["id", "tmdb_id"])
+    .where("tmdb_id", "in", tmdbIds)
+    .where("type", "=", "show")
+    .execute();
+  if (!shows.length) return seasons;
+  const downloaded = await db
+    .selectFrom("library_episodes")
+    .select(["media_id", "season"])
+    .where(
+      "media_id",
+      "in",
+      shows.map((show) => show.id),
+    )
+    .where("status", "=", "downloaded")
+    .execute();
+  const bySeries = new Map<number, Set<number>>();
+  for (const episode of downloaded) {
+    const set = bySeries.get(episode.media_id) ?? new Set<number>();
+    set.add(episode.season);
+    bySeries.set(episode.media_id, set);
+  }
+  for (const show of shows) {
     seasons.set(
-      refKey("show", row.tmdbId),
-      new Set(row.episodes.map((episode) => episode.season)),
+      refKey("show", show.tmdb_id),
+      bySeries.get(show.id) ?? new Set(),
     );
   }
   return seasons;
