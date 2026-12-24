@@ -1,4 +1,13 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
+import { fakeTables, type FakeQuery } from "../../../test/mocks/kysely";
 
 type Chapter = {
   id: number;
@@ -8,17 +17,24 @@ type Chapter = {
 };
 
 let audiobook: { id: number; chapters: Chapter[] } | null = null;
-const findUnique = mock(async () => audiobook);
+const findUnique = mock(async (_q: FakeQuery) =>
+  audiobook ? { id: audiobook.id } : null,
+);
 const updateChapter = mock((args: unknown) => args);
-const transaction = mock(async (ops: unknown[]) => ops);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: { findUnique },
-    bookChapter: { update: updateChapter },
-    $transaction: transaction,
+const { db } = fakeTables({
+  "select book_editions": findUnique,
+  "select book_chapters": () => audiobook?.chapters ?? [],
+  "update book_chapters": (q) => {
+    updateChapter({
+      where: { id: q.where.id },
+      data: { title: q.values.title },
+    });
+    return { id: q.where.id };
   },
-}));
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+const transaction = spyOn(db, "transaction");
 
 let ebookNames: string[] | null = null;
 const ebookChapterNames = mock(async () => ebookNames);

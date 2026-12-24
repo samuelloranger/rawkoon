@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 
 import { ensureAdmin } from "@rawkoon/api/middleware/ensureAdmin";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 // The guards resolve the session through this one seam; swap the user per test.
 let current: { id: string; is_admin: boolean } | null = null;
@@ -46,6 +47,10 @@ mock.module("@rawkoon/api/db", () =>
     },
   }),
 );
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select library_books": () => book }).db,
+}));
 
 const { bookRoutes } = await import("@rawkoon/api/routes/books");
 

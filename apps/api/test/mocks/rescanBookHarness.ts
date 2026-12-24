@@ -2,7 +2,9 @@ import { mock } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { camelRow } from "@rawkoon/api/db/rows";
 import { dbModule } from "./prisma";
+import { fakeTables } from "./kysely";
 
 // rescanBookEdition adopts files already sitting in the library. It walks real
 // directories, so these tests use a real tmpdir and mock only the database and
@@ -172,6 +174,31 @@ export async function setupRescanBookHarness() {
       },
     }),
   );
+
+  // registerBookChapters runs on Kysely; its writes land in the same state.
+  mock.module("@rawkoon/api/db/kysely", () => ({
+    db: fakeTables({
+      "select book_files": () => state.files,
+      "select book_editions": () => ({ title: state.edition.book.title }),
+      "delete book_chapters": () => {
+        state.chapterDeleteCalls += 1;
+        return {};
+      },
+      "insert book_chapters": (q) => {
+        state.chaptersCreated.push(camelRow(q.values));
+        return {};
+      },
+      "update book_files": () => ({ id: 1 }),
+      "update book_editions": (q) => {
+        const { updated_at: _updatedAt, ...data } = q.values;
+        pushEditionUpdate({
+          where: { id: Number(q.where.id) },
+          data: camelRow(data),
+        });
+        return { id: Number(q.where.id) };
+      },
+    }).db,
+  }));
 
   const realMediainfo = await import(
     "@rawkoon/api/utils/medias/mediainfoScanner"

@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { buildTimeline } from "@rawkoon/api/services/books/bookTimeline";
 import { ebookChapterNames } from "@rawkoon/api/services/books/ebookChapterNames";
 import { probeAudioDuration } from "@rawkoon/api/services/books/probeAudioDuration";
@@ -61,14 +62,18 @@ const refuseChapterRegistration = async (
   editionId: number,
   reason: string,
 ): Promise<RegisterResult> => {
-  await prisma.$transaction(async (tx) => {
+  await db.transaction().execute(async (trx) => {
     // Stale chapters are worse than no chapters: a cached manifest cannot
     // infer that old offsets no longer match files on disk.
-    await tx.bookChapter.deleteMany({ where: { editionId } });
-    await tx.bookEdition.update({
-      where: { id: editionId },
-      data: { offlineReady: false },
-    });
+    await trx
+      .deleteFrom("book_chapters")
+      .where("edition_id", "=", editionId)
+      .execute();
+    await touch(trx, "book_editions")
+      .set({ offline_ready: false })
+      .where("id", "=", editionId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   });
 
   return {
@@ -92,28 +97,35 @@ const writeChapters = async (
   editionId: number,
   rows: ChapterRow[],
 ): Promise<void> => {
-  await prisma.$transaction(async (tx) => {
-    await tx.bookChapter.deleteMany({ where: { editionId } });
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom("book_chapters")
+      .where("edition_id", "=", editionId)
+      .execute();
     for (const row of rows) {
-      await tx.bookChapter.create({
-        data: {
-          editionId,
-          bookFileId: row.bookFileId,
+      await trx
+        .insertInto("book_chapters")
+        .values({
+          edition_id: editionId,
+          book_file_id: row.bookFileId,
           index: row.index,
           title: row.title,
-          startSecs: row.startSecs,
-          endSecs: row.endSecs,
-        },
-      });
-      await tx.bookFile.update({
-        where: { id: row.bookFileId },
-        data: { chapterIndex: row.index },
-      });
+          start_secs: row.startSecs,
+          end_secs: row.endSecs,
+        })
+        .execute();
+      await trx
+        .updateTable("book_files")
+        .set({ chapter_index: row.index })
+        .where("id", "=", row.bookFileId)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     }
-    await tx.bookEdition.update({
-      where: { id: editionId },
-      data: { offlineReady: true },
-    });
+    await touch(trx, "book_editions")
+      .set({ offline_ready: true })
+      .where("id", "=", editionId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   });
 };
 
@@ -190,12 +202,13 @@ const registerSingleFileEdition = async (
           : Math.min(atom.endSecs, totalDurationSecs),
     }));
   } else {
-    const edition = await prisma.bookEdition.findUnique({
-      where: { id: editionId },
-      select: { book: { select: { title: true } } },
-    });
-    const title =
-      edition?.book.title ?? chapterTitleFromFileName(file.fileName);
+    const edition = await db
+      .selectFrom("book_editions")
+      .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+      .select("library_books.title")
+      .where("book_editions.id", "=", editionId)
+      .executeTakeFirst();
+    const title = edition?.title ?? chapterTitleFromFileName(file.fileName);
     rows = [
       {
         bookFileId: file.id,
@@ -230,10 +243,11 @@ const registerSingleFileEdition = async (
 export async function registerBookChapters(
   editionId: number,
 ): Promise<RegisterResult> {
-  const files = await prisma.bookFile.findMany({
-    where: { editionId },
-    select: { id: true, filePath: true, fileName: true },
-  });
+  const files = await db
+    .selectFrom("book_files")
+    .select(["id", "file_path as filePath", "file_name as fileName"])
+    .where("edition_id", "=", editionId)
+    .execute();
 
   if (files.length === 0) {
     return refuseChapterRegistration(editionId, "Edition has no audio files");
@@ -278,31 +292,38 @@ export async function registerBookChapters(
     })),
   );
 
-  await prisma.$transaction(async (tx) => {
-    await tx.bookChapter.deleteMany({ where: { editionId } });
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom("book_chapters")
+      .where("edition_id", "=", editionId)
+      .execute();
     for (const chapter of timeline) {
       const { bookFileId } = chapterInputs[chapter.index]!;
 
-      await tx.bookChapter.create({
-        data: {
-          editionId,
-          bookFileId,
+      await trx
+        .insertInto("book_chapters")
+        .values({
+          edition_id: editionId,
+          book_file_id: bookFileId,
           index: chapter.index,
           title: chapter.title,
-          startSecs: chapter.startSecs,
-          endSecs: chapter.endSecs,
-        },
-      });
-      await tx.bookFile.update({
-        where: { id: bookFileId },
-        data: { chapterIndex: chapter.index },
-      });
+          start_secs: chapter.startSecs,
+          end_secs: chapter.endSecs,
+        })
+        .execute();
+      await trx
+        .updateTable("book_files")
+        .set({ chapter_index: chapter.index })
+        .where("id", "=", bookFileId)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     }
 
-    await tx.bookEdition.update({
-      where: { id: editionId },
-      data: { offlineReady: true },
-    });
+    await touch(trx, "book_editions")
+      .set({ offline_ready: true })
+      .where("id", "=", editionId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   });
 
   const totalDurationSecs = timeline.at(-1)?.endSecs ?? 0;

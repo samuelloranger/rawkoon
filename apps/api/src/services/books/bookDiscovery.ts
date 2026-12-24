@@ -3,7 +3,7 @@ import type {
   BookDiscoverySourcesResponse,
   MediaRequestStatus,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { getBookMetadataProvider } from "@rawkoon/api/services/books";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import {
@@ -78,16 +78,17 @@ export async function loadRequestsByVolumeId(
   volumeIds: string[],
 ): Promise<Map<string, { id: number; status: MediaRequestStatus }>> {
   if (volumeIds.length === 0) return new Map();
-  const rows = await prisma.mediaRequest.findMany({
-    where: {
-      googleVolumeId: { in: volumeIds },
-      OR: [
-        { status: { in: ["pending", "denied"] } },
-        { libraryBookId: { not: null } },
-      ],
-    },
-    select: { id: true, status: true, googleVolumeId: true },
-  });
+  const rows = await db
+    .selectFrom("media_requests")
+    .select(["id", "status", "google_volume_id as googleVolumeId"])
+    .where("google_volume_id", "in", volumeIds)
+    .where((eb) =>
+      eb.or([
+        eb("status", "in", ["pending", "denied"]),
+        eb("library_book_id", "is not", null),
+      ]),
+    )
+    .execute();
   return new Map(
     rows.flatMap((r) =>
       r.googleVolumeId
@@ -103,10 +104,11 @@ async function membershipFlags(items: EnrichedBook[]): Promise<Set<string>> {
     .map((i) => i.isbn13)
     .filter((v): v is string => v != null);
   if (isbns.length === 0) return new Set();
-  const rows = await prisma.libraryBook.findMany({
-    where: { isbn13: { in: isbns } },
-    select: { isbn13: true },
-  });
+  const rows = await db
+    .selectFrom("library_books")
+    .select("isbn13")
+    .where("isbn13", "in", isbns)
+    .execute();
   return new Set(
     rows.map((r) => r.isbn13).filter((v): v is string => v != null),
   );

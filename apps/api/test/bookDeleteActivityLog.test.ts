@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 
-const findUnique = mock(async (..._: unknown[]) => null as unknown);
-const findMany = mock(async (..._: unknown[]) => [] as unknown[]);
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryBook: { findUnique },
-      downloadHistory: { findMany },
-    },
-  }),
-);
+const findUnique = mock(async (_q: FakeQuery): Promise<object | null> => null);
+const findMany = mock(async (_q: FakeQuery): Promise<object[]> => []);
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_books": findUnique,
+    "select download_history": findMany,
+  }).db,
+}));
 
 const deleteLibraryBookWithRequests = mock(async (_id: number) => {});
 mock.module("@rawkoon/api/services/mediaRequests", () => ({

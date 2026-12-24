@@ -1,5 +1,7 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
+import { camelRow } from "@rawkoon/api/db/rows";
 
 export type BookQualityProfileInput = {
   name: string;
@@ -17,39 +19,55 @@ export type BookQualityProfileInput = {
 
 export type BookQualityProfilePatch = Partial<BookQualityProfileInput>;
 
-export const listBookQualityProfiles = () =>
-  prisma.bookQualityProfile.findMany({ orderBy: { name: "asc" } });
+export const listBookQualityProfiles = async () =>
+  (
+    await db
+      .selectFrom("book_quality_profiles")
+      .selectAll()
+      .orderBy("name", "asc")
+      .execute()
+  ).map(camelRow);
 
-export const findBookQualityProfile = (id: number) =>
-  prisma.bookQualityProfile.findUnique({ where: { id } });
+export const findBookQualityProfile = async (id: number) => {
+  const row = await db
+    .selectFrom("book_quality_profiles")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  return row ? camelRow(row) : null;
+};
 
 export const bookQualityProfileIdExists = async (id: number) =>
-  (await prisma.bookQualityProfile.findUnique({
-    where: { id },
-    select: { id: true },
-  })) !== null;
+  (await db
+    .selectFrom("book_quality_profiles")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst()) !== undefined;
 
 export const createBookQualityProfile = async (
   name: string,
   body: BookQualityProfileInput,
 ) => {
   try {
-    const profile = await prisma.bookQualityProfile.create({
-      data: {
+    const profile = await db
+      .insertInto("book_quality_profiles")
+      .values({
         name,
         kind: body.kind,
-        allowedFormats: body.allowed_formats,
-        cutoffFormat: body.cutoff_format ?? null,
-        preferRetail: body.prefer_retail ?? true,
-        maxSizeMb: body.max_size_mb ?? null,
-        minSeeders: body.min_seeders ?? 0,
-        minAudioBitrate: body.min_audio_bitrate ?? null,
-        preferredLanguages: body.preferred_languages ?? [],
-        prioritizedTrackers: body.prioritized_trackers ?? [],
-        preferTrackerOverQuality: body.prefer_tracker_over_quality ?? false,
-      },
-    });
-    return { created: true as const, profile };
+        allowed_formats: body.allowed_formats,
+        cutoff_format: body.cutoff_format ?? null,
+        prefer_retail: body.prefer_retail ?? true,
+        max_size_mb: body.max_size_mb ?? null,
+        min_seeders: body.min_seeders ?? 0,
+        min_audio_bitrate: body.min_audio_bitrate ?? null,
+        preferred_languages: body.preferred_languages ?? [],
+        prioritized_trackers: body.prioritized_trackers ?? [],
+        prefer_tracker_over_quality: body.prefer_tracker_over_quality ?? false,
+        updated_at: new Date(),
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    return { created: true as const, profile: camelRow(profile) };
   } catch (e) {
     if (isUniqueViolation(e)) {
       return { created: false as const, reason: "duplicate_name" as const };
@@ -58,45 +76,52 @@ export const createBookQualityProfile = async (
   }
 };
 
-export const updateBookQualityProfile = (
+export const updateBookQualityProfile = async (
   id: number,
   body: BookQualityProfilePatch,
 ) =>
-  prisma.bookQualityProfile.update({
-    where: { id },
-    data: {
-      ...(body.name !== undefined ? { name: body.name.trim() } : {}),
-      ...(body.kind !== undefined ? { kind: body.kind } : {}),
-      ...(body.allowed_formats !== undefined
-        ? { allowedFormats: body.allowed_formats }
-        : {}),
-      ...(body.cutoff_format !== undefined
-        ? { cutoffFormat: body.cutoff_format }
-        : {}),
-      ...(body.prefer_retail !== undefined
-        ? { preferRetail: body.prefer_retail }
-        : {}),
-      ...(body.max_size_mb !== undefined
-        ? { maxSizeMb: body.max_size_mb }
-        : {}),
-      ...(body.min_seeders !== undefined
-        ? { minSeeders: body.min_seeders }
-        : {}),
-      ...(body.min_audio_bitrate !== undefined
-        ? { minAudioBitrate: body.min_audio_bitrate }
-        : {}),
-      ...(body.preferred_languages !== undefined
-        ? { preferredLanguages: body.preferred_languages }
-        : {}),
-      ...(body.prioritized_trackers !== undefined
-        ? { prioritizedTrackers: body.prioritized_trackers }
-        : {}),
-      ...(body.prefer_tracker_over_quality !== undefined
-        ? { preferTrackerOverQuality: body.prefer_tracker_over_quality }
-        : {}),
-    },
-  });
+  camelRow(
+    await touch(db, "book_quality_profiles")
+      .set({
+        ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+        ...(body.kind !== undefined ? { kind: body.kind } : {}),
+        ...(body.allowed_formats !== undefined
+          ? { allowed_formats: body.allowed_formats }
+          : {}),
+        ...(body.cutoff_format !== undefined
+          ? { cutoff_format: body.cutoff_format }
+          : {}),
+        ...(body.prefer_retail !== undefined
+          ? { prefer_retail: body.prefer_retail }
+          : {}),
+        ...(body.max_size_mb !== undefined
+          ? { max_size_mb: body.max_size_mb }
+          : {}),
+        ...(body.min_seeders !== undefined
+          ? { min_seeders: body.min_seeders }
+          : {}),
+        ...(body.min_audio_bitrate !== undefined
+          ? { min_audio_bitrate: body.min_audio_bitrate }
+          : {}),
+        ...(body.preferred_languages !== undefined
+          ? { preferred_languages: body.preferred_languages }
+          : {}),
+        ...(body.prioritized_trackers !== undefined
+          ? { prioritized_trackers: body.prioritized_trackers }
+          : {}),
+        ...(body.prefer_tracker_over_quality !== undefined
+          ? { prefer_tracker_over_quality: body.prefer_tracker_over_quality }
+          : {}),
+      })
+      .where("id", "=", id)
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
 
 export const deleteBookQualityProfile = async (id: number) => {
-  await prisma.bookQualityProfile.delete({ where: { id } });
+  await db
+    .deleteFrom("book_quality_profiles")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 };

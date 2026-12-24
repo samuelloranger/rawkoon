@@ -1,4 +1,6 @@
 import { beforeEach, mock } from "bun:test";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 
 /**
  * refreshBookMetadata orchestrates: read the book, ask every enabled provider,
@@ -61,74 +63,70 @@ export const bookFixture = () => ({
   ratingCount: null as number | null,
 });
 
-const tx = {
-  libraryBook: {
-    update: (args: { data: Record<string, unknown> }) => {
-      if (state.raceVolumeConflict && "googleVolumeId" in args.data) {
-        state.raceVolumeConflict = false;
-        return Promise.reject(
-          Object.assign(new Error("Unique constraint failed"), {
-            code: "P2002",
-          }),
-        );
-      }
-      state.updates.push(args.data);
-      return Promise.resolve({ id: 1 });
-    },
-  },
-  bookExternalId: {
-    upsert: (args: Record<string, unknown>) => {
-      state.externalIdUpserts.push(args);
-      return Promise.resolve({});
-    },
-    deleteMany: (args: Record<string, unknown>) => {
-      state.externalIdDeletes.push(args);
-      return Promise.resolve({ count: 1 });
-    },
-  },
-  bookMetadataField: {
-    deleteMany: () => {
-      state.provenanceDeletes++;
-      return Promise.resolve({ count: 0 });
-    },
-    createMany: (args: { data: Record<string, unknown>[] }) => {
-      state.provenanceRows.push(...args.data);
-      return Promise.resolve({ count: args.data.length });
-    },
-  },
+/** Each row of a multi-row insert: `fakeTables` shows only the first row's values. */
+const insertedRows = (q: FakeQuery, width: number) => {
+  const rows: unknown[][] = [];
+  for (let i = 0; i < q.parameters.length; i += width)
+    rows.push(q.parameters.slice(i, i + width));
+  return rows;
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryBook: {
-      findUnique: () => Promise.resolve(state.book),
-      findFirst: (args: {
-        where: { googleVolumeId: string; NOT?: { id: number } };
-      }) => {
-        // Conflict check for ISBN rebind: another book already owns the volume.
-        if (
-          state.volumeConflictId &&
-          args.where.googleVolumeId === state.volumeConflictId
-        ) {
-          return Promise.resolve({ id: 99 });
-        }
-        return Promise.resolve(null);
-      },
-    },
-    mediaSettings: {
-      findUnique: () =>
-        Promise.resolve({ bookMetadataSourceOrder: state.sourceOrder }),
-    },
-    author: {
-      findUnique: () => Promise.resolve(state.author),
-      update: (args: { data: Record<string, unknown> }) => {
-        state.authorUpdates.push(args.data);
-        return Promise.resolve({});
-      },
-    },
-    $transaction: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+const { db } = fakeTables({
+  // The book itself, and the ISBN clash check, which is the same table.
+  "select library_books": (q) => {
+    if ("google_volume_id" in q.where) {
+      // Conflict check for ISBN rebind: another book already owns the volume.
+      return state.volumeConflictId &&
+        q.where.google_volume_id === state.volumeConflictId
+        ? { id: 99 }
+        : null;
+    }
+    if (!state.book) return null;
+    const { externalIds, metadataFields, ...scalars } = state.book;
+    return toColumns(scalars);
   },
-}));
+  "select book_external_ids": () => state.book?.externalIds ?? [],
+  "select book_metadata_fields": () => state.book?.metadataFields ?? [],
+  "select media_settings": () => ({
+    bookMetadataSourceOrder: state.sourceOrder,
+  }),
+  "select authors": () => state.author,
+  "update library_books": (q) => {
+    if (state.raceVolumeConflict && "google_volume_id" in q.values) {
+      state.raceVolumeConflict = false;
+      throw Object.assign(new Error("Unique constraint failed"), {
+        code: "23505",
+      });
+    }
+    state.updates.push(camelRow(q.values));
+    return { id: 1 };
+  },
+  "insert book_external_ids": (q) => {
+    state.externalIdUpserts.push(camelRow(q.values));
+    return {};
+  },
+  "delete book_external_ids": (q) => {
+    state.externalIdDeletes.push(q.where);
+    return { id: 1 };
+  },
+  "delete book_metadata_fields": () => {
+    state.provenanceDeletes++;
+    return { id: 1 };
+  },
+  "insert book_metadata_fields": (q) => {
+    for (const [, field, source] of insertedRows(q, 3)) {
+      state.provenanceRows.push({ field, source });
+    }
+    return {};
+  },
+  "update authors": (q) => {
+    const { updated_at: _updatedAt, ...patch } = q.values;
+    state.authorUpdates.push(camelRow(patch));
+    return { id: 7 };
+  },
+});
+
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 export const { refreshBookMetadata } = await import(
   "@rawkoon/api/services/books/refreshBookMetadata"
