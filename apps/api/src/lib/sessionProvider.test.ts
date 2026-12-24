@@ -8,10 +8,8 @@ describe("sessionProviderId", () => {
 
   it("keeps the credential and OIDC marks", () => {
     expect(sessionProviderId("/sign-in/email")).toBe("credential");
-    expect(sessionProviderId("/callback/acme", { providerId: "acme" })).toBe(
-      "acme",
-    );
-    expect(sessionProviderId("/callback/acme")).toBe("acme");
+    expect(sessionProviderId("/callback/:id", { id: "acme" })).toBe("acme");
+    expect(sessionProviderId("/callback/:id")).toBeNull();
   });
 
   it("marks nothing else", () => {
