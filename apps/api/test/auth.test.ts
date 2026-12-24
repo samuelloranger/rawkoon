@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll } from "bun:test";
 import { app } from "../src/index";
-import { prisma } from "../src/db";
+import { db } from "../src/db/client";
 import { hashPassword } from "../src/utils/password";
 
 const hasDb = !!process.env.DATABASE_URL;
@@ -13,37 +13,33 @@ describe("Authentication", () => {
   beforeAll(async () => {
     if (!hasDb) return;
 
-    const existing = await prisma.user.findFirst({
-      where: { email: testEmail },
-    });
+    const existing = await db.orm.public.User.where({
+      email: testEmail,
+    }).first();
 
     if (!existing) {
       const pwdHash = await hashPassword(testPassword);
-      const user = await prisma.user.create({
-        data: {
-          email: testEmail,
-          name: "Test User",
-          emailVerified: false,
-          passwordHash: pwdHash,
-          firstName: "Test",
-          lastName: "User",
-          isAdmin: false,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
+      const user = await db.orm.public.User.create({
+        email: testEmail,
+        name: "Test User",
+        emailVerified: false,
+        passwordHash: pwdHash,
+        firstName: "Test",
+        lastName: "User",
+        isAdmin: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
       });
 
       // better-auth requires a ba_accounts credential row to authenticate
-      await prisma.baAccount.create({
-        data: {
-          id: crypto.randomUUID(),
-          accountId: user.id,
-          providerId: "credential",
-          userId: user.id,
-          password: pwdHash,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
+      await db.orm.public.BaAccount.create({
+        id: crypto.randomUUID(),
+        accountId: user.id,
+        providerId: "credential",
+        userId: user.id,
+        password: pwdHash,
+        createdAt: new Date(),
+        updatedAt: new Date(),
       });
     }
   });
