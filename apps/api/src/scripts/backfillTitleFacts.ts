@@ -9,7 +9,7 @@
  *   cd apps/api && bun --env-file=../../.env src/scripts/backfillTitleFacts.ts --auto-join
  */
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { runTitleFactsSweep } from "@rawkoon/api/services/shelves/titleFactsSweep";
 
 const argValue = (name: string): string | null => {
@@ -41,4 +41,4 @@ main()
     console.error(error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => db.destroy());

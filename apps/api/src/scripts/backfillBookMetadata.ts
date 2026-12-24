@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import { refreshBookMetadata } from "@rawkoon/api/services/books/refreshBookMetadata";
 
 /**
@@ -35,30 +36,26 @@ async function main() {
   const only = arg("book");
   const limit = Number(arg("limit") ?? "0");
 
-  const where = only
-    ? { id: Number(only) }
-    : onlyMissing
-      ? // A book with no narrators, no genres and no publisher has never been
-        // enriched by any source worth re-asking.
-        {
-          narrators: { isEmpty: true },
-          genres: { isEmpty: true },
-          publisher: null,
-        }
-      : {};
-
-  const books = await prisma.libraryBook.findMany({
-    where,
-    select: { id: true, title: true },
-    orderBy: { id: "asc" },
-    ...(limit > 0 ? { take: limit } : {}),
-  });
+  let query = db
+    .selectFrom("library_books")
+    .select(["id", "title"])
+    .orderBy("id", "asc");
+  if (only) query = query.where("id", "=", Number(only));
+  // A book with no narrators, no genres and no publisher has never been
+  // enriched by any source worth re-asking.
+  else if (onlyMissing)
+    query = query
+      .where(sql<boolean>`cardinality(narrators) = 0`)
+      .where(sql<boolean>`cardinality(genres) = 0`)
+      .where("publisher", "is", null);
+  if (limit > 0) query = query.limit(limit);
+  const books = await query.execute();
 
   console.log(
     `[backfill] ${books.length} book(s)${dryRun ? " — dry run, no writes" : ""}`,
   );
   if (books.length === 0) {
-    await prisma.$disconnect();
+    await db.destroy();
     return;
   }
 
@@ -127,7 +124,7 @@ async function main() {
       `[backfill] ${source} was unavailable for ${count} book(s) — re-run to pick those up`,
     );
   }
-  await prisma.$disconnect();
+  await db.destroy();
 }
 
 void main();

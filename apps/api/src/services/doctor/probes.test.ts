@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
+mock.module("@rawkoon/api/db/kysely", () => ({ db: {} }));
 
 const { linkedInodeKey } = await import(
   "@rawkoon/api/services/downloads/downloadsScanner"
