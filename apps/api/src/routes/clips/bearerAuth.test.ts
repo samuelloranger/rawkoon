@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it, mock } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 const base = await mkdtemp(join(tmpdir(), "clipsauth-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -12,6 +13,16 @@ const users: Record<string, { id: string; isAdmin: boolean }> = {
   "tv-token": { id: "u1", isAdmin: false },
   "admin-token": { id: "u2", isAdmin: true },
 };
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": async ({ where }: FakeQuery) => {
+      const u = Object.values(users).find((x) => x.id === where.id);
+      return u
+        ? { id: u.id, email: "x@example.test", isAdmin: u.isAdmin }
+        : null;
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {
@@ -25,14 +36,6 @@ mock.module("@rawkoon/api/lib/auth", () => ({
 }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    user: {
-      findUnique: async ({ where }: { where: { id: string } }) => {
-        const u = Object.values(users).find((x) => x.id === where.id);
-        return u
-          ? { id: u.id, email: "x@example.test", isAdmin: u.isAdmin }
-          : null;
-      },
-    },
     clipSettings: {
       upsert: async () => ({ enabled: true, paused: false }),
       findUnique: async () => ({ enabled: true, paused: false }),

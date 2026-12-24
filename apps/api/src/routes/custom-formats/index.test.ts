@@ -6,12 +6,13 @@
  * pattern: top-level mock.module() + describe.serial().
  *
  * Auth is controlled by mocking @rawkoon/api/lib/auth (BetterAuth) and
- * prisma.user.findUnique — so the REAL requireUser middleware runs but
+ * the "select users" query — so the REAL requireUser middleware runs but
  * resolves to our injected fake user. This survives test/index.test.ts
  * pre-loading the entire app because mock.module updates live ESM bindings.
  */
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 // ── In-memory stub state ──────────────────────────────────────────────────────
 
@@ -123,13 +124,13 @@ const prismaCfStub = {
       ).length;
     }),
   },
-  user: {
-    findUnique: mock(async () => injectedDbUser),
-  },
 };
 
 // ── Top-level mocks ───────────────────────────────────────────────────────────
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({ prisma: prismaCfStub }));
 
 // Stub Better Auth so requireUser's resolveUser reads from injectedDbUser.
@@ -224,7 +225,6 @@ describe.serial("Custom Formats API", () => {
     prismaCfStub.customFormat.update.mockClear();
     prismaCfStub.customFormat.delete.mockClear();
     prismaCfStub.qualityProfileCustomFormat.count.mockClear();
-    prismaCfStub.user.findUnique.mockClear();
   });
 
   it("POST valid → 201 returns id and snake_case fields", async () => {

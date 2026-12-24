@@ -8,6 +8,7 @@ import {
   mock,
   spyOn,
 } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../test/mocks/kysely";
 
 Bun.env.SECRET_KEY = "jellyfin-sign-in-test-secret-key-0123456789";
 
@@ -15,23 +16,19 @@ type Row = Record<string, unknown>;
 const integrationFindFirst = mock(
   async (_args: unknown): Promise<Row | null> => null,
 );
-const userFindUnique = mock(
-  async (_args: unknown): Promise<Row | null> => null,
-);
-const userCreate = mock(async (_args: unknown): Promise<Row> => ({}));
-const userUpdate = mock(async (_args: unknown) => ({}));
-const userUpdateMany = mock(async (_args: unknown) => ({ count: 0 }));
+const findUser = mock(async (_q: FakeQuery): Promise<Row | null> => null);
+const createUser = mock(async (_q: FakeQuery): Promise<Row> => ({}));
+const updateUser = mock(async (_q: FakeQuery) => ({}));
 
 mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: integrationFindFirst },
-    user: {
-      findUnique: userFindUnique,
-      create: userCreate,
-      update: userUpdate,
-      updateMany: userUpdateMany,
-    },
-  },
+  prisma: { integration: { findFirst: integrationFindFirst } },
+}));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": findUser,
+    "insert users": createUser,
+    "update users": updateUser,
+  }).db,
 }));
 
 const { betterAuth } = await import("better-auth");
@@ -110,17 +107,11 @@ beforeAll(() => {
 });
 beforeEach(() => {
   invalidateIntegrationConfigCache();
-  for (const m of [
-    integrationFindFirst,
-    userFindUnique,
-    userCreate,
-    userUpdate,
-    userUpdateMany,
-  ]) {
+  for (const m of [integrationFindFirst, findUser, createUser, updateUser]) {
     m.mockClear();
   }
   integrationFindFirst.mockImplementation(async () => integration());
-  userFindUnique.mockImplementation(async () => null);
+  findUser.mockImplementation(async () => null);
 });
 afterEach(() => fetchSpy?.mockRestore());
 
@@ -162,7 +153,7 @@ describe("POST /sign-in/jellyfin", () => {
 
   it("does not report a local failure as Jellyfin being unreachable", async () => {
     jellyfin(() => jfUser());
-    userFindUnique.mockImplementation(async () => {
+    findUser.mockImplementation(async () => {
       throw new Error("database down");
     });
     const errorSpy = spyOn(console, "error").mockImplementation(() => {});
@@ -177,13 +168,13 @@ describe("POST /sign-in/jellyfin", () => {
   });
 
   it("answers 403 for a disabled Jellyfin user", async () => {
-    userFindUnique.mockImplementation(async () => linkedUser);
+    findUser.mockImplementation(async () => linkedUser);
     jellyfin(() => jfUser(true));
     expect((await signIn()).status).toBe(403);
   });
 
   it("opens a session for a linked user and sets the cookie and bearer token", async () => {
-    userFindUnique.mockImplementation(async () => linkedUser);
+    findUser.mockImplementation(async () => linkedUser);
     jellyfin(() => jfUser());
     const res = await signIn();
     expect(res.status).toBe(200);
@@ -192,23 +183,22 @@ describe("POST /sign-in/jellyfin", () => {
     const body = (await res.json()) as { user: { id: string }; token: string };
     expect(body.user.id).toBe("user-1");
     expect(body.token).toBeTruthy();
-    expect(userUpdate).toHaveBeenCalledWith({
-      where: { id: "user-1" },
-      data: { lastLogin: expect.any(Date) },
-    });
+    const { where, values } = updateUser.mock.calls[0]![0];
+    expect(where).toEqual({ id: "user-1" });
+    expect(values.last_login).toBeInstanceOf(Date);
   });
 
   it("creates the account under open sign-in", async () => {
     integrationFindFirst.mockImplementation(async () =>
       integration({ sign_in_enabled: true, open_sign_in: true }),
     );
-    userCreate.mockImplementation(async () => ({
+    createUser.mockImplementation(async () => ({
       ...linkedUser,
       id: "created",
     }));
     jellyfin(() => jfUser());
     const res = await signIn();
     expect(res.status).toBe(200);
-    expect(userCreate).toHaveBeenCalledTimes(1);
+    expect(createUser).toHaveBeenCalledTimes(1);
   });
 });

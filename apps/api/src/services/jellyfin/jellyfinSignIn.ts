@@ -1,6 +1,11 @@
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
+import {
+  type AppUser,
+  findUserByJellyfinId,
+  userColumns,
+} from "@rawkoon/api/services/account/users";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
-import type { User } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
 import {
   getAvatarUrl,
   saveImageAndCreateThumbnail,
@@ -40,35 +45,36 @@ export function placeholderJellyfinEmail(jellyfinUserId: string): string {
 export async function createJellyfinRawkoonUser(
   jellyfinUser: JellyfinUser,
   isAdmin: boolean,
-): Promise<{ user: User; created: boolean }> {
+): Promise<{ user: AppUser; created: boolean }> {
   const now = new Date();
   try {
-    const user = await prisma.user.create({
-      data: {
+    const user = await db
+      .insertInto("users")
+      .values({
+        id: crypto.randomUUID(),
         name: jellyfinUser.name || jellyfinUser.id,
-        firstName: jellyfinUser.name || jellyfinUser.id,
+        first_name: jellyfinUser.name || jellyfinUser.id,
         email: placeholderJellyfinEmail(jellyfinUser.id),
-        emailVerified: true,
-        isAdmin,
-        jellyfinUserId: jellyfinUser.id,
+        email_verified: true,
+        is_admin: isAdmin,
+        jellyfin_user_id: jellyfinUser.id,
         locale: "en",
-        createdAt: now,
-        updatedAt: now,
-      },
-    });
+        created_at: now,
+        updated_at: now,
+      })
+      .returning(userColumns)
+      .executeTakeFirstOrThrow();
     return { user, created: true };
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
-    const winner = await prisma.user.findUnique({
-      where: { jellyfinUserId: jellyfinUser.id },
-    });
+    const winner = await findUserByJellyfinId(jellyfinUser.id);
     if (!winner) throw error;
     return { user: winner, created: false };
   }
 }
 
 export type JellyfinResolution =
-  { status: "ok"; user: User } | { status: "no_access" };
+  { status: "ok"; user: AppUser } | { status: "no_access" };
 
 /**
  * Maps a Jellyfin user to a Rawkoon user. Only `User.jellyfinUserId` ever ties
@@ -80,9 +86,7 @@ export async function resolveOrCreateJellyfinRawkoonUser(
 ): Promise<JellyfinResolution> {
   if (jellyfinUser.disabled) return { status: "no_access" };
 
-  const linked = await prisma.user.findUnique({
-    where: { jellyfinUserId: jellyfinUser.id },
-  });
+  const linked = await findUserByJellyfinId(jellyfinUser.id);
   if (linked) return { status: "ok", user: linked };
 
   if (!isOpenSignInEffective(config)) return { status: "no_access" };
@@ -130,19 +134,21 @@ export async function copyJellyfinAvatar(
     const extension = AVATAR_EXTENSIONS[type];
     if (validationError || !extension) return;
 
-    const current = await prisma.user.findUnique({
-      where: { id: rawkoonUserId },
-      select: { avatarUrl: true },
-    });
-    if (!current || current.avatarUrl) return;
+    const current = await db
+      .selectFrom("users")
+      .select("avatar_url")
+      .where("id", "=", rawkoonUserId)
+      .executeTakeFirst();
+    if (!current || current.avatar_url) return;
 
     const file = new File([bytes], `jellyfin.${extension}`, { type });
     const filename = await saveImageAndCreateThumbnail(file);
     // The null guard keeps a picture uploaded in the meantime.
-    await prisma.user.updateMany({
-      where: { id: rawkoonUserId, avatarUrl: null },
-      data: { avatarUrl: getAvatarUrl(filename) },
-    });
+    await touch(db, "users")
+      .set({ avatar_url: getAvatarUrl(filename) })
+      .where("id", "=", rawkoonUserId)
+      .where("avatar_url", "is", null)
+      .execute();
   } catch (error) {
     console.warn("[jellyfin] avatar copy failed:", error);
   }

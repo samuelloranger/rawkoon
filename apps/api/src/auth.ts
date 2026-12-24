@@ -1,6 +1,13 @@
+import { db } from "@rawkoon/api/db/kysely";
+import { listEnabledOidcProviders } from "@rawkoon/api/services/oidc/oidcProviders";
+import {
+  countPasskeys,
+  countUsers,
+  findUserByEmail,
+  findUserById,
+} from "@rawkoon/api/services/account/users";
 import { Hono } from "hono";
 import { z } from "zod";
-import { prisma } from "@rawkoon/api/db";
 import { auth as betterAuth } from "@rawkoon/api/lib/auth";
 import { getBaseUrl } from "@rawkoon/api/config";
 import { ok } from "@rawkoon/api/errors";
@@ -14,6 +21,15 @@ import { createCredentialUser } from "@rawkoon/api/services/account/credentialUs
 import { getJellyfinConfig } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 import { validatePassword } from "@rawkoon/shared/utils";
 
+const findPendingInvitation = (token: string) =>
+  db
+    .selectFrom("invitations")
+    .select(["id", "email", "is_admin", "locale"])
+    .where("token", "in", opaqueTokenCandidates(token))
+    .where("status", "=", "pending")
+    .where("expires_at", ">", new Date())
+    .executeTakeFirst();
+
 export const publicAuthRoutes = new Hono<Env>()
   .get("/api/auth/accept-invitation", async (c) => {
     const token = c.req.query("token");
@@ -21,13 +37,7 @@ export const publicAuthRoutes = new Hono<Env>()
       return ok({ valid: false, error: "Token is required" }, 400);
     }
 
-    const invitation = await prisma.invitation.findFirst({
-      where: {
-        token: { in: opaqueTokenCandidates(token) },
-        status: "pending",
-        expiresAt: { gt: new Date() },
-      },
-    });
+    const invitation = await findPendingInvitation(token);
 
     if (!invitation) {
       return ok({ valid: false, error: "Invalid or expired invitation" });
@@ -38,7 +48,7 @@ export const publicAuthRoutes = new Hono<Env>()
   // Public: tells the login screen whether this is a fresh instance with no
   // accounts yet, so it can show the first-run "create administrator" form.
   .get("/api/auth/setup-status", async () => {
-    const userCount = await prisma.user.count();
+    const userCount = await countUsers();
     return ok({ needs_setup: userCount === 0 });
   })
   .post(
@@ -58,39 +68,33 @@ export const publicAuthRoutes = new Hono<Env>()
         return ok({ error: passwordError }, 400);
       }
 
-      const invitation = await prisma.invitation.findFirst({
-        where: {
-          token: { in: opaqueTokenCandidates(token) },
-          status: "pending",
-          expiresAt: { gt: new Date() },
-        },
-      });
+      const invitation = await findPendingInvitation(token);
       if (!invitation) {
         return ok({ error: "Invalid or expired invitation" }, 400);
       }
 
-      const existingUser = await prisma.user.findUnique({
-        where: { email: invitation.email },
-      });
+      const existingUser = await findUserByEmail(invitation.email);
       if (existingUser) {
         return ok({ error: "An account with this email already exists" }, 400);
       }
 
       const passwordHash = await hashPassword(password);
-      const newUser = await prisma.$transaction(async (tx) => {
-        const user = await createCredentialUser(tx, {
+      const newUser = await db.transaction().execute(async (trx) => {
+        const user = await createCredentialUser(trx, {
           email: invitation.email,
           passwordHash,
           firstName: first_name,
           lastName: last_name,
-          isAdmin: invitation.isAdmin,
+          isAdmin: invitation.is_admin,
           locale: invitation.locale,
         });
 
-        await tx.invitation.update({
-          where: { id: invitation.id },
-          data: { status: "accepted", acceptedAt: new Date() },
-        });
+        await trx
+          .updateTable("invitations")
+          .set({ status: "accepted", accepted_at: new Date() })
+          .where("id", "=", invitation.id)
+          .returning("id")
+          .executeTakeFirstOrThrow();
 
         return user;
       });
@@ -125,11 +129,7 @@ export const publicAuthRoutes = new Hono<Env>()
 export const ssoProvidersRoute = new Hono<Env>().get(
   "/api/auth/sso-providers",
   async () => {
-    const providers = await prisma.oidcProvider.findMany({
-      where: { enabled: true },
-      select: { slug: true, name: true, iconUrl: true },
-      orderBy: { createdAt: "asc" },
-    });
+    const providers = await listEnabledOidcProviders();
     const jellyfin = await getJellyfinConfig().catch(() => null);
     return ok({
       jellyfin_sign_in: jellyfin?.sign_in_enabled === true,
@@ -227,8 +227,8 @@ export const protectedAuthRoutes = new Hono<Env>().get(
   async (c) => {
     const user = c.get("user");
     const [dbUser, passkeyCount] = await Promise.all([
-      prisma.user.findUnique({ where: { id: user.id } }),
-      prisma.baPasskey.count({ where: { userId: user.id } }),
+      findUserById(user.id),
+      countPasskeys(user.id),
     ]);
     // A user resolved by requireUser but gone from the DB (deleted mid-request).
     if (!dbUser) return ok({ user: null }, 401);

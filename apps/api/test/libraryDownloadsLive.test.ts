@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 let dhRows: Array<{
   id: number;
@@ -18,23 +19,25 @@ let qbEnabled = true;
 
 const EPOCH = new Date("2026-06-20T00:00:00Z");
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": async () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin: true,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin: true,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
     libraryMedia: { findUnique: async () => ({ id: 1 }) },
     downloadHistory: { findMany: async () => dhRows },
   },

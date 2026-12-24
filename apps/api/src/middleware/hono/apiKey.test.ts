@@ -1,17 +1,18 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 let verify: { valid: boolean; key: { referenceId: string } | null } = {
   valid: false,
   key: null,
 };
-let owner: { isAdmin: boolean } | null = null;
+let owner: { is_admin: boolean } | null = null;
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": async () => owner }).db,
+}));
 mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   apiKeyApi: { verifyApiKey: async () => verify },
-}));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique: async () => owner } },
 }));
 
 const { requireApiKey } = await import("@rawkoon/api/middleware/hono/apiKey");
@@ -21,7 +22,7 @@ const call = (headers: Record<string, string> = {}) =>
 
 beforeEach(() => {
   verify = { valid: true, key: { referenceId: "u1" } };
-  owner = { isAdmin: true };
+  owner = { is_admin: true };
 });
 
 describe("requireApiKey", () => {
@@ -41,7 +42,7 @@ describe("requireApiKey", () => {
     );
   });
   it("403s a valid key whose owner is not an admin", async () => {
-    owner = { isAdmin: false };
+    owner = { is_admin: false };
     const res = await call({ "x-api-key": "k" });
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: string }).error).toMatch(

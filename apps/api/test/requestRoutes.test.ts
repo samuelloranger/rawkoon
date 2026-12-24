@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, beforeEach, mock, afterAll } from "bun:test";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
 
@@ -120,12 +121,14 @@ const prismaStub = {
     findUnique: async () => ({ requestersChooseSeasons }),
   },
   user: {
-    findUnique: async () => injectedDbUser,
     findMany: async () =>
       injectedDbUser?.isAdmin ? [{ id: injectedDbUser.id }] : [],
   },
 };
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+}));
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {

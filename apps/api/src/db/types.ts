@@ -5,10 +5,9 @@
 
 import type { ColumnType } from "kysely";
 
-export type Generated<T> =
-  T extends ColumnType<infer S, infer I, infer U>
-    ? ColumnType<S, I | undefined, U>
-    : ColumnType<T, T | undefined, T>;
+export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
+  ? ColumnType<S, I | undefined, U>
+  : ColumnType<T, T | undefined, T>;
 
 export type Json = JsonValue;
 
@@ -22,8 +21,7 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
-export type Mediarequeststatus =
-  "approved" | "available" | "denied" | "pending";
+export type Mediarequeststatus = "approved" | "available" | "denied" | "pending";
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
@@ -146,7 +144,7 @@ export interface BaDeviceCodes {
   polling_interval: number | null;
   scope: string | null;
   status: string;
-  updated_at: Timestamp;
+  updated_at: Generated<Timestamp>;
   user_code: string;
   user_id: string | null;
 }

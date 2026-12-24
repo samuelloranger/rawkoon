@@ -1,17 +1,25 @@
 import { betterAuth, type Auth } from "better-auth";
 import { bearer, deviceAuthorization, genericOAuth } from "better-auth/plugins";
 import { apiKey } from "@better-auth/api-key";
-import { prismaAdapter } from "better-auth/adapters/prisma";
 import { passkey } from "@better-auth/passkey";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { getBaseUrl, getCorsOrigins, loadConfig } from "@rawkoon/api/config";
 import { decrypt } from "@rawkoon/api/services/crypto";
+import { countUsers } from "@rawkoon/api/services/account/users";
+import { listEnabledOidcProviders } from "@rawkoon/api/services/oidc/oidcProviders";
 import { hashPassword, verifyPassword } from "@rawkoon/api/utils/password";
 import { resolveFirstSignup } from "@rawkoon/api/lib/firstSignup";
 import { jellyfinSignIn } from "@rawkoon/api/lib/jellyfinSignInPlugin";
 import { sessionProviderId } from "@rawkoon/api/lib/sessionProvider";
 
 const config = loadConfig();
+
+/** Maps better-auth field names to our snake_case columns. */
+const columns = <F extends string>(...fields: F[]) =>
+  Object.fromEntries(
+    fields.map((f) => [f, f.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)]),
+  ) as Record<F, string>;
 
 const TV_CLIENT_IDS = new Set(["rawkoon-tv"]);
 const authSecret = config.BETTER_AUTH_SECRET || config.SECRET_KEY;
@@ -58,9 +66,7 @@ function mapProfileToUser(profile: Record<string, unknown>) {
 
 async function loadOidcProviders(): Promise<OidcConfig[]> {
   try {
-    const providers = await prisma.oidcProvider.findMany({
-      where: { enabled: true },
-    });
+    const providers = await listEnabledOidcProviders();
     return providers
       .map((p) => {
         let clientSecret = "";
@@ -116,34 +122,31 @@ export const auth = betterAuth({
   appName: "Rawkoon",
   baseURL,
   secret: authSecret,
-  database: prismaAdapter(prisma, {
-    provider: "postgresql",
-    usePlural: false,
-    transaction: true,
-  }),
+  database: { db, type: "postgres", transaction: true },
   user: {
-    modelName: "User",
+    modelName: "users",
     fields: {
-      image: "avatarUrl",
+      ...columns("emailVerified", "createdAt", "updatedAt"),
+      image: "avatar_url",
     },
     additionalFields: {
       firstName: {
         input: false,
         type: "string",
         required: false,
-        fieldName: "firstName",
+        fieldName: "first_name",
       },
       lastName: {
         input: false,
         type: "string",
         required: false,
-        fieldName: "lastName",
+        fieldName: "last_name",
       },
       isAdmin: {
         input: false,
         type: "boolean",
         required: false,
-        fieldName: "isAdmin",
+        fieldName: "is_admin",
       },
       locale: {
         input: false,
@@ -154,13 +157,33 @@ export const auth = betterAuth({
     },
   },
   session: {
-    modelName: "BaSession",
+    modelName: "ba_sessions",
+    fields: columns(
+      "expiresAt",
+      "createdAt",
+      "updatedAt",
+      "ipAddress",
+      "userAgent",
+      "userId",
+    ),
     expiresIn: 30 * 24 * 60 * 60,
     updateAge: 24 * 60 * 60,
     cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
   account: {
-    modelName: "BaAccount",
+    modelName: "ba_accounts",
+    fields: columns(
+      "accountId",
+      "providerId",
+      "userId",
+      "accessToken",
+      "refreshToken",
+      "idToken",
+      "accessTokenExpiresAt",
+      "refreshTokenExpiresAt",
+      "createdAt",
+      "updatedAt",
+    ),
     accountLinking: {
       // No email verification transport exists, so User.emailVerified never
       // becomes true and would block OIDC linking forever. Safe to ignore
@@ -170,7 +193,8 @@ export const auth = betterAuth({
     },
   },
   verification: {
-    modelName: "BaVerification",
+    modelName: "ba_verifications",
+    fields: columns("expiresAt", "createdAt", "updatedAt"),
   },
   emailAndPassword: {
     enabled: true,
@@ -204,7 +228,26 @@ export const auth = betterAuth({
     bearer(),
     apiKey({
       // App-level service tokens (e.g. Labby). Default x-api-key header.
-      schema: { apikey: { modelName: "BaApiKey" } },
+      schema: {
+        apikey: {
+          modelName: "ba_api_keys",
+          fields: columns(
+            "configId",
+            "referenceId",
+            "refillInterval",
+            "refillAmount",
+            "lastRefillAt",
+            "rateLimitEnabled",
+            "rateLimitTimeWindow",
+            "rateLimitMax",
+            "requestCount",
+            "lastRequest",
+            "expiresAt",
+            "createdAt",
+            "updatedAt",
+          ),
+        },
+      },
       rateLimit: {
         enabled: false,
       },
@@ -214,7 +257,19 @@ export const auth = betterAuth({
       rpName: process.env.WEBAUTHN_RP_NAME || "Rawkoon",
       origin: baseURL,
       schema: {
-        passkey: { modelName: "BaPasskey" },
+        passkey: {
+          modelName: "ba_passkeys",
+          fields: {
+            ...columns(
+              "publicKey",
+              "userId",
+              "deviceType",
+              "backedUp",
+              "createdAt",
+            ),
+            credentialID: "credential_id",
+          },
+        },
       },
     }),
     genericOAuth({ config: oidcProviderConfigs }),
@@ -225,7 +280,20 @@ export const auth = betterAuth({
       interval: "5s",
       verificationUri: `${baseURL}/device`,
       validateClient: (clientId) => TV_CLIENT_IDS.has(clientId),
-      schema: { deviceCode: { modelName: "BaDeviceCode" } },
+      schema: {
+        deviceCode: {
+          modelName: "ba_device_codes",
+          fields: columns(
+            "deviceCode",
+            "userCode",
+            "userId",
+            "expiresAt",
+            "lastPolledAt",
+            "pollingInterval",
+            "clientId",
+          ),
+        },
+      },
     }),
   ],
   // Profile edits go through /api/profile; keys are minted via /api/admin/api-keys.
@@ -242,10 +310,13 @@ export const auth = betterAuth({
     user: {
       create: {
         // First account through better-auth becomes admin; later public
-        // sign-ups are rejected. Admin-created users use a direct Prisma write
+        // sign-ups are rejected. Admin-created users use a direct write
         // (adminUserRoutes) and never reach this hook.
-        before: async (user) => {
-          const existingUserCount = await prisma.user.count();
+        before: async (user, ctx) => {
+          // Sign-up runs in a transaction: count on its connection, or parallel sign-ups exhaust the pool.
+          const existingUserCount = ctx
+            ? await ctx.context.internalAdapter.countTotalUsers()
+            : await countUsers();
           return resolveFirstSignup(user, existingUserCount);
         },
       },
@@ -259,11 +330,11 @@ export const auth = betterAuth({
         // reach this hook.
         after: async (account) => {
           if (account.providerId !== "credential" || !account.password) return;
-          await prisma.user
-            .update({
-              where: { id: account.userId },
-              data: { passwordHash: account.password },
-            })
+          await touch(db, "users")
+            .set({ password_hash: account.password })
+            .where("id", "=", account.userId)
+            .returning("id")
+            .executeTakeFirstOrThrow()
             .catch((err) => {
               console.error(
                 "[auth] failed to backfill User.passwordHash after sign-up:",
@@ -282,11 +353,10 @@ export const auth = betterAuth({
             (ctx as { params?: { providerId?: string } }).params,
           );
           if (providerId) {
-            await prisma.baSession
-              .update({
-                where: { id: session.id },
-                data: { providerId },
-              })
+            await touch(db, "ba_sessions")
+              .set({ provider_id: providerId })
+              .where("id", "=", session.id)
+              .execute()
               .catch(() => {
                 // Non-fatal: session exists, provider tracking is best-effort
               });
@@ -297,7 +367,8 @@ export const auth = betterAuth({
   },
   advanced: {
     database: {
-      generateId: "uuid",
+      // "uuid" would leave ids to the database, and these columns have no default.
+      generateId: () => crypto.randomUUID(),
     },
   },
 }) as unknown as Auth;

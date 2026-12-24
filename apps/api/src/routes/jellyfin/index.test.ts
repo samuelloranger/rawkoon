@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 const config = {
   website_url: "http://jellyfin.test",
@@ -11,7 +12,7 @@ const getJellyfinConfig = mock(
   async (): Promise<typeof config | null> => config,
 );
 const createUser = mock(
-  async (_args: unknown): Promise<Record<string, unknown>> => ({
+  async (_q: FakeQuery): Promise<Record<string, unknown>> => ({
     id: "created-1",
     name: "viewer",
     firstName: null,
@@ -30,8 +31,8 @@ const resolveJellyfinTokenUser = mock(
     disabled: false,
   }),
 );
-const findUnique = mock(
-  async (): Promise<Record<string, unknown> | null> => ({
+const findUser = mock(
+  async (_q: FakeQuery): Promise<Record<string, unknown> | null> => ({
     id: "user-1",
     name: "Viewer",
     firstName: null,
@@ -41,10 +42,11 @@ const findUnique = mock(
 );
 const createSession = mock(async () => ({ token: "session-token" }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: { findUnique, create: createUser, findMany: async () => [] },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": findUser,
+    "insert users": createUser,
+  }).db,
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: { $context: Promise.resolve({ internalAdapter: { createSession } }) },
@@ -59,7 +61,6 @@ mock.module("@rawkoon/api/services/jellyfin/jellyfinUsers", () => ({
   authorizeJellyfinQuickConnect: async () => "ok",
   authenticateJellyfinUser: async () => null,
   JELLYFIN_PROVIDER_ID: "jellyfin",
-  jellyfinSessionWhere: () => ({}),
   getJellyfinConfig,
   resolveJellyfinTokenUser,
 }));
@@ -79,7 +80,7 @@ describe("POST /api/jellyfin/session", () => {
   beforeEach(() => {
     getJellyfinConfig.mockClear();
     resolveJellyfinTokenUser.mockClear();
-    findUnique.mockClear();
+    findUser.mockClear();
     createSession.mockClear();
   });
 
@@ -92,8 +93,8 @@ describe("POST /api/jellyfin/session", () => {
       user: { id: "user-1", name: "Viewer", is_admin: false },
     });
     expect(resolveJellyfinTokenUser).toHaveBeenCalledWith(config, "jf-token");
-    expect(findUnique).toHaveBeenCalledWith({
-      where: { jellyfinUserId: "jf-1" },
+    expect(findUser.mock.calls[0]![0].where).toEqual({
+      jellyfin_user_id: "jf-1",
     });
     expect(createSession).toHaveBeenCalledWith("user-1", false, {
       userAgent: "Jellyfin: TV",
@@ -115,7 +116,7 @@ describe("POST /api/jellyfin/session", () => {
   });
 
   it("answers 403 when no Rawkoon user is linked", async () => {
-    findUnique.mockImplementationOnce(async () => null);
+    findUser.mockImplementationOnce(async () => null);
     const res = await post({ jellyfin_token: "jf-token" });
     expect(res.status).toBe(403);
     expect(createSession).not.toHaveBeenCalled();
@@ -146,7 +147,7 @@ describe("POST /api/jellyfin/session", () => {
 
     beforeEach(() => {
       createUser.mockClear();
-      findUnique.mockImplementationOnce(async () => null);
+      findUser.mockImplementationOnce(async () => null);
     });
 
     it("gets an account when sign-in and open sign-in are both on", async () => {

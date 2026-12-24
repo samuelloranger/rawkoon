@@ -15,8 +15,8 @@ through Kysely, and migrations are plain SQL files applied by a small runner of 
 | Phase | What | Status |
 |---|---|---|
 | 1 | Client, generated types, test fake, comparison script; RSS poll, library list and export | done |
-| 2 | Shared rules: ids, `updated_at`, errors, transactions | to do |
-| 3 | Sign-in on better-auth's Kysely adapter | to do |
+| 2 | Shared rules: ids, `updated_at`, errors, transactions | done |
+| 3 | Sign-in on better-auth's Kysely adapter, user lookups, OIDC providers, user administration | done |
 | 4 | Port every remaining query, script and test, lane by lane | to do |
 | 5 | Plain SQL migrations | to do |
 | 6 | Delete Prisma | to do |
@@ -34,14 +34,21 @@ Remaining: about 230 source files mention Prisma, and about 150 test files.
 | Dates and big integers inside nested results | `jsonTimestamp()`, and big integers cast to text in the JSON |
 
 A unique violation aborts a Postgres transaction: catch it outside, or use `onConflict`.
-Inside a transaction every helper receives `trx`; one that uses `db` runs outside it.
+Inside a transaction every helper receives `trx`. One that uses `db` runs outside it and needs a second connection: enough of
+them at once exhaust the pool. Prisma ended such a transaction after 5 seconds; Kysely has no limit, so the pool gives up after 10.
 
 ## Phase 3: sign-in
 
-Done early because it carries the most unknowns. The tables use snake_case columns, so each better-auth model needs its table name and a
-`fields` map, including the API key, passkey and device code plugins. Prove on a real database, against `main`:
-password, bearer, API key, passkey, OIDC, Jellyfin and TV device sign-in; expiry times with the server outside UTC;
-existing sessions and API keys still valid; first account becomes administrator.
+Two things Prisma hid:
+
+- better-auth's `"uuid"` ids are left to Postgres by the Kysely adapter, and these columns have no default. `generateId` creates them.
+- better-auth never writes `ba_device_codes.updated_at`; Prisma did. A migration gives it a default.
+
+better-auth compares the tables with its own schema and refuses **every** sign-in when a required column is one it does not
+write. A column added to a `ba_*` table therefore needs a default or must be nullable.
+
+Compared with `main` on a real database: password, bearer, API key, passkey (real signatures), OIDC, Jellyfin and TV sign-in,
+invitations, roles, password changes. Also sessions, keys and passkeys created by `main` and used here, and the reverse.
 
 ## Phase 4: lanes
 
@@ -66,6 +73,9 @@ Every lane passes before it merges:
 3. Old and new code compared on random data for each query that filters, sorts, updates or deletes, in more than one time zone.
 4. Every raw SQL query run on a real database, through each branch that changes its text.
 5. An independent review.
+
+In tests, `fakeTables({ "select users": () => row })` answers by verb and table, and gives each handler the query's `values` and
+`where`. Users come from `services/account/users.ts`.
 
 `fakeKysely` does not check SQL, so a green unit test proves nothing about a query.
 

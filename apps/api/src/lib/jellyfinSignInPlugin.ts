@@ -1,8 +1,9 @@
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
-import { prisma } from "@rawkoon/api/db";
 import {
   authenticateJellyfinUser,
   getJellyfinConfig,
@@ -82,8 +83,10 @@ export const jellyfinSignIn = () =>
               typeof setSessionCookie
             >[1]["user"],
           });
-          await prisma.user
-            .update({ where: { id: user.id }, data: { lastLogin: new Date() } })
+          await touch(db, "users")
+            .set({ last_login: new Date() })
+            .where("id", "=", user.id)
+            .execute()
             .catch(() => {
               // Non-fatal: the session already exists.
             });

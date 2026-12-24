@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
 
@@ -34,6 +35,9 @@ let pauseSucceeds = true;
 let sameHashRows = 0;
 let torrentList: Array<Record<string, unknown>> = [];
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     mediaFile: { findMany: async () => [] },
@@ -59,9 +63,6 @@ mock.module("@rawkoon/api/db", () => ({
     libraryAttentionAlert: { updateMany: async () => ({ count: 0 }) },
     $transaction: async (ops: unknown[]) =>
       Promise.all(ops as Promise<unknown>[]),
-    user: {
-      findUnique: async () => injectedDbUser,
-    },
   },
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({
