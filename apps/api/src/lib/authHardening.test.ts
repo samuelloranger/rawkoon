@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 
 const { auth } = await import("./auth");
 
@@ -22,5 +22,16 @@ describe("auth hardening", () => {
       );
       expect(res.status).toBe(404);
     }
+  });
+
+  it("counts users on the sign-up's own connection", async () => {
+    const before = auth.options.databaseHooks!.user!.create!.before!;
+    const countTotalUsers = mock(async () => 1);
+    const context = { context: { internalAdapter: { countTotalUsers } } };
+    const user = { name: "Second", email: "second@example.test" };
+    await expect(
+      Promise.resolve(before(user as never, context as never)),
+    ).rejects.toThrow("Public sign-up is disabled");
+    expect(countTotalUsers).toHaveBeenCalledTimes(1);
   });
 });

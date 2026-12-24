@@ -312,8 +312,11 @@ export const auth = betterAuth({
         // First account through better-auth becomes admin; later public
         // sign-ups are rejected. Admin-created users use a direct write
         // (adminUserRoutes) and never reach this hook.
-        before: async (user) => {
-          const existingUserCount = await countUsers();
+        before: async (user, ctx) => {
+          // Sign-up runs in a transaction: count on its connection, or parallel sign-ups exhaust the pool.
+          const existingUserCount = ctx
+            ? await ctx.context.internalAdapter.countTotalUsers()
+            : await countUsers();
           return resolveFirstSignup(user, existingUserCount);
         },
       },

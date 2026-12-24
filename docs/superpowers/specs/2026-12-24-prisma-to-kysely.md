@@ -34,7 +34,8 @@ Remaining: about 230 source files mention Prisma, and about 150 test files.
 | Dates and big integers inside nested results | `jsonTimestamp()`, and big integers cast to text in the JSON |
 
 A unique violation aborts a Postgres transaction: catch it outside, or use `onConflict`.
-Inside a transaction every helper receives `trx`; one that uses `db` runs outside it.
+Inside a transaction every helper receives `trx`. One that uses `db` runs outside it and needs a second connection: enough of
+them at once exhaust the pool. Prisma ended such a transaction after 5 seconds; Kysely has no limit, so the pool gives up after 10.
 
 ## Phase 3: sign-in
 
