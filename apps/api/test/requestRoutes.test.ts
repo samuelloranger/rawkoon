@@ -128,6 +128,13 @@ const prismaStub = {
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 // Admin notification targets read users through the Prisma 8 client.
 const { db: userDb } = fakeDb({
+  // Season permissions are read through the Prisma 8 client.
+  MediaSettings: {
+    first: () => ({
+      askBeforeAdding: true,
+      requestersChooseSeasons: requestersChooseSeasons,
+    }),
+  },
   User: {
     all: (q: FakeQuery) =>
       injectedDbUser?.isAdmin

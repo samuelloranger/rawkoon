@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
 
 const remove = mock(async (_hash: string, _deleteData: boolean) => {});
 const getTorrent = mock(async (_hash: string): Promise<unknown> => null);
@@ -16,6 +17,11 @@ let rows: Row[] = [];
 let sharedCount = 0;
 let claimCounts: number[] = [];
 let unclaimThrows = false;
+
+const { db } = fakeDb({
+  MediaFile: { all: async () => [] },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {

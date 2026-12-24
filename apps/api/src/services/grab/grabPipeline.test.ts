@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 // The shared grab pipeline, driven through both adapters (media and book).
 // mock.module leaks across files, so each fake delegates to the real module
@@ -28,6 +29,10 @@ const s = {
   hashWriteError: null as Error | null,
   announced: 0,
 };
+
+// Files on disk are read through the Prisma 8 client; no file is tracked here.
+const { db } = fakeDb({ MediaFile: { all: async () => [] } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {

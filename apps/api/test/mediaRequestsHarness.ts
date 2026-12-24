@@ -316,6 +316,19 @@ const realSearchOnAdd = {
 /** Notification targets read users through the Prisma 8 client. */
 function installMediaRequestClientMock() {
   const { db } = fakeDb({
+    // showAvailability counts through the Prisma 8 client; airDate reads as "YYYY-MM-DD".
+    LibraryEpisode: {
+      count: (q: FakeQuery) =>
+        (state.episodesByMediaId[q.eq.mediaId as number] ?? []).filter((e) =>
+          q.matches({
+            mediaId: q.eq.mediaId,
+            season: e.season,
+            monitored: e.monitored,
+            status: e.status,
+            airDate: e.airDate?.toISOString().slice(0, 10) ?? null,
+          }),
+        ).length,
+    },
     User: {
       all: (q: FakeQuery) =>
         state.admins

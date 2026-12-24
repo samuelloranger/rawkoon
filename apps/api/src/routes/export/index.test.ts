@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
 import type { ExportLibraryResponse } from "@rawkoon/shared/types";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 const findMany = mock(async (_args: unknown): Promise<unknown[]> => []);
 const okKey = { valid: true, key: { referenceId: "u1" } };
 const verifyApiKey = mock(async (_args: unknown) => okKey as unknown);
 const findUser = mock(async (_args: unknown) => ({ isAdmin: true }));
 
+// The library page reads through the Prisma 8 client; a date-only column arrives as "YYYY-MM-DD".
+const { db } = fakeDb({
+  LibraryMedia: { all: (_q: FakeQuery) => findMany(_q) },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findMany }, user: { findUnique: findUser } },
+  prisma: { user: { findUnique: findUser } },
 }));
 mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   apiKeyApi: { verifyApiKey },
@@ -163,7 +169,7 @@ describe("Export API", () => {
             id: 5,
             season: 2,
             episode: 3,
-            airDate: new Date("2024-05-06T00:00:00.000Z"),
+            airDate: "2024-05-06",
             status: "downloaded",
           },
         ],
@@ -205,6 +211,6 @@ describe("Export API", () => {
     expect(body.items.map((i: { id: number }) => i.id)).toEqual([1, 2]);
     expect(body.has_more).toBe(true);
     expect(body).toMatchObject({ page: 3, limit: 2 });
-    expect(findMany.mock.calls[0]?.[0]).toMatchObject({ skip: 4, take: 3 });
+    expect(findMany.mock.calls[0]?.[0]).toMatchObject({ offset: 4, limit: 3 });
   });
 });
