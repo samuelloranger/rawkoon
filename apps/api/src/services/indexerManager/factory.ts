@@ -1,4 +1,4 @@
-import { prisma } from "../../db";
+import { db } from "../../db/kysely";
 import { getIntegrationConfigRecord } from "../integrationConfigCache";
 import {
   normalizeProwlarrConfig,
@@ -15,13 +15,18 @@ import type { IndexerManagerAdapter } from "./types";
  * Returns null if no indexer is configured or the selected integration is disabled.
  */
 export async function getActiveIndexerManager(): Promise<IndexerManagerAdapter | null> {
-  const row = await prisma.mediaSettings.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1 },
-  });
+  const row = await db
+    .insertInto("media_settings")
+    .values({ id: 1, updated_at: new Date() })
+    .onConflict((oc) =>
+      oc.column("id").doUpdateSet({
+        updated_at: (eb) => eb.ref("media_settings.updated_at"),
+      }),
+    )
+    .returning("active_indexer_manager")
+    .executeTakeFirstOrThrow();
 
-  const active = row.activeIndexerManager;
+  const active = row.active_indexer_manager;
   if (!active) return null;
 
   if (active === "prowlarr") {

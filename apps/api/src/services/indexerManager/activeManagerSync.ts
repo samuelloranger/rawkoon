@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 
 type IndexerManagerType = "jackett" | "prowlarr";
 
@@ -11,26 +12,39 @@ export async function syncActiveIndexerManager(
   type: IndexerManagerType,
   enabled: boolean,
 ): Promise<void> {
-  const settings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-  });
-  if (enabled && !settings?.activeIndexerManager) {
-    await prisma.mediaSettings.upsert({
-      where: { id: 1 },
-      update: { activeIndexerManager: type },
-      create: { id: 1, activeIndexerManager: type },
-    });
+  const settings = await db
+    .selectFrom("media_settings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  if (enabled && !settings?.active_indexer_manager) {
+    const now = new Date();
+    await db
+      .insertInto("media_settings")
+      .values({ id: 1, active_indexer_manager: type, updated_at: now })
+      .onConflict((oc) =>
+        oc.column("id").doUpdateSet({
+          active_indexer_manager: type,
+          updated_at: now,
+        }),
+      )
+      .execute();
   }
 
-  if (!enabled && settings?.activeIndexerManager === type) {
+  if (!enabled && settings?.active_indexer_manager === type) {
     const otherType: IndexerManagerType =
       type === "jackett" ? "prowlarr" : "jackett";
-    const other = await prisma.integration.findFirst({
-      where: { type: otherType, enabled: true },
-    });
-    await prisma.mediaSettings.update({
-      where: { id: 1 },
-      data: { activeIndexerManager: other ? otherType : null },
-    });
+    const other = await db
+      .selectFrom("integrations")
+      .select("id")
+      .where("type", "=", otherType)
+      .where("enabled", "=", true)
+      .limit(1)
+      .executeTakeFirst();
+    await touch(db, "media_settings")
+      .set({ active_indexer_manager: other ? otherType : null })
+      .where("id", "=", 1)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   }
 }

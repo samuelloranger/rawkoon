@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   deleteCache,
   getJsonCache,
@@ -94,10 +94,12 @@ export const getDownloadClientIntegrationConfig = async (): Promise<{
   if (cached)
     return buildDownloadClientConfigState(cached.enabled, cached.config);
 
-  const integration = await prisma.integration.findFirst({
-    where: { type: "download-client" },
-    select: { enabled: true, config: true },
-  });
+  const integration = await db
+    .selectFrom("integrations")
+    .select(["enabled", "config"])
+    .where("type", "=", "download-client")
+    .limit(1)
+    .executeTakeFirst();
   const enabled = integration?.enabled ?? false;
   const rawConfig = integration?.config ?? null;
 

@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 
 type QbittorrentRequestLogInput = {
   method: string;
@@ -70,7 +71,7 @@ export function logQbittorrentRequest(input: QbittorrentRequestLogInput) {
   if (inFlightLogs >= MAX_INFLIGHT_LOGS) return;
   inFlightLogs++;
 
-  void prisma.$executeRaw`
+  void sql`
       INSERT INTO "qbittorrent_request_logs" (
         "method",
         "endpoint",
@@ -103,6 +104,7 @@ export function logQbittorrentRequest(input: QbittorrentRequestLogInput) {
         CAST(${input.meta == null ? null : JSON.stringify(input.meta)} AS jsonb)
       )
     `
+    .execute(db)
     .catch((error: unknown) => {
       console.warn(
         "[qBittorrentRequestLog] Failed to persist request log:",
