@@ -8,7 +8,6 @@ const {
   editionFixture,
   rescanBookEdition,
   audiobookDir,
-  audiobooksRoot,
   resetState,
   cleanup,
 } = await setupRescanBookHarness();
