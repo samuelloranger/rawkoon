@@ -1,33 +1,29 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
 import { createAndQueueNotification } from "@rawkoon/api/workers/notificationService";
 import { APP_PATHS } from "@rawkoon/shared/constants";
-import { prisma } from "@rawkoon/api/db";
 import { resolveDefaultQualityProfileId } from "@rawkoon/api/lib/defaultQualityProfile";
-import { addOrUpdateLibraryFromTmdb } from "@rawkoon/api/services/libraryFromTmdb";
-import { addBookFromVolume } from "@rawkoon/api/services/books/bookLibrary";
-import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
 import { deleteCache } from "@rawkoon/api/services/cache";
-import { queueSearchOnAdd } from "@rawkoon/api/services/searchOnAdd";
-import type { SearchSkippedReason, SeasonMode } from "@rawkoon/shared/types";
-import {
-  resolveApprovalSeasons,
-  type ResolvedSeasonChoice,
-} from "@rawkoon/api/services/library/seasonMonitoring";
-import { invalidateUpcomingCache } from "@rawkoon/api/utils/dashboard/tmdbUpcoming";
+import type { SeasonMode } from "@rawkoon/shared/types";
 import { notificationCopy } from "@rawkoon/api/services/notification/notificationCopy";
 import { getNotificationTarget } from "@rawkoon/api/services/notification/notificationPreferences";
 import {
   notifyAdminsRequestPending,
-  notifyBookRequestAvailable,
-  recheckRequestAvailable,
   requestTitleLabel,
 } from "@rawkoon/api/services/mediaRequestNotifications";
+import { approveRequest } from "@rawkoon/api/services/mediaRequestApproval";
 
 export {
   deleteLibraryBookWithRequests,
   deleteLibraryMediaWithRequests,
   deleteRequest,
 } from "@rawkoon/api/services/mediaRequestDeletion";
+
+export {
+  approveRequest,
+  type ApproveSeasonInput,
+} from "@rawkoon/api/services/mediaRequestApproval";
 
 export {
   notifyBookRequestAvailable,
@@ -66,8 +62,15 @@ type CreateResult =
 async function defaultQualityProfileId(
   type: "movie" | "show",
 ): Promise<number | null> {
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
-  return resolveDefaultQualityProfileId(type, settings);
+  const settings = await db
+    .selectFrom("media_settings")
+    .select([
+      "default_movie_quality_profile_id as defaultMovieQualityProfileId",
+      "default_show_quality_profile_id as defaultShowQualityProfileId",
+    ])
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  return resolveDefaultQualityProfileId(type, settings ?? null);
 }
 
 /**
@@ -88,7 +91,11 @@ async function settleMovieShowRequest(
       }
     } catch (error) {
       // The approval may have committed before a later step threw.
-      const current = await prisma.mediaRequest.findUnique({ where: { id } });
+      const current = await db
+        .selectFrom("media_requests")
+        .select("status")
+        .where("id", "=", id)
+        .executeTakeFirst();
       if (current?.status === "approved") {
         return { ok: true, id, status: "approved" };
       }
@@ -107,31 +114,37 @@ async function settleMovieShowRequest(
 
 export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
   if (opts.type === "book") {
-    const inLibrary = await prisma.libraryBook.findUnique({
-      where: { googleVolumeId: opts.googleVolumeId },
-    });
+    const inLibrary = await db
+      .selectFrom("library_books")
+      .select("id")
+      .where("google_volume_id", "=", opts.googleVolumeId)
+      .executeTakeFirst();
     if (inLibrary) return { ok: false, reason: "exists_in_library" };
 
-    const dupe = await prisma.mediaRequest.findUnique({
-      where: { googleVolumeId: opts.googleVolumeId },
-    });
+    const dupe = await db
+      .selectFrom("media_requests")
+      .select(["id", "status"])
+      .where("google_volume_id", "=", opts.googleVolumeId)
+      .executeTakeFirst();
     if (dupe) {
       // The title isn't in the library (checked above), so an approved or
       // available request outlived a removal and reopens like a denied one.
       if (dupe.status === "pending") {
         return { ok: false, reason: "already_requested" };
       }
-      const reopened = await prisma.mediaRequest.update({
-        where: { id: dupe.id },
-        data: {
+      const reopened = await db
+        .updateTable("media_requests")
+        .set({
           status: "pending",
-          denyReason: null,
-          decidedById: null,
-          decidedAt: null,
-          requestedById: opts.userId,
-          createdAt: new Date(),
-        },
-      });
+          deny_reason: null,
+          decided_by_id: null,
+          decided_at: null,
+          requested_by_id: opts.userId,
+          created_at: new Date(),
+        })
+        .where("id", "=", dupe.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
 
       await notifyAdminsRequestPending(
         reopened.id,
@@ -146,18 +159,20 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
 
     let created;
     try {
-      created = await prisma.mediaRequest.create({
-        data: {
+      created = await db
+        .insertInto("media_requests")
+        .values({
           type: opts.type,
-          googleVolumeId: opts.googleVolumeId,
+          google_volume_id: opts.googleVolumeId,
           title: opts.title,
           author: opts.author,
-          posterUrl: opts.posterUrl,
+          poster_url: opts.posterUrl,
           year: opts.year,
-          requestedById: opts.userId,
+          requested_by_id: opts.userId,
           status: "pending",
-        },
-      });
+        })
+        .returning("id")
+        .executeTakeFirstOrThrow();
     } catch (error) {
       if (isUniqueViolation(error)) {
         return { ok: false, reason: "already_requested" };
@@ -176,52 +191,62 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
     return { ok: true, id: created.id, status: "pending" };
   }
 
-  const inLibrary = await prisma.libraryMedia.findUnique({
-    where: { tmdbId_type: { tmdbId: opts.tmdbId, type: opts.type } },
-  });
+  const inLibrary = await db
+    .selectFrom("library_media")
+    .select("id")
+    .where("tmdb_id", "=", opts.tmdbId)
+    .where("type", "=", opts.type)
+    .executeTakeFirst();
   if (inLibrary) return { ok: false, reason: "exists_in_library" };
 
-  const dupe = await prisma.mediaRequest.findUnique({
-    where: { tmdbId_type: { tmdbId: opts.tmdbId, type: opts.type } },
-  });
+  const dupe = await db
+    .selectFrom("media_requests")
+    .select(["id", "status"])
+    .where("tmdb_id", "=", opts.tmdbId)
+    .where("type", "=", opts.type)
+    .executeTakeFirst();
   if (dupe) {
     // The title isn't in the library (checked above), so an approved or
     // available request outlived a removal and reopens like a denied one.
     if (dupe.status === "pending") {
       return { ok: false, reason: "already_requested" };
     }
-    const reopened = await prisma.mediaRequest.update({
-      where: { id: dupe.id },
-      data: {
+    const reopened = await db
+      .updateTable("media_requests")
+      .set({
         status: "pending",
-        denyReason: null,
-        decidedById: null,
-        decidedAt: null,
-        requestedById: opts.userId,
-        createdAt: new Date(),
-        seasonMode: opts.seasonMode ?? null,
+        deny_reason: null,
+        decided_by_id: null,
+        decided_at: null,
+        requested_by_id: opts.userId,
+        created_at: new Date(),
+        season_mode: opts.seasonMode ?? null,
         seasons: opts.seasons ?? [],
-      },
-    });
+      })
+      .where("id", "=", dupe.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
 
     return settleMovieShowRequest(reopened.id, opts);
   }
 
   let created;
   try {
-    created = await prisma.mediaRequest.create({
-      data: {
-        tmdbId: opts.tmdbId,
+    created = await db
+      .insertInto("media_requests")
+      .values({
+        tmdb_id: opts.tmdbId,
         type: opts.type,
         title: opts.title,
-        posterUrl: opts.posterUrl,
+        poster_url: opts.posterUrl,
         year: opts.year,
-        requestedById: opts.userId,
+        requested_by_id: opts.userId,
         status: "pending",
-        seasonMode: opts.seasonMode ?? null,
+        season_mode: opts.seasonMode ?? null,
         seasons: opts.seasons ?? [],
-      },
-    });
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
   } catch (error) {
     if (isUniqueViolation(error)) {
       return { ok: false, reason: "already_requested" };
@@ -232,252 +257,31 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
   return settleMovieShowRequest(created.id, opts);
 }
 
-/** What approving a movie or show request did about the new library item. */
-interface ApprovedMediaSearch {
-  library_media_id: number;
-  search_queued: boolean;
-  search_skipped_reason: SearchSkippedReason | null;
-}
-
-export type ApproveSeasonInput = {
-  seasonMode?: SeasonMode;
-  seasons?: number[];
-  monitorNewSeasons?: boolean;
-};
-
-export async function approveRequest(
-  id: number,
-  qualityProfileId: number,
-  adminId: string,
-  seasonInput: ApproveSeasonInput = {},
-): Promise<
-  | ({ ok: true } & Partial<ApprovedMediaSearch>)
-  | {
-      ok: false;
-      reason: "not_found" | "not_pending" | "invalid_profile";
-    }
-  | { ok: false; reason: "invalid_seasons"; message: string }
-> {
-  const req = await prisma.mediaRequest.findUnique({ where: { id } });
-  if (!req) return { ok: false, reason: "not_found" };
-  if (req.status !== "pending") return { ok: false, reason: "not_pending" };
-
-  const hasSeasonInput = Object.values(seasonInput).some(
-    (v) => v !== undefined,
-  );
-  if (req.type !== "show" && hasSeasonInput) {
-    return {
-      ok: false,
-      reason: "invalid_seasons",
-      message: "Season options are only valid for shows",
-    };
-  }
-
-  if (req.type === "book") {
-    return approveBookRequest(req, qualityProfileId, adminId);
-  }
-
-  // Validate the profile BEFORE creating the library item, so a stale/deleted
-  // profile can't leave the media added (and grabbing) while the request stays
-  // pending.
-  const profile = await prisma.qualityProfile.findUnique({
-    where: { id: qualityProfileId },
-    select: { id: true },
-  });
-  if (!profile) return { ok: false, reason: "invalid_profile" };
-
-  let seasonChoice: ResolvedSeasonChoice | undefined;
-  if (req.type === "show") {
-    const resolved = await resolveApprovalSeasons(req, seasonInput);
-    if ("error" in resolved) {
-      return { ok: false, reason: "invalid_seasons", message: resolved.error };
-    }
-    seasonChoice = resolved;
-  }
-
-  // Preserve the configured TMDB region so release dates match the normal
-  // library add flow, and invalidate the same per-region upcoming cache.
-  const alreadyInLibrary = await prisma.libraryMedia.findUnique({
-    // Movie/show requests always carry a tmdbId; only book requests leave it null.
-    where: {
-      tmdbId_type: {
-        tmdbId: req.tmdbId as number,
-        type: req.type as "movie" | "show",
-      },
-    },
-    select: { id: true },
-  });
-
-  const region = await getGlobalTmdbRegion();
-  const media = await addOrUpdateLibraryFromTmdb({
-    tmdb_id: req.tmdbId as number,
-    type: req.type as "movie" | "show",
-    region,
-    qualityProfileId,
-    seasonChoice,
-  });
-
-  try {
-    await prisma.$transaction([
-      prisma.libraryMedia.update({
-        where: { id: media.id },
-        data: { qualityProfileId },
-      }),
-      prisma.mediaRequest.update({
-        where: { id },
-        data: {
-          status: "approved",
-          qualityProfileId,
-          libraryMediaId: media.id,
-          decidedById: adminId,
-          decidedAt: new Date(),
-        },
-      }),
-    ]);
-  } catch (error) {
-    if (!alreadyInLibrary) {
-      await prisma.libraryMedia
-        .delete({ where: { id: media.id } })
-        .catch(() => {});
-    }
-    throw error;
-  }
-  await invalidateUpcomingCache(region);
-  const outcome = await queueSearchOnAdd(media);
-  const approved = {
-    ok: true as const,
-    library_media_id: media.id,
-    search_queued: outcome.search_queued,
-    search_skipped_reason: outcome.search_skipped_reason,
-  };
-
-  // Deciding your own request needs no "approved" notification.
-  if (adminId !== req.requestedById) {
-    // The approval is committed; a failed notification must not skip the recheck below.
-    await notifyRequestApproved(req.requestedById, req, id).catch((e) =>
-      console.warn(
-        `[mediaRequests] approved notification failed for request ${id}:`,
-        e,
-      ),
-    );
-  }
-  // Already downloaded titles never fire a completion event, so check now.
-  await recheckRequestAvailable(media.id);
-  return approved;
-}
-
-async function notifyRequestApproved(
-  requestedById: string,
-  req: { title: string; year: number | null; posterUrl: string | null },
-  id: number,
-): Promise<void> {
-  const requester = await getNotificationTarget(requestedById);
-  const locale = requester?.locale ?? null;
-  const label = requestTitleLabel(req.title, req.year);
-
-  await createAndQueueNotification(
-    requestedById,
-    notificationCopy(locale, "requestApprovedTitle"),
-    notificationCopy(locale, "requestDecidedBodyApproved", { title: label }),
-    "request_decided",
-    APP_PATHS.activityRequests,
-    { requestId: id },
-    req.posterUrl ?? undefined,
-    { preferenceKey: "request_decided" },
-  );
-}
-
-/**
- * Book counterpart to the movie/show branch of approveRequest: routes through
- * addBookFromVolume — the same add path a person uses from the books search
- * screen — instead of the TMDB grab flow, then links the resulting book back
- * onto the request the way libraryMediaId links a movie/show.
- *
- * The incoming qualityProfileId is a BookQualityProfile id here, not a
- * QualityProfile id — same request-body field, request-type-scoped meaning
- * (see ApproveMediaRequestBody). Design ambiguity, resolved minimally: one
- * profile is applied to both edition kinds (ebook + audiobook) since a
- * request captures no format preference; a "both"-kind profile is the
- * natural real-world choice here.
- */
-async function approveBookRequest(
-  req: {
-    id: number;
-    googleVolumeId: string | null;
-    title: string;
-    year: number | null;
-    posterUrl: string | null;
-    requestedById: string;
-  },
-  bookQualityProfileId: number,
-  adminId: string,
-): Promise<
-  | { ok: true }
-  | { ok: false; reason: "not_found" | "not_pending" | "invalid_profile" }
-> {
-  if (!req.googleVolumeId) return { ok: false, reason: "not_found" };
-
-  const profile = await prisma.bookQualityProfile.findUnique({
-    where: { id: bookQualityProfileId },
-    select: { id: true },
-  });
-  if (!profile) return { ok: false, reason: "invalid_profile" };
-
-  const result = await addBookFromVolume({
-    volumeId: req.googleVolumeId,
-    kinds: ["ebook", "audiobook"],
-    bookQualityProfileId,
-  });
-  if (!result.added) {
-    // The volume disappearing (or the provider being unavailable) between
-    // request and approval isn't any of the three typed reasons above; the
-    // closest honest fit is "not_found" so the route still returns a 404
-    // rather than silently reporting success.
-    return { ok: false, reason: "not_found" };
-  }
-
-  await prisma.mediaRequest.update({
-    where: { id: req.id },
-    data: {
-      status: "approved",
-      bookQualityProfileId,
-      libraryBookId: result.bookId,
-      decidedById: adminId,
-      decidedAt: new Date(),
-    },
-  });
-
-  // The approval is committed; a failed notification must not skip the recheck below.
-  await notifyRequestApproved(req.requestedById, req, req.id).catch((e) =>
-    console.warn(
-      `[mediaRequests] approved notification failed for request ${req.id}:`,
-      e,
-    ),
-  );
-
-  // A book already on disk never fires a completion event, so check now.
-  await notifyBookRequestAvailable(result.bookId);
-  return { ok: true };
-}
-
 export async function denyRequest(
   id: number,
   adminId: string,
   denyReason?: string,
 ): Promise<{ ok: true } | { ok: false; reason: "not_found" | "not_pending" }> {
-  const req = await prisma.mediaRequest.findUnique({ where: { id } });
-  if (!req) return { ok: false, reason: "not_found" };
+  const found = await db
+    .selectFrom("media_requests")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!found) return { ok: false, reason: "not_found" };
+  const req = camelRow(found);
   if (req.status !== "pending") return { ok: false, reason: "not_pending" };
 
-  await prisma.mediaRequest.update({
-    where: { id },
-    data: {
+  await db
+    .updateTable("media_requests")
+    .set({
       status: "denied",
-      denyReason: denyReason ?? null,
-      decidedById: adminId,
-      decidedAt: new Date(),
-    },
-  });
+      deny_reason: denyReason ?? null,
+      decided_by_id: adminId,
+      decided_at: new Date(),
+    })
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 
   const requester = await getNotificationTarget(req.requestedById);
   const locale = requester?.locale ?? null;
