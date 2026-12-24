@@ -32,6 +32,7 @@ const s = {
 
 mock.module("@rawkoon/api/db/client", () => ({
   db: fakeDb({
+    MediaFile: { all: async () => [] },
     GrabBlocklist: { first: async () => null },
     MediaSettings: { first: async () => null },
     LibraryMedia: {
@@ -74,10 +75,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { mediaFile: { findMany: async () => [] } },
-}));
-
 const registry = await import("@rawkoon/api/services/downloadClient/registry");
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   ...registry,

@@ -1,4 +1,6 @@
 import { mock } from "bun:test";
+import { dbModule } from "./prisma";
+import { fakeDb, type FakeQuery } from "./prisma8";
 import * as realFs from "node:fs/promises";
 import * as shared from "@rawkoon/shared";
 import * as realFilenameParser from "@rawkoon/api/utils/medias/filenameParser";
@@ -46,13 +48,13 @@ export type State = {
   remainingFileCount: number | null;
   deletedFileIds: number[];
   updatedFileIds: number[];
-  episodeUpdateManyArgs: object | null;
+  episodeUpdateManyArgs: { where: FakeQuery; data: object } | null;
   episodeUpdateManyCount: number;
-  mediaUpdateArgs: object | null;
-  allMediaUpdateArgs: object[];
+  mediaUpdateArgs: { where: unknown; data: object } | null;
+  allMediaUpdateArgs: { where: unknown; data: object }[];
   enqueuedDhIds: number[]; // IDs passed to enqueueLibraryPostProcess
   mediaSettings: MediaSettingsRecord | null;
-  createdFiles: object[];
+  createdFiles: { data: object }[];
   // Paths tracked by a different library item (discovery must skip them).
   otherOwnedPaths: string[];
   activeDownloadCount: number;
@@ -121,88 +123,88 @@ export const readdirMap: Record<string, string[]> = {};
 // rename mock: captures { from, to } for each fs.rename call
 export const renameCaptures: Array<{ from: string; to: string }> = [];
 
+/** The values of an `in` or `notIn` filter on a column, read from the query state. */
+export function listFilter(
+  q: FakeQuery,
+  op: "in" | "notIn",
+  column: string,
+): unknown[] | undefined {
+  const found = q.state.filters.find(
+    (f: { op?: string; left?: { column?: string } }) =>
+      f.op === op && f.left?.column === column,
+  );
+  return found?.right.values.map((v: { value: unknown }) => v.value);
+}
+
+/** The Prisma 8 client over the harness state: every table a rescan touches. */
+function rescanDb() {
+  const { db } = fakeDb({
+    TranscodeJob: {
+      all: () =>
+        state.activeTranscodeFileIds.map((mediaFileId) => ({ mediaFileId })),
+    },
+    LibraryMedia: {
+      first: () =>
+        state.media
+          ? {
+              ...state.media,
+              downloadHistories: state.media.downloadHistories ?? [],
+            }
+          : null,
+      updateFirst: (data: object, q: FakeQuery) => {
+        const args = { where: q.eq, data };
+        state.mediaUpdateArgs = args;
+        state.allMediaUpdateArgs.push(args);
+        return { id: q.eq.id };
+      },
+    },
+    MediaFile: {
+      all: (q: FakeQuery) => {
+        // Discovery asks which paths another library item tracks.
+        if (listFilter(q, "in", "file_path") === undefined) return state.files;
+        return state.otherOwnedPaths
+          .filter((p) => q.matches({ filePath: p, mediaId: 0 }))
+          .map((filePath) => ({ filePath }));
+      },
+      updateFirst: (_data: object, q: FakeQuery) => {
+        state.updatedFileIds.push(q.eq.id as number);
+        return {};
+      },
+      create: (data: object) => {
+        state.createdFiles.push({ data });
+        return { id: 99 };
+      },
+      deleteAll: (q: FakeQuery) => {
+        const hit = state.files.filter((f) => q.matches(f));
+        for (const f of hit) state.deletedFileIds.push(f.id);
+        state.files = state.files.filter((f) => !hit.includes(f));
+        return hit.length;
+      },
+      count: () =>
+        state.remainingFileCount !== null
+          ? state.remainingFileCount
+          : state.files.length,
+    },
+    MediaSettings: { first: () => state.mediaSettings },
+    LibraryEpisode: {
+      updateAll: (data: object, q: FakeQuery) => {
+        state.episodeUpdateManyArgs = { where: q, data };
+        return state.episodeUpdateManyCount;
+      },
+    },
+    DownloadHistory: {
+      all: () => [],
+      count: () => state.activeDownloadCount,
+    },
+  });
+  return db;
+}
+
 /** Registers the module mocks; must run before the module under test is imported. */
 export async function installRescanMocks(): Promise<void> {
   // Mock modules — MUST be registered before importing the module under test
-  mock.module("@rawkoon/api/db", () => ({
-    prisma: {
-      transcodeJob: {
-        findMany: () =>
-          Promise.resolve(
-            state.activeTranscodeFileIds.map((mediaFileId) => ({
-              mediaFileId,
-            })),
-          ),
-      },
-      libraryMedia: {
-        findUnique: () =>
-          Promise.resolve(
-            state.media
-              ? {
-                  ...state.media,
-                  downloadHistories: state.media.downloadHistories ?? [],
-                }
-              : null,
-          ),
-        update: (args: object) => {
-          state.mediaUpdateArgs = args;
-          state.allMediaUpdateArgs.push(args);
-          return Promise.resolve(state.media);
-        },
-      },
-      mediaFile: {
-        findMany: (args?: { where?: { filePath?: { in: string[] } } }) => {
-          const paths = args?.where?.filePath?.in;
-          if (paths)
-            return Promise.resolve(
-              state.otherOwnedPaths
-                .filter((p) => paths.includes(p))
-                .map((filePath) => ({ filePath })),
-            );
-          return Promise.resolve(state.files);
-        },
-        update: (args: { where: { id: number } }) => {
-          state.updatedFileIds.push(args.where.id);
-          return Promise.resolve({});
-        },
-        create: (args: object) => {
-          state.createdFiles.push(args);
-          return Promise.resolve({ id: 99 });
-        },
-        delete: (args: { where: { id: number } }) => {
-          state.deletedFileIds.push(args.where.id);
-          state.files = state.files.filter((f) => f.id !== args.where.id);
-          return Promise.resolve({});
-        },
-        deleteMany: (args: { where: { id: { in: number[] } } }) => {
-          const ids = args.where.id.in;
-          ids.forEach((id) => state.deletedFileIds.push(id));
-          state.files = state.files.filter((f) => !ids.includes(f.id));
-          return Promise.resolve({ count: ids.length });
-        },
-        count: () => {
-          const count =
-            state.remainingFileCount !== null
-              ? state.remainingFileCount
-              : state.files.length;
-          return Promise.resolve(count);
-        },
-      },
-      mediaSettings: {
-        findUnique: () => Promise.resolve(state.mediaSettings),
-      },
-      libraryEpisode: {
-        updateMany: (args: object) => {
-          state.episodeUpdateManyArgs = args;
-          return Promise.resolve({ count: state.episodeUpdateManyCount });
-        },
-      },
-      downloadHistory: {
-        findMany: () => Promise.resolve([]),
-        count: () => Promise.resolve(state.activeDownloadCount),
-      },
-    },
-  }));
+  mock.module("@rawkoon/api/db/client", () => ({ db: rescanDb() }));
+  mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
   mock.module("node:fs/promises", () => ({
     ...realFs,

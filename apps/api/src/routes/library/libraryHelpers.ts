@@ -182,26 +182,3 @@ export function mapLibraryMedia(
       : {}),
   };
 }
-
-/**
- * Deliberately does NOT include `episodes`. Episode/season counts come from the
- * persisted rollup columns (library_media.episode_count / …), and the sizes come
- * from library_media.total_size_bytes — both maintained by DB triggers. Adding
- * `episodes` back here re-introduces a per-row fan-out over every episode and
- * every episode file on the library list endpoint.
- */
-export const libraryMediaInclude = {
-  qualityProfile: { select: { id: true, name: true } },
-  titles: { select: { language: true, title: true } },
-  files: {
-    select: {
-      sizeBytes: true,
-      resolution: true,
-      videoCodec: true,
-      hdrFormat: true,
-      audioFormat: true,
-      durationSecs: true,
-      languageTags: true,
-    },
-  },
-} as const;

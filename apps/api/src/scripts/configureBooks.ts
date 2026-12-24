@@ -23,7 +23,6 @@
  * Flags are all optional; --status prints the current state and changes nothing.
  */
 
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import { requireRow } from "@rawkoon/api/db/errors";
 import { reconcileBookLanguage } from "@rawkoon/shared/utils";
@@ -224,5 +223,4 @@ main()
     console.error(err);
     process.exit(1);
   })
-  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
-  .finally(() => Promise.all([prisma.$disconnect(), db.close()]));
+  .finally(() => db.close());

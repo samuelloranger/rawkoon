@@ -1,25 +1,25 @@
 import { describe, expect, it, mock } from "bun:test";
-import type { Prisma } from "@prisma/client";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
-const groupBy = mock(async () => [{ type: "movie", _count: 0 }]);
-const queryRaw = mock(async (query: Prisma.Sql) => {
-  const sql = query.strings.join("?");
-  if (sql.includes("GROUP BY") && query.values.includes("%parrain%")) {
-    return [{ type: "movie", _count: 1 }];
-  }
-  return [{ id: 7 }];
+// Both reads must search the French titles, so each answers only when it does.
+const searchesFrench = (q: FakeQuery) => {
+  const sql = JSON.stringify(q.state.filters);
+  return sql.includes("%parrain%") && sql.includes('"fr"');
+};
+const { db } = fakeDb({
+  LibraryMedia: {
+    all: (q: FakeQuery) =>
+      searchesFrench(q) ? [{ id: 7, title: "The Godfather" }] : [],
+    groupBy: (_fields: string[], q: FakeQuery) =>
+      searchesFrench(q) ? [{ type: "movie", count: 1 }] : [],
+  },
 });
-const findMany = mock(async () => [{ id: 7, title: "The Godfather" }]);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { groupBy, findMany }, $queryRaw: queryRaw },
-}));
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (_c: unknown, next: () => Promise<void>) => next(),
   ensureAdmin: () => null,
 }));
 mock.module("./libraryHelpers", () => ({
-  libraryMediaInclude: {},
   adminView: () => ({ isAdmin: true }),
   mapLibraryMedia: (item: { id: number }) => ({
     id: item.id,

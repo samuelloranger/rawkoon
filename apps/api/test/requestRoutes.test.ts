@@ -102,12 +102,6 @@ const { db: userDb } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db: userDb }));
-// Season settings are still read on Prisma 7, in services/library.
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: { findUnique: async () => ({ requestersChooseSeasons }) },
-  },
-}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {

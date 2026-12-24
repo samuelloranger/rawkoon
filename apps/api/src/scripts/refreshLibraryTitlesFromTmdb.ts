@@ -11,7 +11,6 @@
  *   cd apps/api && bun --env-file=../../.env src/scripts/refreshLibraryTitlesFromTmdb.ts --limit=5
  */
 
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import { requireRow } from "@rawkoon/api/db/errors";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
@@ -321,8 +320,7 @@ async function main() {
     `Summary: ${changes.length} item(s) ${dryRun ? "would change" : "updated"}, ${unchanged} unchanged, ${errors} error(s).`,
   );
 
-  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
-  await Promise.all([prisma.$disconnect(), db.close()]);
+  await db.close();
 }
 
 main().catch((e) => {

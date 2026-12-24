@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { Prisma } from "@prisma/client";
-
 import { or } from "@prisma/orm-postgres/orm-client";
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import type { Json, Models, Shape } from "@rawkoon/api/db/types";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
@@ -21,22 +18,14 @@ import {
 import type { AssignedCustomFormat } from "@rawkoon/api/utils/medias/customFormatTypes";
 
 /** Prisma include that pulls a profile's assigned custom formats. */
-export const qualityProfileFormatsInclude = {
-  customFormats: { include: { customFormat: true } },
-} as const;
-
-type QualityProfileWithFormats = Prisma.QualityProfileGetPayload<{
-  include: typeof qualityProfileFormatsInclude;
-}>;
-
-/** A profile with its custom formats, as read by Prisma 8 (`loadProfileWithFormats8`). */
-export type QualityProfileWithFormats8 = Shape<
+/** A profile with its custom formats. */
+export type QualityProfileWithFormats = Shape<
   Models.public_QualityProfile,
   { customFormats: { "+": "customFormat" } }
 >;
 
 export function mapAssignedFormats(
-  p: QualityProfileWithFormats | QualityProfileWithFormats8,
+  p: QualityProfileWithFormats,
 ): AssignedCustomFormat[] {
   return (p.customFormats ?? []).map((link) => ({
     name: link.customFormat.name,
@@ -54,23 +43,13 @@ export function mapAssignedFormats(
 export async function loadProfileWithFormats(
   id: number,
 ): Promise<QualityProfileWithFormats | null> {
-  return prisma.qualityProfile.findUnique({
-    where: { id },
-    include: qualityProfileFormatsInclude,
-  });
-}
-
-/** Prisma 8 sibling of `loadProfileWithFormats`. */
-export async function loadProfileWithFormats8(
-  id: number,
-): Promise<QualityProfileWithFormats8 | null> {
   return db.orm.public.QualityProfile.whereUnique({ id })
     .include("customFormats", (link) => link.include("customFormat"))
     .first();
 }
 
 export function profileToScoreInput(
-  p: QualityProfileWithFormats | QualityProfileWithFormats8,
+  p: QualityProfileWithFormats,
 ): QualityProfileScoreInput {
   return {
     minResolution: p.minResolution,

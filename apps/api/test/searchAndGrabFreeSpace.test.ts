@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { tmpdir } from "node:os";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
@@ -70,6 +70,7 @@ mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
 );
 mock.module("@rawkoon/api/db/client", () => ({
   db: fakeDb({
+    MediaFile: { all: async () => [] },
     MediaSettings: {
       first: async () => ({
         minFreeSpaceGb: 1,
@@ -110,14 +111,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      activityLog: { create: async () => ({ id: 1 }) },
-    },
-  }),
-);
-
 const { searchAndGrab } = await import(
   "@rawkoon/api/services/mediaGrabber/mediaGrabberSearch"
 );

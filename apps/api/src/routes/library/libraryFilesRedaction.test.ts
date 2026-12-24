@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 let isAdmin = false;
 const now = new Date("2026-01-01T00:00:00Z");
@@ -13,46 +14,46 @@ mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   },
   ensureAdmin: () => null,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: async () => ({ id: 1, type: "movie" }) },
-    downloadHistory: {
-      findMany: async () => [
-        {
-          id: 1,
-          releaseTitle: "Some.Release.1080p",
-          indexer: "tracker",
-          torrentHash: null,
-          grabbedAt: now,
-          completedAt: now,
-          failed: true,
-          failReason: "boom",
-          episodeId: null,
-          postProcessError: "bad",
-          postProcessDestinationPath: "/lib/x",
-          aiPicked: false,
-          seedReleasedAt: now,
-          seedReleasedBytes: null,
-          qualityParsed: null,
-        },
-      ],
-    },
-    mediaFile: {
-      findMany: async () => [
-        {
-          id: 1,
-          fileName: "a.mkv",
-          filePath: "/lib/a.mkv",
-          sizeBytes: 1n,
-          scannedAt: now,
-          audioTracks: [],
-          subtitleTracks: [],
-          episode: null,
-        },
-      ],
-    },
+const { db } = fakeDb({
+  LibraryMedia: { first: async () => ({ id: 1, type: "movie" }) },
+  DownloadHistory: {
+    all: async () => [
+      {
+        id: 1,
+        releaseTitle: "Some.Release.1080p",
+        indexer: "tracker",
+        torrentHash: null,
+        grabbedAt: now,
+        completedAt: now,
+        failed: true,
+        failReason: "boom",
+        episodeId: null,
+        postProcessError: "bad",
+        postProcessDestinationPath: "/lib/x",
+        aiPicked: false,
+        seedReleasedAt: now,
+        seedReleasedBytes: null,
+        qualityParsed: null,
+      },
+    ],
   },
-}));
+  MediaFile: {
+    all: async () => [
+      {
+        id: 1,
+        fileName: "a.mkv",
+        filePath: "/lib/a.mkv",
+        sizeBytes: 1n,
+        scannedAt: now,
+        audioTracks: [],
+        subtitleTracks: [],
+        episode: null,
+      },
+    ],
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const { libraryFilesRoutes } = await import("./libraryFilesRoutes");
 

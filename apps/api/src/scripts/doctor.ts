@@ -10,7 +10,7 @@
  */
 
 import type { DoctorReport } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { valkey } from "@rawkoon/api/db/valkey";
 import { closeAllQueues } from "@rawkoon/api/services/queueService";
 import { runDoctor } from "@rawkoon/api/services/doctor/runDoctor";
@@ -55,14 +55,10 @@ async function closeValkey(): Promise<void> {
   valkey.disconnect();
 }
 
-// The doctor borrows the API's process-wide clients (prisma, valkey, BullMQ
+// The doctor borrows the API's process-wide clients (Prisma, valkey, BullMQ
 // queues); close each so the CLI exits by itself — workers are never started.
 async function shutdown(exitCode: number): Promise<never> {
-  await Promise.allSettled([
-    prisma.$disconnect(),
-    closeValkey(),
-    closeAllQueues(),
-  ]);
+  await Promise.allSettled([db.close(), closeValkey(), closeAllQueues()]);
   process.exit(exitCode);
 }
 

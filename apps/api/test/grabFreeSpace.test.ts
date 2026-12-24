@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { tmpdir } from "node:os";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
@@ -23,13 +23,20 @@ mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
 );
 mock.module("@rawkoon/api/db/client", () => ({
   db: fakeDb({
+    MediaFile: { all: async () => [] },
     MediaSettings: { first: async () => settings },
     LibraryMedia: {
       first: async () => ({ id: 42, type: "movie", title: "Some Movie" }),
       updateFirst: async () => ({}),
     },
     LibraryEpisode: { updateFirst: async () => ({}) },
-    GrabBlocklist: { first: async () => null },
+    GrabBlocklist: {
+      first: async () => null,
+      create: async (a: unknown) => {
+        blocklistWrites.push(a);
+        return {};
+      },
+    },
     DownloadHistory: {
       first: async () => null,
       create: async (data: unknown) => {
@@ -40,20 +47,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      grabBlocklist: {
-        create: async (a: unknown) => {
-          blocklistWrites.push(a);
-          return {};
-        },
-      },
-      activityLog: { create: async () => ({ id: 1 }) },
-    },
-  }),
-);
-
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({
     label: "qbittorrent",

@@ -2,18 +2,7 @@ import { db } from "@rawkoon/api/db/client";
 import { filesFailProfile } from "@rawkoon/api/services/upgradeDetection";
 import type { QualityProfileScoreInput } from "@rawkoon/api/utils/medias/releaseScorer";
 
-export const upgradeFileSelect = {
-  episodeId: true,
-  resolution: true,
-  source: true,
-  videoCodec: true,
-  hdrFormat: true,
-  sizeBytes: true,
-  languageTags: true,
-  releaseGroup: true,
-} as const;
-
-/** The same columns as `upgradeFileSelect`, for Prisma 8 `select(...)`. */
+/** The file columns an upgrade decision reads. */
 export const upgradeFileColumns = [
   "episodeId",
   "resolution",

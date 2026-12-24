@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
@@ -11,6 +11,7 @@ mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
 );
 mock.module("@rawkoon/api/db/client", () => ({
   db: fakeDb({
+    MediaFile: { all: async () => [] },
     LibraryMedia: {
       first: async () => ({ id: 1, type: "movie" }),
       updateFirst: async () => ({}),
@@ -26,7 +27,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
   resolveActiveAdapter: async () => ({

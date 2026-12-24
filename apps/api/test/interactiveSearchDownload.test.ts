@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
-import { fakeDb } from "./mocks/prisma8";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 const grabRelease = mock(async () => ({
   grabbed: true as const,
@@ -20,29 +19,22 @@ const state = {
   showEpisodes: [] as Array<{ id: number; season: number; episode: number }>,
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryMedia: {
-        findUnique: async () => state.media,
-      },
-      libraryEpisode: {
-        findUnique: async () => state.episode,
-        findFirst: async ({ where }: { where: { id: number } }) =>
-          state.showEpisodes.find((e) => e.id === where.id) ?? null,
-        findMany: async () => state.showEpisodes,
-      },
-    },
-  }),
-);
-
-// The episode and media lookups of the search moved to the Prisma 8 client.
 const { db } = fakeDb({
-  LibraryEpisode: { first: () => state.episode },
+  MediaFile: { all: async () => [] },
   LibraryMedia: { first: () => state.media },
+  // Show episodes are resolved through the Prisma 8 client.
+  LibraryEpisode: {
+    // The search looks an episode up by id alone; the grab, within its show.
+    first: (q: FakeQuery) =>
+      q.eq.mediaId === undefined
+        ? state.episode
+        : (state.showEpisodes.find((e) =>
+            q.matches({ ...e, mediaId: q.eq.mediaId }),
+          ) ?? null),
+    all: () => state.showEpisodes,
+  },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-
 mock.module("@rawkoon/api/services/indexerManager", () => ({
   getActiveIndexerManager: async () => ({
     name: "jackett",

@@ -1,30 +1,36 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import type { Prisma } from "@prisma/client";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 let pool: number[] = [];
-const queryRaw = mock(async (query: Prisma.Sql) => {
-  const excluded = new Set(
-    query.values.slice(0, -1).filter((v): v is number => typeof v === "number"),
-  );
-  const take = query.values.at(-1) as number;
+// The random page query: bound params are the excluded ids as one text value, then the limit.
+const queryRaw = mock(async (_sql: string, params: unknown[]) => {
+  const csv = params[0] as string;
+  const excluded = new Set(csv === "" ? [] : csv.split(",").map(Number));
+  const take = params.at(-1) as number;
   return pool
     .filter((id) => !excluded.has(id))
     .slice(0, take)
     .map((id) => ({ id }));
 });
-const findMany = mock(async (args: { where: { id: { in: number[] } } }) =>
-  [...args.where.id.in].reverse().map((id) => ({ id })),
-);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findMany }, $queryRaw: queryRaw },
-}));
+const { db } = fakeDb(
+  {
+    LibraryMedia: {
+      all: (q: FakeQuery) =>
+        [1, 2, 3, 4, 5, 6, 7, 8]
+          .filter((id) => q.matches({ id }))
+          .map((id) => ({ id })),
+    },
+  },
+  { query: queryRaw },
+);
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (_c: unknown, next: () => Promise<void>) => next(),
   ensureAdmin: () => null,
 }));
 mock.module("./libraryHelpers", () => ({
-  libraryMediaInclude: {},
   adminView: () => ({ isAdmin: true }),
   mapLibraryMedia: (item: { id: number }) => ({ id: item.id }),
 }));
@@ -51,7 +57,7 @@ describe("GET /random", () => {
 
   it("only selects titles with something playable", async () => {
     await ids("/random");
-    const sql = queryRaw.mock.calls[0]?.[0].strings.join("?") ?? "";
+    const sql = queryRaw.mock.calls[0]?.[0] ?? "";
     expect(sql).toContain("downloaded_episode_count > 0");
     // A downloaded show counts however TMDB labels its airing state.
     expect(sql).toContain("status IN ('downloaded', 'upgrading')");
@@ -71,6 +77,6 @@ describe("GET /random", () => {
 
   it("clamps the limit", async () => {
     await ids("/random?limit=500");
-    expect(queryRaw.mock.calls[0]?.[0].values.at(-1)).toBe(24);
+    expect(queryRaw.mock.calls[0]?.[1].at(-1)).toBe(24);
   });
 });

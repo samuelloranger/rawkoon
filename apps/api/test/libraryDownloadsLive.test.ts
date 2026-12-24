@@ -35,14 +35,10 @@ const { db } = fakeDb({
       navPosition: null,
     }),
   },
+  LibraryMedia: { first: async () => ({ id: 1 }) },
+  DownloadHistory: { all: async () => dhRows },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: async () => ({ id: 1 }) },
-    downloadHistory: { findMany: async () => dhRows },
-  },
-}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: { getSession: async () => ({ user: { id: "u1" } }) },

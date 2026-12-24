@@ -1,46 +1,45 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
-const groupBy = mock(async (args: { by: string[] }) =>
-  args.by.includes("status")
+const groupBy = mock(async (fields: string[]) =>
+  fields.includes("status")
     ? [
-        { type: "movie", status: "downloaded", tmdbStatus: null, _count: 4 },
-        { type: "movie", status: "wanted", tmdbStatus: null, _count: 2 },
-        { type: "show", status: "downloaded", tmdbStatus: "Ended", _count: 3 },
+        { type: "movie", status: "downloaded", tmdbStatus: null, n: 4 },
+        { type: "movie", status: "wanted", tmdbStatus: null, n: 2 },
+        { type: "show", status: "downloaded", tmdbStatus: "Ended", n: 3 },
         {
           type: "show",
           status: "downloaded",
           tmdbStatus: "Returning Series",
-          _count: 5,
+          n: 5,
         },
         {
           type: "show",
           status: "downloaded",
           tmdbStatus: "In Production",
-          _count: 1,
+          n: 1,
         },
         {
           type: "show",
           status: "downloaded",
           tmdbStatus: "Returning Series",
-          _count: 0,
+          n: 0,
         },
         {
           type: "show",
           status: "wanted",
           tmdbStatus: "Returning Series",
-          _count: 6,
+          n: 6,
         },
       ]
-    : [{ tmdbStatus: "Returning Series", _count: 11 }],
+    : [{ tmdbStatus: "Returning Series", n: 11 }],
 );
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { groupBy },
-    mediaSettings: { findUnique: async () => null },
-    $queryRaw: async () => [],
-  },
-}));
+const { db } = fakeDb({
+  LibraryMedia: { groupBy },
+  MediaSettings: { first: async () => null },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { getLibraryStatsWithDisk } = await import("./libraryStatsQueries");
 

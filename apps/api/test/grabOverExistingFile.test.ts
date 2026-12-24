@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb } from "./mocks/prisma8";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
@@ -21,6 +21,7 @@ mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
 );
 mock.module("@rawkoon/api/db/client", () => ({
   db: fakeDb({
+    MediaFile: { all: (q: FakeQuery) => mediaFileFindMany(q) },
     LibraryMedia: {
       first: async () => ({ id: 1, type: mediaType }),
       // Keeps the `{ data }` shape the assertions read.
@@ -36,13 +37,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      mediaFile: { findMany: mediaFileFindMany },
-    },
-  }),
-);
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
   resolveActiveAdapter: async () => ({

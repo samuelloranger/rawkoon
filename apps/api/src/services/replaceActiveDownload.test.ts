@@ -20,6 +20,7 @@ let claimCounts: number[] = [];
 let unclaimThrows = false;
 
 const { db } = fakeDb({
+  MediaFile: { all: async () => [] },
   DownloadHistory: {
     all: () => rows,
     count: () => sharedCountOf(),
@@ -39,9 +40,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { mediaFile: { findMany: async () => [] } },
-}));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({ adapter: { remove, getTorrent } }),
 }));

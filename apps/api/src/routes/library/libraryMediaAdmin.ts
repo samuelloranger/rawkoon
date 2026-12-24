@@ -61,7 +61,7 @@ export function mapSettings(row: {
   privateSeedRatio?: number | null;
   privateSeedTimeMins?: number | null;
   seedSweepEnabled?: boolean;
-  blockedExtensions?: string[];
+  blockedExtensions?: readonly string[];
   minFreeSpaceGb?: number;
   updatedAt: Date;
 }) {

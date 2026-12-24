@@ -25,7 +25,7 @@ import {
 import { scoreRelease } from "@rawkoon/api/utils/medias/releaseScorer";
 import type { QualityProfileScoreInput } from "@rawkoon/api/utils/medias/releaseScorer";
 import {
-  loadProfileWithFormats8,
+  loadProfileWithFormats,
   profileToScoreInput,
   type CandidateRow,
 } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
@@ -178,7 +178,7 @@ export async function searchAndGrab(opts: {
     let profileInput: QualityProfileScoreInput | null = null;
     let delaySettings = delaySettingsOf(null);
     if (qualityProfileId != null) {
-      const prof = await loadProfileWithFormats8(qualityProfileId);
+      const prof = await loadProfileWithFormats(qualityProfileId);
       if (prof) {
         profileInput = profileToScoreInput(prof);
         delaySettings = delaySettingsOf(prof);

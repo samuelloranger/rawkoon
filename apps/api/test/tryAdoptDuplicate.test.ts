@@ -59,6 +59,10 @@ const { db } = fakeDb({
       state.episodeUpdates.push({ where: { id: q.eq.id as number }, data });
       return { id: 20 };
     },
+    // Availability counts aired episodes (total) and those still missing:
+    // the one aired episode of this show is downloaded.
+    count: (q: FakeQuery) =>
+      q.state.filters.some((f: { op?: string }) => f.op === "notIn") ? 0 : 1,
   },
   LibraryMedia: {
     first: async () => ({

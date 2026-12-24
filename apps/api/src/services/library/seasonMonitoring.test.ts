@@ -1,20 +1,24 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
-const updates: Array<{ where: unknown; data: unknown }> = [];
+const updates: Array<{ where: FakeQuery; data: unknown }> = [];
 let rows: Array<{ id: number; season: number; airDate: Date | null }> = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: {
-      findMany: async () => rows,
-      updateMany: async (a: { where: unknown; data: unknown }) => {
-        updates.push(a);
-        return { count: 0 };
-      },
+const { db } = fakeDb({
+  LibraryEpisode: {
+    // airDate is a @db.Date column: it reads back as "YYYY-MM-DD".
+    all: () =>
+      rows.map((r) => ({
+        ...r,
+        airDate: r.airDate && r.airDate.toISOString().slice(0, 10),
+      })),
+    updateAll: (data: unknown, where: FakeQuery) => {
+      updates.push({ where, data });
+      return 0;
     },
-    libraryMedia: { update: async () => ({}) },
   },
-}));
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const {
   applySeasonChoice,
@@ -109,7 +113,15 @@ describe("applySeasonChoice", () => {
     expect(updates).toHaveLength(2);
     expect(updates[0]?.data).toEqual({ monitored: true });
     expect(updates[1]?.data).toEqual({ monitored: false });
-    expect(JSON.stringify(updates[0]?.where)).toContain("[1,2,3,4,5,6,7]");
+    const [on, off] = updates.map((u) => u.where);
+    expect(on!.eq).toEqual({ mediaId: 9 });
+    for (const id of [1, 2, 3, 4, 5, 6, 7]) {
+      expect(on!.matches({ mediaId: 9, id, season: 1 })).toBe(true);
+    }
+    expect(on!.matches({ mediaId: 9, id: 8, season: 0 })).toBe(false);
+    expect(off!.matches({ mediaId: 9, id: 1, season: 1 })).toBe(false);
+    expect(off!.matches({ mediaId: 9, id: 8, season: 0 })).toBe(false);
+    expect(off!.matches({ mediaId: 9, id: 9, season: 2 })).toBe(true);
   });
 });
 

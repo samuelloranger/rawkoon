@@ -8,7 +8,6 @@
  * Uses the library's TMDB key, or `TMDB_API_KEY` when set.
  */
 
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import { fetchShelfTitle } from "@rawkoon/api/services/shelves/shelfTmdb";
 import mcuTimeline from "@rawkoon/api/services/shelves/timelines/mcu.json";
@@ -101,5 +100,4 @@ async function main() {
 }
 
 await main();
-// shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
-await Promise.all([prisma.$disconnect(), db.close()]);
+await db.close();

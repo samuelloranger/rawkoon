@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 // Profile and season options on POST /api/library, the manage-seasons PATCH, and the new settings.
 const realTmdb = { ...(await import("@rawkoon/api/services/libraryFromTmdb")) };
@@ -20,8 +21,8 @@ let settings: Record<string, unknown> | null;
 let profileIds: number[];
 let mediaType: string;
 const addCalls: Array<Record<string, unknown>> = [];
-const episodeUpdates: Array<{ where: unknown; data: unknown }> = [];
-const mediaUpdates: unknown[] = [];
+const episodeUpdates: Array<{ where: FakeQuery; data: unknown }> = [];
+const mediaUpdates: Array<{ where: FakeQuery; data: unknown }> = [];
 const settingsUpdates: unknown[] = [];
 
 mock.module("@rawkoon/api/services/libraryFromTmdb", () => ({
@@ -73,38 +74,39 @@ mock.module("@rawkoon/api/services/mediaRequestNotifications", () => ({
   ...realNotify,
   recheckRequestAvailable: async () => {},
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    qualityProfile: {
-      findUnique: async (a: { where: { id: number } }) =>
-        profileIds.includes(a.where.id) ? { id: a.where.id } : null,
-    },
-    mediaSettings: {
-      findUnique: async () => settings,
-      update: async (a: { data: Record<string, unknown> }) => {
-        settingsUpdates.push(a.data);
-        return { id: 1, updatedAt: new Date(), ...settings, ...a.data };
-      },
-    },
-    libraryMedia: {
-      findUnique: async () => ({ id: 5, type: mediaType }),
-      update: async (a: unknown) => {
-        mediaUpdates.push(a);
-        return {};
-      },
-    },
-    libraryEpisode: {
-      findMany: async () => [
-        { id: 1, season: 1, airDate: new Date("2020-01-01") },
-        { id: 2, season: 2, airDate: new Date("2020-01-01") },
-      ],
-      updateMany: async (a: { where: unknown; data: unknown }) => {
-        episodeUpdates.push(a);
-        return { count: 1 };
-      },
+const { db } = fakeDb({
+  QualityProfile: {
+    first: (q: FakeQuery) =>
+      profileIds.includes(q.eq.id as number) ? { id: q.eq.id } : null,
+  },
+  MediaSettings: {
+    first: async () => settings,
+    updateFirst: async (data: Record<string, unknown>) => {
+      settingsUpdates.push(data);
+      return { id: 1, updatedAt: new Date(), ...settings, ...data };
     },
   },
-}));
+  LibraryMedia: {
+    first: async () => ({ id: 5, type: mediaType }),
+    updateFirst: async (data: unknown, q: FakeQuery) => {
+      mediaUpdates.push({ where: q, data });
+      return {};
+    },
+  },
+  LibraryEpisode: {
+    // airDate is a @db.Date column, read as "YYYY-MM-DD".
+    all: async () => [
+      { id: 1, season: 1, airDate: "2020-01-01" },
+      { id: 2, season: 2, airDate: "2020-01-01" },
+    ],
+    updateAll: async (data: unknown, q: FakeQuery) => {
+      episodeUpdates.push({ where: q, data });
+      return 1;
+    },
+  },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const { libraryListRoutes } = await import(
   "@rawkoon/api/routes/library/libraryListRoutes"
@@ -241,7 +243,12 @@ describe("PATCH /api/library/:id/monitored-seasons", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ monitor_new_seasons: false });
     expect(episodeUpdates[0]).toMatchObject({ data: { monitored: true } });
-    expect(JSON.stringify(episodeUpdates[0]!.where)).toContain("[2]");
+    expect(
+      episodeUpdates[0]!.where.matches({ mediaId: 5, id: 2, season: 2 }),
+    ).toBe(true);
+    expect(
+      episodeUpdates[0]!.where.matches({ mediaId: 5, id: 1, season: 1 }),
+    ).toBe(false);
     expect(episodeUpdates[1]).toMatchObject({ data: { monitored: false } });
     expect(mediaUpdates[0]).toMatchObject({
       data: { monitorNewSeasons: false },

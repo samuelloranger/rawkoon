@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { CheckOutcome } from "./status";
 
 /** A `_prisma_migrations` row; timestamps arrive as Date (or string) over the wire. */
@@ -78,8 +78,16 @@ export async function readMigrationDirs(): Promise<string[]> {
 export async function readAppliedMigrationRows(): Promise<
   AppliedMigrationRow[]
 > {
-  const rows = await prisma.$queryRaw<AppliedMigrationRow[]>`
-    SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations
-  `;
-  return rows ?? [];
+  const time = { codecId: "pg/timestamptz-date@1", nullable: true } as const;
+  return db.query(
+    db.raw.sql`
+      SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations
+    `
+      .returnsRow({
+        migration_name: "pg/text@1",
+        finished_at: time,
+        rolled_back_at: time,
+      })
+      .build(),
+  );
 }

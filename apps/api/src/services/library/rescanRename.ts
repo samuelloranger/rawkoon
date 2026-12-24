@@ -1,6 +1,7 @@
 import { stat as statFile, rename as renameFile } from "node:fs/promises";
 import { join, dirname, extname } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 import { renderMovieTemplate } from "@rawkoon/api/utils/medias/fileTemplate";
 
@@ -45,9 +46,11 @@ export async function renameFilesToTemplate({
     mediaSettings.fileOperation !== "none" &&
     media.title
   ) {
-    const activeDownloads = await prisma.downloadHistory.count({
-      where: { mediaId, completedAt: null, failed: false },
-    });
+    const activeDownloads = (
+      await db.orm.public.DownloadHistory.where({ mediaId, failed: false })
+        .where((d) => d.completedAt.isNull())
+        .aggregate((a) => ({ n: a.count() }))
+    ).n;
     if (activeDownloads === 0) {
       const survivingFiles = files.filter((f) => !toDeleteIds.includes(f.id));
       // Track destination paths claimed within this loop so two files
@@ -91,13 +94,14 @@ export async function renameFilesToTemplate({
 
         await renameFile(diskFrom, diskTo);
         claimedTargets.add(diskTo);
-        await prisma.mediaFile.update({
-          where: { id: file.id },
-          data: {
+        requireRow(
+          await db.orm.public.MediaFile.whereUnique({
+            id: file.id,
+          }).updateFirst({
             filePath: join(dirname(file.filePath), newFileName),
             fileName: newFileName,
-          },
-        });
+          }),
+        );
         renamed++;
       }
     }

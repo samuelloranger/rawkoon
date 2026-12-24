@@ -16,7 +16,7 @@ import { AI_DECLINED_REASON } from "@rawkoon/api/constants/libraryGrab";
 import { grabRelease } from "@rawkoon/api/services/mediaGrabber/mediaGrabberGrab";
 import {
   profileToScoreInput,
-  loadProfileWithFormats8,
+  loadProfileWithFormats,
 } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import type { GrabPendingReason } from "@rawkoon/shared/types";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
@@ -230,7 +230,7 @@ export async function processPendingReleases(
         .select("qualityProfileId", "title", "year", "type")
         .first();
       const profile = media?.qualityProfileId
-        ? await loadProfileWithFormats8(media.qualityProfileId)
+        ? await loadProfileWithFormats(media.qualityProfileId)
         : null;
 
       // Re-score so a profile edited during the window is honoured; without a

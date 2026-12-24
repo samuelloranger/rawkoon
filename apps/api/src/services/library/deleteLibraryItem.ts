@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { deleteLibraryMediaWithRequests } from "@rawkoon/api/services/mediaRequests";
 import { pruneLibraryDirsAfterDelete } from "@rawkoon/api/services/library/pruneLibraryDirs";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
@@ -13,22 +13,19 @@ export async function deleteLibraryItem(
     userId?: string | null;
   },
 ): Promise<{ released: number } | null> {
-  const existing = await prisma.libraryMedia.findUnique({
-    where: { id },
-    include: {
-      files: { select: { filePath: true } },
-      downloadHistories: {
-        select: {
-          id: true,
-          torrentHash: true,
-          completedAt: true,
-          failed: true,
-          seedReleasedAt: true,
-          postProcessDestinationPath: true,
-        },
-      },
-    },
-  });
+  const existing = await db.orm.public.LibraryMedia.whereUnique({ id })
+    .include("files", (f) => f.select("filePath"))
+    .include("downloadHistories", (d) =>
+      d.select(
+        "id",
+        "torrentHash",
+        "completedAt",
+        "failed",
+        "seedReleasedAt",
+        "postProcessDestinationPath",
+      ),
+    )
+    .first();
   if (!existing) return null;
 
   let filesRemoved = 0;

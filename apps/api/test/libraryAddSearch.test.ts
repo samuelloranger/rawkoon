@@ -78,12 +78,29 @@ const settingsRow = () =>
         downloadsPath: null,
         updatedAt: new Date(),
       };
-// Prisma 8 reads for the search-on-add checks: the same rows the Prisma 7 mock below gave.
 const ymd = (d: unknown) =>
   d instanceof Date ? d.toISOString().slice(0, 10) : null;
 const { db } = fakeDb({
   DownloadHistory: { all: () => [] },
-  MediaSettings: { first: () => settingsRow() },
+  MediaSettings: {
+    first: () => settingsRow(),
+    updateFirst: async (data: Record<string, unknown>) => {
+      settingsUpdates.push(data);
+      return {
+        id: 1,
+        searchOnAdd: data.searchOnAdd,
+        fileOperation: "hardlink",
+        movieTemplate: "",
+        episodeTemplate: "",
+        minSeedRatio: 1,
+        postProcessingEnabled: false,
+        moviesLibraryPath: null,
+        showsLibraryPath: null,
+        downloadsPath: null,
+        updatedAt: new Date(),
+      };
+    },
+  },
   LibraryEpisode: {
     all: (q: FakeQuery) => {
       const cutoff = realSearchOnAdd
@@ -111,38 +128,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: { findMany: async () => [] },
-    libraryEpisode: {
-      findMany: async (a: { where?: { status?: string } }) =>
-        a.where?.status
-          ? episodeRows.filter((r) => r.status === a.where?.status)
-          : episodeRows,
-    },
-    mediaSettings: {
-      findUnique: async () => settingsRow(),
-      create: async () => ({}),
-      update: async (a: { data: Record<string, unknown> }) => {
-        settingsUpdates.push(a.data);
-        return {
-          id: 1,
-          searchOnAdd: a.data.searchOnAdd,
-          fileOperation: "hardlink",
-          movieTemplate: "",
-          episodeTemplate: "",
-          minSeedRatio: 1,
-          postProcessingEnabled: false,
-          moviesLibraryPath: null,
-          showsLibraryPath: null,
-          downloadsPath: null,
-          updatedAt: new Date(),
-        };
-      },
-    },
-  },
-}));
 
 const { libraryListRoutes } = await import(
   "@rawkoon/api/routes/library/libraryListRoutes"

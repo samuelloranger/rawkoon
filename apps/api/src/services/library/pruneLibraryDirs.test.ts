@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 const findUnique = mock(
   async (_args: unknown): Promise<unknown> => ({
@@ -10,9 +11,10 @@ const findUnique = mock(
   }),
 );
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { mediaSettings: { findUnique } },
-}));
+const { db } = fakeDb({
+  MediaSettings: { first: (q: FakeQuery) => findUnique(q) },
+});
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { pruneLibraryDirsAfterDelete } = await import(
   "@rawkoon/api/services/library/pruneLibraryDirs"

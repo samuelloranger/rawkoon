@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { airDateToDate } from "@rawkoon/api/services/library/airDate";
+import { requireRow } from "@rawkoon/api/db/errors";
 import type { SeasonMode } from "@rawkoon/shared/types";
 import { APP_DISPLAY_TIMEZONE, localDateYmd } from "@rawkoon/shared/utils/date";
 
@@ -54,19 +56,23 @@ export async function applySeasonChoice(
   mediaId: number,
   choice: SeasonChoice,
 ): Promise<void> {
-  const episodes = await prisma.libraryEpisode.findMany({
-    where: { mediaId, season: { gt: 0 } },
-    select: { id: true, season: true, airDate: true },
-  });
+  const rows = await db.orm.public.LibraryEpisode.where({ mediaId })
+    .where((e) => e.season.gt(0))
+    .select("id", "season", "airDate")
+    .all();
+  const episodes = rows.map((e) => ({
+    ...e,
+    airDate: airDateToDate(e.airDate),
+  }));
   const ids = [...planMonitoredEpisodes(choice, episodes)];
-  await prisma.libraryEpisode.updateMany({
-    where: { mediaId, season: { gt: 0 }, id: { in: ids } },
-    data: { monitored: true },
-  });
-  await prisma.libraryEpisode.updateMany({
-    where: { mediaId, season: { gt: 0 }, id: { notIn: ids } },
-    data: { monitored: false },
-  });
+  await db.orm.public.LibraryEpisode.where({ mediaId })
+    .where((e) => e.season.gt(0))
+    .where((e) => e.id.in(ids))
+    .updateAndCount({ monitored: true });
+  await db.orm.public.LibraryEpisode.where({ mediaId })
+    .where((e) => e.season.gt(0))
+    .where((e) => e.id.notIn(ids))
+    .updateAndCount({ monitored: false });
 }
 
 /** "future" only makes sense when later seasons are monitored, so it forces the flag on. */
@@ -127,10 +133,11 @@ export async function setMonitoredSeasons(
     monitorNewSeasons,
   );
   await applySeasonChoice(mediaId, choice);
-  await prisma.libraryMedia.update({
-    where: { id: mediaId },
-    data: { monitorNewSeasons: stored },
-  });
+  requireRow(
+    await db.orm.public.LibraryMedia.whereUnique({ id: mediaId }).updateFirst({
+      monitorNewSeasons: stored,
+    }),
+  );
   return stored;
 }
 
@@ -139,10 +146,11 @@ export async function setMonitorNewSeasons(
   mediaId: number,
   monitorNewSeasons: boolean,
 ): Promise<boolean> {
-  await prisma.libraryMedia.update({
-    where: { id: mediaId },
-    data: { monitorNewSeasons },
-  });
+  requireRow(
+    await db.orm.public.LibraryMedia.whereUnique({ id: mediaId }).updateFirst({
+      monitorNewSeasons,
+    }),
+  );
   return monitorNewSeasons;
 }
 
@@ -150,16 +158,17 @@ export async function setMonitorNewSeasons(
 export async function resolveSeasonChoiceWithSettings(
   input: Parameters<typeof resolveSeasonChoice>[0],
 ): Promise<ResolvedSeasonChoice | { error: string }> {
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settings = await db.orm.public.MediaSettings.whereUnique({
+    id: 1,
+  }).first();
   return resolveSeasonChoice(input, settings);
 }
 
 /** The add-dialog switches, readable by any client before it decides to open the dialog. */
 export async function getAddDialogFlags() {
-  const row = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { askBeforeAdding: true, requestersChooseSeasons: true },
-  });
+  const row = await db.orm.public.MediaSettings.whereUnique({ id: 1 })
+    .select("askBeforeAdding", "requestersChooseSeasons")
+    .first();
   return {
     ask_before_adding: row?.askBeforeAdding ?? true,
     requesters_choose_seasons: row?.requestersChooseSeasons ?? true,

@@ -10,7 +10,7 @@ import type { BookEditionKind } from "@rawkoon/shared/types";
 
 type BookCollection = typeof db.orm.public.LibraryBook;
 
-/** The relations every route that returns a full book carries (the Prisma 7 `bookInclude`). */
+/** The relations every route that returns a full book carries. */
 export const withBookIncludes = (c: BookCollection) =>
   c
     .include("editions", (e) =>

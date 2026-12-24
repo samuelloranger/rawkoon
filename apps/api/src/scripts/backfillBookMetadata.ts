@@ -1,5 +1,4 @@
 import { and } from "@prisma/orm-postgres/orm-client";
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/client";
 import { refreshBookMetadata } from "@rawkoon/api/services/books/refreshBookMetadata";
 
@@ -60,7 +59,7 @@ async function main() {
     `[backfill] ${books.length} book(s)${dryRun ? " — dry run, no writes" : ""}`,
   );
   if (books.length === 0) {
-    await Promise.all([prisma.$disconnect(), db.close()]);
+    await db.close();
     return;
   }
 
@@ -129,8 +128,7 @@ async function main() {
       `[backfill] ${source} was unavailable for ${count} book(s) — re-run to pick those up`,
     );
   }
-  // shortcut: integrationConfigCache still runs on Prisma 7, so both clients close; drop the $disconnect when it moves to db.
-  await Promise.all([prisma.$disconnect(), db.close()]);
+  await db.close();
 }
 
 void main();

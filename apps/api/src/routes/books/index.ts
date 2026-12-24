@@ -20,7 +20,7 @@ import {
 import { bookOverridesRoutes } from "./bookOverridesRoutes";
 import { bookDiscoveryRoutes } from "./bookDiscoveryRoutes";
 
-export { mapBook, mapBookEdition, bookInclude } from "./bookHelpers";
+export { mapBook, mapBookEdition } from "./bookHelpers";
 export { bookQualityProfileRoutes } from "./bookQualityProfileRoutes";
 export { authorRoutes } from "./authorRoutes";
 

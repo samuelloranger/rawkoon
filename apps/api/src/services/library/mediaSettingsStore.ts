@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import {
   DEFAULT_RELEASE_CHECK_CRON,
   type RssPollIntervalMinutes,
@@ -42,8 +43,8 @@ export type MediaSettingsUpdate = {
 };
 
 export async function loadOrCreateMediaSettings() {
-  const row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
-  return row ?? prisma.mediaSettings.create({ data: { id: 1 } });
+  const row = await db.orm.public.MediaSettings.whereUnique({ id: 1 }).first();
+  return row ?? db.orm.public.MediaSettings.create({ id: 1 });
 }
 
 /** Persists the update, rescheduling cron/RSS jobs first so a rejected schedule is never stored. */
@@ -51,19 +52,18 @@ export async function saveMediaSettings(
   update: MediaSettingsUpdate,
   rssPollInterval: RssPollIntervalMinutes | undefined,
 ) {
-  let row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  let row = await db.orm.public.MediaSettings.whereUnique({ id: 1 }).first();
   const previousCron = row?.releaseCheckCron ?? DEFAULT_RELEASE_CHECK_CRON;
   const existing = row;
   const persist = async () => {
     if (!existing) {
-      row = await prisma.mediaSettings.create({
-        data: { id: 1, ...update },
-      });
+      row = await db.orm.public.MediaSettings.create({ id: 1, ...update });
     } else if (Object.keys(update).length > 0) {
-      row = await prisma.mediaSettings.update({
-        where: { id: 1 },
-        data: update,
-      });
+      row = requireRow(
+        await db.orm.public.MediaSettings.whereUnique({ id: 1 }).updateFirst(
+          update,
+        ),
+      );
     }
   };
   let save = persist;

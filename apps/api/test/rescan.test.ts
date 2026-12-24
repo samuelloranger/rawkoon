@@ -10,6 +10,7 @@ import {
   makeFile,
   resetRescanState,
   installRescanMocks,
+  listFilter,
 } from "./mocks/rescanHarness";
 
 await installRescanMocks();
@@ -205,10 +206,8 @@ describe("rescanLibraryItem", () => {
 
     await rescanLibraryItem(1);
 
-    const args = state.episodeUpdateManyArgs as {
-      where: { status: { notIn: string[] } };
-    };
-    expect(args.where.status.notIn).toContain("skipped");
+    const args = state.episodeUpdateManyArgs!;
+    expect(listFilter(args.where, "notIn", "status")).toContain("skipped");
   });
 
   it("13. Show, episodes already 'wanted' → updateMany where clause excludes 'wanted' (idempotent)", async () => {
@@ -218,10 +217,8 @@ describe("rescanLibraryItem", () => {
 
     const result = await rescanLibraryItem(1);
     expect(result?.episodesReset).toBe(0);
-    const args = state.episodeUpdateManyArgs as {
-      where: { status: { notIn: string[] } };
-    };
-    expect(args.where.status.notIn).toContain("wanted");
+    const args = state.episodeUpdateManyArgs!;
+    expect(listFilter(args.where, "notIn", "status")).toContain("wanted");
   });
 
   it("14. Show, 1 file still present → media NOT reset to 'wanted'", async () => {
