@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 
 /**
  * Regression (board task 723): a second grab for an item whose file another
@@ -53,6 +55,19 @@ mock.module("node:fs/promises", () => ({
   access: async () => {},
 }));
 
+const { db } = fakeTables({
+  "select media_settings": () =>
+    state.settings ? toColumns(state.settings) : null,
+  "select book_files": () => state.bookFiles,
+  "select book_editions": () => ({ bookId: 7 }),
+  "update book_editions": () => ({ id: 1 }),
+  "update download_history": (q) => {
+    state.dhUpdates.push(camelRow(q.values));
+    return { id: Number(q.where.id) };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
@@ -75,17 +90,6 @@ mock.module("@rawkoon/api/db", () =>
       },
       libraryMedia: { update: async () => ({ id: 1 }) },
       libraryEpisode: { update: async () => ({ id: 1 }) },
-      bookFile: {
-        findMany: async () => state.bookFiles,
-        create: async (args: unknown) => {
-          state.bookFileCreates.push(args);
-          return { id: 999 };
-        },
-      },
-      bookEdition: {
-        update: async () => ({ id: 1, bookId: 7 }),
-        findUnique: async () => ({ bookId: 7 }),
-      },
     },
   }),
 );

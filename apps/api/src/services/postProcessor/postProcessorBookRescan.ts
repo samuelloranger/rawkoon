@@ -3,7 +3,8 @@ import { stat } from "node:fs/promises";
 import { fingerprintFromStats } from "@rawkoon/api/utils/medias/fileFingerprint";
 import { basename, dirname, join } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { registerBookChapters } from "@rawkoon/api/services/books/registerBookChapters";
 import { renameAudiobookChaptersFromEbook } from "@rawkoon/api/services/books/renameChaptersFromEbook";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -37,17 +38,18 @@ type KnownFile = {
 /** Drop rows whose file is gone; returns surviving rows by path and the removed count. */
 export async function dropMissingRows(editionId: number) {
   let removed = 0;
-  const known = await prisma.bookFile.findMany({
-    where: { editionId },
-    select: {
-      id: true,
-      filePath: true,
-      sizeBytes: true,
-      fileDev: true,
-      fileIno: true,
-      fileMtimeMs: true,
-    },
-  });
+  const known = await db
+    .selectFrom("book_files")
+    .select([
+      "id",
+      "file_path as filePath",
+      "size_bytes as sizeBytes",
+      "file_dev as fileDev",
+      "file_ino as fileIno",
+      "file_mtime_ms as fileMtimeMs",
+    ])
+    .where("edition_id", "=", editionId)
+    .execute();
   const survivors = new Map<string, KnownFile>();
   for (const f of known) {
     try {
@@ -60,7 +62,11 @@ export async function dropMissingRows(editionId: number) {
         survivors.set(f.filePath, f);
         continue;
       }
-      await prisma.bookFile.delete({ where: { id: f.id } });
+      await db
+        .deleteFrom("book_files")
+        .where("id", "=", f.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       removed++;
     }
   }
@@ -68,13 +74,17 @@ export async function dropMissingRows(editionId: number) {
 }
 
 async function invalidateChapterTimeline(editionId: number): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  await db.transaction().execute(async (trx) => {
     // A changed file set invalidates the chapter timeline: offsets are cumulative.
-    await tx.bookChapter.deleteMany({ where: { editionId } });
-    await tx.bookEdition.update({
-      where: { id: editionId },
-      data: { offlineReady: false },
-    });
+    await trx
+      .deleteFrom("book_chapters")
+      .where("edition_id", "=", editionId)
+      .execute();
+    await touch(trx, "book_editions")
+      .set({ offline_ready: false })
+      .where("id", "=", editionId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   });
 }
 
@@ -176,10 +186,12 @@ async function syncKeepers(
 
     const prior = survivors.get(keeper.path);
     if (isUnchanged(prior, st)) {
-      await prisma.bookFile.update({
-        where: { id: prior.id },
-        data: { scannedAt: new Date() },
-      });
+      await db
+        .updateTable("book_files")
+        .set({ scanned_at: new Date() })
+        .where("id", "=", prior.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       refreshed++;
       continue;
     }
@@ -246,10 +258,11 @@ export async function rescanBookEdition(editionId: number): Promise<{
     // Nothing on disk: if rows were removed, put the edition back to wanted.
     if (removed > 0) {
       await invalidateChapterTimeline(editionId);
-      await prisma.bookEdition.update({
-        where: { id: editionId },
-        data: { status: "wanted" },
-      });
+      await touch(db, "book_editions")
+        .set({ status: "wanted" })
+        .where("id", "=", editionId)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       emitBookUpdate(edition.bookId);
     }
     return { registered: 0, refreshed: 0, removed, directory: null };
@@ -265,10 +278,11 @@ export async function rescanBookEdition(editionId: number): Promise<{
   let shouldEmitBookUpdate = false;
 
   if (registered + refreshed > 0) {
-    await prisma.bookEdition.update({
-      where: { id: editionId },
-      data: { status: "downloaded" },
-    });
+    await touch(db, "book_editions")
+      .set({ status: "downloaded" })
+      .where("id", "=", editionId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
     shouldEmitBookUpdate = true;
   }
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 type FindFirstResult = { id: number } | null;
 
@@ -6,18 +7,20 @@ let findFirstResult: FindFirstResult = null;
 let createdId = 0;
 let findFirstArgs: unknown = null;
 
-const findFirst = mock(async (args: unknown) => {
-  findFirstArgs = args;
+const findFirst = mock(async (q: FakeQuery) => {
+  findFirstArgs = q.where;
   return findFirstResult;
 });
-const update = mock(async ({ where }: { where: { id: number } }) => ({
-  id: where.id,
-}));
-const create = mock(async () => ({ id: createdId }));
+const update = mock(async (q: FakeQuery) => ({ id: Number(q.where.id) }));
+const create = mock(async (_q: FakeQuery) => ({ id: createdId }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { bookFile: { findFirst, update, create } },
-}));
+const { db } = fakeTables({
+  "select book_files": findFirst,
+  "update book_files": update,
+  "insert book_files": create,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const { upsertBookFile } = await import("./postProcessorBookFiles");
 
@@ -52,13 +55,16 @@ describe("upsertBookFile", () => {
 
     expect(findFirst).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
-    expect(update).toHaveBeenCalledWith({
-      where: { id: 42 },
-      data: {
-        ...payload,
-        scannedAt: expect.any(Date),
-        isRetail: false,
-      },
+    expect(update.mock.calls[0]![0]!.where).toEqual({ id: 42 });
+    expect(update.mock.calls[0]![0]!.values).toMatchObject({
+      edition_id: payload.editionId,
+      file_path: payload.filePath,
+      file_name: payload.fileName,
+      size_bytes: payload.sizeBytes,
+      language_tags: payload.languageTags,
+      file_mtime_ms: payload.fileMtimeMs,
+      scanned_at: expect.any(Date),
+      is_retail: false,
     });
     expect(create).not.toHaveBeenCalled();
     expect(result).toEqual({ id: 42, existed: true });
@@ -75,8 +81,8 @@ describe("upsertBookFile", () => {
     await upsertBookFile(payload);
 
     expect(findFirstArgs).toEqual({
-      where: { editionId: payload.editionId, filePath: payload.filePath },
-      select: { id: true },
+      edition_id: payload.editionId,
+      file_path: payload.filePath,
     });
   });
 
@@ -88,12 +94,12 @@ describe("upsertBookFile", () => {
 
     expect(findFirst).toHaveBeenCalledTimes(1);
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith({
-      data: {
-        ...payload,
-        isRetail: false,
-      },
-      select: { id: true },
+    expect(create.mock.calls[0]![0]!.values).toMatchObject({
+      edition_id: payload.editionId,
+      file_path: payload.filePath,
+      file_dev: payload.fileDev,
+      file_ino: payload.fileIno,
+      is_retail: false,
     });
     expect(update).not.toHaveBeenCalled();
     expect(result).toEqual({ id: 77, existed: false });

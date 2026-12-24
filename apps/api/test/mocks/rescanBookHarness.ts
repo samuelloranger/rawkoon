@@ -2,7 +2,9 @@ import { mock } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 import { dbModule } from "./prisma";
+import { fakeTables } from "./kysely";
 
 // rescanBookEdition adopts files already sitting in the library. It walks real
 // directories, so these tests use a real tmpdir and mock only the database and
@@ -41,6 +43,7 @@ export async function setupRescanBookHarness() {
     created: Array<Record<string, unknown>>;
     fileUpdates: Array<Record<string, unknown>>;
     renamed: number[];
+    settings: Record<string, unknown>;
   } = {
     edition: null,
     files: [],
@@ -52,6 +55,13 @@ export async function setupRescanBookHarness() {
     created: [],
     fileUpdates: [],
     renamed: [],
+    settings: {
+      id: 1,
+      booksLibraryPath: booksRoot,
+      audiobooksLibraryPath: audiobooksRoot,
+      bookTemplate: "{author}/{title} ({year})/{title} ({year}) [{format}]",
+      audiobookTemplate: "{author}/{title} ({year})/{title}",
+    },
   };
 
   const pushEditionUpdate = (args: {
@@ -76,61 +86,84 @@ export async function setupRescanBookHarness() {
     ...overrides,
   });
 
+  // The rescan's own queries run on Kysely; the Prisma mock keeps what
+  // registerBookChapters and renameChaptersFromEbook still read.
+  const { db } = fakeTables({
+    "select book_editions": () => {
+      const e = state.edition;
+      if (!e) return null;
+      return {
+        id: e.id,
+        book_id: e.bookId,
+        kind: e.kind,
+        book_quality_profile_id: e.bookQualityProfile ? 1 : null,
+        offline_ready: e.offlineReady ?? false,
+      };
+    },
+    "select library_books": () => state.edition?.book ?? null,
+    "select book_quality_profiles": () =>
+      state.edition?.bookQualityProfile ?? null,
+    "insert media_settings": () => toColumns(state.settings),
+    "select book_files": (q) =>
+      q.where["file_path"] !== undefined
+        ? (state.files.find((f) => f.filePath === q.where["file_path"]) ?? null)
+        : state.files,
+    "delete book_files": (q) => {
+      if (q.where.id !== undefined) {
+        const id = Number(q.where.id);
+        state.deletedIds.push(id);
+        state.files = state.files.filter((f) => f.id !== id);
+        return { id };
+      }
+      state.files = state.files.filter(
+        (f) => f.filePath !== q.where["file_path"],
+      );
+      return {};
+    },
+    "insert book_files": (q) => {
+      const data = camelRow(q.values);
+      state.created.push(data);
+      const row: Row = {
+        id: state.nextFileId++,
+        editionId: data.editionId as number,
+        filePath: data.filePath as string,
+        fileName: data.fileName as string,
+        sizeBytes: data.sizeBytes as bigint,
+        fileDev: data.fileDev as string | null,
+        fileIno: data.fileIno as string | null,
+        fileMtimeMs: data.fileMtimeMs as bigint | null,
+      };
+      state.files.push(row);
+      return { id: row.id };
+    },
+    "update book_files": (q) => {
+      state.fileUpdates.push(camelRow(q.values));
+      return { id: Number(q.where.id) };
+    },
+    "update book_editions": (q) => {
+      const data = Object.fromEntries(
+        Object.entries(q.values).filter(([key]) => key !== "updated_at"),
+      );
+      return pushEditionUpdate({
+        where: { id: Number(q.where.id) },
+        data: camelRow(data),
+      }).then(() => ({ id: Number(q.where.id) }));
+    },
+    "delete book_chapters": () => {
+      state.chapterDeleteCalls += 1;
+      return {};
+    },
+  });
+  mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+
   mock.module("@rawkoon/api/db", () =>
     dbModule({
       prisma: {
         bookEdition: {
           findUnique: () => Promise.resolve(state.edition),
-          update: pushEditionUpdate,
-        },
-        mediaSettings: {
-          upsert: () =>
-            Promise.resolve({
-              booksLibraryPath: booksRoot,
-              audiobooksLibraryPath: audiobooksRoot,
-              bookTemplate:
-                "{author}/{title} ({year})/{title} ({year}) [{format}]",
-              audiobookTemplate: "{author}/{title} ({year})/{title}",
-            }),
         },
         bookFile: {
           findMany: () => Promise.resolve(state.files),
-          findFirst: (args: { where: { filePath: string } }) =>
-            Promise.resolve(
-              state.files.find((f) => f.filePath === args.where.filePath) ??
-                null,
-            ),
-          delete: (args: { where: { id: number } }) => {
-            state.deletedIds.push(args.where.id);
-            state.files = state.files.filter((f) => f.id !== args.where.id);
-            return Promise.resolve({});
-          },
-          deleteMany: (args: { where: { filePath: string } }) => {
-            const before = state.files.length;
-            state.files = state.files.filter(
-              (f) => f.filePath !== args.where.filePath,
-            );
-            return Promise.resolve({ count: before - state.files.length });
-          },
-          create: (args: { data: Record<string, unknown> }) => {
-            state.created.push(args.data);
-            const row: Row = {
-              id: state.nextFileId++,
-              editionId: args.data.editionId as number,
-              filePath: args.data.filePath as string,
-              fileName: args.data.fileName as string,
-              sizeBytes: args.data.sizeBytes as bigint,
-              fileDev: args.data.fileDev as string | null,
-              fileIno: args.data.fileIno as string | null,
-              fileMtimeMs: args.data.fileMtimeMs as bigint | null,
-            };
-            state.files.push(row);
-            return Promise.resolve(row);
-          },
-          update: (args: { data: Record<string, unknown> }) => {
-            state.fileUpdates.push(args.data);
-            return Promise.resolve({});
-          },
         },
         $transaction: async (
           arg:
