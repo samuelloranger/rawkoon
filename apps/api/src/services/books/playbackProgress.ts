@@ -218,14 +218,23 @@ export async function saveListeningProgress(
       device_id: deviceId,
     })
     .onConflict((oc) =>
-      oc.columns(["user_id", "edition_id"]).doUpdateSet({
-        position_secs: body.position_secs,
-        total_duration_secs: body.total_duration_secs,
-        updated_at: updatedAt,
-        received_at: now,
-        device_id: deviceId,
-        ...(body.finished === undefined ? {} : { finished: body.finished }),
-      }),
+      oc
+        .columns(["user_id", "edition_id"])
+        .doUpdateSet({
+          position_secs: body.position_secs,
+          total_duration_secs: body.total_duration_secs,
+          updated_at: updatedAt,
+          received_at: now,
+          device_id: deviceId,
+          ...(body.finished === undefined ? {} : { finished: body.finished }),
+        })
+        // The stale pre-check races a concurrent save; the guard keeps the
+        // newer client timestamp the winner whichever write commits first.
+        .whereRef(
+          "book_listening_progress.updated_at",
+          "<=",
+          "excluded.updated_at",
+        ),
     )
     .execute();
 
@@ -314,10 +323,18 @@ export async function saveReadingProgress(
       finished: body.finished ?? false,
     })
     .onConflict((oc) =>
-      oc.columns(["user_id", "edition_id"]).doUpdateSet({
-        ...baseData,
-        ...(body.finished === undefined ? {} : { finished: body.finished }),
-      }),
+      oc
+        .columns(["user_id", "edition_id"])
+        .doUpdateSet({
+          ...baseData,
+          ...(body.finished === undefined ? {} : { finished: body.finished }),
+        })
+        // Same race as the listening save: the newer client timestamp wins.
+        .whereRef(
+          "book_reading_progress.updated_at",
+          "<=",
+          "excluded.updated_at",
+        ),
     )
     .execute();
 
