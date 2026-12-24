@@ -15,7 +15,7 @@ export function useSignOut() {
           // `ready` never settles without an active worker and blocks logout.
           const registration = await navigator.serviceWorker.getRegistration();
           const subscription =
-            await registration?.pushManager.getSubscription();
+            await registration?.pushManager?.getSubscription();
           if (subscription) {
             subscriptionEndpoint = subscription.endpoint;
             try {

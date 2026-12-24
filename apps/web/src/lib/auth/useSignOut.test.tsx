@@ -135,11 +135,38 @@ describe("useSignOut", () => {
 
     expect(getSubscription).toHaveBeenCalledTimes(1);
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(unsubscribe.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.fetcher.mock.invocationCallOrder[0],
+    );
     expect(mocks.fetcher).toHaveBeenCalledWith(AUTH_ENDPOINTS.LOGOUT, {
       method: "POST",
     });
     expect(mocks.clearUser).toHaveBeenCalledTimes(1);
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/login" });
+  });
+
+  it("signs out without warning when a registration has no push manager", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setServiceWorker({
+      ready: new Promise(() => {}),
+      getRegistration: vi.fn().mockResolvedValue({ pushManager: null }),
+    });
+
+    try {
+      const { result } = renderHook(() => useSignOut(), {
+        wrapper: wrapperFor(new QueryClient()),
+      });
+      await completeWithin(result.current);
+
+      expect(warn).not.toHaveBeenCalled();
+      expect(mocks.fetcher).toHaveBeenCalledWith(AUTH_ENDPOINTS.LOGOUT, {
+        method: "POST",
+      });
+      expect(mocks.clearUser).toHaveBeenCalledTimes(1);
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: "/login" });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("still signs out when the service worker lookup fails", async () => {
