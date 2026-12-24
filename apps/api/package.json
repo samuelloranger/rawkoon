@@ -47,6 +47,7 @@
     "@hono/standard-validator": "^0.4.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@prisma/orm-better-auth": "8.0.1",
     "@prisma/orm-family-sql": "8.0.1",
     "@prisma/orm-framework": "8.0.1",
     "@prisma/orm-postgres": "8.0.1",

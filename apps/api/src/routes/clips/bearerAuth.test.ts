@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, mock } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakeDb } from "../../../test/mocks/prisma8";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 const base = await mkdtemp(join(tmpdir(), "clipsauth-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -24,19 +24,15 @@ mock.module("@rawkoon/api/lib/auth", () => ({
     },
   },
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async ({ where }: { where: { id: string } }) => {
-        const u = Object.values(users).find((x) => x.id === where.id);
-        return u
-          ? { id: u.id, email: "x@example.test", isAdmin: u.isAdmin }
-          : null;
-      },
+const { db } = fakeDb({
+  User: {
+    first: (q: FakeQuery) => {
+      const u = Object.values(users).find((x) => x.id === q.eq.id);
+      return u
+        ? { id: u.id, email: "x@example.test", isAdmin: u.isAdmin }
+        : null;
     },
   },
-}));
-const { db } = fakeDb({
   ClipSettings: {
     upsert: () => ({ enabled: true, paused: false }),
     first: () => ({ enabled: true, paused: false }),

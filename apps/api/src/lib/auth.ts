@@ -1,9 +1,10 @@
 import { betterAuth, type Auth } from "better-auth";
 import { bearer, deviceAuthorization, genericOAuth } from "better-auth/plugins";
 import { apiKey } from "@better-auth/api-key";
-import { prismaAdapter } from "better-auth/adapters/prisma";
+import { prismaAdapter } from "@prisma/orm-better-auth";
 import { passkey } from "@better-auth/passkey";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
+import { requireRow } from "@rawkoon/api/db/errors";
 import { getBaseUrl, getCorsOrigins, loadConfig } from "@rawkoon/api/config";
 import { decrypt } from "@rawkoon/api/services/crypto";
 import { hashPassword, verifyPassword } from "@rawkoon/api/utils/password";
@@ -58,9 +59,9 @@ function mapProfileToUser(profile: Record<string, unknown>) {
 
 async function loadOidcProviders(): Promise<OidcConfig[]> {
   try {
-    const providers = await prisma.oidcProvider.findMany({
-      where: { enabled: true },
-    });
+    const providers = await db.orm.public.OidcProvider.where({
+      enabled: true,
+    }).all();
     return providers
       .map((p) => {
         let clientSecret = "";
@@ -116,11 +117,7 @@ export const auth = betterAuth({
   appName: "Rawkoon",
   baseURL,
   secret: authSecret,
-  database: prismaAdapter(prisma, {
-    provider: "postgresql",
-    usePlural: false,
-    transaction: true,
-  }),
+  database: prismaAdapter(db, { transaction: true }),
   user: {
     modelName: "User",
     fields: {
@@ -245,8 +242,10 @@ export const auth = betterAuth({
         // sign-ups are rejected. Admin-created users use a direct Prisma write
         // (adminUserRoutes) and never reach this hook.
         before: async (user) => {
-          const existingUserCount = await prisma.user.count();
-          return resolveFirstSignup(user, existingUserCount);
+          const { n } = await db.orm.public.User.aggregate((a) => ({
+            n: a.count(),
+          }));
+          return resolveFirstSignup(user, n);
         },
       },
     },
@@ -259,11 +258,9 @@ export const auth = betterAuth({
         // reach this hook.
         after: async (account) => {
           if (account.providerId !== "credential" || !account.password) return;
-          await prisma.user
-            .update({
-              where: { id: account.userId },
-              data: { passwordHash: account.password },
-            })
+          await db.orm.public.User.whereUnique({ id: account.userId })
+            .updateFirst({ passwordHash: account.password })
+            .then(requireRow)
             .catch((err) => {
               console.error(
                 "[auth] failed to backfill User.passwordHash after sign-up:",
@@ -282,11 +279,8 @@ export const auth = betterAuth({
             (ctx as { params?: { providerId?: string } }).params,
           );
           if (providerId) {
-            await prisma.baSession
-              .update({
-                where: { id: session.id },
-                data: { providerId },
-              })
+            await db.orm.public.BaSession.whereUnique({ id: session.id })
+              .updateFirst({ providerId })
               .catch(() => {
                 // Non-fatal: session exists, provider tracking is best-effort
               });

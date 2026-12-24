@@ -10,6 +10,22 @@ const store = new Map<string, Rule>();
 
 // Like the real table: upserts on indexerName insert or update one row per name.
 const { db } = fakeDb({
+  // The auth middleware loads the signed-in user.
+  User: {
+    first: () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin: true,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+  },
   IndexerSeedRule: {
     first: async (q: FakeQuery) => [...store.values()].find(q.matches) ?? null,
     upsert: async (args: { create: Rule; update: Partial<Rule> }) => {
@@ -24,25 +40,6 @@ const { db } = fakeDb({
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin: true,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
-  },
-}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: { getSession: async () => ({ user: { id: "u1" } }) },

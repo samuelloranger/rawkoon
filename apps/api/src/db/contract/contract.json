@@ -1117,7 +1117,7 @@
                 }
               },
               "enabled": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/bool@1",
                   "kind": "scalar"
@@ -1196,7 +1196,7 @@
                 }
               },
               "rateLimitEnabled": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/bool@1",
                   "kind": "scalar"
@@ -1245,7 +1245,7 @@
                 }
               },
               "requestCount": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
@@ -11089,7 +11089,7 @@
                     "kind": "literal",
                     "value": true
                   },
-                  "nullable": false
+                  "nullable": true
                 },
                 "expires_at": {
                   "codecId": "pg/timestamp-date@1",
@@ -11152,7 +11152,7 @@
                     "kind": "literal",
                     "value": true
                   },
-                  "nullable": false
+                  "nullable": true
                 },
                 "rate_limit_max": {
                   "codecId": "pg/int4@1",
@@ -11191,7 +11191,7 @@
                     "kind": "literal",
                     "value": 0
                   },
-                  "nullable": false
+                  "nullable": true
                 },
                 "start": {
                   "codecId": "pg/text@1",
@@ -18453,7 +18453,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7dcb13f4591e0eba92cabf298c05fa8469b6a61c374f7b03c153d1a069bb2b91"
+    "storageHash": "c7bd364e2e5f14a27b93020f462cf3b08727d10df34e4955ad0c39c213a7b3f0"
   },
   "execution": {
     "executionHash": "d910eddcbf6609a358eb97b17952b97e2373aa173471a4a2702b2da851aceac2",

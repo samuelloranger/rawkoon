@@ -5,26 +5,23 @@ let clientEnabled = true;
 let clientReachable = true;
 let isAdmin = true;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
-  },
-}));
 const { db } = fakeDb({
+  // The auth middleware loads the signed-in user.
+  User: {
+    first: () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+  },
   DownloadHistory: {
     all: async () => [
       {

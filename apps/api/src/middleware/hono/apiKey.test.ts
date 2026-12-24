@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
 let verify: { valid: boolean; key: { referenceId: string } | null } = {
   valid: false,
@@ -10,9 +11,8 @@ let owner: { isAdmin: boolean } | null = null;
 mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   apiKeyApi: { verifyApiKey: async () => verify },
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique: async () => owner } },
-}));
+const { db } = fakeDb({ User: { first: () => owner } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { requireApiKey } = await import("@rawkoon/api/middleware/hono/apiKey");
 const app = new Hono().use("*", requireApiKey).get("/", (c) => c.text("ok"));

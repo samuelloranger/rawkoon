@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import type { Json } from "@rawkoon/api/db/types";
 import { addJob, QUEUE_NAMES } from "@rawkoon/api/services/queueService";
 
 export type ActivityLogType =
@@ -23,7 +23,7 @@ export type ActivityLogType =
 export async function logActivity(input: {
   type: ActivityLogType;
   userId?: string | null;
-  payload?: Prisma.InputJsonValue;
+  payload?: Json;
   createdAt?: Date;
 }): Promise<void> {
   try {

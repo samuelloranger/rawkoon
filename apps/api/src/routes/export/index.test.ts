@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 import type { ExportLibraryResponse } from "@rawkoon/shared/types";
 
 const findMany = mock(async (_args: unknown): Promise<unknown[]> => []);
@@ -8,8 +9,10 @@ const verifyApiKey = mock(async (_args: unknown) => okKey as unknown);
 const findUser = mock(async (_args: unknown) => ({ isAdmin: true }));
 
 mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findMany }, user: { findUnique: findUser } },
+  prisma: { libraryMedia: { findMany } },
 }));
+const { db } = fakeDb({ User: { first: (q: FakeQuery) => findUser(q) } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   apiKeyApi: { verifyApiKey },
 }));

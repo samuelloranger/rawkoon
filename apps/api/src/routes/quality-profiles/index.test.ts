@@ -111,6 +111,7 @@ const sqlError = (sqlState: string) =>
   Object.assign(new Error("constraint violated"), { sqlState });
 
 const { db } = fakeDb({
+  User: { first: () => injectedDbUser },
   QualityProfile: {
     all: (q: FakeQuery) => {
       expect(q.orderBy).toEqual([{ field: "name", dir: "asc" }]);
@@ -171,12 +172,8 @@ const { db } = fakeDb({
   LibraryMedia: { count: () => libraryItemsUsingProfile },
 });
 
-// The auth middleware still reads the user through Prisma 7.
-const prisma = { user: { findUnique: mock(async () => injectedDbUser) } };
-
 // ── Top-level mocks ───────────────────────────────────────────────────────────
 
-mock.module("@rawkoon/api/db", () => ({ prisma }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/lib/auth", () => ({

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'7dcb13f4591e0eba92cabf298c05fa8469b6a61c374f7b03c153d1a069bb2b91'>;
+  StorageHashBase<'c7bd364e2e5f14a27b93020f462cf3b08727d10df34e4955ad0c39c213a7b3f0'>;
 export type ExecutionHash =
   ExecutionHashBase<'d910eddcbf6609a358eb97b17952b97e2373aa173471a4a2702b2da851aceac2'>;
 export type ProfileHash =
@@ -2136,7 +2136,7 @@ type ContractBase = Omit<
                 readonly enabled: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/bool@1', true>;
@@ -2203,7 +2203,7 @@ type ContractBase = Omit<
                 readonly rate_limit_enabled: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/bool@1', true>;
@@ -2249,7 +2249,7 @@ type ContractBase = Omit<
                 readonly request_count: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
@@ -9417,7 +9417,7 @@ type ContractBase = Omit<
                 };
               };
               readonly enabled: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
               readonly expiresAt: {
@@ -9469,7 +9469,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly rateLimitEnabled: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
               readonly rateLimitMax: {
@@ -9497,7 +9497,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly requestCount: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly start: {

@@ -2,7 +2,6 @@
  * Route tests for /api/requests — isolated prisma + auth stubs (see custom-formats).
  */
 import { describe, it, expect, beforeEach, mock, afterAll } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
@@ -44,92 +43,10 @@ let nextRequestId = 1;
 let requestersChooseSeasons = true;
 let lastFindManyWhere: unknown;
 
-const prismaStub = {
-  libraryMedia: {
-    findUnique: async ({ where }: { where: { tmdbId: number } }) =>
-      libraryRows.find((m) => m.tmdbId === where.tmdbId) ?? null,
-    update: async () => ({}),
-  },
-  mediaRequest: {
-    findMany: async ({ where }: { where?: unknown } = {}) => {
-      lastFindManyWhere = where;
-      return requestRows;
-    },
-    findUnique: async ({
-      where,
-    }: {
-      where: { id?: number; tmdbId_type?: { tmdbId: number; type: string } };
-    }) => {
-      if (where.id != null)
-        return requestRows.find((r) => r.id === where.id) ?? null;
-      const k = where.tmdbId_type!;
-      return (
-        requestRows.find((r) => r.tmdbId === k.tmdbId && r.type === k.type) ??
-        null
-      );
-    },
-    findFirst: async () => null,
-    create: async ({
-      data,
-    }: {
-      data: {
-        tmdbId: number;
-        type: string;
-        title: string;
-        posterUrl: string | null;
-        year: number | null;
-        requestedById: string;
-        status: string;
-      };
-    }) => {
-      const row = {
-        id: nextRequestId++,
-        ...data,
-        qualityProfileId: null,
-        libraryMediaId: null,
-        denyReason: null,
-        createdAt: EPOCH,
-        decidedAt: null,
-      };
-      requestRows.push(row);
-      return row;
-    },
-    update: async ({
-      where,
-      data,
-    }: {
-      where: { id: number };
-      data: Record<string, unknown>;
-    }) => {
-      const row = requestRows.find((r) => r.id === where.id)!;
-      Object.assign(row, data);
-      return row;
-    },
-    deleteMany: async ({
-      where,
-    }: {
-      where: { id: number; status: { in: string[] } };
-    }) => {
-      const before = requestRows.length;
-      requestRows = requestRows.filter(
-        (r) => r.id !== where.id || !where.status.in.includes(r.status),
-      );
-      return { count: before - requestRows.length };
-    },
-  },
-  mediaSettings: {
-    findUnique: async () => ({ requestersChooseSeasons }),
-  },
-  user: {
-    findUnique: async () => injectedDbUser,
-  },
-};
-
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 // Admin notification targets read users through the Prisma 8 client.
 // The request list and title lookup read through the Prisma 8 client too; the join supplies requestedBy.
 const { db: userDb } = fakeDb({
-  // Request deletes and reads on the Prisma 8 client; the rows are shared with the stub above.
+  // Request deletes and reads on the Prisma 8 client; the rows are kept in requestRows.
   MediaRequest: {
     all: (q: FakeQuery) => {
       lastFindManyWhere = q.eq;
@@ -165,6 +82,7 @@ const { db: userDb } = fakeDb({
     },
   },
   User: {
+    first: () => injectedDbUser,
     all: (q: FakeQuery) =>
       injectedDbUser?.isAdmin
         ? [
@@ -177,12 +95,19 @@ const { db: userDb } = fakeDb({
           ].filter(q.matches)
         : [],
   },
+  MediaSettings: { first: () => ({ requestersChooseSeasons }) },
   LibraryMedia: {
     first: (q: FakeQuery) =>
       libraryRows.find((m) => m.tmdbId === q.eq.tmdbId) ?? null,
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db: userDb }));
+// Season settings are still read on Prisma 7, in services/library.
+mock.module("@rawkoon/api/db", () => ({
+  prisma: {
+    mediaSettings: { findUnique: async () => ({ requestersChooseSeasons }) },
+  },
+}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {

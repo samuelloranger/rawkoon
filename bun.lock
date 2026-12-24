@@ -22,6 +22,7 @@
         "@hono/standard-validator": "^0.4.2",
         "@prisma/adapter-pg": "7.10.1",
         "@prisma/client": "7.10.1",
+        "@prisma/orm-better-auth": "8.0.1",
         "@prisma/orm-family-sql": "8.0.1",
         "@prisma/orm-framework": "8.0.1",
         "@prisma/orm-postgres": "8.0.1",
@@ -597,6 +598,8 @@
     "@prisma/get-platform": ["@prisma/get-platform@7.2.0", "", { "dependencies": { "@prisma/debug": "7.2.0" } }, "sha512-k1V0l0Td1732EHpAfi2eySTezyllok9dXb6UQanajkJQzPUGi3vO2z7jdkz67SypFTdmbnyGYxvEvYZdZsMAVA=="],
 
     "@prisma/management-api-sdk": ["@prisma/management-api-sdk@1.127.0", "", { "dependencies": { "openapi-fetch": "0.14.0" } }, "sha512-miE7ntDYzizJ0fYPW34n59J+nCpcKW1+K/IPijML+Tz19UwO/BiTZryDz8X/QJNkvjbF8PPhUgcOs27SFhZfZQ=="],
+
+    "@prisma/orm-better-auth": ["@prisma/orm-better-auth@8.0.1", "", { "peerDependencies": { "@better-auth/core": ">=1.7.22 <1.8.0", "@prisma/orm-family-sql": "^8.0.1", "@prisma/orm-framework": "^8.0.1", "@prisma/orm-toolchain": "^8.0.1", "typescript": ">=5.9" }, "optionalPeers": ["typescript"] }, "sha512-SWgXnyn15c38P3Wdks7KW/kxsJoPWUFu2tcsdzjukUVZC+eymPVjz3UosmeHhrOSV58M3+GH2snEsTv3jcehOA=="],
 
     "@prisma/orm-family-sql": ["@prisma/orm-family-sql@8.0.1", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "arktype": "^2.2.9", "pathe": "^2.0.3", "pluralize": "^8.0.0", "tinyglobby": "^0.2.17", "ts-toolbelt": "^9.6.0" }, "peerDependencies": { "@prisma/orm-framework": "~8.0.1", "@prisma/orm-toolchain": "~8.0.1", "typescript": ">=5.9" }, "optionalPeers": ["typescript"] }, "sha512-N0DswOI2/LMSO7Svl/UzC32HN0SE/ysSme4NACx6YRTKNw8pucrKjV6oq+UGOB1rhCvcbnsO6DaS2lUCkam1Qw=="],
 

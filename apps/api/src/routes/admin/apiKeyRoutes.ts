@@ -22,7 +22,7 @@ type ApiKeyRow = {
   name: string | null;
   start: string | null;
   prefix: string | null;
-  enabled: boolean;
+  enabled: boolean | null;
   permissions: string | null;
   lastRequest: Date | null;
   expiresAt: Date | null;
@@ -35,7 +35,8 @@ function mapApiKey(row: ApiKeyRow) {
     name: row.name,
     start: row.start,
     prefix: row.prefix,
-    enabled: row.enabled,
+    // better-auth treats only an explicit false as disabled.
+    enabled: row.enabled !== false,
     mcp_scopes: parseMcpScopes(row.permissions),
     last_used_at: row.lastRequest?.toISOString() ?? null,
     expires_at: row.expiresAt?.toISOString() ?? null,

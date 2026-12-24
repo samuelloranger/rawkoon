@@ -330,6 +330,7 @@ export function fakeDb(
         },
       ),
     },
+    contract: real.contract,
     sql: real.sql,
     raw: real.raw,
     query: (plan: Ast) => run(raw.query, plan, []),

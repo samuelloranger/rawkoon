@@ -37,6 +37,22 @@ const heldRow = {
 };
 // The worker's due-target read selects only targetKey; its row read and media read go through the same client.
 const { db } = fakeDb({
+  // The auth middleware loads the signed-in user.
+  User: {
+    first: () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+  },
   PendingRelease: {
     all: (q: FakeQuery) => {
       if (!due) return [];
@@ -66,21 +82,6 @@ mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
     // The real worker runs against this: nothing is due, so nothing is grabbed.
     pendingRelease: {
       deleteMany: async () => ({ count: 0 }),

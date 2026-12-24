@@ -23,14 +23,6 @@ const userCreate = mock(
 const userUpdate = mock(async (_args: unknown) => ({}));
 const userUpdateMany = mock(async (_data: unknown, _q: FakeQuery) => 0);
 
-// The plugin's lastLogin write still runs on Prisma 7; the lookups and the
-// account create run on the Prisma 8 client.
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: integrationFindFirst },
-    user: { update: userUpdate },
-  },
-}));
 const { db } = fakeDb({
   Integration: {
     first: (q: FakeQuery) =>
@@ -39,6 +31,8 @@ const { db } = fakeDb({
   User: {
     first: (q: FakeQuery) => userFindUnique(q),
     create: userCreate,
+    updateFirst: (data: unknown, q: FakeQuery) =>
+      userUpdate({ where: q.eq, data }),
     updateAll: userUpdateMany,
   },
 });

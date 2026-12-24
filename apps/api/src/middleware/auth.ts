@@ -1,5 +1,5 @@
 import { auth as betterAuth } from "@rawkoon/api/lib/auth";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import type { MappedUser } from "@rawkoon/api/honoEnv";
 import { mapUser } from "@rawkoon/api/utils/mappers";
 
@@ -37,9 +37,9 @@ async function lookupUser(request: Request) {
   const session = await getRequestSession(request);
   if (!session) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-  });
+  const user = await db.orm.public.User.whereUnique({
+    id: session.user.id,
+  }).first();
   return user ? mapUser(user) : null;
 }
 

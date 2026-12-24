@@ -61,6 +61,7 @@ const uniqueViolation = () =>
   Object.assign(new Error("duplicate key value"), { sqlState: "23505" });
 
 const { db } = fakeDb({
+  User: { first: () => injectedDbUser },
   CustomFormat: {
     all: (q: FakeQuery) => {
       expect(q.orderBy).toEqual([{ field: "name", dir: "asc" }]);
@@ -100,12 +101,8 @@ const { db } = fakeDb({
   },
 });
 
-// The auth middleware still reads the user through Prisma 7.
-const prisma = { user: { findUnique: mock(async () => injectedDbUser) } };
-
 // ── Top-level mocks ───────────────────────────────────────────────────────────
 
-mock.module("@rawkoon/api/db", () => ({ prisma }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 // Stub Better Auth so requireUser's resolveUser reads from injectedDbUser.

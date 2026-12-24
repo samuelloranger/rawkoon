@@ -37,6 +37,7 @@ let torrentList: Array<Record<string, unknown>> = [];
 
 // The revert's status writes and its active-grab count run on the Prisma 8 client.
 const { db } = fakeDb({
+  User: { first: () => injectedDbUser },
   DownloadHistory: {
     count: (q: FakeQuery) => {
       dhCountCalls.push(q);
@@ -73,9 +74,6 @@ mock.module("@rawkoon/api/db", () => ({
     libraryAttentionAlert: { updateMany: async () => ({ count: 0 }) },
     $transaction: async (ops: unknown[]) =>
       Promise.all(ops as Promise<unknown>[]),
-    user: {
-      findUnique: async () => injectedDbUser,
-    },
   },
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({

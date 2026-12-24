@@ -7,7 +7,7 @@ import {
   statfs,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/client";
 import { describeError } from "@rawkoon/api/utils/describeError";
 import { linkedInodeKey } from "@rawkoon/api/services/downloads/downloadsScanner";
 import type { DownloadEntry } from "./orphanedDownloads";
@@ -25,7 +25,9 @@ export interface LibrarySettings {
 }
 
 export async function readLibrarySettings(): Promise<LibrarySettings> {
-  const row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const row = await db.orm.public.MediaSettings.whereUnique({
+    id: 1,
+  }).first();
   return {
     moviesLibraryPath: row?.moviesLibraryPath ?? null,
     showsLibraryPath: row?.showsLibraryPath ?? null,
