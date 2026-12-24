@@ -11,7 +11,10 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import type { Json, JsonArray } from "@rawkoon/api/db/types";
+import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import {
   removeStalePartials,
@@ -229,16 +232,31 @@ export async function markItemDownloaded(dh: {
   episode: { id: number } | null;
 }): Promise<void> {
   if (dh.episode) {
-    await prisma.libraryEpisode.update({
-      where: { id: dh.episode.id },
-      data: { status: "downloaded", downloadedAt: new Date() },
-    });
+    await db
+      .updateTable("library_episodes")
+      .set({ status: "downloaded", downloaded_at: new Date() })
+      .where("id", "=", dh.episode.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   } else {
-    await prisma.libraryMedia.update({
-      where: { id: dh.media.id },
-      data: { status: "downloaded" },
-    });
+    await touch(db, "library_media")
+      .set({ status: "downloaded" })
+      .where("id", "=", dh.media.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   }
+}
+
+/** Columns for a `media_files` write; the track lists are jsonb. */
+export function mediaFileColumns<
+  T extends { audioTracks: object[]; subtitleTracks: object[] },
+>(data: T) {
+  const { audioTracks, subtitleTracks, ...rest } = data;
+  return toColumns({
+    ...rest,
+    audioTracks: jsonb<Json>(audioTracks as JsonArray),
+    subtitleTracks: jsonb<Json>(subtitleTracks as JsonArray),
+  });
 }
 
 const NOT_AN_EPISODE = /\b(?:sample|trailer)\b/i;

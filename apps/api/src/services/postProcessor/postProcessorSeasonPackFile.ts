@@ -1,7 +1,8 @@
 import { basename } from "node:path";
 import { stat } from "node:fs/promises";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { mediaFileColumns } from "@rawkoon/api/services/postProcessor/postProcessorHelpers";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import {
   parseFilenameMetadata,
@@ -32,10 +33,12 @@ export async function upsertPackMediaFile(opts: {
   const destStat = await stat(destMapped, { bigint: true });
   const fp = fingerprintFromStats(destStat);
   const mi = await scanMediaInfo(opts.destinationPath);
-  const existingFile = await prisma.mediaFile.findFirst({
-    where: { filePath: opts.destinationPath },
-    select: { id: true },
-  });
+  const existingFile = await db
+    .selectFrom("media_files")
+    .select("id")
+    .where("file_path", "=", opts.destinationPath)
+    .limit(1)
+    .executeTakeFirst();
   const rtParsedPack = parseReleaseTitle(opts.releaseTitle);
   const fileData = mi
     ? {
@@ -84,12 +87,17 @@ export async function upsertPackMediaFile(opts: {
         languageTags: [] as string[],
       };
   if (existingFile) {
-    await prisma.mediaFile.update({
-      where: { id: existingFile.id },
-      data: fileData,
-    });
+    await db
+      .updateTable("media_files")
+      .set(mediaFileColumns(fileData))
+      .where("id", "=", existingFile.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   } else {
-    await prisma.mediaFile.create({ data: fileData });
+    await db
+      .insertInto("media_files")
+      .values(mediaFileColumns(fileData))
+      .execute();
   }
 }
 

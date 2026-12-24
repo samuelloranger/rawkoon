@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
+import { toColumns } from "@rawkoon/api/db/rows";
 
 /**
  * Regression (board task 723): a second grab for an item whose file another
@@ -53,6 +55,20 @@ mock.module("node:fs/promises", () => ({
   access: async () => {},
 }));
 
+// The movie path reads and writes through Kysely; the book path still uses Prisma.
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": () =>
+      state.settings ? toColumns(state.settings) : undefined,
+    "select media_files": () => state.mediaFiles,
+    "insert media_files": (q) => {
+      state.mediaFileCreates.push(q.values);
+      return { id: 999 };
+    },
+    "update library_media": () => ({ id: 42 }),
+    "update library_episodes": () => ({ id: 1 }),
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {

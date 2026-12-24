@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { camelRow } from "@rawkoon/api/db/rows";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 
 // Regression test for the recovery handle on /qbittorrent/completed.
 //
@@ -47,6 +49,33 @@ mock.module("@rawkoon/api/services/queueService", () => ({
   addJob: () => Promise.resolve({}),
 }));
 
+// Rows are kept camelCase, the shape the outcome reads back; writes arrive as columns.
+const rowsMatching = (q: FakeQuery) => {
+  const matches = state.rows.filter(
+    (r) =>
+      r.torrentHash === q.where.torrent_hash &&
+      r.failed === q.where.failed &&
+      (!("completed_at is" in q.where) || r.completedAt === null),
+  );
+  const order = /order by "id" (asc|desc)/.exec(q.sql)?.[1];
+  if (order === "desc") matches.sort((a, b) => b.id - a.id);
+  else if (order === "asc") matches.sort((a, b) => a.id - b.id);
+  return matches;
+};
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": rowsMatching,
+    "update download_history": (q) => {
+      const row = state.rows.find((r) => r.id === q.where.id);
+      if (row) Object.assign(row, camelRow(q.values));
+      return row ? { id: row.id } : undefined;
+    },
+    "update library_episodes": () => ({ id: 1 }),
+    "update library_media": (q) => ({ id: q.where.id }),
+    "select media_settings": () => ({ post_processing_enabled: true }),
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: {

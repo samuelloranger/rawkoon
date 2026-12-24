@@ -1,26 +1,17 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 import { recordingEffects } from "./mocks/outcomeEffects";
 
 mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      update: async () => ({}),
-      count: async () => 0,
-    },
-    mediaFile: { findMany: async () => [] },
-    libraryMedia: {
-      updateMany: async () => ({ count: 0 }),
-      update: async () => ({}),
-    },
-    libraryEpisode: {
-      updateMany: async () => ({ count: 0 }),
-      update: async () => ({}),
-    },
-    bookEdition: {
-      updateMany: async () => ({ count: 1 }),
-      findUnique: async () => ({ bookId: 3 }),
-    },
-  },
+  prisma: { mediaFile: { findMany: async () => [] } },
+}));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "update download_history": () => ({ id: 5 }),
+    "select download_history": () => ({ count: 0 }),
+    "update book_editions": () => ({ id: 11 }),
+    "select book_editions": () => ({ book_id: 3 }),
+  }).db,
 }));
 mock.module("@rawkoon/api/services/downloads/downloadJanitor", () => ({
   rejectRelease: async () => {},

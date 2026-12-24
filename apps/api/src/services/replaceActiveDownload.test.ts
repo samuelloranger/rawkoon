@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables, type FakeQuery } from "../../test/mocks/kysely";
 
 const remove = mock(async (_hash: string, _deleteData: boolean) => {});
 const getTorrent = mock(async (_hash: string): Promise<unknown> => null);
@@ -17,21 +18,30 @@ let sharedCount = 0;
 let claimCounts: number[] = [];
 let unclaimThrows = false;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findMany: async () => rows,
-      count: async () => sharedCount,
-      updateMany: async (arg: { data: { failed: boolean } }) => {
-        if (arg.data.failed) return { count: claimCounts.shift() ?? 1 };
-        updateMany(arg);
-        if (unclaimThrows) throw new Error("ux_download_history_active_target");
-        return { count: 1 };
-      },
+// A claim sets failed; the answer is the number of rows it matched.
+const claimOrRestore = (q: FakeQuery) => {
+  if (q.values.failed === true) {
+    const matched = claimCounts.shift() ?? 1;
+    return Array.from({ length: matched }, () => ({}));
+  }
+  updateMany({ where: q.where, data: q.values });
+  if (unclaimThrows) throw new Error("ux_download_history_active_target");
+  return { id: 1 };
+};
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": (q) =>
+      /count\(/.test(q.sql) ? { count: sharedCount } : rows,
+    "update download_history": claimOrRestore,
+    "update library_media": (q) => {
+      mediaUpdateMany({ where: q.where, data: q.values });
+      return { id: 1 };
     },
-    mediaFile: { findMany: async () => [] },
-    libraryMedia: { updateMany: mediaUpdateMany },
-  },
+  }).db,
+}));
+mock.module("@rawkoon/api/db", () => ({
+  prisma: { mediaFile: { findMany: async () => [] } },
 }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({ adapter: { remove, getTorrent } }),
@@ -105,8 +115,8 @@ describe("cancelActiveMovieDownloads", () => {
     expect(result).toMatchObject({ status: "refused", stopped: 0 });
     expect(remove).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: [7] } },
-      data: { failed: false, failReason: null },
+      where: { "id in": [7] },
+      data: { failed: false, fail_reason: null },
     });
   });
 
@@ -123,8 +133,8 @@ describe("cancelActiveMovieDownloads", () => {
     expect(result).toMatchObject({ status: "refused", stopped: 1 });
     expect(revert).toHaveBeenCalledTimes(1);
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: [8] } },
-      data: { failed: false, failReason: null },
+      where: { "id in": [8] },
+      data: { failed: false, fail_reason: null },
     });
   });
 
@@ -166,8 +176,8 @@ describe("cancelActiveMovieDownloads", () => {
     const result = await cancelActiveMovieDownloads(1, release);
     expect(result.status).toBe("refused");
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: [7] } },
-      data: { failed: false, failReason: null },
+      where: { "id in": [7] },
+      data: { failed: false, fail_reason: null },
     });
     expect(revert).not.toHaveBeenCalled();
   });

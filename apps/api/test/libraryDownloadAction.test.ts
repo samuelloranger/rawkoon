@@ -36,7 +36,14 @@ let sameHashRows = 0;
 let torrentList: Array<Record<string, unknown>> = [];
 
 mock.module("@rawkoon/api/db/kysely", () => ({
-  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+  db: fakeTables({
+    "select users": async () => injectedDbUser,
+    // The revert's count of other unfinished grabs for the title (no torrent filter).
+    "select download_history": (q) => {
+      dhCountCalls.push(q);
+      return { count: 0 };
+    },
+  }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {

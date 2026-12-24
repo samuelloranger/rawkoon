@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 // Regression test for the load-bearing fix: when mediaGrabber adopts an
 // already-complete qBittorrent torrent (re-grab path), it must enqueue
@@ -45,6 +46,24 @@ const state: {
   mediaStatus: "downloaded",
 };
 
+// The download outcome writes through Kysely; these record what they write, as the Prisma stubs did.
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": () => ({ post_processing_enabled: true }),
+    "update download_history": (q) => {
+      state.dhUpdates.push({ where: { id: q.where.id as number }, data: q.values });
+      return { id: 1 };
+    },
+    "update library_episodes": (q) => {
+      state.episodeUpdates.push({ where: { id: q.where.id as number }, data: q.values });
+      return { id: 1 };
+    },
+    "update library_media": (q) => {
+      state.mediaUpdates.push({ where: { id: q.where.id as number }, data: q.values });
+      return { id: 10 };
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {

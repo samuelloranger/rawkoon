@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
+
+// Writes made by revertToWantedIfNoActiveGrabs, which now runs on Kysely.
+const reverts: Array<{ table: string; q: FakeQuery }> = [];
+const revertStatus = (table: string, n = 0) =>
+  reverts.filter((r) => r.table === table)[n]?.q.values.status;
 
 let files: Array<{ filePath: string }> = [];
 const mediaUpdate = mock(async (_arg: unknown) => ({}));
@@ -22,6 +28,19 @@ mock.module("@rawkoon/api/db", () => ({
     },
     downloadHistory: { count: dhCount },
   },
+}));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": () => ({ count: 0 }),
+    "update library_media": (q) => {
+      reverts.push({ table: "library_media", q });
+      return { id: 1 };
+    },
+    "update library_episodes": (q) => {
+      reverts.push({ table: "library_episodes", q });
+      return { id: 7 };
+    },
+  }).db,
 }));
 mock.module("@rawkoon/api/services/queueService", () => ({
   addJob: async () => {},
@@ -49,6 +68,7 @@ const statusOf = (m: { mock: { calls: unknown[][] } }) =>
 
 beforeEach(() => {
   files = [];
+  reverts.length = 0;
   for (const m of [
     mediaUpdate,
     mediaUpdateMany,
@@ -105,14 +125,14 @@ describe("writers that reopen a movie or episode", () => {
   it("reverting a failed grab restores downloaded when a file exists", async () => {
     files = onDisk;
     await revertToWantedIfNoActiveGrabs({ id: 9, mediaId: 1, episodeId: null });
-    expect(statusOf(mediaUpdateMany)).toBe("downloaded");
+    expect(revertStatus("library_media")).toBe("downloaded");
     await revertToWantedIfNoActiveGrabs({ id: 9, mediaId: 1, episodeId: 7 });
-    expect(statusOf(episodeUpdateMany)).toBe("downloaded");
+    expect(revertStatus("library_episodes")).toBe("downloaded");
   });
 
   it("reverting a failed grab makes an empty target wanted", async () => {
     await revertToWantedIfNoActiveGrabs({ id: 9, mediaId: 1, episodeId: null });
-    expect(statusOf(mediaUpdateMany)).toBe("wanted");
+    expect(revertStatus("library_media")).toBe("wanted");
   });
 
   it("the sync heal flips wanted rows whose file is on disk", async () => {

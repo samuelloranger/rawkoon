@@ -7,6 +7,22 @@ let isAdmin = true;
 
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
+    "select download_history": () => [
+      {
+        id: 4,
+        releaseTitle: "Some.Movie.2020.1080p",
+        torrentHash: "AAA",
+        season: null,
+        episodeId: null,
+        mediaId: 9,
+        mediaTitle: "Some Movie",
+        mediaType: "movie",
+        mediaPosterUrl: null,
+        episodeRowId: null,
+        episodeSeason: null,
+        episodeNumber: null,
+      },
+    ],
     "select users": async () => ({
       id: "u1",
       email: "test@example.com",
@@ -22,23 +38,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     }),
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findMany: async () => [
-        {
-          id: 4,
-          releaseTitle: "Some.Movie.2020.1080p",
-          torrentHash: "AAA",
-          season: null,
-          episodeId: null,
-          media: { id: 9, title: "Some Movie", type: "movie", posterUrl: null },
-          episode: null,
-        },
-      ],
-    },
-  },
-}));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: { getSession: async () => ({ user: { id: "u1" } }) },

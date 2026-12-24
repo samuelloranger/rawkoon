@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 import { recordingEffects } from "./mocks/outcomeEffects";
 
 /**
@@ -16,27 +17,25 @@ const state: {
 } = { dhUpdates: [], loads: 0, rowsGiven: [] };
 let effects = recordingEffects();
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findUnique: async () => {
-        state.loads += 1;
-        return {
-          id: 1,
-          mediaId: 42,
-          episodeId: null,
-          season: null,
-          bookEditionId: null,
-          isUpgrade: false,
-        };
-      },
-      update: async (args: { data: Record<string, unknown> }) => {
-        state.dhUpdates.push(args.data);
-        return { id: 1 };
-      },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": () => {
+      state.loads += 1;
+      return {
+        id: 1,
+        media_id: 42,
+        episode_id: null,
+        season: null,
+        book_edition_id: null,
+        is_upgrade: false,
+      };
     },
-    mediaSettings: { findUnique: async () => null },
-  },
+    "select library_media": () => ({ id: 42, type: "movie", title: "Some Movie" }),
+    "update download_history": (q) => {
+      state.dhUpdates.push(q.values);
+      return { id: 1 };
+    },
+  }).db,
 }));
 
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
@@ -87,11 +86,11 @@ describe("finishPostProcess duplicate skip", () => {
     expect(result.success).toBe(true);
 
     const write = state.dhUpdates.find(
-      (d) => d.postProcessSkipReason === "duplicate-already-imported",
+      (d) => d.post_process_skip_reason === "duplicate-already-imported",
     );
     expect(write).toBeDefined();
-    expect(write?.postProcessError).toBeNull();
-    expect(write?.postProcessDestinationPath).toBe(
+    expect(write?.post_process_error).toBeNull();
+    expect(write?.post_process_destination_path).toBe(
       "/movies/Some Movie (2026).mkv",
     );
 
