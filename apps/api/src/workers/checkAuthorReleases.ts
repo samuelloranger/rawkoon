@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { BookProviderUnavailableError } from "@rawkoon/api/services/books";
 import { getBookMetadataProvider } from "@rawkoon/api/services/books";
 import { addBookFromVolume } from "@rawkoon/api/services/books/bookLibrary";
@@ -32,27 +33,29 @@ function normalizeKinds(raw: string[]): BookEditionKind[] {
 }
 
 export async function checkAuthorReleases(): Promise<void> {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
-  if (settings?.booksEnabled !== true) return;
+  const settings = await db
+    .selectFrom("app_settings")
+    .select("books_enabled")
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  if (settings?.books_enabled !== true) return;
 
   const provider = await getBookMetadataProvider();
   if (!provider) return;
 
-  const authors = await prisma.author.findMany({
-    where: { monitored: true },
-    select: {
-      id: true,
-      googleAuthorName: true,
-      monitorFrom: true,
-      monitorEditionKinds: true,
-      monitorLanguages: true,
-      bookQualityProfileId: true,
-      updatedAt: true,
-    },
-  });
+  const authors = await db
+    .selectFrom("authors")
+    .select([
+      "id",
+      "google_author_name as googleAuthorName",
+      "monitor_from as monitorFrom",
+      "monitor_edition_kinds as monitorEditionKinds",
+      "monitor_languages as monitorLanguages",
+      "book_quality_profile_id as bookQualityProfileId",
+      "updated_at as updatedAt",
+    ])
+    .where("monitored", "=", true)
+    .execute();
 
   for (const author of authors) {
     try {
@@ -91,10 +94,15 @@ export async function checkAuthorReleases(): Promise<void> {
           (wanted.size === 0 || wanted.has(v.language)),
       );
 
-      const existing = await prisma.libraryBook.findMany({
-        where: { googleVolumeId: { in: candidates.map((c) => c.volumeId) } },
-        select: { googleVolumeId: true },
-      });
+      const existing = await db
+        .selectFrom("library_books")
+        .select("google_volume_id as googleVolumeId")
+        .where(
+          "google_volume_id",
+          "in",
+          candidates.map((c) => c.volumeId),
+        )
+        .execute();
       const known = new Set(existing.map((b) => b.googleVolumeId));
 
       const addedTitles: string[] = [];
@@ -115,10 +123,11 @@ export async function checkAuthorReleases(): Promise<void> {
         }
       }
 
-      await prisma.author.update({
-        where: { id: author.id },
-        data: { lastCheckedAt: new Date() },
-      });
+      await touch(db, "authors")
+        .set({ last_checked_at: new Date() })
+        .where("id", "=", author.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
 
       if (addedTitles.length > 0) {
         await notifyAdminsAuthorNewReleases(

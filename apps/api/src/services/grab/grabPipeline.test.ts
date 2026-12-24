@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 // The shared grab pipeline, driven through both adapters (media and book).
 // mock.module leaks across files, so each fake delegates to the real module
@@ -29,6 +30,29 @@ const s = {
   announced: 0,
 };
 
+const { db } = fakeTables({
+  "select book_editions": () => ({
+    id: 3,
+    kind: "ebook",
+    book_id: 1,
+    book_quality_profile_id: null,
+  }),
+  "select library_books": () => ({
+    title: "T",
+    authors: [],
+    language: "en",
+    overrides: null,
+    series_name: null,
+    series_position: null,
+  }),
+  "select download_history": () => s.activeBookGrab,
+  "update book_editions": (q) => {
+    s.dhUpdates.push({ where: "edition", data: q.values });
+    return { bookId: 1 };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     grabBlocklist: { findFirst: async () => null },
@@ -42,25 +66,7 @@ mock.module("@rawkoon/api/db", () => ({
     },
     libraryEpisode: { update: async () => ({}) },
     mediaFile: { findMany: async () => [] },
-    bookEdition: {
-      findUnique: async () => ({
-        kind: "ebook",
-        book: {
-          title: "T",
-          authors: [],
-          language: "en",
-          seriesName: null,
-          seriesPosition: null,
-        },
-        bookQualityProfile: null,
-      }),
-      update: async (a: Call) => {
-        s.dhUpdates.push({ where: "edition", data: a.data });
-        return { bookId: 1 };
-      },
-    },
     downloadHistory: {
-      findFirst: async () => s.activeBookGrab,
       create: async (a: Call) => {
         if (s.createError) throw s.createError;
         s.dhCreates.push(a);

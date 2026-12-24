@@ -1,26 +1,25 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 const searchCalls: number[] = [];
 const grabCalls: unknown[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: { findUnique: () => Promise.resolve({ booksEnabled: true }) },
-    bookEdition: {
-      findMany: () =>
-        Promise.resolve([
-          {
-            id: 9,
-            files: [{ format: "pdf" }],
-            bookQualityProfile: {
-              allowedFormats: ["epub", "azw3", "pdf"],
-              cutoffFormat: "epub",
-            },
-          },
-        ]),
+const { db } = fakeTables({
+  "select app_settings": () => ({ books_enabled: true }),
+  "select book_editions": () => [{ id: 9, book_quality_profile_id: 9 }],
+  "select book_files": () => [
+    { edition_id: 9, format: "pdf", audioBitrate: null },
+  ],
+  "select book_quality_profiles": () => [
+    {
+      id: 9,
+      allowedFormats: ["epub", "azw3", "pdf"],
+      cutoffFormat: "epub",
     },
-  },
-}));
+  ],
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const realGrabber = {
   ...(await import("@rawkoon/api/services/books/bookGrabber")),

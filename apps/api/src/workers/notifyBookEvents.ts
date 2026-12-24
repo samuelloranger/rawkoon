@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { buildNotificationUrl } from "@rawkoon/shared/utils";
 import { downloadLifecycleKey } from "@rawkoon/api/services/notification/notificationLifecycle";
@@ -25,35 +25,32 @@ async function editionContext(editionId: number): Promise<{
   kindKey: "bookKindEbook" | "bookKindAudiobook";
   coverUrl: string | null;
 } | null> {
-  const edition = await prisma.bookEdition.findUnique({
-    where: { id: editionId },
-    select: {
-      kind: true,
-      book: {
-        select: {
-          id: true,
-          title: true,
-          publishedYear: true,
-          authors: true,
-          coverUrl: true,
-        },
-      },
-    },
-  });
+  const edition = await db
+    .selectFrom("book_editions")
+    .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+    .select([
+      "book_editions.kind",
+      "library_books.id as bookId",
+      "library_books.title",
+      "library_books.published_year as publishedYear",
+      "library_books.authors",
+      "library_books.cover_url as coverUrl",
+    ])
+    .where("book_editions.id", "=", editionId)
+    .executeTakeFirst();
   if (!edition) return null;
 
-  const { book } = edition;
-  const author = book.authors[0];
-  const year = book.publishedYear ? ` (${book.publishedYear})` : "";
+  const author = edition.authors[0];
+  const year = edition.publishedYear ? ` (${edition.publishedYear})` : "";
   const kindKey = KIND_LABEL[edition.kind] ?? "bookKindEbook";
   return {
-    bookId: book.id,
-    title: book.title,
+    bookId: edition.bookId,
+    title: edition.title,
     label: author
-      ? `${book.title}${year} by ${author}`
-      : `${book.title}${year}`,
+      ? `${edition.title}${year} by ${author}`
+      : `${edition.title}${year}`,
     kindKey,
-    coverUrl: book.coverUrl,
+    coverUrl: edition.coverUrl,
   };
 }
 
