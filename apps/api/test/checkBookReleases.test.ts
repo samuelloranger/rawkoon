@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { fakeTables } from "./mocks/kysely";
+import { checkBookReleasesDb } from "./mocks/checkBookReleasesDb";
 
 // The scheduled book sweep. Two behaviours carry the weight: the failed-search
 // counter (without it an unavailable title is searched forever) and the cutoff
@@ -50,50 +50,7 @@ const state: {
   skippedNotices: [],
 };
 
-const { db } = fakeTables({
-  "select app_settings": () => ({ books_enabled: state.booksEnabled }),
-  "select book_editions": (q) =>
-    q.where.status === "downloaded"
-      ? state.upgradable.map((e) => ({
-          id: e.id,
-          book_quality_profile_id: e.bookQualityProfile ? e.id : null,
-        }))
-      : state.wanted.map((e) => ({
-          id: e.id,
-          searchAttempts: e.searchAttempts,
-          bookTitle: e.book.title,
-        })),
-  "select book_files": () =>
-    state.upgradable.flatMap((e) =>
-      e.files.map((f) => ({
-        edition_id: e.id,
-        format: f.format,
-        audioBitrate: f.audioBitrate ?? null,
-      })),
-    ),
-  "select book_quality_profiles": () =>
-    state.upgradable.flatMap((e) =>
-      e.bookQualityProfile
-        ? [
-            {
-              id: e.id,
-              allowedFormats: e.bookQualityProfile.allowedFormats,
-              cutoffFormat: e.bookQualityProfile.cutoffFormat,
-            },
-          ]
-        : [],
-    ),
-  "update book_editions": (q) => {
-    state.editionUpdates.push({
-      where: { id: Number(q.where.id) },
-      data: {
-        searchAttempts: q.values.search_attempts,
-        status: q.values.status,
-      },
-    });
-    return { id: Number(q.where.id) };
-  },
-});
+const { db } = checkBookReleasesDb(state);
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
