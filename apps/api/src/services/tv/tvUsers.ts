@@ -1,3 +1,4 @@
 import { findUserById } from "@rawkoon/api/services/account/users";
 
-export const findTvUser = (id: string) => findUserById(id);
+export const findTvUser = async (id: string) =>
+  (await findUserById(id)) ?? null;
