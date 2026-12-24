@@ -1,24 +1,23 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../test/mocks/kysely";
 
-const upsert = mock(async (_args: unknown): Promise<unknown> => ({}));
-const queryRaw = mock(async () => [{ id: 1, tmdbId: 238, type: "movie" }]);
+const rawRows = [{ id: 1, tmdbId: 238, type: "movie" }];
+const upsert = mock(async (): Promise<unknown[]> => []);
+const { db, queries } = fakeKysely(async (q) =>
+  q.sql.includes("LEFT JOIN LATERAL") ? rawRows : upsert(),
+);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMediaTitle: { upsert }, $queryRaw: queryRaw },
-}));
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { writeLocalizedTitles, findMediaNeedingLocalizedTitles } = await import(
   "@rawkoon/api/services/localizedTitleSync"
 );
 
-type UpsertArg = {
-  where: { mediaId_language: { mediaId: number; language: string } };
-  create: { mediaId: number; title: string; sortTitle: string };
-  update: { title: string; sortTitle: string };
-};
+const writes = () => queries.filter((q) => q.sql.startsWith("insert into"));
 
 describe("writeLocalizedTitles", () => {
   beforeEach(() => {
+    queries.length = 0;
     upsert.mockClear();
   });
 
@@ -30,15 +29,21 @@ describe("writeLocalizedTitles", () => {
       translations: [{ language_code: "fr", title: "Le Parrain" }],
     });
 
-    expect(upsert).toHaveBeenCalledTimes(2);
-    const args = upsert.mock.calls.map(([arg]) => arg as unknown as UpsertArg);
-    const fr = args.find(
-      (a) => a.where.mediaId_language.language === "fr",
-    ) as UpsertArg;
-    expect(fr.create.mediaId).toBe(7);
-    expect(fr.create.title).toBe("Le Parrain");
-    expect(fr.create.sortTitle).toBe("Parrain");
-    expect(fr.update.title).toBe("Le Parrain");
+    expect(writes()).toHaveLength(2);
+    const fr = writes().find((q) => q.parameters.includes("fr"));
+    // The insert values, then the same title and sort title again for the conflict update.
+    expect(fr?.parameters).toEqual([
+      7,
+      "fr",
+      "Le Parrain",
+      "Parrain",
+      expect.any(Date),
+      "Le Parrain",
+      "Parrain",
+      expect.any(Date),
+    ]);
+    expect(fr?.sql).toContain("on conflict");
+    expect(fr?.sql).toContain("do update set");
   });
 
   it("swallows database errors so the caller still succeeds", async () => {
@@ -58,12 +63,12 @@ describe("writeLocalizedTitles", () => {
 
 describe("findMediaNeedingLocalizedTitles", () => {
   beforeEach(() => {
-    queryRaw.mockClear();
+    queries.length = 0;
   });
 
   it("returns the rows the query selects", async () => {
     const rows = await findMediaNeedingLocalizedTitles(50);
     expect(rows).toEqual([{ id: 1, tmdbId: 238, type: "movie" }]);
-    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(queries).toHaveLength(1);
   });
 });

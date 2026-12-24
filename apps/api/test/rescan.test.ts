@@ -206,9 +206,9 @@ describe("rescanLibraryItem", () => {
     await rescanLibraryItem(1);
 
     const args = state.episodeUpdateManyArgs as {
-      where: { status: { notIn: string[] } };
+      where: Record<string, string[]>;
     };
-    expect(args.where.status.notIn).toContain("skipped");
+    expect(args.where["status not in"]).toContain("skipped");
   });
 
   it("13. Show, episodes already 'wanted' → updateMany where clause excludes 'wanted' (idempotent)", async () => {
@@ -219,9 +219,9 @@ describe("rescanLibraryItem", () => {
     const result = await rescanLibraryItem(1);
     expect(result?.episodesReset).toBe(0);
     const args = state.episodeUpdateManyArgs as {
-      where: { status: { notIn: string[] } };
+      where: Record<string, string[]>;
     };
-    expect(args.where.status.notIn).toContain("wanted");
+    expect(args.where["status not in"]).toContain("wanted");
   });
 
   it("14. Show, 1 file still present → media NOT reset to 'wanted'", async () => {

@@ -1,5 +1,6 @@
 import { SUPPORTED_TITLE_LANGUAGES } from "@rawkoon/shared/constants";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   resolveLocalizedTitleRows,
   type LocalizedTitleInput,
@@ -16,18 +17,24 @@ export async function writeLocalizedTitles(
   try {
     const rows = resolveLocalizedTitleRows(input);
     for (const row of rows) {
-      await prisma.libraryMediaTitle.upsert({
-        where: {
-          mediaId_language: { mediaId, language: row.language },
-        },
-        create: {
-          mediaId,
+      const now = new Date();
+      await db
+        .insertInto("library_media_titles")
+        .values({
+          media_id: mediaId,
           language: row.language,
           title: row.title,
-          sortTitle: row.sortTitle,
-        },
-        update: { title: row.title, sortTitle: row.sortTitle },
-      });
+          sort_title: row.sortTitle,
+          updated_at: now,
+        })
+        .onConflict((oc) =>
+          oc.columns(["media_id", "language"]).doUpdateSet({
+            title: row.title,
+            sort_title: row.sortTitle,
+            updated_at: now,
+          }),
+        )
+        .execute();
     }
   } catch (e) {
     console.warn(
@@ -44,7 +51,7 @@ export async function writeLocalizedTitles(
 export async function findMediaNeedingLocalizedTitles(
   limit: number,
 ): Promise<{ id: number; tmdbId: number; type: string }[]> {
-  return prisma.$queryRaw<{ id: number; tmdbId: number; type: string }[]>`
+  const { rows } = await sql<{ id: number; tmdbId: number; type: string }>`
     SELECT m.id, m.tmdb_id AS "tmdbId", m.type
     FROM library_media m
     LEFT JOIN LATERAL (
@@ -56,5 +63,6 @@ export async function findMediaNeedingLocalizedTitles(
        OR s.oldest < m.updated_at
     ORDER BY m.id
     LIMIT ${limit}
-  `;
+  `.execute(db);
+  return rows;
 }

@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // Profile and season options on POST /api/library, the manage-seasons PATCH, and the new settings.
 const realTmdb = { ...(await import("@rawkoon/api/services/libraryFromTmdb")) };
@@ -20,8 +21,8 @@ let settings: Record<string, unknown> | null;
 let profileIds: number[];
 let mediaType: string;
 const addCalls: Array<Record<string, unknown>> = [];
-const episodeUpdates: Array<{ where: unknown; data: unknown }> = [];
-const mediaUpdates: unknown[] = [];
+const episodeUpdates: FakeQuery[] = [];
+const mediaUpdates: FakeQuery[] = [];
 const settingsUpdates: unknown[] = [];
 
 mock.module("@rawkoon/api/services/libraryFromTmdb", () => ({
@@ -73,34 +74,32 @@ mock.module("@rawkoon/api/services/mediaRequestNotifications", () => ({
   ...realNotify,
   recheckRequestAvailable: async () => {},
 }));
+const { db } = fakeTables({
+  "select quality_profiles": (q) =>
+    profileIds.includes(q.where.id as number) ? { id: q.where.id } : null,
+  "select media_settings": () => settings,
+  "select library_media": () => ({ id: 5, type: mediaType }),
+  "select library_episodes": () => [
+    { id: 1, season: 1, airDate: new Date("2020-01-01") },
+    { id: 2, season: 2, airDate: new Date("2020-01-01") },
+  ],
+  "update library_episodes": (q) => {
+    episodeUpdates.push(q);
+    return [];
+  },
+  "update library_media": (q) => {
+    mediaUpdates.push(q);
+    return { id: 5 };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    qualityProfile: {
-      findUnique: async (a: { where: { id: number } }) =>
-        profileIds.includes(a.where.id) ? { id: a.where.id } : null,
-    },
     mediaSettings: {
       findUnique: async () => settings,
       update: async (a: { data: Record<string, unknown> }) => {
         settingsUpdates.push(a.data);
         return { id: 1, updatedAt: new Date(), ...settings, ...a.data };
-      },
-    },
-    libraryMedia: {
-      findUnique: async () => ({ id: 5, type: mediaType }),
-      update: async (a: unknown) => {
-        mediaUpdates.push(a);
-        return {};
-      },
-    },
-    libraryEpisode: {
-      findMany: async () => [
-        { id: 1, season: 1, airDate: new Date("2020-01-01") },
-        { id: 2, season: 2, airDate: new Date("2020-01-01") },
-      ],
-      updateMany: async (a: { where: unknown; data: unknown }) => {
-        episodeUpdates.push(a);
-        return { count: 1 };
       },
     },
   },
@@ -240,11 +239,11 @@ describe("PATCH /api/library/:id/monitored-seasons", () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ monitor_new_seasons: false });
-    expect(episodeUpdates[0]).toMatchObject({ data: { monitored: true } });
-    expect(JSON.stringify(episodeUpdates[0]!.where)).toContain("[2]");
-    expect(episodeUpdates[1]).toMatchObject({ data: { monitored: false } });
-    expect(mediaUpdates[0]).toMatchObject({
-      data: { monitorNewSeasons: false },
+    expect(episodeUpdates[0]?.values).toMatchObject({ monitored: true });
+    expect(episodeUpdates[0]!.where["id in"]).toEqual([2]);
+    expect(episodeUpdates[1]?.values).toMatchObject({ monitored: false });
+    expect(mediaUpdates[0]?.values).toMatchObject({
+      monitor_new_seasons: false,
     });
   });
 
@@ -253,8 +252,8 @@ describe("PATCH /api/library/:id/monitored-seasons", () => {
       season_mode: "future",
       monitor_new_seasons: false,
     });
-    expect(mediaUpdates[0]).toMatchObject({
-      data: { monitorNewSeasons: true },
+    expect(mediaUpdates[0]?.values).toMatchObject({
+      monitor_new_seasons: true,
     });
   });
 
@@ -264,8 +263,8 @@ describe("PATCH /api/library/:id/monitored-seasons", () => {
     });
     expect(res.status).toBe(200);
     expect(episodeUpdates).toHaveLength(0);
-    expect(mediaUpdates[0]).toMatchObject({
-      data: { monitorNewSeasons: false },
+    expect(mediaUpdates[0]?.values).toMatchObject({
+      monitor_new_seasons: false,
     });
   });
 

@@ -114,7 +114,9 @@ describe("Discovery (Step 1b)", () => {
 
     await rescanLibraryItem(1);
     expect(state.allMediaUpdateArgs).toContainEqual(
-      expect.objectContaining({ data: { status: "downloaded" } }),
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "downloaded" }),
+      }),
     );
   });
 
@@ -199,7 +201,7 @@ describe("Discovery (Step 1b)", () => {
     expect(state.createdFiles).toEqual([
       expect.objectContaining({
         data: expect.objectContaining({
-          fileName: "Ça (2017) [1080p WEB].mkv",
+          file_name: "Ça (2017) [1080p WEB].mkv",
         }),
       }),
     ]);

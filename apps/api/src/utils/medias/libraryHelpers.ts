@@ -7,7 +7,7 @@ import {
   DEFAULT_TITLE_LANGUAGE,
   type TitleLanguage,
 } from "@rawkoon/shared/constants";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { normalizeTmdbConfig } from "@rawkoon/api/utils/integrations/normalizers";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
@@ -93,14 +93,16 @@ export async function upsertLibraryShowEpisodesFromTmdb(opts: {
 
   // A season the show lacks starts as monitorNewSeasons says; more episodes of a known season follow it.
   const [media, known] = await Promise.all([
-    prisma.libraryMedia.findUnique({
-      where: { id: mediaId },
-      select: { monitorNewSeasons: true },
-    }),
-    prisma.libraryEpisode.findMany({
-      where: { mediaId },
-      select: { season: true, monitored: true },
-    }),
+    db
+      .selectFrom("library_media")
+      .select("monitor_new_seasons as monitorNewSeasons")
+      .where("id", "=", mediaId)
+      .executeTakeFirst(),
+    db
+      .selectFrom("library_episodes")
+      .select(["season", "monitored"])
+      .where("media_id", "=", mediaId)
+      .execute(),
   ]);
   const monitorNewSeasons = media?.monitorNewSeasons ?? true;
   const seasonMonitored = new Map<number, boolean>();
@@ -129,30 +131,26 @@ export async function upsertLibraryShowEpisodesFromTmdb(opts: {
 
     await Promise.all(
       seasonData.episodes.map((ep) =>
-        prisma.libraryEpisode.upsert({
-          where: {
-            mediaId_season_episode: {
-              mediaId,
-              season: s.season_number,
-              episode: ep.episode_number,
-            },
-          },
-          create: {
-            mediaId,
+        db
+          .insertInto("library_episodes")
+          .values({
+            media_id: mediaId,
             season: s.season_number,
             episode: ep.episode_number,
             title: ep.name || null,
-            airDate: ep.air_date ? new Date(ep.air_date) : null,
-            tmdbEpisodeId: ep.id,
+            air_date: ep.air_date ? new Date(ep.air_date) : null,
+            tmdb_episode_id: ep.id,
             monitored:
               seasonMonitored.get(s.season_number) ?? monitorNewSeasons,
-          },
-          update: {
-            title: ep.name || null,
-            airDate: ep.air_date ? new Date(ep.air_date) : null,
-            tmdbEpisodeId: ep.id,
-          },
-        }),
+          })
+          .onConflict((oc) =>
+            oc.columns(["media_id", "season", "episode"]).doUpdateSet({
+              title: ep.name || null,
+              air_date: ep.air_date ? new Date(ep.air_date) : null,
+              tmdb_episode_id: ep.id,
+            }),
+          )
+          .execute(),
       ),
     );
   }

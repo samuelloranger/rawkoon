@@ -1,7 +1,9 @@
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import type { ParsedQualityFields } from "@rawkoon/shared/types";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import { pruneLibraryDirsAfterDelete } from "@rawkoon/api/services/library/pruneLibraryDirs";
@@ -21,30 +23,42 @@ export type LiveDownload = {
 };
 
 async function mediaExists(id: number): Promise<boolean> {
-  const media = await prisma.libraryMedia.findUnique({ where: { id } });
-  return media !== null;
+  const media = await db
+    .selectFrom("library_media")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst();
+  return media !== undefined;
 }
 
 /** Episodes of a library item, or null when the item does not exist. */
 export async function listEpisodesForMedia(id: number) {
   if (!(await mediaExists(id))) return null;
-  return prisma.libraryEpisode.findMany({
-    where: { mediaId: id },
-    orderBy: [{ season: "asc" }, { episode: "asc" }],
-  });
+  const rows = await db
+    .selectFrom("library_episodes")
+    .selectAll()
+    .where("media_id", "=", id)
+    .orderBy("season", "asc")
+    .orderBy("episode", "asc")
+    .execute();
+  return rows.map(camelRow);
 }
 
 /** Grab history plus best-effort live client numbers; null when the item is missing. */
 export async function getDownloadHistoryWithLive(id: number) {
   if (!(await mediaExists(id))) return null;
 
-  const items = await prisma.downloadHistory.findMany({
-    where: { mediaId: id },
-    orderBy: { grabbedAt: "desc" },
-    // Newest-first cap: a long-running upgrade loop can accumulate hundreds
-    // of grabs for one title, and the detail panel only renders recent ones.
-    take: MEDIA_HISTORY_LIMIT,
-  });
+  // Newest-first cap: a long-running upgrade loop can accumulate hundreds
+  // of grabs for one title, and the detail panel only renders recent ones.
+  const items = (
+    await db
+      .selectFrom("download_history")
+      .selectAll()
+      .where("media_id", "=", id)
+      .orderBy("grabbed_at", "desc")
+      .limit(MEDIA_HISTORY_LIMIT)
+      .execute()
+  ).map(camelRow);
 
   // Adopted torrents are marked released even while still downloading.
   const pollableHashes = items
@@ -125,13 +139,18 @@ export function parsedQualityFromStored(
 }
 
 function resolveAlertsAndDeleteHistory(ids: number[]) {
-  return prisma.$transaction([
-    prisma.libraryAttentionAlert.updateMany({
-      where: { status: "open", downloadHistoryId: { in: ids } },
-      data: { status: "resolved_auto", resolvedAt: new Date() },
-    }),
-    prisma.downloadHistory.deleteMany({ where: { id: { in: ids } } }),
-  ]);
+  return db.transaction().execute(async (trx) => {
+    const now = new Date();
+    await touch(trx, "library_attention_alerts")
+      .set({ status: "resolved_auto", resolved_at: now })
+      .where("status", "=", "open")
+      .where("download_history_id", "in", ids)
+      .executeTakeFirstOrThrow();
+    await trx
+      .deleteFrom("download_history")
+      .where("id", "in", ids)
+      .executeTakeFirstOrThrow();
+  });
 }
 
 /** Deletes failed / post-process-errored history rows; null when the item is missing. */
@@ -140,22 +159,21 @@ export async function clearFailedDownloads(
 ): Promise<number | null> {
   if (!(await mediaExists(mediaId))) return null;
 
-  const staleRows = await prisma.downloadHistory.findMany({
-    where: {
-      mediaId,
-      OR: [
-        { failed: true },
-        {
-          AND: [
-            { postProcessError: { not: null } },
-            { postProcessError: { not: "" } },
-            { postProcessDestinationPath: null },
-          ],
-        },
-      ],
-    },
-    select: { id: true },
-  });
+  const staleRows = await db
+    .selectFrom("download_history")
+    .select("id")
+    .where("media_id", "=", mediaId)
+    .where((eb) =>
+      eb.or([
+        eb("failed", "=", true),
+        eb.and([
+          eb("post_process_error", "is not", null),
+          eb("post_process_error", "<>", ""),
+          eb("post_process_destination_path", "is", null),
+        ]),
+      ]),
+    )
+    .execute();
   const ids = staleRows.map((r) => r.id);
   if (ids.length === 0) return 0;
 
@@ -175,15 +193,18 @@ export async function removeDownloadHistoryEntry(
 ): Promise<RemoveHistoryResult> {
   const { isRemovableDownloadHistoryEntry } = await import("@rawkoon/shared");
 
-  const dh = await prisma.downloadHistory.findFirst({
-    where: { id: dhId, mediaId },
-    select: {
-      id: true,
-      failed: true,
-      postProcessError: true,
-      postProcessDestinationPath: true,
-    },
-  });
+  const dh = await db
+    .selectFrom("download_history")
+    .select([
+      "id",
+      "failed",
+      "post_process_error as postProcessError",
+      "post_process_destination_path as postProcessDestinationPath",
+    ])
+    .where("id", "=", dhId)
+    .where("media_id", "=", mediaId)
+    .limit(1)
+    .executeTakeFirst();
   if (!dh) return "not_found";
   if (!isRemovableDownloadHistoryEntry(dh)) return "not_removable";
 
@@ -206,16 +227,19 @@ export async function performDownloadAction(
   /** Undefined: delete only what was imported (the library holds its own link). */
   deleteFiles: boolean | undefined,
 ): Promise<DownloadActionResult> {
-  const dh = await prisma.downloadHistory.findFirst({
-    where: { id: dhId, mediaId },
-    select: {
-      id: true,
-      mediaId: true,
-      torrentHash: true,
-      episodeId: true,
-      postProcessDestinationPath: true,
-    },
-  });
+  const dh = await db
+    .selectFrom("download_history")
+    .select([
+      "id",
+      "media_id as mediaId",
+      "torrent_hash as torrentHash",
+      "episode_id as episodeId",
+      "post_process_destination_path as postProcessDestinationPath",
+    ])
+    .where("id", "=", dhId)
+    .where("media_id", "=", mediaId)
+    .limit(1)
+    .executeTakeFirst();
   if (!dh) return "not_found";
 
   const { resolveActiveAdapter } = await import(
@@ -232,10 +256,13 @@ export async function performDownloadAction(
         // Best-effort: a missing torrent shouldn't block removing the row.
         // The library's hardlinks survive a data delete; a shared torrent's data must not.
         // A regrab row with the same hash still points at this data.
-        const sharedWithRow =
-          (await prisma.downloadHistory.count({
-            where: { torrentHash: dh.torrentHash, id: { not: dh.id } },
-          })) > 0;
+        const { n } = await db
+          .selectFrom("download_history")
+          .select((eb) => eb.fn.countAll().as("n"))
+          .where("torrent_hash", "=", dh.torrentHash)
+          .where("id", "!=", dh.id)
+          .executeTakeFirstOrThrow();
+        const sharedWithRow = Number(n) > 0;
         const deleteData =
           (deleteFiles ?? dh.postProcessDestinationPath != null) &&
           !sharedWithRow &&
@@ -250,13 +277,18 @@ export async function performDownloadAction(
       mediaId: dh.mediaId,
       episodeId: dh.episodeId,
     });
-    await prisma.$transaction([
-      prisma.libraryAttentionAlert.updateMany({
-        where: { status: "open", downloadHistoryId: dhId },
-        data: { status: "resolved_auto", resolvedAt: new Date() },
-      }),
-      prisma.downloadHistory.delete({ where: { id: dhId } }),
-    ]);
+    await db.transaction().execute(async (trx) => {
+      await touch(trx, "library_attention_alerts")
+        .set({ status: "resolved_auto", resolved_at: new Date() })
+        .where("status", "=", "open")
+        .where("download_history_id", "=", dhId)
+        .executeTakeFirstOrThrow();
+      await trx
+        .deleteFrom("download_history")
+        .where("id", "=", dhId)
+        .returning("id")
+        .executeTakeFirstOrThrow();
+    });
     emitLibraryUpdate(mediaId);
     return "ok";
   }
@@ -277,10 +309,11 @@ export type PostProcessRetryCheck =
 export async function checkPostProcessRetryable(
   dhId: number,
 ): Promise<PostProcessRetryCheck> {
-  const dh = await prisma.downloadHistory.findUnique({
-    where: { id: dhId },
-    select: { id: true, completedAt: true, failed: true },
-  });
+  const dh = await db
+    .selectFrom("download_history")
+    .select(["id", "completed_at as completedAt", "failed"])
+    .where("id", "=", dhId)
+    .executeTakeFirst();
   if (!dh) return "not_found";
   if (dh.failed) return "failed";
   if (!dh.completedAt) return "not_completed";
@@ -289,15 +322,34 @@ export async function checkPostProcessRetryable(
 
 /** Media files with their episode, sorted episodes-by-number then loose files by name. */
 export async function listMediaFiles(id: number) {
-  const media = await prisma.libraryMedia.findUnique({ where: { id } });
+  const media = await db
+    .selectFrom("library_media")
+    .select("type")
+    .where("id", "=", id)
+    .executeTakeFirst();
   if (!media) return null;
 
-  const files = await prisma.mediaFile.findMany({
-    where: { mediaId: id },
-    include: {
-      episode: { select: { season: true, episode: true, title: true } },
-    },
-  });
+  const rows = await db
+    .selectFrom("media_files")
+    .selectAll()
+    .where("media_id", "=", id)
+    .execute();
+  const episodeIds = rows.flatMap((f) =>
+    f.episode_id == null ? [] : [f.episode_id],
+  );
+  const episodes = new Map(
+    (
+      await db
+        .selectFrom("library_episodes")
+        .select(["id", "season", "episode", "title"])
+        .where("id", "in", episodeIds)
+        .execute()
+    ).map(({ id, ...episode }) => [id, episode]),
+  );
+  const files = rows.map((f) => ({
+    ...camelRow(f),
+    episode: f.episode_id == null ? null : (episodes.get(f.episode_id) ?? null),
+  }));
 
   files.sort((a, b) => {
     const ae = a.episode,
@@ -318,24 +370,36 @@ export async function updateMediaFileReleaseGroup(
   fileId: number,
   releaseGroup: string | null | undefined,
 ) {
-  const file = await prisma.mediaFile.findUnique({ where: { id: fileId } });
+  const file = await db
+    .selectFrom("media_files")
+    .selectAll()
+    .where("id", "=", fileId)
+    .executeTakeFirst();
   if (!file) return null;
+  if (releaseGroup === undefined) return camelRow(file);
 
-  return prisma.mediaFile.update({
-    where: { id: fileId },
-    data: {
-      ...(releaseGroup !== undefined ? { releaseGroup } : {}),
-    },
-  });
+  return camelRow(
+    await db
+      .updateTable("media_files")
+      .set({ release_group: releaseGroup })
+      .where("id", "=", fileId)
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
 }
 
 async function resetMediaToWantedIfNoFiles(mediaId: number) {
-  const remaining = await prisma.mediaFile.count({ where: { mediaId } });
-  if (remaining === 0) {
-    await prisma.libraryMedia.updateMany({
-      where: { id: mediaId, status: { notIn: ["wanted", "skipped"] } },
-      data: { status: "wanted", searchAttempts: 0 },
-    });
+  const { n } = await db
+    .selectFrom("media_files")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("media_id", "=", mediaId)
+    .executeTakeFirstOrThrow();
+  if (Number(n) === 0) {
+    await touch(db, "library_media")
+      .set({ status: "wanted", search_attempts: 0 })
+      .where("id", "=", mediaId)
+      .where("status", "not in", ["wanted", "skipped"])
+      .executeTakeFirstOrThrow();
   }
 }
 
@@ -344,13 +408,22 @@ export async function deleteMediaFile(
   fileId: number,
   deleteFromDisk: boolean,
 ): Promise<boolean> {
-  const file = await prisma.mediaFile.findUnique({ where: { id: fileId } });
-  if (!file) return false;
+  const row = await db
+    .selectFrom("media_files")
+    .selectAll()
+    .where("id", "=", fileId)
+    .executeTakeFirst();
+  if (!row) return false;
+  const file = camelRow(row);
 
   // Delete the DB row first: a stale row pointing at a deleted file is
   // worse than a leftover file on disk. If the fs removal below fails we
   // only log it.
-  await prisma.mediaFile.delete({ where: { id: fileId } });
+  await db
+    .deleteFrom("media_files")
+    .where("id", "=", fileId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 
   if (deleteFromDisk) {
     const { rm } = await import("node:fs/promises");
@@ -379,32 +452,47 @@ export async function deleteEpisodeFiles(
   episodeId: number,
   deleteFromDisk: boolean,
 ): Promise<boolean> {
-  const ep = await prisma.libraryEpisode.findFirst({
-    where: { id: episodeId, mediaId },
-    include: { files: true },
-  });
+  const ep = await db
+    .selectFrom("library_episodes")
+    .select("id")
+    .where("id", "=", episodeId)
+    .where("media_id", "=", mediaId)
+    .limit(1)
+    .executeTakeFirst();
   if (!ep) return false;
+  const files = (
+    await db
+      .selectFrom("media_files")
+      .selectAll()
+      .where("episode_id", "=", episodeId)
+      .execute()
+  ).map(camelRow);
 
-  if (deleteFromDisk && ep.files.length > 0) {
+  if (deleteFromDisk && files.length > 0) {
     const { rm } = await import("node:fs/promises");
-    for (const f of ep.files) {
+    for (const f of files) {
       try {
         await rm(f.filePath);
       } catch {
         // ignore — file may already be gone
       }
     }
-    await pruneLibraryDirsAfterDelete(ep.files.map((f) => f.filePath));
+    await pruneLibraryDirsAfterDelete(files.map((f) => f.filePath));
   }
 
-  if (ep.files.length > 0) {
-    await prisma.mediaFile.deleteMany({ where: { episodeId } });
+  if (files.length > 0) {
+    await db
+      .deleteFrom("media_files")
+      .where("episode_id", "=", episodeId)
+      .executeTakeFirstOrThrow();
   }
 
-  await prisma.libraryEpisode.update({
-    where: { id: episodeId },
-    data: { status: "wanted", searchAttempts: 0, downloadedAt: null },
-  });
+  await db
+    .updateTable("library_episodes")
+    .set({ status: "wanted", search_attempts: 0, downloaded_at: null })
+    .where("id", "=", episodeId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 
   await resetMediaToWantedIfNoFiles(mediaId);
   return true;

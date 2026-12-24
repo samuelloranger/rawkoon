@@ -1,6 +1,9 @@
 import { readdir, stat as statFile } from "node:fs/promises";
 import { join, extname } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import type { JsonArray } from "@rawkoon/api/db/types";
+import { touch } from "@rawkoon/api/db/touch";
 import {
   scanMediaInfo,
   remapPath,
@@ -108,13 +111,16 @@ export async function discoverMovieFiles({
           candidates.length > 0
             ? new Set(
                 (
-                  await prisma.mediaFile.findMany({
-                    where: {
-                      filePath: { in: candidates.map((c) => c.dbPath) },
-                      mediaId: { not: mediaId },
-                    },
-                    select: { filePath: true },
-                  })
+                  await db
+                    .selectFrom("media_files")
+                    .select("file_path as filePath")
+                    .where(
+                      "file_path",
+                      "in",
+                      candidates.map((c) => c.dbPath),
+                    )
+                    .where("media_id", "<>", mediaId)
+                    .execute()
                 ).map((f) => f.filePath),
               )
             : new Set<string>();
@@ -135,32 +141,35 @@ export async function discoverMovieFiles({
             if (!mi) return false;
 
             const fnData = parseFilenameMetadata(name);
-            await prisma.mediaFile.create({
-              data: {
-                mediaId,
-                filePath: dbPath,
-                fileName: name,
-                ...fingerprintDbFields(fp),
-                durationSecs: mi.durationSecs,
-                releaseGroup: mi.releaseGroup,
-                videoCodec: mi.videoCodec,
-                videoProfile: mi.videoProfile,
-                width: mi.width,
-                height: mi.height,
-                frameRate: mi.frameRate,
-                bitDepth: mi.bitDepth,
-                videoBitrate: mi.videoBitrate,
-                hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                resolution: mi.resolution ?? fnData.resolution,
-                source: mi.source ?? fnData.source,
-                audioTracks: mi.audioTracks as object[],
-                subtitleTracks: mi.subtitleTracks as object[],
-                languageTags: classifyLanguageTags(
-                  mi.audioTracks as LibraryAudioTrack[],
-                  null,
-                ),
-              },
-            });
+            await db
+              .insertInto("media_files")
+              .values(
+                toColumns({
+                  mediaId,
+                  filePath: dbPath,
+                  fileName: name,
+                  ...fingerprintDbFields(fp),
+                  durationSecs: mi.durationSecs,
+                  releaseGroup: mi.releaseGroup,
+                  videoCodec: mi.videoCodec,
+                  videoProfile: mi.videoProfile,
+                  width: mi.width,
+                  height: mi.height,
+                  frameRate: mi.frameRate,
+                  bitDepth: mi.bitDepth,
+                  videoBitrate: mi.videoBitrate,
+                  hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+                  resolution: mi.resolution ?? fnData.resolution,
+                  source: mi.source ?? fnData.source,
+                  audioTracks: jsonb(mi.audioTracks as JsonArray),
+                  subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
+                  languageTags: classifyLanguageTags(
+                    mi.audioTracks as LibraryAudioTrack[],
+                    null,
+                  ),
+                }),
+              )
+              .execute();
             trackedPaths.add(dbPath);
             return true;
           },
@@ -171,10 +180,11 @@ export async function discoverMovieFiles({
       }
 
       if (imported > 0 && media.status === "wanted") {
-        await prisma.libraryMedia.update({
-          where: { id: mediaId },
-          data: { status: "downloaded" },
-        });
+        await touch(db, "library_media")
+          .set({ status: "downloaded" })
+          .where("id", "=", mediaId)
+          .returning("id")
+          .executeTakeFirstOrThrow();
       }
     }
   }
@@ -202,10 +212,11 @@ export async function discoverShowEpisodes({
       if (media.year != null) {
         showDirNames.add(`${normalizedTitle} ${media.year}`);
       }
-      const episodes = await prisma.libraryEpisode.findMany({
-        where: { mediaId },
-        select: { id: true, season: true, episode: true, status: true },
-      });
+      const episodes = await db
+        .selectFrom("library_episodes")
+        .select(["id", "season", "episode", "status"])
+        .where("media_id", "=", mediaId)
+        .execute();
       const epByKey = new Map(
         episodes.map((e) => [`${e.season}x${e.episode}`, e]),
       );
@@ -285,37 +296,42 @@ export async function discoverShowEpisodes({
                 if (!mi) return false;
 
                 const fnData = parseFilenameMetadata(name);
-                await prisma.mediaFile.create({
-                  data: {
-                    mediaId,
-                    episodeId: epId,
-                    filePath: dbPath,
-                    fileName: name,
-                    ...fingerprintDbFields(fp),
-                    durationSecs: mi.durationSecs,
-                    releaseGroup: mi.releaseGroup,
-                    videoCodec: mi.videoCodec,
-                    videoProfile: mi.videoProfile,
-                    width: mi.width,
-                    height: mi.height,
-                    frameRate: mi.frameRate,
-                    bitDepth: mi.bitDepth,
-                    videoBitrate: mi.videoBitrate,
-                    hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                    resolution: mi.resolution ?? fnData.resolution,
-                    source: mi.source ?? fnData.source,
-                    audioTracks: mi.audioTracks as object[],
-                    subtitleTracks: mi.subtitleTracks as object[],
-                    languageTags: classifyLanguageTags(
-                      mi.audioTracks as LibraryAudioTrack[],
-                      null,
-                    ),
-                  },
-                });
-                await prisma.libraryEpisode.update({
-                  where: { id: epId },
-                  data: { status: "downloaded", downloadedAt: new Date() },
-                });
+                await db
+                  .insertInto("media_files")
+                  .values(
+                    toColumns({
+                      mediaId,
+                      episodeId: epId,
+                      filePath: dbPath,
+                      fileName: name,
+                      ...fingerprintDbFields(fp),
+                      durationSecs: mi.durationSecs,
+                      releaseGroup: mi.releaseGroup,
+                      videoCodec: mi.videoCodec,
+                      videoProfile: mi.videoProfile,
+                      width: mi.width,
+                      height: mi.height,
+                      frameRate: mi.frameRate,
+                      bitDepth: mi.bitDepth,
+                      videoBitrate: mi.videoBitrate,
+                      hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+                      resolution: mi.resolution ?? fnData.resolution,
+                      source: mi.source ?? fnData.source,
+                      audioTracks: jsonb(mi.audioTracks as JsonArray),
+                      subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
+                      languageTags: classifyLanguageTags(
+                        mi.audioTracks as LibraryAudioTrack[],
+                        null,
+                      ),
+                    }),
+                  )
+                  .execute();
+                await db
+                  .updateTable("library_episodes")
+                  .set({ status: "downloaded", downloaded_at: new Date() })
+                  .where("id", "=", epId)
+                  .returning("id")
+                  .executeTakeFirstOrThrow();
                 validEpisodeIds.add(epId);
                 // Intentionally do NOT set hasValidFile: it gates the requeue of
                 // null-episode (season-pack / full-series) download histories.

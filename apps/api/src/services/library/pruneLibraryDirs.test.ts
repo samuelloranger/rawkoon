@@ -2,17 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeTables } from "../../../test/mocks/kysely";
 
-const findUnique = mock(
-  async (_args: unknown): Promise<unknown> => ({
+const findSettings = mock(
+  async (): Promise<unknown> => ({
     moviesLibraryPath: null,
     showsLibraryPath: null,
   }),
 );
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { mediaSettings: { findUnique } },
-}));
+const { db } = fakeTables({ "select media_settings": () => findSettings() });
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { pruneLibraryDirsAfterDelete } = await import(
   "@rawkoon/api/services/library/pruneLibraryDirs"
@@ -32,7 +32,7 @@ describe("pruneLibraryDirsAfterDelete", () => {
 
   beforeEach(async () => {
     base = await mkdtemp(join(tmpdir(), "rawkoon-prune-lib-"));
-    findUnique.mockClear();
+    findSettings.mockClear();
   });
 
   afterEach(async () => {
@@ -44,7 +44,7 @@ describe("pruneLibraryDirsAfterDelete", () => {
     const shows = join(base, "TV_Shows");
     await mkdir(join(movies, "Movie (2020)"), { recursive: true });
     await mkdir(join(shows, "Show", "Season 1"), { recursive: true });
-    findUnique.mockImplementationOnce(async () => ({
+    findSettings.mockImplementationOnce(async () => ({
       moviesLibraryPath: movies,
       showsLibraryPath: shows,
     }));
@@ -72,11 +72,11 @@ describe("pruneLibraryDirsAfterDelete", () => {
   it("skips the settings lookup when there is nothing to prune", async () => {
     await pruneLibraryDirsAfterDelete([]);
 
-    expect(findUnique).not.toHaveBeenCalled();
+    expect(findSettings).not.toHaveBeenCalled();
   });
 
   it("swallows a settings lookup failure", async () => {
-    findUnique.mockImplementationOnce(async () => {
+    findSettings.mockImplementationOnce(async () => {
       throw new Error("db down");
     });
 

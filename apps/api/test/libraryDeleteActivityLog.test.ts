@@ -2,12 +2,7 @@ import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
-
-const findUnique = mock(async (..._: unknown[]) => null as unknown);
-mock.module("@rawkoon/api/db", () =>
-  dbModule({ prisma: { libraryMedia: { findUnique } } }),
-);
+import { fakeTables } from "./mocks/kysely";
 
 const deleteLibraryMediaWithRequests = mock(async (_id: number) => {});
 mock.module("@rawkoon/api/services/mediaRequests", () => ({
@@ -36,6 +31,21 @@ const { deleteLibraryItem } = await import(
   "@rawkoon/api/services/library/deleteLibraryItem"
 );
 
+let found: typeof existing | null = null;
+const { db } = fakeTables({
+  "select library_media": () =>
+    found && {
+      id: found.id,
+      tmdbId: found.tmdbId,
+      type: found.type,
+      title: found.title,
+      year: found.year,
+    },
+  "select media_files": () => found?.files ?? [],
+  "select download_history": () => found?.downloadHistories ?? [],
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+
 const existing = {
   id: 7,
   tmdbId: 603,
@@ -59,8 +69,7 @@ const existing = {
 
 describe("deleteLibraryItem activity log", () => {
   beforeEach(() => {
-    findUnique.mockReset();
-    findUnique.mockImplementation(async () => existing);
+    found = existing;
     deleteLibraryMediaWithRequests.mockReset();
     deleteLibraryMediaWithRequests.mockImplementation(async () => {});
     releaseTorrentNow.mockClear();
@@ -99,10 +108,10 @@ describe("deleteLibraryItem activity log", () => {
     const dir = mkdtempSync(join(tmpdir(), "lib-delete-"));
     const real = join(dir, "a.mkv");
     writeFileSync(real, "x");
-    findUnique.mockImplementation(async () => ({
+    found = {
       ...existing,
       files: [{ filePath: real }, { filePath: join(dir, "missing.mkv") }],
-    }));
+    };
 
     await deleteLibraryItem(7, {
       deleteFiles: true,
@@ -157,7 +166,7 @@ describe("deleteLibraryItem activity log", () => {
   });
 
   it("logs nothing when the item does not exist", async () => {
-    findUnique.mockImplementation(async () => null);
+    found = null;
 
     const result = await deleteLibraryItem(7, {
       deleteFiles: false,

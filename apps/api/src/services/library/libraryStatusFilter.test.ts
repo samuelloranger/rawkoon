@@ -1,8 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
+import { fakeKysely } from "../../../test/mocks/kysely";
 import { airingStateSql, airingStateWhere } from "./libraryStatusFilter";
-
-const text = (s: { strings: readonly string[] }) => s.strings.join("?");
 
 describe("airingStateWhere", () => {
   it.each([
@@ -20,9 +19,10 @@ describe("airingStateWhere", () => {
 
 describe("SQL twins", () => {
   it("airingStateSql matches shows on the TMDB statuses", () => {
-    const q = airingStateSql("m.", "ended");
-    expect(text(q)).toContain(`m."type" = 'show'`);
-    expect(text(q)).toContain('m."tmdb_status" IN');
-    expect(q.values).toEqual(["Ended", "Canceled"]);
+    const { db } = fakeKysely();
+    const q = airingStateSql("m.", "ended").compile(db);
+    expect(q.sql).toContain(`"m"."type" = 'show'`);
+    expect(q.sql).toContain(`"m"."tmdb_status" IN`);
+    expect(q.parameters).toEqual(["Ended", "Canceled"]);
   });
 });

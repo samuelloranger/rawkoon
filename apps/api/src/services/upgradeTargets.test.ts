@@ -1,4 +1,5 @@
 import { describe, it, expect, mock } from "bun:test";
+import { fakeTables } from "../../test/mocks/kysely";
 import type { QualityProfileScoreInput } from "@rawkoon/api/utils/medias/releaseScorer";
 
 const file = (episodeId: number, resolution: number) => ({
@@ -12,16 +13,11 @@ const file = (episodeId: number, resolution: number) => ({
   releaseGroup: null,
 });
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: {
-      findMany: async () => [{ id: 1 }, { id: 2 }, { id: 3 }],
-    },
-    mediaFile: {
-      findMany: async () => [file(1, 720), file(2, 1080), file(3, 2160)],
-    },
-  },
-}));
+const { db } = fakeTables({
+  "select library_episodes": () => [{ id: 1 }, { id: 2 }, { id: 3 }],
+  "select media_files": () => [file(1, 720), file(2, 1080), file(3, 2160)],
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { downloadedEpisodesFailingProfile } = await import(
   "@rawkoon/api/services/upgradeTargets"
