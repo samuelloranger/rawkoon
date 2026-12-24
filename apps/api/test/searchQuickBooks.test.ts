@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { dbModule } from "../test/mocks/prisma";
 import { fakeDb, type FakeQuery } from "../test/mocks/prisma8";
 
 // Quick search is the one place a user types a title without first choosing a
@@ -47,7 +46,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 // requireUser resolves the session user; stub it so the route runs as a signed-in
 // non-admin without a real better-auth session.

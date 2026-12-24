@@ -3,9 +3,7 @@ import { fakeDb, type FakeQuery } from "../../../test/mocks/prisma8";
 
 let files: Array<{ filePath: string }> = [];
 const mediaUpdate = mock(async (_arg: unknown) => ({}));
-const mediaUpdateMany = mock(async (_arg: unknown) => ({ count: 2 }));
 const episodeUpdate = mock(async (_arg: unknown) => ({}));
-const episodeUpdateMany = mock(async (_arg: unknown) => ({ count: 1 }));
 // The revert and sync-heal paths moved to the Prisma 8 client; their updates are recorded as { where, data }.
 const revertMediaUpdate = mock(
   async (_arg: { where: FakeQuery; data: { status: string } }) => 1,
@@ -34,21 +32,6 @@ const { db } = fakeDb({
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: { findMany: async () => files },
-    libraryMedia: {
-      update: mediaUpdate,
-      updateMany: mediaUpdateMany,
-      findMany: async () => [{ id: 1 }],
-    },
-    libraryEpisode: {
-      update: episodeUpdate,
-      updateMany: episodeUpdateMany,
-      findMany: async () => [{ id: 7, mediaId: 1 }],
-    },
-  },
-}));
 mock.module("@rawkoon/api/services/queueService", () => ({
   addJob: async () => {},
   QUEUE_NAMES: {},
@@ -81,9 +64,7 @@ beforeEach(() => {
   files = [];
   for (const m of [
     mediaUpdate,
-    mediaUpdateMany,
     episodeUpdate,
-    episodeUpdateMany,
     revertMediaUpdate,
     revertEpisodeUpdate,
   ]) {

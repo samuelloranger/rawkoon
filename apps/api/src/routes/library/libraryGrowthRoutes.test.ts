@@ -13,7 +13,6 @@ const queryRaw = mock(async (sql: string) => {
 
 const { db } = fakeDb({}, { query: queryRaw });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (
     c: { set: (key: string, value: unknown) => void },

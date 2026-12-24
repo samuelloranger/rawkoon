@@ -49,14 +49,6 @@ mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
 const { db } = fakeDb({ User: { first: async () => ownerRow } });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ownerRow,
-    },
-  },
-}));
-
 const store = new Map<string, string>();
 const counters = new Map<string, number>();
 let storeConfirmFails = false;

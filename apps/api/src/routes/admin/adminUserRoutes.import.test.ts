@@ -21,9 +21,6 @@ const userCreate = mock(
   async (_data: unknown, _q?: FakeQuery): Promise<Row> => ({}),
 );
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { integration: { findFirst: integrationFindFirst } },
-}));
 const { db } = fakeDb({
   Integration: {
     first: (q: FakeQuery) =>

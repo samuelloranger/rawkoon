@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { formatDateInTimezone } from "@rawkoon/api/utils";
 import { fakeDb, type FakeQuery } from "../../test/mocks/prisma8";
-import { dbModule } from "../../test/mocks/prisma";
 
 // Calendar day in the display timezone, the same clock the worker uses.
 const ymd = (offsetDays: number) => {
@@ -33,7 +32,6 @@ const { db } = fakeDb({
   WatchlistItem: { all: () => items, updateFirst: itemUpdate },
 });
 // Modules outside the converted queries still read prisma; unlisted models return empty results.
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 mock.module("@rawkoon/api/utils/medias/tmdbFetcherCore", () => ({
   loadTmdbConfig: async () => ({ api_key: "k" }),

@@ -58,22 +58,6 @@ const { db } = fakeDb({
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      update: () => Promise.resolve({}),
-      findUnique: () => Promise.resolve(null),
-    },
-    mediaSettings: {
-      findUnique: () => Promise.resolve({ postProcessingEnabled: true }),
-    },
-    mediaRequest: {
-      findFirst: () => Promise.resolve(null),
-      update: () => Promise.resolve({}),
-    },
-  },
-}));
-
 mock.module("@rawkoon/api/utils/activityLogs", () => ({
   logActivity: () => Promise.resolve(undefined),
 }));

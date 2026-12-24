@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeDb, type FakeQuery } from "./mocks/prisma8";
-import { dbModule } from "./mocks/prisma";
 
 // Author monitoring adds new titles by itself, so the guards matter more than
 // the happy path: the monitorFrom cutoff (otherwise switching monitoring on
@@ -58,7 +57,6 @@ const { db } = fakeDb({
   },
 });
 // Modules outside the converted queries still read prisma; unlisted models return empty results.
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const realBooks = await import("@rawkoon/api/services/books");

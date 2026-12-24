@@ -80,52 +80,6 @@ const { db } = fakeDb({
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    // The real worker runs against this: nothing is due, so nothing is grabbed.
-    pendingRelease: {
-      deleteMany: async () => ({ count: 0 }),
-      findMany: async (a: { distinct?: string[] }) => {
-        if (!due) return [];
-        if (a.distinct) return [{ targetKey: "m:5" }];
-        return [
-          {
-            id: 1,
-            targetKey: "m:5",
-            source: null,
-            mediaId: 5,
-            episodeId: null,
-            season: null,
-            score: 1,
-            release: {
-              guid: "g",
-              title: "Movie.2020.1080p",
-              magnetUrl: "magnet:?xt=urn:btih:g",
-              downloadUrl: null,
-              indexer: "idx",
-              sizeBytes: 1e9,
-              seeders: 5,
-              freeleech: false,
-            },
-          },
-        ];
-      },
-    },
-    libraryMedia: {
-      update: async () => ({}),
-      findUnique: async () => ({
-        id: 5,
-        searchAttempts: 0,
-        monitored: true,
-        status: "wanted",
-        qualityProfileId: null,
-        _count: { files: 0 },
-      }),
-    },
-    qualityProfile: { findUnique: async () => null },
-    grabBlocklist: { findMany: async () => [] },
-  },
-}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: { getSession: async () => ({ user: { id: "u1" } }) },

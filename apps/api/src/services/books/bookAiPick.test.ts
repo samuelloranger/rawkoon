@@ -12,11 +12,6 @@ const { db } = fakeDb({
   Integration: { first: async () => integration },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: async () => integration },
-  },
-}));
 
 const { pickBookCandidate } = await import(
   "@rawkoon/api/services/books/bookAiPick"

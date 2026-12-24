@@ -32,13 +32,6 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   },
 }));
 // Grab attempts still write through prisma; the movie lookup moved to the Prisma 8 client.
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      update: async () => ({}),
-    },
-  },
-}));
 const { db } = fakeDb({
   LibraryMedia: {
     all: () => [

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 
 import { ensureAdmin } from "@rawkoon/api/middleware/ensureAdmin";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb } from "./mocks/prisma8";
 
 // The guards resolve the session through this one seam; swap the user per test.
@@ -43,14 +42,6 @@ const { db } = fakeDb({
   BookReadState: { all: async () => [] },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      oidcProvider: { findMany: async () => [] },
-      mediaRequest: { findMany: async () => [] },
-    },
-  }),
-);
 
 const { bookRoutes } = await import("@rawkoon/api/routes/books");
 

@@ -23,26 +23,6 @@ export type EpisodeRow = {
   status: string;
 };
 
-type EpisodeWhere = {
-  mediaId: number;
-  season?: { gt: number };
-  monitored?: boolean;
-  airDate?: { lte: Date };
-  status?: { notIn: string[] };
-};
-
-/** Evaluates the subset of the episode filter that showAvailability uses. */
-function countEpisodes(where: EpisodeWhere): number {
-  return (state.episodesByMediaId[where.mediaId] ?? []).filter(
-    (e) =>
-      (where.season == null || e.season > where.season.gt) &&
-      (where.monitored == null || e.monitored === where.monitored) &&
-      (where.airDate == null ||
-        (e.airDate != null && e.airDate <= where.airDate.lte)) &&
-      (where.status == null || !where.status.notIn.includes(e.status)),
-  ).length;
-}
-
 export const state: {
   library: Array<{ tmdbId: number; type: "movie" | "show" }>;
   libraryBooks: Array<{ googleVolumeId: string }>;
@@ -90,26 +70,6 @@ export const state: {
   addOpts: [],
   settingsExtra: {},
 };
-
-function installMediaRequestDbMock() {
-  mock.module("@rawkoon/api/db", () => ({
-    prisma: {
-      libraryEpisode: {
-        count: ({ where }: { where: EpisodeWhere }) =>
-          Promise.resolve(countEpisodes(where)),
-      },
-      // Read by the season choice on approval, which is not converted yet.
-      mediaSettings: {
-        findUnique: () =>
-          Promise.resolve({
-            defaultMovieQualityProfileId: state.defaultProfiles.movie,
-            defaultShowQualityProfileId: state.defaultProfiles.show,
-            ...state.settingsExtra,
-          }),
-      },
-    },
-  }));
-}
 
 const realSearchOnAdd = {
   ...(await import("@rawkoon/api/services/searchOnAdd")),
@@ -245,7 +205,6 @@ function installMediaRequestClientMock() {
 }
 
 export function installMediaRequestMocks() {
-  installMediaRequestDbMock();
   installMediaRequestClientMock();
 
   mock.module("@rawkoon/api/services/libraryFromTmdb", () => ({

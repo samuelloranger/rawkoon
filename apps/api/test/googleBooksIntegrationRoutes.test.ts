@@ -24,13 +24,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    // The auth plugin loads OIDC providers at import time; without this it logs
-    // a caught TypeError that looks like a test failure but is not one.
-    oidcProvider: { findMany: () => Promise.resolve([]) },
-  },
-}));
 
 const realCache = await import("@rawkoon/api/services/integrationConfigCache");
 mock.module("@rawkoon/api/services/integrationConfigCache", () => ({

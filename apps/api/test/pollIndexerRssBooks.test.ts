@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeDb } from "./mocks/prisma8";
-import { dbModule } from "./mocks/prisma";
 
 // The book half of the RSS sweep grabs without anyone asking, so its filters are
 // what stand between a feed and a wrong file in the library: the categories it
@@ -45,7 +44,6 @@ const { db } = fakeDb({
   },
 });
 // Modules outside the converted queries still read prisma; unlisted models return empty results.
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const realGrabber = await import("@rawkoon/api/services/books/bookGrabber");

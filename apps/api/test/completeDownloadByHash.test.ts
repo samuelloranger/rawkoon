@@ -79,19 +79,6 @@ const { db } = fakeDb({
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: () => Promise.resolve({ type: "show", tmdbStatus: null }),
-    },
-    libraryBook: { update: () => Promise.resolve({}) },
-    mediaRequest: {
-      findFirst: () => Promise.resolve(null),
-      update: () => Promise.resolve({}),
-    },
-  },
-}));
-
 // Subscribe to the real libraryEventBus to capture emissions — don't mock
 // the module (it has a `libraryEventBus` export consumed by other modules,
 // and bun's mock.module is process-global, so a partial mock breaks them).

@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { fakeDb } from "../../../test/mocks/prisma8";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
 const realDbClient = { ...(await import("@rawkoon/api/db/client")) };
 const realIndexer = {
   ...(await import("@rawkoon/api/services/indexerManager")),
@@ -36,11 +35,6 @@ mock.module("@rawkoon/api/db/client", () => ({
   }).db,
 }));
 // Prisma 7 still reads in-flight rows for the per-show covers.
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: { findMany: mock(async () => inFlightRows) },
-  },
-}));
 
 const release = (title: string) => ({
   guid: title,
@@ -103,7 +97,6 @@ mock.module("@rawkoon/api/services/aiProvider/client", () => ({
 const { searchAndGrabWithTitleFallback } = await import("./mediaGrabberSearch");
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
   mock.module("@rawkoon/api/db/client", () => realDbClient);
   mock.module("@rawkoon/api/services/indexerManager", () => realIndexer);
   mock.module(

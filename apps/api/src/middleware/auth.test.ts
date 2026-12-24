@@ -10,26 +10,6 @@ mock.module("@rawkoon/api/lib/auth", () => ({
   },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "u@example.test",
-        firstName: "First",
-        lastName: "Last",
-        isAdmin: true,
-        locale: "en",
-        lastLogin: null,
-        createdAt: new Date("2026-01-01T00:00:00Z"),
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
-  },
-}));
-
 const { Hono } = await import("hono");
 const { factory } = await import("@rawkoon/api/honoEnv");
 const { requireAdmin, requireUser } = await import(

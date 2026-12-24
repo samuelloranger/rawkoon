@@ -2,7 +2,6 @@ import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb, type FakeQuery } from "./mocks/prisma8";
 
 const findUnique = mock(async (..._: unknown[]) => null as unknown);
@@ -10,7 +9,6 @@ const { db } = fakeDb({
   LibraryMedia: { first: (q: FakeQuery) => findUnique(q) },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const deleteLibraryMediaWithRequests = mock(async (_id: number) => {});
 mock.module("@rawkoon/api/services/mediaRequests", () => ({

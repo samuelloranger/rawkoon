@@ -21,11 +21,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: { findMany: async () => [] },
-  },
-}));
 mock.module("@rawkoon/api/services/downloads/downloadJanitor", () => ({
   rejectRelease: async () => {},
   findBlockedFileInTorrent: async () => null,

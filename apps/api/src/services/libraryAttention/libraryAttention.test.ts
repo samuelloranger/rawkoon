@@ -3,7 +3,6 @@ import { prismaMock, clearPrismaMocks } from "../../../test/mocks/prisma";
 import { forwardingDb } from "../../../test/mocks/prismaForward";
 import type { FakeQuery } from "../../../test/mocks/prisma8";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: prismaMock }));
 mock.module("@rawkoon/api/db/client", () => ({
   db: forwardingDb([
     "DownloadHistory",

@@ -1,10 +1,9 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeDb } from "../../../test/mocks/prisma8";
 
-const userFindUnique = mock(async (_args: unknown) => null);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique: userFindUnique } },
-}));
+const findUser = mock(async () => null);
+const { db } = fakeDb({ User: { first: findUser } });
+mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const { adminUserRoutes } = await import("./adminUserRoutes");
 
@@ -21,6 +20,6 @@ describe("admin reset-password", () => {
   it("rejects a password that only meets the length rule", async () => {
     const res = await reset("password");
     expect(res.status).toBe(400);
-    expect(userFindUnique).not.toHaveBeenCalled();
+    expect(findUser).not.toHaveBeenCalled();
   });
 });

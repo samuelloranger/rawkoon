@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeDb, type FakeQuery } from "./mocks/prisma8";
-import { dbModule } from "./mocks/prisma";
 
 // The scheduled book sweep. Two behaviours carry the weight: the failed-search
 // counter (without it an unavailable title is searched forever) and the cutoff
@@ -65,7 +64,6 @@ const { db } = fakeDb({
   },
 });
 // Modules outside the converted queries still read prisma; unlisted models return empty results.
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
 const realGrabber = await import("@rawkoon/api/services/books/bookGrabber");

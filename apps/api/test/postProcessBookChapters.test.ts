@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterAll, mock } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb } from "./mocks/prisma8";
 
 // Registering the chapter timeline is what makes an audiobook offline-ready.
@@ -55,7 +54,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const realRegister = await import(
   "@rawkoon/api/services/books/registerBookChapters"

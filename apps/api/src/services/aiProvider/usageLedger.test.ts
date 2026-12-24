@@ -1,7 +1,5 @@
 import { describe, it, expect, mock } from "bun:test";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 const { sanitizeAiError } = await import(
   "@rawkoon/api/services/aiProvider/usageLedger"
 );

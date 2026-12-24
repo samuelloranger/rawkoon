@@ -106,7 +106,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const { libraryListRoutes } = await import(
   "@rawkoon/api/routes/library/libraryListRoutes"

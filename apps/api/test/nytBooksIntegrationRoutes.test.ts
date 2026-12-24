@@ -24,11 +24,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    oidcProvider: { findMany: () => Promise.resolve([]) },
-  },
-}));
 
 const realCache = await import("@rawkoon/api/services/integrationConfigCache");
 mock.module("@rawkoon/api/services/integrationConfigCache", () => ({

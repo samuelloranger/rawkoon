@@ -1,6 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 const { alertStillValidFromContext } = await import(
   "./libraryAttention/libraryAttentionSyncValidation"
 );

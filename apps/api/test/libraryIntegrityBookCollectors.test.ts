@@ -50,7 +50,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 function installIntegrityFsMock() {
   mock.module("node:fs/promises", () => ({

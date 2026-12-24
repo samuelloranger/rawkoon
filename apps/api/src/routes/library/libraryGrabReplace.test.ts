@@ -31,7 +31,6 @@ const { db } = fakeDb({
   LibraryEpisode: { first: async () => null, all: async () => [] },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireAdmin: async (_c: unknown, next: () => Promise<void>) => next(),
 }));

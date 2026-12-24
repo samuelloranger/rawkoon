@@ -37,11 +37,6 @@ const { db } = fakeDb(
   },
 );
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    oidcProvider: { findMany: () => Promise.resolve([]) },
-  },
-}));
 
 mock.module("@rawkoon/api/config", () => ({
   loadConfig: () => ({ TZ: "America/Toronto" }),

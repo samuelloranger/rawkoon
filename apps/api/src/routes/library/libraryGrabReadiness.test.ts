@@ -9,17 +9,6 @@ mock.module("@rawkoon/api/middleware/auth", () => ({
   ensureAdmin,
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: {
-      findUnique: async () => null,
-      upsert: async () => ({ activeIndexerManager: null }),
-    },
-    qualityProfile: { findMany: async () => [] },
-    integration: { findFirst: async () => null },
-  },
-}));
-
 const { libraryMediaAdminRoutes } = await import(
   "@rawkoon/api/routes/library/libraryMediaAdmin"
 );

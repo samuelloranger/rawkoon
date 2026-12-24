@@ -1,9 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { oidcProvider: { findMany: async () => [] } },
-}));
-
 const { auth } = await import("./auth");
 
 describe("auth hardening", () => {

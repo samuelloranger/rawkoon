@@ -39,12 +39,6 @@ const movieFindMany = mock(async () => [
   },
 ]);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: { findMany: async () => [] },
-    libraryMedia: { findMany: movieFindMany },
-  },
-}));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (
     c: { set: (key: string, value: unknown) => void },

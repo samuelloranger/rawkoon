@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 import { recordingEffects } from "./mocks/outcomeEffects";
 import { fakeDb } from "./mocks/prisma8";
 
@@ -43,7 +42,6 @@ const { db } = fakeDb({
   BookEdition: { updateAll: revert("edition") },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async () => {
     state.processed += 1;

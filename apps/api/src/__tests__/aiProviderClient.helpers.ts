@@ -4,7 +4,6 @@ import { fakeDb } from "../../test/mocks/prisma8";
 export const createCall = mock(async (_data: Record<string, unknown>) => ({}));
 const { db } = fakeDb({ AiCall: { create: createCall } });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const { validateAiPick, pickReleaseWithAi: pickReleaseWithAiCtx } =
   await import("@rawkoon/api/services/aiProvider/client");

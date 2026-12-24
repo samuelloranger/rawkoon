@@ -30,7 +30,7 @@ RUN cd apps/web && bun run build
 
 # Runtime dependencies: only the API workspace, without devDependencies.
 # --omit=peer drops optional peers such as better-auth's vitest, which would pull
-# the whole Vite toolchain into the image. The client is generated here, at build.
+# the whole Vite toolchain into the image.
 FROM oven/bun:1.4.5 AS prod-deps
 WORKDIR /app
 COPY bun.lock package.json bunfig.toml tsconfig.json ./
@@ -38,13 +38,8 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/shared/package.json ./apps/shared/
 COPY apps/web/package.json ./apps/web/
 RUN bun install --frozen-lockfile --production --omit=peer --ignore-scripts --filter '@rawkoon/api'
-COPY apps/api/prisma ./apps/api/prisma
-COPY apps/api/prisma7.config.ts ./apps/api/
-RUN cd apps/api && DATABASE_URL=postgresql://build@localhost/build bunx prisma7 generate
-# Drop sourcemaps and the non-Postgres query-compiler wasm that Prisma ships for every provider.
-RUN find /app/node_modules /app/apps/*/node_modules -name '*.map' -delete 2>/dev/null; \
-    find /app/node_modules/.bun -path '*@prisma/client/runtime/*' \( -name 'query_compiler_*_bg.mysql.*' -o -name 'query_compiler_*_bg.sqlite.*' -o -name 'query_compiler_*_bg.sqlserver.*' -o -name 'query_compiler_*_bg.cockroachdb.*' \) -delete; \
-    true
+# Drop sourcemaps.
+RUN find /app/node_modules /app/apps/*/node_modules -name '*.map' -delete 2>/dev/null; true
 
 # Final production stage (using a slim Bun image)
 FROM oven/bun:1.4.5-slim
@@ -61,7 +56,7 @@ WORKDIR /app
 # Set locale for UTF-8 support
 ENV LANG=C.UTF-8
 
-# Prisma runtime requires OpenSSL; curl for outbound HTTP; mediainfo for file
+# The migration engine requires OpenSSL; curl for outbound HTTP; mediainfo for file
 # scanning (video and audiobook containers alike). Epub OPF reading needs no
 # binary: the zip container is parsed in-process by utils/books/zipReader.
 # Keep ffmpeg installed: audiobook chapter probing/splitting and library re-encoding shell out to it.

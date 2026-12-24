@@ -9,7 +9,6 @@
  * its own route.
  */
 import { describe, it, expect, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 
 let sessionExists = true;
 
@@ -30,15 +29,6 @@ mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
       Promise.resolve({ valid: body.key === "valid-key" }),
   },
 }));
-
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      downloadClient: { findMany: () => Promise.resolve([]) },
-      downloadHistory: { findFirst: () => Promise.resolve(null) },
-    },
-  }),
-);
 
 const { Hono } = await import("hono");
 const { downloadClientHookRoutes } = await import(

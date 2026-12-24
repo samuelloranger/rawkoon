@@ -5,12 +5,6 @@ let storedRow: { enabled: boolean; config: unknown } | null = null;
 const { db } = fakeDb({ Integration: { first: () => storedRow } });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 // integrationConfigCache still reads through prisma (Prisma 7).
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: async () => storedRow },
-    oidcProvider: { findMany: async () => [] },
-  },
-}));
 
 let current: { id: string; is_admin: boolean } | null = null;
 mock.module("@rawkoon/api/middleware/auth", () => ({

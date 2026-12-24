@@ -57,18 +57,6 @@ const { db } = fakeDb({
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      updateMany: async () => ({ count: 0 }),
-    },
-    libraryEpisode: {
-      updateMany: async () => ({ count: 0 }),
-    },
-    $transaction: async (ops: unknown[]) =>
-      Promise.all(ops as Promise<unknown>[]),
-  },
-}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {

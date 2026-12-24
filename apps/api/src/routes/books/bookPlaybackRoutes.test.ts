@@ -26,13 +26,6 @@ const { db } = fakeDb({
   },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    oidcProvider: {
-      findMany: async () => [],
-    },
-  },
-}));
 
 const { bookContentRoutes, clampClientTimestamp, rangeStream, sliceForRange } =
   await import("./bookPlaybackRoutes");

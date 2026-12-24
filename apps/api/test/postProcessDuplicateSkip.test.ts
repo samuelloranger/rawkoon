@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
-import { dbModule } from "./mocks/prisma";
 import { fakeDb } from "./mocks/prisma8";
 
 /**
@@ -88,7 +87,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const { postProcess } = await import(
   "@rawkoon/api/services/postProcessor/postProcessorSingle"

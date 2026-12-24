@@ -1,7 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 
 // compareMigrations's module also owns the raw query; stub the client away.
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 const { compareMigrations } = await import("./migrations");
 

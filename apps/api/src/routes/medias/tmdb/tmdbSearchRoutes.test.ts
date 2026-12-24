@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "../../../../test/mocks/prisma";
 import { fakeDb, type FakeQuery } from "../../../../test/mocks/prisma8";
 
 const findMany = mock(async (_args: unknown) => [
@@ -12,7 +11,6 @@ const { db } = fakeDb({
   LibraryMedia: { all: (q: FakeQuery) => findMany(q) },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (_c: unknown, next: () => Promise<void>) => next(),
 }));

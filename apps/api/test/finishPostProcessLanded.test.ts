@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 import { recordingEffects } from "./mocks/outcomeEffects";
 import { fakeDb } from "./mocks/prisma8";
 
@@ -21,8 +20,6 @@ const state: {
   overrides: null,
   landed: [],
 };
-
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 // The post-process queries and the landed lookups run on the Prisma 8 client.
 const { db } = fakeDb({

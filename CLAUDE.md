@@ -46,7 +46,7 @@ Postgres 17 via Prisma, mid-migration from 7 to 8 (see `docs/superpowers/specs/2
 bun run db:migrate:dev       # dev: create + apply a migration, then generate
 bun run db:migrate:deploy    # prod/CI: prisma7 migrate deploy (no schema drift prompts)
 bun run db:migrate:push      # dev throwaway only — bypasses the migration history
-bun run db:generate          # regenerate the Prisma 7 client after editing schema.prisma
+bun run db:contract          # re-emit the Prisma 8 contract after editing contract.prisma
 bun run db:contract          # emit the Prisma 8 contract after editing contract.prisma (mirror schema.prisma)
 bun run db:studio
 ```

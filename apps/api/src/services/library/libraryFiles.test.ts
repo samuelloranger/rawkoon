@@ -18,7 +18,6 @@ const { db } = fakeDb({
   DownloadHistory: { all: findHistory },
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({ adapter: { listTorrents } }),
 }));

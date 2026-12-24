@@ -2,10 +2,8 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
 import { type FakeQuery, fakeDb } from "./mocks/prisma8";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
 const realDbClient = { ...(await import("@rawkoon/api/db/client")) };
 const realScanner = {
   ...(await import("@rawkoon/api/utils/medias/mediainfoScanner")),
@@ -73,7 +71,6 @@ mock.module("@rawkoon/api/db/client", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({
   ...realScanner,
   scanMediaInfo: async () => null,
@@ -84,7 +81,6 @@ const { postProcessSeasonPack } = await import(
 );
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
   mock.module("@rawkoon/api/db/client", () => realDbClient);
   mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => realScanner);
 });

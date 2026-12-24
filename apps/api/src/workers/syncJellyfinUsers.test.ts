@@ -19,9 +19,6 @@ const userFindMany = mock(async (_q: FakeQuery): Promise<Row[]> => []);
 const sessionDeleteMany = mock(async (_q: FakeQuery) => 2);
 const copyAvatars = mock(async (_config: unknown, _pairs: unknown) => {});
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { integration: { findFirst: integrationFindFirst } },
-}));
 const { db } = fakeDb({
   Integration: {
     first: (q: FakeQuery) =>

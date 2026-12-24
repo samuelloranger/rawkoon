@@ -23,9 +23,6 @@ const { db } = fakeDb({
 });
 mock.module("@rawkoon/api/db/client", () => ({ db }));
 // integrationConfigCache still reads through prisma (Prisma 7).
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { integration: { findFirst: () => Promise.resolve(null) } },
-}));
 
 const { collectLibraryIntegrityIssues } = await import(
   "@rawkoon/api/services/libraryIntegrity/libraryIntegrityCollectors"

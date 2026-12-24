@@ -1,5 +1,4 @@
 import { mock } from "bun:test";
-import { dbModule } from "./prisma";
 import { fakeDb, type FakeQuery } from "./prisma8";
 import * as realFs from "node:fs/promises";
 import * as shared from "@rawkoon/shared";
@@ -204,7 +203,6 @@ function rescanDb() {
 export async function installRescanMocks(): Promise<void> {
   // Mock modules — MUST be registered before importing the module under test
   mock.module("@rawkoon/api/db/client", () => ({ db: rescanDb() }));
-  mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
   mock.module("node:fs/promises", () => ({
     ...realFs,
