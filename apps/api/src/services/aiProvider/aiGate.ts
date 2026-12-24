@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type { AiProviderConfig } from "@rawkoon/api/utils/integrations/types";
 import type { AiFeature } from "@rawkoon/shared/types";
 import { estimateCost } from "@rawkoon/api/services/aiProvider/usageStats";
@@ -39,13 +39,18 @@ export function noteAiSpend(
 
 /** Uncached; also feeds the stats page so both agree on what "today" is. */
 export async function fetchTodayTokens(now = Date.now()): Promise<Tokens> {
-  const sums = await prisma.aiCall.aggregate({
-    _sum: { inputTokens: true, outputTokens: true },
-    where: { createdAt: { gte: new Date(startOfUtcDay(now)) } },
-  });
+  const sums = await db
+    .selectFrom("ai_calls")
+    .select((eb) => [
+      eb.fn.sum<number>("input_tokens").as("input"),
+      eb.fn.sum<number>("output_tokens").as("output"),
+    ])
+    .where("created_at", ">=", new Date(startOfUtcDay(now)))
+    .executeTakeFirstOrThrow();
+  // SUM of integers is bigint in Postgres; the stats page takes plain numbers.
   return {
-    input: sums._sum.inputTokens ?? 0,
-    output: sums._sum.outputTokens ?? 0,
+    input: Number(sums.input ?? 0),
+    output: Number(sums.output ?? 0),
   };
 }
 

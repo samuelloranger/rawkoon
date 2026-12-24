@@ -1,5 +1,6 @@
-import { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
 import type {
   AiCallEntry,
   AiCallsResponse,
@@ -83,7 +84,7 @@ const EMPTY_ROW: MetricsRow = {
 };
 
 // float8 casts keep Postgres bigint/numeric out of JSON as BigInt or strings.
-export const METRIC_COLUMNS = Prisma.sql`
+export const METRIC_COLUMNS = sql`
   (count(*) FILTER (WHERE status <> 'budget_skipped'))::float8 AS calls,
   (count(*) FILTER (WHERE status = 'ok'))::float8 AS ok,
   (count(*) FILTER (WHERE status = 'invalid_pick'))::float8 AS invalid_pick,
@@ -174,29 +175,35 @@ export async function getAiStats(
 
   const [totals, byFeature, byModel, byTrigger, daily, grabs] =
     await Promise.all([
-      prisma.$queryRaw<MetricsRow[]>`
-      SELECT ${METRIC_COLUMNS} FROM ai_calls WHERE created_at >= ${since}`,
-      prisma.$queryRaw<Array<MetricsRow & { feature: string }>>`
+      sql<MetricsRow>`
+      SELECT ${METRIC_COLUMNS} FROM ai_calls WHERE created_at >= ${since}`
+        .execute(db)
+        .then((r) => r.rows),
+      sql<MetricsRow & { feature: string }>`
       SELECT feature, ${METRIC_COLUMNS} FROM ai_calls
-      WHERE created_at >= ${since} GROUP BY feature ORDER BY calls DESC`,
-      prisma.$queryRaw<Array<MetricsRow & { model: string }>>`
+      WHERE created_at >= ${since} GROUP BY feature ORDER BY calls DESC`
+        .execute(db)
+        .then((r) => r.rows),
+      sql<MetricsRow & { model: string }>`
       SELECT model, ${METRIC_COLUMNS} FROM ai_calls
-      WHERE created_at >= ${since} GROUP BY model ORDER BY calls DESC`,
-      prisma.$queryRaw<Array<MetricsRow & { trigger: string | null }>>`
+      WHERE created_at >= ${since} GROUP BY model ORDER BY calls DESC`
+        .execute(db)
+        .then((r) => r.rows),
+      sql<MetricsRow & { trigger: string | null }>`
       SELECT trigger, ${METRIC_COLUMNS} FROM ai_calls
-      WHERE created_at >= ${since} GROUP BY trigger ORDER BY calls DESC`,
-      prisma.$queryRaw<
-        Array<{
-          day: string;
-          calls: number;
-          errors: number;
-          rate_limited: number;
-          budget_skipped: number;
-          input_tokens: number;
-          output_tokens: number;
-          total_tokens: number;
-        }>
-      >`
+      WHERE created_at >= ${since} GROUP BY trigger ORDER BY calls DESC`
+        .execute(db)
+        .then((r) => r.rows),
+      sql<{
+        day: string;
+        calls: number;
+        errors: number;
+        rate_limited: number;
+        budget_skipped: number;
+        input_tokens: number;
+        output_tokens: number;
+        total_tokens: number;
+      }>`
       SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day,
         (count(*) FILTER (WHERE status <> 'budget_skipped'))::float8 AS calls,
         (count(*) FILTER (WHERE status IN ('error', 'invalid_pick')))::float8 AS errors,
@@ -205,14 +212,18 @@ export async function getAiStats(
         coalesce(sum(input_tokens), 0)::float8 AS input_tokens,
         coalesce(sum(output_tokens), 0)::float8 AS output_tokens,
         coalesce(sum(total_tokens), 0)::float8 AS total_tokens
-      FROM ai_calls WHERE created_at >= ${since} GROUP BY 1`,
-      prisma.$queryRaw<GrabRow[]>`
+      FROM ai_calls WHERE created_at >= ${since} GROUP BY 1`
+        .execute(db)
+        .then((r) => r.rows),
+      sql<GrabRow>`
       SELECT ai_picked,
         count(*)::float8 AS total,
         (count(*) FILTER (WHERE completed_at IS NOT NULL AND NOT failed))::float8 AS completed,
         (count(*) FILTER (WHERE failed))::float8 AS failed,
         (count(*) FILTER (WHERE completed_at IS NULL AND NOT failed))::float8 AS active
-      FROM download_history WHERE grabbed_at >= ${since} GROUP BY ai_picked`,
+      FROM download_history WHERE grabbed_at >= ${since} GROUP BY ai_picked`
+        .execute(db)
+        .then((r) => r.rows),
     ]);
 
   const dailyStats = zeroFilledDays(days, daily, prices, now);
@@ -247,35 +258,54 @@ export async function listAiCalls(opts: {
   status?: AiCallStatus;
   prices: AiPrices;
 }): Promise<AiCallsResponse> {
-  const where: Prisma.AiCallWhereInput = {
-    ...(opts.feature ? { feature: opts.feature } : {}),
-    ...(opts.status ? { status: opts.status } : {}),
-  };
+  const { feature, status } = opts;
 
-  const [total, rows] = await Promise.all([
-    prisma.aiCall.count({ where }),
-    prisma.aiCall.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (opts.page - 1) * opts.pageSize,
-      take: opts.pageSize,
-    }),
+  const [countRow, found] = await Promise.all([
+    db
+      .selectFrom("ai_calls")
+      .select((eb) => eb.fn.countAll().as("n"))
+      .$if(Boolean(feature), (q) => q.where("feature", "=", feature!))
+      .$if(Boolean(status), (q) => q.where("status", "=", status!))
+      .executeTakeFirstOrThrow(),
+    db
+      .selectFrom("ai_calls")
+      .selectAll()
+      .$if(Boolean(feature), (q) => q.where("feature", "=", feature!))
+      .$if(Boolean(status), (q) => q.where("status", "=", status!))
+      .orderBy("created_at", "desc")
+      .orderBy("id", "desc")
+      .offset((opts.page - 1) * opts.pageSize)
+      .limit(opts.pageSize)
+      .execute(),
   ]);
+  const total = Number(countRow.n);
+  const rows = found.map((row) => camelRow(row));
 
   const mediaIds = [...new Set(rows.flatMap((r) => r.mediaId ?? []))];
   const editionIds = [...new Set(rows.flatMap((r) => r.bookEditionId ?? []))];
   const [media, editions] = await Promise.all([
     mediaIds.length
-      ? prisma.libraryMedia.findMany({
-          where: { id: { in: mediaIds } },
-          select: { id: true, title: true, type: true },
-        })
+      ? db
+          .selectFrom("library_media")
+          .select(["id", "title", "type"])
+          .where("id", "in", mediaIds)
+          .execute()
       : [],
     editionIds.length
-      ? prisma.bookEdition.findMany({
-          where: { id: { in: editionIds } },
-          select: { id: true, bookId: true, book: { select: { title: true } } },
-        })
+      ? db
+          .selectFrom("book_editions")
+          .innerJoin(
+            "library_books",
+            "library_books.id",
+            "book_editions.book_id",
+          )
+          .select([
+            "book_editions.id",
+            "book_editions.book_id as bookId",
+            "library_books.title as bookTitle",
+          ])
+          .where("book_editions.id", "in", editionIds)
+          .execute()
       : [],
   ]);
   const mediaById = new Map(media.map((m) => [m.id, m]));
@@ -308,7 +338,7 @@ export async function listAiCalls(opts: {
       media_type: m?.type ?? null,
       book_id: e?.bookId ?? null,
       book_edition_id: r.bookEditionId,
-      book_title: e?.book.title ?? null,
+      book_title: e?.bookTitle ?? null,
       picked_title: r.pickedTitle,
       reasoning: r.reasoning,
       created_at: r.createdAt.toISOString(),
