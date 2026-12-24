@@ -52,6 +52,7 @@ const auth = betterAuth({
     account: [],
     verification: [],
   }),
+  session: { cookieCache: { enabled: true } },
   plugins: [bearer(), jellyfinSignIn()],
 });
 
@@ -196,6 +197,24 @@ describe("POST /sign-in/jellyfin", () => {
       where: { id: "user-1" },
       data: { lastLogin: expect.any(Date) },
     });
+  });
+
+  it("keeps the password hash and calendar token out of the cookies", async () => {
+    userFindUnique.mockImplementation(async () => ({
+      ...linkedUser,
+      passwordHash: "secret-hash",
+      calendarToken: "secret-token",
+    }));
+    jellyfin(() => jfUser());
+    const res = await signIn();
+    const cookies = decodeURIComponent(res.headers.get("set-cookie") ?? "");
+    const cached = cookies.match(/session_data=([^;]+)/)![1]!;
+    const content = cached
+      .split(".")
+      .map((part) => Buffer.from(part, "base64url").toString())
+      .join();
+    expect(content).toContain("viewer@example.com");
+    expect(content).not.toContain("secret-");
   });
 
   it("creates the account under open sign-in", async () => {

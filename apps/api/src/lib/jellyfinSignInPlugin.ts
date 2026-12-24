@@ -1,3 +1,4 @@
+import type { User } from "@prisma/client";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -13,6 +14,21 @@ import { resolveOrCreateJellyfinRawkoonUser } from "@rawkoon/api/services/jellyf
 export const jellyfinSignInBody = z.object({
   username: z.string().min(1).max(256),
   password: z.string().min(1).max(1024),
+});
+
+/** The user fields better-auth knows; it copies whatever it gets into a readable cookie. */
+const sessionUser = (user: User) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  emailVerified: user.emailVerified,
+  image: user.avatarUrl,
+  createdAt: user.createdAt ?? user.updatedAt,
+  updatedAt: user.updatedAt,
+  firstName: user.firstName,
+  lastName: user.lastName,
+  isAdmin: user.isAdmin,
+  locale: user.locale,
 });
 
 /**
@@ -78,9 +94,7 @@ export const jellyfinSignIn = () =>
           }
           await setSessionCookie(ctx, {
             session,
-            user: user as unknown as Parameters<
-              typeof setSessionCookie
-            >[1]["user"],
+            user: sessionUser(user),
           });
           await prisma.user
             .update({ where: { id: user.id }, data: { lastLogin: new Date() } })
