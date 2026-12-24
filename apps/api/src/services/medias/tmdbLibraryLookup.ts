@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 import type { AiringState } from "@rawkoon/shared/types";
 
@@ -18,16 +18,21 @@ export async function libraryEntriesForTmdbItems(
   items: { tmdb_id: number; media_type: "movie" | "tv" }[],
 ): Promise<Map<string, LibraryEntry>> {
   if (items.length === 0) return new Map();
-  const entries = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: items.map((i) => i.tmdb_id) } },
-    select: {
-      tmdbId: true,
-      type: true,
-      id: true,
-      status: true,
-      tmdbStatus: true,
-    },
-  });
+  const entries = await db
+    .selectFrom("library_media")
+    .select([
+      "tmdb_id as tmdbId",
+      "type",
+      "id",
+      "status",
+      "tmdb_status as tmdbStatus",
+    ])
+    .where(
+      "tmdb_id",
+      "in",
+      items.map((i) => i.tmdb_id),
+    )
+    .execute();
   return new Map(
     entries.map((e) => [
       libraryKey(e.tmdbId, e.type === "movie" ? "movie" : "show"),
@@ -42,15 +47,16 @@ export async function loadAllLibraryTmdbIds(): Promise<{
   movieTmdbIds: number[];
   showTmdbIds: number[];
 }> {
-  const libraryAllEntries = await prisma.libraryMedia.findMany({
-    select: {
-      tmdbId: true,
-      id: true,
-      type: true,
-      status: true,
-      tmdbStatus: true,
-    },
-  });
+  const libraryAllEntries = await db
+    .selectFrom("library_media")
+    .select([
+      "tmdb_id as tmdbId",
+      "id",
+      "type",
+      "status",
+      "tmdb_status as tmdbStatus",
+    ])
+    .execute();
 
   return {
     libraryByKey: new Map(
@@ -74,19 +80,23 @@ export async function fetchModalLibraryEpisodes(
   tmdbId: number,
 ) {
   if (mediaType !== "tv") return null;
-  const show = await prisma.libraryMedia.findFirst({
-    where: { tmdbId, type: "show" },
-    select: {
-      episodes: {
-        where: { status: "downloaded" },
-        select: { season: true, episode: true },
-      },
-    },
-  });
+  const show = await db
+    .selectFrom("library_media")
+    .select("id")
+    .where("tmdb_id", "=", tmdbId)
+    .where("type", "=", "show")
+    .limit(1)
+    .executeTakeFirst();
   if (!show) return { in_library: false, downloaded: [] };
+  const episodes = await db
+    .selectFrom("library_episodes")
+    .select(["season", "episode"])
+    .where("media_id", "=", show.id)
+    .where("status", "=", "downloaded")
+    .execute();
   return {
     in_library: true,
-    downloaded: show.episodes.map((e) => ({
+    downloaded: episodes.map((e) => ({
       season_number: e.season,
       episode_number: e.episode,
     })),

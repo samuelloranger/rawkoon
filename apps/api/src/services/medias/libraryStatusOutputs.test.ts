@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeTables, type FakeQuery } from "../../../test/mocks/kysely";
 
 const rows = [
   {
@@ -30,8 +31,14 @@ const rows = [
   },
 ];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findMany: mock(async () => rows) } },
+const libraryQueries: FakeQuery[] = [];
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": (query) => {
+      libraryQueries.push(query);
+      return rows;
+    },
+  }).db,
 }));
 
 const { libraryEntriesForTmdbItems, loadAllLibraryTmdbIds, libraryKey } =
@@ -43,6 +50,7 @@ describe("library status and airing state outputs", () => {
     const map = await libraryEntriesForTmdbItems([
       { tmdb_id: 10, media_type: "tv" },
     ]);
+    expect(libraryQueries.at(-1)?.where["tmdb_id in"]).toEqual([10]);
     expect(map.get(libraryKey(10, "show"))).toEqual({
       id: 1,
       status: "downloaded",
