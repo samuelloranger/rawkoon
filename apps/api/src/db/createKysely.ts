@@ -1,4 +1,10 @@
-import { Kysely, type KyselyConfig, PostgresDialect } from "kysely";
+import {
+  HandleEmptyInListsPlugin,
+  Kysely,
+  type KyselyConfig,
+  PostgresDialect,
+  replaceWithNoncontingentExpression,
+} from "kysely";
 import { defaults, Pool, types } from "pg";
 import type { DB } from "@rawkoon/api/db/types";
 
@@ -9,6 +15,13 @@ const parsers = new Map<number, (text: string) => unknown>([
   [types.builtins.DATE, (text) => new Date(`${text}T00:00:00Z`)],
   [types.builtins.INT8, BigInt],
 ]);
+
+/** `in ()` is a syntax error in Postgres; an empty list matches nothing. */
+export const plugins = [
+  new HandleEmptyInListsPlugin({
+    strategy: replaceWithNoncontingentExpression,
+  }),
+];
 
 export function createKysely(
   connectionString: string | undefined,
@@ -28,7 +41,11 @@ export function createKysely(
   pool.on("error", (error) =>
     console.error("[db] idle connection lost:", error),
   );
-  return new Kysely<DB>({ dialect: new PostgresDialect({ pool }), ...options });
+  return new Kysely<DB>({
+    dialect: new PostgresDialect({ pool }),
+    plugins,
+    ...options,
+  });
 }
 
 /** A timestamp that came back inside a JSON aggregate: UTC text without a zone. */
