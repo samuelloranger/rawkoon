@@ -4,7 +4,6 @@ import {
 } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 import {
   badRequest,
   conflict,
@@ -16,17 +15,13 @@ import {
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV } from "@rawkoon/api/middleware/validate";
-import type { qualityProfileFormatsInclude } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import type { ProfileWithFormats } from "@rawkoon/api/services/qualityProfiles/profileRows";
 import {
   createQualityProfile,
   deleteQualityProfile,
   listQualityProfiles,
   updateQualityProfile,
 } from "@rawkoon/api/services/qualityProfiles/qualityProfileStore";
-
-type ProfileWithFormats = Prisma.QualityProfileGetPayload<{
-  include: typeof qualityProfileFormatsInclude;
-}>;
 
 function mapProfile(p: ProfileWithFormats) {
   return {
