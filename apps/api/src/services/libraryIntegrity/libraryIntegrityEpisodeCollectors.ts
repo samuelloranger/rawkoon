@@ -32,7 +32,7 @@ type ShowPageEpisode = {
   season: number;
   episode: number;
   tmdbEpisodeId: number | null;
-  /** The episode's first file, as the check reads it; empty when it has none. */
+  /** Every file of the episode, lowest id first; the check reads files[0]. */
   files: { durationSecs: number | null }[];
 };
 
@@ -43,7 +43,7 @@ type ShowPageRow = {
   episodes: ShowPageEpisode[];
 };
 
-/** One page of shows with their episodes in season order, and each episode's first file. */
+/** One page of shows with their episodes in season order, and each episode's files. */
 async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
   const shows = await db
     .selectFrom("library_media")
@@ -72,7 +72,7 @@ async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
     .orderBy("season", "asc")
     .orderBy("episode", "asc")
     .execute();
-  // Lowest id first: the same file every run, where the old query's order was unspecified.
+  // All files of an episode, lowest id first: the check reads files[0], the same one every run.
   // An empty `in` list is a syntax error in SQL, where Prisma answered no rows.
   const files =
     episodes.length === 0
@@ -87,27 +87,25 @@ async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
           )
           .orderBy("id", "asc")
           .execute();
-  const firstFile = new Map<number, { durationSecs: number | null }>();
+  const filesByEpisode = new Map<number, { durationSecs: number | null }[]>();
   for (const file of files) {
-    if (file.episode_id != null && !firstFile.has(file.episode_id)) {
-      firstFile.set(file.episode_id, { durationSecs: file.durationSecs });
-    }
+    if (file.episode_id == null) continue;
+    const list = filesByEpisode.get(file.episode_id) ?? [];
+    list.push({ durationSecs: file.durationSecs });
+    filesByEpisode.set(file.episode_id, list);
   }
 
   return shows.map((show) => ({
     ...show,
     episodes: episodes
       .filter((episode) => episode.media_id === show.id)
-      .map((episode) => {
-        const file = firstFile.get(episode.id);
-        return {
-          id: episode.id,
-          season: episode.season,
-          episode: episode.episode,
-          tmdbEpisodeId: episode.tmdbEpisodeId,
-          files: file ? [file] : [],
-        };
-      }),
+      .map((episode) => ({
+        id: episode.id,
+        season: episode.season,
+        episode: episode.episode,
+        tmdbEpisodeId: episode.tmdbEpisodeId,
+        files: filesByEpisode.get(episode.id) ?? [],
+      })),
   }));
 }
 

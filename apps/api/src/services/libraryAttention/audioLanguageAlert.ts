@@ -88,6 +88,23 @@ export async function syncAudioLanguageAlert(opts: {
 const kindOf = (status: "mismatch" | "warn") =>
   status === "mismatch" ? "audio_language_mismatch" : "audio_language_warn";
 
+/** The fields `checkAudioLanguages` reads, from a stored audio_tracks JSON value. */
+function storedAudioTracks(
+  value: unknown,
+): { language: string; title: string | null }[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((track) => {
+    const t =
+      track && typeof track === "object" && !Array.isArray(track)
+        ? (track as Record<string, unknown>)
+        : {};
+    return {
+      language: typeof t.language === "string" ? t.language : "",
+      title: typeof t.title === "string" ? t.title : null,
+    };
+  });
+}
+
 type Scope = {
   mediaId: number;
   episodeId: number | null;
@@ -218,8 +235,8 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   const flagged: { status: "mismatch" | "warn"; languages: string[] }[] = [];
   let judged = 0;
   for (const f of files) {
-    const tracks = f.audioTracks as unknown as LibraryAudioTrack[];
-    if (!Array.isArray(tracks) || tracks.length === 0) continue;
+    const tracks = storedAudioTracks(f.audioTracks);
+    if (tracks.length === 0) continue;
     judged++;
     const r = checkAudioLanguages(tracks, preferred);
     if ("fileLanguages" in r) {
