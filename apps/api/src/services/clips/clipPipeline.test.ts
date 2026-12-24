@@ -30,9 +30,9 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     },
     "select clip_settings": () => ({ enabled }),
     "select media_settings": () => null,
-    // The guard's tracked-file probe is the only media_files query with starts_with.
+    // The guard's tracked-file probe is the only media_files query that filters on the path.
     "select media_files": (q) =>
-      q.sql.includes("starts_with") ? null : source,
+      q.where["file_path like"] === undefined ? source : null,
     // The guard's raw query has no table name the fake can read, so its name is empty.
     " ": () => null,
   }).db,

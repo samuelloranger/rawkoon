@@ -15,9 +15,11 @@ let rawHit = false;
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select media_settings": () => settingsRow,
-    // The bound prefix is the first parameter.
+    // The guard's probe binds `${prefix}/%`; a hit is a prefix of that pattern.
     "select media_files": (q) =>
-      fileHits.includes(String(q.parameters[0])) ? { id: 1 } : null,
+      fileHits.some((p) => String(q.where["file_path like"]).startsWith(p))
+        ? { id: 1 }
+        : null,
     // The raw query's SQL has no table name for the fake to read, so its name is empty.
     " ": () => (rawHit ? { id: 1 } : null),
   }).db,

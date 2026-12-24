@@ -43,7 +43,9 @@ export async function loadQueueSettings(): Promise<TranscodeQueueSettings> {
   const s = await db
     .insertInto("transcode_settings")
     .values({ id: 1, updated_at: new Date() })
-    .onConflict((oc) => oc.column("id").doUpdateSet({ id: 1 }))
+    .onConflict((oc) =>
+      oc.column("id").doUpdateSet({ id: 1, updated_at: new Date() }),
+    )
     .returningAll()
     .executeTakeFirstOrThrow();
   return {
