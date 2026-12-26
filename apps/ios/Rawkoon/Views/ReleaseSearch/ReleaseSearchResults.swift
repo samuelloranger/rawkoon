@@ -300,7 +300,8 @@ struct ReleaseSearchResults: View {
         let distinctSizes = Set(eligible.compactMap(\.sizeBytes).filter { $0 > 0 })
         if distinctSizes.count > 1,
            let smallest = eligible.filter({ ($0.sizeBytes ?? 0) > 0 }).min(by: { ($0.sizeBytes ?? .max) < ($1.sizeBytes ?? .max) }),
-           smallest.guid != excludeGuid {
+           smallest.guid != excludeGuid
+        {
             hints[smallest.guid] = .smallest
         }
 
@@ -308,7 +309,8 @@ struct ReleaseSearchResults: View {
         if distinctSeeds.count > 1,
            let topSeed = eligible.filter({ ($0.seeders ?? 0) > 0 }).max(by: { ($0.seeders ?? 0) < ($1.seeders ?? 0) }),
            topSeed.guid != excludeGuid,
-           hints[topSeed.guid] == nil {
+           hints[topSeed.guid] == nil
+        {
             hints[topSeed.guid] = .mostSeeders
         }
         return hints
