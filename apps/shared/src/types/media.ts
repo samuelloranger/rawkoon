@@ -80,6 +80,20 @@ export interface ParsedQualityFields {
   source: string | null;
   codec: string | null;
   hdr: string | null;
+  audio?: string | null;
+  audio_channels?: string | null;
+  audio_flags?: string[];
+  group?: string | null;
+  streaming?: string | null;
+  edition?: string | null;
+  is_proper?: boolean;
+}
+
+export interface ParsedReleaseStructureFields {
+  title: string;
+  year: number | null;
+  season: number | null;
+  episodes: number[];
 }
 
 export type IndexerManagerType = "prowlarr" | "jackett";
@@ -111,6 +125,7 @@ export interface InteractiveReleaseItem {
   /** Set when Prowlarr search is scoped to a library item with a quality profile */
   quality_score?: number | null;
   parsed_quality?: ParsedQualityFields | null;
+  parsed_structure?: ParsedReleaseStructureFields | null;
   /**
    * Stable rejection reason codes for quality-profile hard-requirement failures.
    * Values: "resolution_below_min", "resolution_above_cutoff",

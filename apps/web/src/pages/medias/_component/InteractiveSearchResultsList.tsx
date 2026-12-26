@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { splitLanguageFallback } from "@/lib/utils/interactive-search";
 import { joinLanguages } from "@/features/medias/lib/languageFallback";
 import { pickBestMatch } from "@/features/medias/lib/bestMatch";
+import { computeReleaseHints } from "@/features/medias/lib/releaseDisplay";
 
 interface InteractiveSearchResultsListProps {
   releases: InteractiveReleaseItem[];
@@ -44,6 +45,7 @@ interface InteractiveSearchResultsListProps {
   replaceRunning?: boolean;
   /** Resolution of the file on disk, for upgrade mode. */
   currentResolution?: number | null;
+  searchQuery?: string | null;
 }
 
 export function InteractiveSearchResultsList({
@@ -69,6 +71,7 @@ export function InteractiveSearchResultsList({
   isUpgradeMode = false,
   replaceRunning = false,
   currentResolution = null,
+  searchQuery = null,
 }: InteractiveSearchResultsListProps) {
   const { t } = useTranslation("common");
   const [fallbackOpen, setFallbackOpen] = useState(false);
@@ -85,6 +88,7 @@ export function InteractiveSearchResultsList({
     },
   );
   const mainRows = groups.primary.filter((r) => r !== bestMatch);
+  const hints = computeReleaseHints(releases, bestMatch?.guid ?? null);
   // With no preferred-language release the other versions lead, expanded.
   const leadWithFallback =
     languageFallbackSummary != null && groups.fallback.length > 0;
@@ -112,6 +116,8 @@ export function InteractiveSearchResultsList({
         replaceRunning={replaceRunning}
         variant={variant}
         profileName={profileName}
+        searchQuery={searchQuery}
+        hintKind={hints.get(release.guid) ?? null}
         t={t}
       />
     );
