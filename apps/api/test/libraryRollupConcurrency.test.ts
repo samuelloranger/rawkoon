@@ -3,7 +3,7 @@
  * proves concurrent writes leave exact summary values. Skips without a
  * DATABASE_URL, matching the other integration-mode suites here.
  */
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it as bunIt } from "bun:test";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 
@@ -18,6 +18,8 @@ const prisma = hasDb
       }),
     })
   : (null as unknown as PrismaClient);
+
+const it = bunIt.skipIf(!hasDb);
 
 const TMDB_BASE = 993_000_000;
 const ID_PREFIX = "rollup-race-test-";
@@ -69,7 +71,6 @@ describe("library rollup triggers under concurrent writes", () => {
   });
 
   it("keeps episode, downloaded and season counts exact across parallel inserts", async () => {
-    if (!hasDb) return;
     for (let show = 0; show < 10; show++) {
       const media = await prisma.libraryMedia.create({
         data: {
@@ -110,7 +111,6 @@ describe("library rollup triggers under concurrent writes", () => {
   });
 
   it("keeps total_size_bytes and last_grabbed_at exact across parallel writes", async () => {
-    if (!hasDb) return;
     const media = await prisma.libraryMedia.create({
       data: {
         tmdbId: TMDB_BASE + 10,
@@ -162,7 +162,6 @@ describe("library rollup triggers under concurrent writes", () => {
   });
 
   it("keeps book edition totals, last_grabbed_at and author cache exact across parallel writes", async () => {
-    if (!hasDb) return;
     const book = await prisma.libraryBook.create({
       data: {
         googleVolumeId: `${ID_PREFIX}book-1`,
