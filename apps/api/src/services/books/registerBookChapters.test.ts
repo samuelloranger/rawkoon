@@ -196,7 +196,6 @@ describe("registerBookChapters", () => {
       totalDurationSecs: 300,
       offlineReady: true,
     });
-
     const created = chapterCreateCalls().map((arg) => arg.data);
     expect(created).toEqual([
       {
@@ -253,7 +252,6 @@ describe("registerBookChapters", () => {
       totalDurationSecs: 3600,
       offlineReady: true,
     });
-
     const created = chapterCreateCalls().map((arg) => arg.data);
     expect(created).toEqual([
       {
@@ -399,7 +397,6 @@ describe("registerBookChapters", () => {
       totalDurationSecs: 240,
       offlineReady: true,
     });
-
     const created = chapterCreateCalls().map((arg) => arg.data);
     expect(created).toEqual([
       {
