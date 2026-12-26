@@ -13,7 +13,7 @@ export type DownloadHistoryListQuery = {
 function withFilters<O>(
   query: SelectQueryBuilder<DB, "download_history", O>,
   status: DownloadHistoryListQuery["status"],
-  days: number | undefined,
+  since: Date | undefined,
 ) {
   let filtered = query;
   if (status === "completed") {
@@ -27,12 +27,8 @@ function withFilters<O>(
       .where("completed_at", "is", null)
       .where("failed", "=", false);
   }
-  if (days && days > 0) {
-    filtered = filtered.where(
-      "grabbed_at",
-      ">=",
-      new Date(Date.now() - days * 86_400_000),
-    );
+  if (since) {
+    filtered = filtered.where("grabbed_at", ">=", since);
   }
   return filtered;
 }
@@ -41,6 +37,8 @@ export async function listDownloadHistory(query: DownloadHistoryListQuery) {
   const page = Math.max(1, query.page ?? 1);
   const limit = Math.min(100, Math.max(1, query.limit ?? 25));
   const { status, days } = query;
+  const since =
+    days && days > 0 ? new Date(Date.now() - days * 86_400_000) : undefined;
 
   const [rows, total] = await Promise.all([
     withFilters(
@@ -62,7 +60,7 @@ export async function listDownloadHistory(query: DownloadHistoryListQuery) {
           "media_id as mediaId",
         ]),
       status,
-      days,
+      since,
     )
       .orderBy("grabbed_at", "desc")
       .offset((page - 1) * limit)
@@ -73,7 +71,7 @@ export async function listDownloadHistory(query: DownloadHistoryListQuery) {
         .selectFrom("download_history")
         .select((eb) => eb.fn.countAll().as("n")),
       status,
-      days,
+      since,
     ).executeTakeFirstOrThrow(),
   ]);
   const mediaIds = rows.flatMap((h) => (h.mediaId == null ? [] : [h.mediaId]));
