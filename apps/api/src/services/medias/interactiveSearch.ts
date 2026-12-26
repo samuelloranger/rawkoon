@@ -1,15 +1,23 @@
 import type {
   InteractiveReleaseItem,
   LanguageFallbackSummary,
+  ParsedQualityFields,
+  ParsedReleaseStructureFields,
   ScoreBreakdownDto,
 } from "@rawkoon/shared/types";
+import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
 import { prisma } from "@rawkoon/api/db";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager";
 import {
   profileToScoreInput,
   qualityProfileFormatsInclude,
 } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
-import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
+import {
+  parseAudioChannels,
+  parseAudioFlags,
+  parseEdition,
+  parseReleaseTitle,
+} from "@rawkoon/api/utils/medias/filenameParser";
 import {
   buildLanguageFallbackSummary,
   classifyLanguageFallback,
@@ -19,6 +27,40 @@ import {
   isSeasonPack,
 } from "@rawkoon/api/utils/medias/mappers";
 import { scoreReleaseDetailed } from "@rawkoon/api/utils/medias/releaseScorer";
+
+function buildParsedReleaseFields(title: string): {
+  parsed: ReturnType<typeof parseReleaseTitle>;
+  parsed_quality: ParsedQualityFields;
+  parsed_structure: ParsedReleaseStructureFields;
+} {
+  const parsed = parseReleaseTitle(title);
+  const audioChannels = parseAudioChannels(title);
+  const audioFlags = parseAudioFlags(title);
+  const edition = parseEdition(title);
+  const structure = parseReleaseStructure(title);
+  return {
+    parsed,
+    parsed_quality: {
+      resolution: parsed.resolution,
+      source: parsed.source,
+      codec: parsed.codec,
+      hdr: parsed.hdr,
+      audio: parsed.audio,
+      audio_channels: audioChannels,
+      audio_flags: audioFlags.length > 0 ? audioFlags : undefined,
+      group: parsed.group,
+      streaming: parsed.streaming,
+      edition,
+      is_proper: parsed.isProper || undefined,
+    },
+    parsed_structure: {
+      title: structure.title,
+      year: structure.year,
+      season: structure.season,
+      episodes: structure.episodes,
+    },
+  };
+}
 
 export async function findEpisodeMediaId(
   episodeId: number,
@@ -51,6 +93,9 @@ export function normalizedToInteractive(
   source: "prowlarr" | "jackett",
   downloadToken: string | null,
 ): InteractiveReleaseItem {
+  const { parsed_quality, parsed_structure } = buildParsedReleaseFields(
+    r.title,
+  );
   return {
     guid: r.guid,
     title: r.title,
@@ -68,6 +113,8 @@ export function normalizedToInteractive(
     source,
     download_token: downloadToken,
     download_url: r.magnetUrl ?? r.downloadUrl ?? null,
+    parsed_quality,
+    parsed_structure,
     is_season_pack: isSeasonPack(r.title),
     is_complete_series: isCompleteSeries(r.title),
     freeleech: r.freeleech || undefined,
@@ -89,7 +136,13 @@ export function applyQualityProfileToReleases(
   let mapped = releases;
   let languageFallbackSummary: LanguageFallbackSummary | null = null;
   mapped = mapped.map((r) => {
+    // normalizedToInteractive already parsed the display fields; only the
+    // scorer's raw parse is missing, so don't redo the rest.
     const parsed = parseReleaseTitle(r.title);
+    const parsed_quality =
+      r.parsed_quality ?? buildParsedReleaseFields(r.title).parsed_quality;
+    const parsed_structure =
+      r.parsed_structure ?? buildParsedReleaseFields(r.title).parsed_structure;
     const breakdown = scoreReleaseDetailed(
       {
         parsed,
@@ -111,12 +164,6 @@ export function applyQualityProfileToReleases(
             profile.preferredLanguages,
           )
         : null;
-    const parsed_quality = {
-      resolution: parsed.resolution,
-      source: parsed.source,
-      codec: parsed.codec,
-      hdr: parsed.hdr,
-    };
     const rejected = r.rejected || qualityReject;
     let rejection_reason = r.rejection_reason;
     if (qualityReject) {
@@ -149,6 +196,7 @@ export function applyQualityProfileToReleases(
         ? breakdown.reasons.map((x) => x.code)
         : null,
       parsed_quality,
+      parsed_structure,
       rejected,
       rejection_reason,
       score_breakdown,

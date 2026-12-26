@@ -101,6 +101,7 @@ nonisolated struct ReleaseItem: Decodable, Identifiable, Sendable {
     let qualityScore: Double?
     let source: String?
     let parsedQuality: ParsedQuality?
+    let parsedStructure: ParsedReleaseStructure?
     let qualityRejectionReasons: [String]?
     let scoreBreakdown: ScoreBreakdown?
     /// Rejected only for its language, yet in the preferred language's family (absent on older servers).
@@ -117,7 +118,7 @@ nonisolated struct ReleaseItem: Decodable, Identifiable, Sendable {
         case guid, title, indexer, indexerId, languages, age, seeders, leechers, rejected, rejectionReason, freeleech, qualityScore
         case protocolType = "protocol"
         case sizeBytes, infoURL = "infoUrl", downloadToken, downloadUrl, isSeasonPack, isCompleteSeries
-        case source, parsedQuality, qualityRejectionReasons, scoreBreakdown, languageFallback, languageFallbackTag
+        case source, parsedQuality, parsedStructure, qualityRejectionReasons, scoreBreakdown, languageFallback, languageFallbackTag
     }
 }
 
@@ -128,6 +129,47 @@ nonisolated struct ParsedQuality: Codable, Sendable {
     let source: String?
     let codec: String?
     let hdr: String?
+    var audio: String?
+    var audioChannels: String?
+    var audioFlags: [String]?
+    var group: String?
+    var streaming: String?
+    var edition: String?
+    var isProper: Bool?
+
+    init(
+        resolution: Int?,
+        source: String?,
+        codec: String?,
+        hdr: String?,
+        audio: String? = nil,
+        audioChannels: String? = nil,
+        audioFlags: [String]? = nil,
+        group: String? = nil,
+        streaming: String? = nil,
+        edition: String? = nil,
+        isProper: Bool? = nil
+    ) {
+        self.resolution = resolution
+        self.source = source
+        self.codec = codec
+        self.hdr = hdr
+        self.audio = audio
+        self.audioChannels = audioChannels
+        self.audioFlags = audioFlags
+        self.group = group
+        self.streaming = streaming
+        self.edition = edition
+        self.isProper = isProper
+    }
+}
+
+/// Server-parsed structural identity of a release (clean title, year, season/episodes).
+nonisolated struct ParsedReleaseStructure: Codable, Sendable {
+    let title: String
+    let year: Int?
+    let season: Int?
+    let episodes: [Int]
 }
 
 /// One line of the server's release-scoring breakdown. `params` is intentionally
