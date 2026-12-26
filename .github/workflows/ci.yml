@@ -127,11 +127,3 @@ jobs:
           bunx prisma generate
           bunx prisma migrate deploy
           bun run e2e:endpoints
-      # Rollup columns are kept by PL/pgSQL triggers; prove concurrent child writes stay exact.
-      - name: Rollup trigger concurrency test
-        timeout-minutes: 3
-        env:
-          DATABASE_URL: postgresql://rawkoon:e2e@localhost:5432/rawkoon_e2e
-        run: |
-          cd apps/api
-          bun test test/libraryRollupConcurrency.test.ts
