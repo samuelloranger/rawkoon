@@ -88,11 +88,16 @@ export function InteractiveSearchResultsList({
     },
   );
   const mainRows = groups.primary.filter((r) => r !== bestMatch);
-  const hints = computeReleaseHints(releases, bestMatch?.guid ?? null);
   // With no preferred-language release the other versions lead, expanded.
   const leadWithFallback =
     languageFallbackSummary != null && groups.fallback.length > 0;
   const showFallbackGroup = leadWithFallback || fallbackOpen;
+  // Hints only compete among visible rows: a badge on a collapsed
+  // fallback card would never be seen (matches iOS).
+  const hints = computeReleaseHints(
+    [...groups.primary, ...(showFallbackGroup ? groups.fallback : [])],
+    bestMatch?.guid ?? null,
+  );
 
   const renderCard = (
     release: InteractiveReleaseItem,

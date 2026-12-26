@@ -38,14 +38,13 @@ import type { Translate } from "@/lib/i18n/types";
 
 /** Insert <wbr> after dots/hyphens so long release titles wrap naturally without overflow. */
 function BreakableTitle({ text }: { text: string }) {
-  const parts = text.split(".");
+  const parts = text.split(/(?<=[.-])/);
   return (
     <>
       {parts.map((part, i) => (
         <span key={i}>
-          {i > 0 && "."}
-          {i > 0 && <wbr />}
           {part}
+          {i < parts.length - 1 && <wbr />}
         </span>
       ))}
     </>

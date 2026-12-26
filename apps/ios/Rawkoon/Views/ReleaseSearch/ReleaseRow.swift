@@ -441,7 +441,7 @@ struct ReleaseRow: View {
             if s.episodes.count > 1, let first = s.episodes.first, let last = s.episodes.last {
                 return "\(seasonCode)E\(String(format: "%02d", first))–E\(String(format: "%02d", last))"
             }
-            return seasonCode
+            return String(localized: "Pack \(seasonCode)")
         }
         if release.isSeasonPack == true {
             return String(localized: "Season pack")
@@ -557,7 +557,7 @@ struct ReleaseRow: View {
             return String(localized: "Freeleech")
         }
         if let age = release.age {
-            return "\(age)d"
+            return String(localized: "\(age) days")
         }
         return String(localized: "Standard")
     }

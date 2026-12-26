@@ -133,3 +133,20 @@ describe("InteractiveSearchResultsList language fallback", () => {
     expect(screen.getByText("Film VFF A")).toBeTruthy();
   });
 });
+
+describe("InteractiveSearchResultsList hints", () => {
+  it("does not spend the lightest hint on a collapsed fallback row", () => {
+    renderList(
+      [
+        release("Film VFQ light", { size_bytes: 2e9 }),
+        release("Film VFQ heavy", { size_bytes: 3e9 }),
+        fallback("Film VFF tiny", "VFF"),
+      ],
+      null,
+    );
+    expect(
+      screen.getByText("medias.interactive.card.hintSmallest"),
+    ).toBeTruthy();
+    expect(screen.queryByText("Film VFF tiny")).toBeNull();
+  });
+});

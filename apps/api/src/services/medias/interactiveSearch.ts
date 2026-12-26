@@ -136,8 +136,13 @@ export function applyQualityProfileToReleases(
   let mapped = releases;
   let languageFallbackSummary: LanguageFallbackSummary | null = null;
   mapped = mapped.map((r) => {
-    const { parsed, parsed_quality, parsed_structure } =
-      buildParsedReleaseFields(r.title);
+    // normalizedToInteractive already parsed the display fields; only the
+    // scorer's raw parse is missing, so don't redo the rest.
+    const parsed = parseReleaseTitle(r.title);
+    const parsed_quality =
+      r.parsed_quality ?? buildParsedReleaseFields(r.title).parsed_quality;
+    const parsed_structure =
+      r.parsed_structure ?? buildParsedReleaseFields(r.title).parsed_structure;
     const breakdown = scoreReleaseDetailed(
       {
         parsed,
