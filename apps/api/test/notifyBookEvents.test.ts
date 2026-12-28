@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 // An upgrade grab must not read like a first grab of a book already owned.
 
@@ -26,12 +27,14 @@ mock.module("@rawkoon/api/db", () => ({
         },
       }),
     },
-    user: {
-      findMany: async () => [
-        { id: "admin-1", locale: state.locale, notificationPreferences: null },
-      ],
-    },
   },
+}));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": () => [
+      { id: "admin-1", locale: state.locale, notification_preferences: null },
+    ],
+  }).db,
 }));
 
 mock.module("@rawkoon/api/workers/notificationService", () => ({

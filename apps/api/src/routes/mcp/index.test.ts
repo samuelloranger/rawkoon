@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 // ---------------------------------------------------------------------------
-// Seams: apiKeyApi (verify), prisma (owner row), Valkey (confirm + rate
+// Seams: apiKeyApi (verify), Kysely (owner row), Valkey (confirm + rate
 // counters), and the in-process dispatcher (canned inner route responses).
 
 const ownerRow = {
@@ -51,12 +52,8 @@ mock.module("@rawkoon/api/lib/apiKeyApi", () => ({
   },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => findUniqueRow,
-    },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": () => findUniqueRow }).db,
 }));
 
 const store = new Map<string, string>();

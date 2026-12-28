@@ -1,16 +1,26 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
 import { apiKeyApi } from "@rawkoon/api/lib/apiKeyApi";
 import type { McpScope } from "@rawkoon/shared/types";
 import { parseMcpScopes } from "@rawkoon/api/services/mcp/mcpScopes";
 
 const SECONDS_PER_DAY = 60 * 60 * 24;
 
-export function listApiKeys() {
-  return prisma.baApiKey.findMany({ orderBy: { createdAt: "desc" } });
+export async function listApiKeys() {
+  const rows = await db
+    .selectFrom("ba_api_keys")
+    .selectAll()
+    .orderBy("created_at", "desc")
+    .execute();
+  return rows.map(camelRow);
 }
 
 export async function deleteApiKey(id: string) {
-  await prisma.baApiKey.delete({ where: { id } });
+  await db
+    .deleteFrom("ba_api_keys")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 }
 
 export type CreateApiKeyResult =
@@ -22,8 +32,13 @@ export type CreateApiKeyResult =
       row: NonNullable<Awaited<ReturnType<typeof findApiKeyById>>>;
     };
 
-function findApiKeyById(id: string) {
-  return prisma.baApiKey.findUnique({ where: { id } });
+async function findApiKeyById(id: string) {
+  const row = await db
+    .selectFrom("ba_api_keys")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  return row ? camelRow(row) : null;
 }
 
 export async function createApiKey(
@@ -32,7 +47,12 @@ export async function createApiKey(
   headers: Headers,
   mcpScopes: McpScope[] = [],
 ): Promise<CreateApiKeyResult> {
-  const existing = await prisma.baApiKey.findFirst({ where: { name } });
+  const existing = await db
+    .selectFrom("ba_api_keys")
+    .select("id")
+    .where("name", "=", name)
+    .limit(1)
+    .executeTakeFirst();
   if (existing) return { status: "duplicate" };
 
   // Owned by the acting admin; the plugin generates and hashes the key.
@@ -76,9 +96,14 @@ export async function createApiKey(
  * unscoped leftover would be a silent permission downgrade, so delete it.
  */
 async function rollbackCreatedKey(id: string): Promise<void> {
-  await prisma.baApiKey.delete({ where: { id } }).catch((err) => {
-    console.error("Error rolling back the created API key:", err);
-  });
+  await db
+    .deleteFrom("ba_api_keys")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow()
+    .catch((err) => {
+      console.error("Error rolling back the created API key:", err);
+    });
 }
 
 export type UpdateScopesResult =

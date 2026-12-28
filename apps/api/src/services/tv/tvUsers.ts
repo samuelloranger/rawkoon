@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { findUserById } from "@rawkoon/api/services/account/users";
 
-export const findTvUser = (id: string) =>
-  prisma.user.findUnique({ where: { id } });
+export const findTvUser = async (id: string) =>
+  (await findUserById(id)) ?? null;

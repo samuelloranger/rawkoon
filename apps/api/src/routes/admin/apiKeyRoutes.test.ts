@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 const createdAt = new Date("2026-06-16T00:00:00Z");
 
@@ -15,7 +16,7 @@ const row = {
   createdAt,
 };
 
-const del = mock(async () => ({}));
+const del = mock(async (_q: FakeQuery) => ({}));
 const createApiKey = mock(async () => ({
   id: "key-1",
   key: "rwk_secret_plaintext",
@@ -28,12 +29,34 @@ const updateApiKey = mock(
   },
 );
 
-const findMany = mock(async () => [row]);
 const findUnique = mock(async (): Promise<typeof row | null> => row);
-const findFirst = mock(async () => null);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { baApiKey: { findMany, findUnique, findFirst, delete: del } },
+// Rows come back as the table's columns; the service maps them to camelCase.
+const dbRow = () => ({
+  id: row.id,
+  name: row.name,
+  start: row.start,
+  prefix: row.prefix,
+  enabled: row.enabled,
+  reference_id: row.referenceId,
+  permissions: row.permissions,
+  last_request: row.lastRequest,
+  expires_at: row.expiresAt,
+  created_at: row.createdAt,
+});
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select ba_api_keys": async (q) => {
+      if ("id" in q.where) return (await findUnique()) && dbRow();
+      if ("name" in q.where) return null;
+      return [dbRow()];
+    },
+    "delete ba_api_keys": (q) => {
+      del(q);
+      return { id: q.where.id as string };
+    },
+  }).db,
 }));
 
 // Mock the narrow apiKeyApi seam (its own module) — avoids colliding with the
@@ -138,7 +161,7 @@ describe("admin api-keys routes", () => {
     });
     const res = await post({ name: "Labby", mcp_scopes: ["read"] });
     expect(res.status).toBe(500);
-    expect(del).toHaveBeenCalledWith({ where: { id: "key-1" } });
+    expect(del.mock.calls.at(-1)?.[0].where).toEqual({ id: "key-1" });
   });
 
   it("rejects an unknown MCP scope", async () => {
@@ -164,7 +187,7 @@ describe("admin api-keys routes", () => {
       new Request("http://localhost/api-keys/key-1", { method: "DELETE" }),
     );
     expect(res.status).toBe(200);
-    expect(del).toHaveBeenCalledWith({ where: { id: "key-1" } });
+    expect(del.mock.calls.at(-1)?.[0].where).toEqual({ id: "key-1" });
   });
 
   it("edits the MCP scopes of an existing key", async () => {

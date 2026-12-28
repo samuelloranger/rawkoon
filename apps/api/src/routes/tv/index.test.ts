@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const jellyfinConfig = { website_url: "http://jellyfin.test", api_key: "k" };
 
 let currentUser: Record<string, unknown> | null = null;
-const findUnique = mock(async () => currentUser);
 const getJellyfinConfig = mock(
   async (): Promise<typeof jellyfinConfig | null> => jellyfinConfig,
 );
@@ -17,8 +17,8 @@ const getIntegrationConfigRecord = mock(
   }),
 );
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique } },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select users": () => currentUser }).db,
 }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (

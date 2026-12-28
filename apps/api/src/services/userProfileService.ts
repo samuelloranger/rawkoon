@@ -1,5 +1,10 @@
-import type { User } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
+import {
+  type AppUser,
+  findUserById,
+} from "@rawkoon/api/services/account/users";
 import {
   deleteImageFiles,
   getAvatarUrl,
@@ -18,7 +23,7 @@ export type UserProfileUpdateInput = {
 };
 
 export type UserProfileUpdateResult =
-  { ok: true; user: User } | { ok: false; status: 400 | 401; error: string };
+  { ok: true; user: AppUser } | { ok: false; status: 400 | 401; error: string };
 
 export async function updateUserProfile(
   userId: string,
@@ -47,7 +52,7 @@ export async function updateUserProfile(
     };
   }
 
-  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  const existing = await findUserById(userId);
   if (!existing) {
     return { ok: false, status: 401, error: "User not found" };
   }
@@ -69,10 +74,9 @@ export async function updateUserProfile(
 export async function updateUserProfileFields(
   userId: string,
   input: UserProfileUpdateInput,
-  existingUser?: User,
-): Promise<User> {
-  const existing =
-    existingUser ?? (await prisma.user.findUnique({ where: { id: userId } }));
+  existingUser?: AppUser,
+): Promise<AppUser> {
+  const existing = existingUser ?? (await findUserById(userId));
   if (!existing) {
     throw new Error("User not found");
   }
@@ -129,10 +133,22 @@ export async function updateUserProfileFields(
     updateData.navPosition = input.nav_position;
   }
 
-  return prisma.user.update({
-    where: { id: userId },
-    data: updateData,
-  });
+  if (Object.keys(updateData).length === 0) {
+    const row = await db
+      .selectFrom("users")
+      .selectAll()
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+    return camelRow(row);
+  }
+
+  return camelRow(
+    await touch(db, "users")
+      .set(toColumns(updateData))
+      .where("id", "=", userId)
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
 }
 
 export async function updateUserAvatarFromUpload(
@@ -149,13 +165,12 @@ export async function updateUserAvatarFromUpload(
 
   const filename = await saveImageAndCreateThumbnail(avatar as File);
   const avatarUrl = getAvatarUrl(filename);
-  const dbUser = await prisma.user.findFirst({
-    where: { id: userId },
-  });
-  await prisma.user.update({
-    where: { id: userId },
-    data: { avatarUrl },
-  });
+  const dbUser = await findUserById(userId);
+  await touch(db, "users")
+    .set({ avatar_url: avatarUrl })
+    .where("id", "=", userId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   // Only after the new image is saved and referenced, so a failed save never orphans avatarUrl.
   const oldFilename = dbUser?.avatarUrl?.split("/").pop();
   if (oldFilename && oldFilename !== filename) {
