@@ -34,6 +34,8 @@ mock.module("@rawkoon/api/db/kysely", () => ({
       avatarUrl: null,
       navPosition: null,
     }),
+    "select library_media": async () => ({ id: 1 }),
+    "select download_history": async () => dhRows,
   }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
