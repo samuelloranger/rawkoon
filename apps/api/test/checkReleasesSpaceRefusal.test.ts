@@ -79,17 +79,23 @@ mock.module("@rawkoon/api/db/kysely", () => ({
               mm_quality_profile_id: null,
             },
           ],
+    "select download_history": () =>
+      packedMediaIds.map((media_id) => ({
+        media_id,
+        release_title: packedTitle,
+      })),
+    "update library_media": (q) => {
+      if (!("last_search_at" in q.values)) mediaUpdates.push(q.values);
+      return { id: 1 };
+    },
+    "update library_episodes": (q) => {
+      if (!("last_search_at" in q.values)) episodeUpdates.push(q.values);
+      return { id: 10 };
+    },
   }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    downloadHistory: {
-      findMany: async () =>
-        packedMediaIds.map((mediaId) => ({
-          mediaId,
-          releaseTitle: packedTitle,
-        })),
-    },
     libraryMedia: {
       update: async (a: { data: Record<string, unknown> }) => {
         if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
@@ -142,7 +148,12 @@ describe("cron release checks on a space refusal", () => {
     grabResult = { grabbed: false, reason: "No matching releases found" };
     await checkMovieReleases();
     expect(mediaUpdates).toEqual([
-      { searchAttempts: 40, lastMissAt: expect.any(Date), status: "skipped" },
+      {
+        search_attempts: 40,
+        last_miss_at: expect.any(Date),
+        status: "skipped",
+        updated_at: expect.any(Date),
+      },
     ]);
     expect(notifications).toHaveLength(1);
   });
@@ -164,7 +175,11 @@ describe("cron release checks on a space refusal", () => {
       grabResult = { grabbed: false, reason: "No matching releases found" };
       await checkEpisodeReleases();
       expect(episodeUpdates).toEqual([
-        { searchAttempts: 40, lastMissAt: expect.any(Date), status: "skipped" },
+        {
+          search_attempts: 40,
+          last_miss_at: expect.any(Date),
+          status: "skipped",
+        },
       ]);
       expect(notifications).toHaveLength(1);
     });

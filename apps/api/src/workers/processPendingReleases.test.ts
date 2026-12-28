@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { fakeKysely } from "../../test/mocks/kysely";
+import { fakeTables, type FakeQuery } from "../../test/mocks/kysely";
 
 type Row = {
   id: number;
@@ -14,69 +14,46 @@ type Row = {
   createdAt: Date;
 };
 let rows: Row[] = [];
-let episode: unknown = null;
-let media: unknown = null;
-let blocklisted: { releaseTitle: string }[] = [];
-const episodeUpdate = mock(async (_a: unknown) => undefined);
+let episode: Record<string, unknown> | null = null;
+let media: Record<string, unknown> | null = null;
+let blocklisted: { release_title: string }[] = [];
+const episodeUpdate = mock((_q: FakeQuery) => undefined);
 const notifySkipped = mock(async (_a: unknown) => undefined);
 
-const deleteMany = mock(
-  async ({
-    where,
-  }: {
-    where: {
-      targetKey?: string;
-      id?: { in: number[] };
-      createdAt?: { lt: Date };
-    };
-  }) => {
+const { db } = fakeTables({
+  "delete pending_releases": ({ where }) => {
     rows = rows.filter((r) => {
-      if (where.targetKey) return r.targetKey !== where.targetKey;
-      if (where.id) return !where.id.in.includes(r.id);
-      if (where.createdAt) return !(r.createdAt < where.createdAt.lt);
+      if ("target_key" in where) return r.targetKey !== where.target_key;
+      if ("id in" in where) return !(where["id in"] as number[]).includes(r.id);
+      if ("created_at <" in where)
+        return !(r.createdAt < (where["created_at <"] as Date));
       return true;
     });
   },
-);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    pendingRelease: {
-      deleteMany,
-      findMany: mock(
-        async (a: {
-          where: { targetKey?: string; grabAfter?: { lte: Date } };
-          distinct?: string[];
-        }) => {
-          let out = rows;
-          if (a.where.targetKey)
-            out = out.filter((r) => r.targetKey === a.where.targetKey);
-          if (a.where.grabAfter)
-            out = out.filter((r) => r.grabAfter <= a.where.grabAfter!.lte);
-          if (a.distinct) {
-            const seen = new Set<string>();
-            out = out.filter(
-              (r) => !seen.has(r.targetKey) && seen.add(r.targetKey),
-            );
-          }
-          return out;
-        },
-      ),
-    },
-    libraryEpisode: {
-      findUnique: mock(async () => episode),
-      findMany: mock(async () => []),
-      update: episodeUpdate,
-      count: mock(async () => 0),
-    },
-    libraryMedia: { findUnique: mock(async () => media) },
-    qualityProfile: { findUnique: mock(async () => null) },
+  "select pending_releases": (q) => {
+    let out = rows;
+    if ("target_key" in q.where)
+      out = out.filter((r) => r.targetKey === q.where.target_key);
+    if ("grab_after <=" in q.where)
+      out = out.filter(
+        (r) => r.grabAfter <= (q.where["grab_after <="] as Date),
+      );
+    if (q.sql.includes("distinct")) {
+      const seen = new Set<string>();
+      return out
+        .filter((r) => !seen.has(r.targetKey) && seen.add(r.targetKey))
+        .map((r) => ({ targetKey: r.targetKey }));
+    }
+    return out;
   },
-}));
-
-const { db } = fakeKysely(() =>
-  blocklisted.map((b) => ({ release_title: b.releaseTitle })),
-);
+  "select library_episodes": () => episode,
+  "update library_episodes": (q) => {
+    episodeUpdate(q);
+    return { id: 7 };
+  },
+  "select library_media": () => media,
+  "select grab_blocklist": () => blocklisted,
+});
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const grabRelease = mock(
@@ -150,8 +127,8 @@ const row = (
 const wantedEpisode = {
   monitored: true,
   status: "wanted",
-  media: { monitored: true },
-  _count: { files: 0 },
+  mediaMonitored: true,
+  hasFiles: false,
 };
 
 beforeEach(() => {
@@ -214,7 +191,7 @@ describe("processPendingReleases", () => {
 
   it("drops a target that already has a file", async () => {
     rows = [row(1, "a", 1, -5)];
-    episode = { ...wantedEpisode, _count: { files: 1 } };
+    episode = { ...wantedEpisode, hasFiles: true };
     await processPendingReleases(NOW);
     expect(grabRelease).not.toHaveBeenCalled();
     expect(rows).toHaveLength(0);
@@ -240,7 +217,7 @@ describe("processPendingReleases", () => {
 
   it("skips blocklisted titles before replaying", async () => {
     rows = [row(1, "bad", 9, -5), row(2, "good", 1, -5)];
-    blocklisted = [{ releaseTitle: "Show.S01E01.bad" }];
+    blocklisted = [{ release_title: "Show.S01E01.bad" }];
     await processPendingReleases(NOW);
     expect(grabRelease).toHaveBeenCalledTimes(1);
     expect(grabRelease.mock.calls[0]![0].downloadUrl).toBe("magnet:?xt=good");
@@ -308,15 +285,16 @@ describe("processPendingReleases", () => {
 
   it("skips and notifies when failed replays reach the attempt cap", async () => {
     rows = [row(1, "a", 1, -5)];
-    // The mocked findUnique serves both the wanted check and the miss lookup.
+    // The mocked episode lookup serves both the wanted check and the miss lookup.
     episode = { ...wantedEpisode, id: 7, mediaId: 1, searchAttempts: 39 };
     grabRelease.mockImplementation(async () => ({
       grabbed: false,
       reason: "client down",
     }));
     await processPendingReleases(NOW);
-    expect(episodeUpdate.mock.calls[0]![0]).toMatchObject({
-      data: { searchAttempts: 40, status: "skipped" },
+    expect(episodeUpdate.mock.calls[0]![0].values).toMatchObject({
+      search_attempts: 40,
+      status: "skipped",
     });
     expect(notifySkipped).toHaveBeenCalledTimes(1);
   });

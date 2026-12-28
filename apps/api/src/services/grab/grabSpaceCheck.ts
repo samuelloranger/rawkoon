@@ -1,5 +1,5 @@
 import { statfs } from "node:fs/promises";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { deriveDownloadsScanRoots } from "@rawkoon/api/services/downloads/downloadsScanner";
 
 export const SPACE_REFUSAL_PREFIX = "Not enough free space";
@@ -20,9 +20,18 @@ export async function checkFreeSpaceForGrab(opts: {
   if (!size || !Number.isFinite(size) || size <= 0) return null;
 
   try {
-    const settings = await prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-    });
+    const settings = await db
+      .selectFrom("media_settings")
+      .select([
+        "min_free_space_gb as minFreeSpaceGb",
+        "downloads_path as downloadsPath",
+        "books_library_path as booksLibraryPath",
+        "audiobooks_library_path as audiobooksLibraryPath",
+        "movies_library_path as moviesLibraryPath",
+        "shows_library_path as showsLibraryPath",
+      ])
+      .where("id", "=", 1)
+      .executeTakeFirst();
     const minFreeGb = settings?.minFreeSpaceGb ?? 0;
     if (!settings || minFreeGb <= 0) return null;
 

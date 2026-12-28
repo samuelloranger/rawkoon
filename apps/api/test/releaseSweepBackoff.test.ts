@@ -74,6 +74,14 @@ mock.module("@rawkoon/api/db/kysely", () => ({
               mm_quality_profile_id: null,
             },
           ],
+    "update library_media": (q) => {
+      if (!("last_search_at" in q.values)) mediaUpdates.push(q.values);
+      return { id: 1 };
+    },
+    "update library_episodes": (q) => {
+      if (!("last_search_at" in q.values)) episodeUpdates.push(q.values);
+      return { id: 10 };
+    },
   }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
@@ -86,7 +94,7 @@ mock.module("@rawkoon/api/db", () => ({
     },
     libraryEpisode: {
       update: async (a: { data: Record<string, unknown> }) => {
-        episodeUpdates.push(a.data);
+        if (!("lastSearchAt" in a.data)) episodeUpdates.push(a.data);
         return {};
       },
     },
@@ -151,7 +159,11 @@ describe("release sweep backoff", () => {
     lastMissAt = null;
     await checkMovieReleases();
     expect(mediaUpdates).toEqual([
-      { searchAttempts: 1, lastMissAt: expect.any(Date) },
+      {
+        search_attempts: 1,
+        last_miss_at: expect.any(Date),
+        updated_at: expect.any(Date),
+      },
     ]);
   });
 

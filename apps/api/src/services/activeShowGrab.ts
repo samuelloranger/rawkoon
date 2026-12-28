@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import type { Expression, ExpressionBuilder, SqlBool } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import { parseReleaseSeasonSpan } from "@rawkoon/shared/utils/releaseStructure";
 
 export const SHOW_GRAB_ACTIVE_PREFIX =
@@ -11,13 +13,14 @@ const IMPORT_WINDOW_MS = 6 * 60 * 60 * 1000;
 export type SeasonCover = (season: number) => boolean;
 
 /** Without post-processing nothing ever reports an import, so a completed row is done at once. */
-async function importWindowMs(): Promise<number> {
+export async function importWindowMs(): Promise<number> {
   try {
-    const row = await prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-      select: { postProcessingEnabled: true },
-    });
-    return row?.postProcessingEnabled === false ? 0 : IMPORT_WINDOW_MS;
+    const row = await db
+      .selectFrom("media_settings")
+      .select("post_processing_enabled")
+      .where("id", "=", 1)
+      .executeTakeFirst();
+    return row?.post_processing_enabled === false ? 0 : IMPORT_WINDOW_MS;
   } catch {
     return IMPORT_WINDOW_MS;
   }
@@ -27,26 +30,33 @@ async function importWindowMs(): Promise<number> {
  * Grab rows that still own their episodes: the download is running, or it
  * completed and its import hasn't reported yet (no destination, skip or
  * error). Episodes stay "wanted" until the import lands, so season and
- * episode searches must stand down meanwhile.
+ * episode searches must stand down meanwhile. Columns are qualified because
+ * callers join library_episodes.
  */
-export async function inFlightGrabWhere() {
-  const windowMs = await importWindowMs();
-  return {
-    failed: false,
-    OR: [
-      { completedAt: null },
+export function inFlightGrab(
+  eb: ExpressionBuilder<DB, "download_history">,
+  windowMs: number,
+): Expression<SqlBool> {
+  return eb.and([
+    eb("download_history.failed", "=", false),
+    eb.or([
+      eb("download_history.completed_at", "is", null),
       ...(windowMs > 0
         ? [
-            {
-              completedAt: { gte: new Date(Date.now() - windowMs) },
-              postProcessDestinationPath: null,
-              postProcessSkipReason: null,
-              postProcessError: null,
-            },
+            eb.and([
+              eb(
+                "download_history.completed_at",
+                ">=",
+                new Date(Date.now() - windowMs),
+              ),
+              eb("download_history.post_process_destination_path", "is", null),
+              eb("download_history.post_process_skip_reason", "is", null),
+              eb("download_history.post_process_error", "is", null),
+            ]),
           ]
         : []),
-    ],
-  };
+    ]),
+  ]);
 }
 
 /** A ranged pack ("S01-S03") carries only its seasons; a complete-series label carries them all. */
@@ -61,19 +71,22 @@ export async function activeShowGrabCovers(
   mediaIds: number[],
 ): Promise<Map<number, SeasonCover>> {
   if (mediaIds.length === 0) return new Map();
-  const rows = await prisma.downloadHistory.findMany({
-    where: {
-      ...(await inFlightGrabWhere()),
-      episodeId: null,
-      season: null,
-      mediaId: { in: mediaIds },
-    },
-    select: { mediaId: true, releaseTitle: true },
-  });
+  const windowMs = await importWindowMs();
+  const rows = await db
+    .selectFrom("download_history")
+    .select(["media_id", "release_title"])
+    .where((eb) => inFlightGrab(eb, windowMs))
+    .where("episode_id", "is", null)
+    .where("season", "is", null)
+    .where("media_id", "in", mediaIds)
+    .execute();
   const titles = new Map<number, string[]>();
   for (const r of rows) {
-    if (r.mediaId == null) continue;
-    titles.set(r.mediaId, [...(titles.get(r.mediaId) ?? []), r.releaseTitle]);
+    if (r.media_id == null) continue;
+    titles.set(r.media_id, [
+      ...(titles.get(r.media_id) ?? []),
+      r.release_title,
+    ]);
   }
   return new Map([...titles].map(([id, t]) => [id, coverOf(t)]));
 }

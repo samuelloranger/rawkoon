@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { tmpdir } from "node:os";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 // Real statfs on a real directory; sizes force each outcome.
@@ -67,50 +68,33 @@ mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      mediaSettings: {
-        findUnique: async () => ({
-          minFreeSpaceGb: 1,
-          downloadsPath: tmpdir(),
-          moviesLibraryPath: null,
-          showsLibraryPath: null,
-        }),
-      },
-      libraryMedia: {
-        findUnique: async () => ({
-          id: 42,
-          type: "movie",
-          title: "Some Movie",
-          year: 2026,
-          searchTitle: null,
-          originalTitle: null,
-        }),
-        update: async () => ({}),
-      },
-      libraryEpisode: {
-        findUnique: async () => null,
-        update: async () => ({}),
-      },
-      qualityProfile: { findUnique: async () => null },
-      grabBlocklist: {
-        findMany: async () => [],
-        findFirst: async () => null,
-        create: async (a: unknown) => {
-          blocklistWrites.push(a);
-          return {};
-        },
-      },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: async () => ({ id: 9001 }),
-        update: async () => ({ id: 9001 }),
-      },
-      activityLog: { create: async () => ({ id: 1 }) },
-    },
+const { db } = fakeTables({
+  "select media_settings": () => ({
+    minFreeSpaceGb: 1,
+    downloadsPath: tmpdir(),
+    booksLibraryPath: null,
+    audiobooksLibraryPath: null,
+    moviesLibraryPath: null,
+    showsLibraryPath: null,
   }),
-);
+  "select library_media": () => ({
+    id: 42,
+    type: "movie",
+    title: "Some Movie",
+    year: 2026,
+    searchTitle: null,
+    originalTitle: null,
+  }),
+  "insert grab_blocklist": (q) => {
+    blocklistWrites.push(q.values);
+    return { id: 1 };
+  },
+  "insert download_history": () => ({ id: 9001 }),
+  "update download_history": () => ({ id: 9001 }),
+  "update library_media": () => ({ id: 42 }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const { searchAndGrab } = await import(
   "@rawkoon/api/services/mediaGrabber/mediaGrabberSearch"

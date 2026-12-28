@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { camelRow } from "@rawkoon/api/db/rows";
 import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
@@ -93,14 +94,22 @@ mock.module("@rawkoon/api/db/kysely", () => ({
             : e.season > (q.where["season >"] as number),
         )
         .map((e) => ({ ...e })),
+    "select download_history": () =>
+      activeShowGrab ? [{ media_id: 1, release_title: activeTitle }] : [],
+    // The stored search outcome is the one write a search-on-add may make.
+    "update library_media": (q) => {
+      if ("last_search_at" in q.values) outcomes.push(camelRow(q.values));
+      else writes.push(q);
+      return { id: 1 };
+    },
+    "update library_episodes": (q) => {
+      writes.push(q);
+      return { id: 1 };
+    },
   }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    downloadHistory: {
-      findMany: async () =>
-        activeShowGrab ? [{ mediaId: 1, releaseTitle: activeTitle }] : [],
-    },
     libraryMedia: {
       update: async (a: { data: Record<string, unknown> }) => {
         // The stored search outcome is the one write a search-on-add may make.
@@ -116,19 +125,6 @@ mock.module("@rawkoon/api/db", () => ({
       },
     },
   },
-}));
-mock.module("@rawkoon/api/db/kysely", () => ({
-  db: fakeTables({
-    "update library_media": ({ values, where }) => {
-      // The stored search outcome is the one write a search-on-add may make.
-      outcomes.push({
-        lastSearchAt: values.last_search_at,
-        lastSearchOutcome: values.last_search_outcome,
-        lastSearchReason: values.last_search_reason,
-      });
-      return { id: where.id };
-    },
-  }).db,
 }));
 
 const { searchOnAdd } = await import("@rawkoon/api/workers/searchOnAdd");

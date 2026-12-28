@@ -1,7 +1,10 @@
-import { prisma } from "@rawkoon/api/db";
+import type { ExpressionBuilder } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import {
   activeShowGrabCover,
-  inFlightGrabWhere,
+  importWindowMs,
+  inFlightGrab,
   SHOW_GRAB_ACTIVE_PREFIX,
 } from "@rawkoon/api/services/activeShowGrab";
 import { isMultiSeasonRelease } from "@rawkoon/api/utils/medias/completeSeries";
@@ -43,6 +46,13 @@ export function duplicateGrabReason(
   return `A download is already active for ${scope}${ref} — cancel it before grabbing another release`;
 }
 
+/** A target column: null matches only NULL. */
+const sameOrNull = (
+  eb: ExpressionBuilder<DB, "download_history">,
+  column: "episode_id" | "season",
+  value: number | null,
+) => (value == null ? eb(column, "is", null) : eb(column, "=", value));
+
 /** The refusal for a target that already has an active grab, or null when the way is clear. */
 export async function findGrabConflict(
   media: { type: string },
@@ -50,11 +60,21 @@ export async function findGrabConflict(
   releaseTitle: string,
 ): Promise<GrabResult | null> {
   const { mediaId } = target;
-  const activeGrab = await prisma.downloadHistory.findFirst({
-    where: { ...target, completedAt: null, failed: false },
-    select: { id: true },
-    orderBy: { id: "desc" },
-  });
+  const activeGrab = await db
+    .selectFrom("download_history")
+    .select("id")
+    .where("media_id", "=", mediaId)
+    .where((eb) =>
+      eb.and([
+        sameOrNull(eb, "episode_id", target.episodeId),
+        sameOrNull(eb, "season", target.season),
+      ]),
+    )
+    .where("completed_at", "is", null)
+    .where("failed", "=", false)
+    .orderBy("id", "desc")
+    .limit(1)
+    .executeTakeFirst();
   if (activeGrab) {
     return {
       grabbed: false,
@@ -70,19 +90,30 @@ export async function findGrabConflict(
     isMultiSeasonRelease(releaseTitle)
   ) {
     const span = parseReleaseSeasonSpan(releaseTitle);
+    const windowMs = await importWindowMs();
     const inside = (
-      await prisma.downloadHistory.findMany({
-        where: {
-          ...(await inFlightGrabWhere()),
-          mediaId,
-          AND: [
-            { OR: [{ episodeId: { not: null } }, { season: { not: null } }] },
-          ],
-        },
-        select: { season: true, episode: { select: { season: true } } },
-      })
+      await db
+        .selectFrom("download_history")
+        .leftJoin(
+          "library_episodes",
+          "library_episodes.id",
+          "download_history.episode_id",
+        )
+        .select([
+          "download_history.season",
+          "library_episodes.season as episode_season",
+        ])
+        .where((eb) => inFlightGrab(eb, windowMs))
+        .where("download_history.media_id", "=", mediaId)
+        .where((eb) =>
+          eb.or([
+            eb("download_history.episode_id", "is not", null),
+            eb("download_history.season", "is not", null),
+          ]),
+        )
+        .execute()
     ).some((r) => {
-      const s = r.season ?? r.episode?.season;
+      const s = r.season ?? r.episode_season;
       return span == null || s == null || (s >= span.from && s <= span.to);
     });
     if (inside) {
@@ -101,10 +132,11 @@ export async function findGrabConflict(
       const episodeSeason =
         target.episodeId != null
           ? (
-              await prisma.libraryEpisode.findUnique({
-                where: { id: target.episodeId },
-                select: { season: true },
-              })
+              await db
+                .selectFrom("library_episodes")
+                .select("season")
+                .where("id", "=", target.episodeId)
+                .executeTakeFirst()
             )?.season
           : target.season;
       if (episodeSeason == null || cover(episodeSeason)) {

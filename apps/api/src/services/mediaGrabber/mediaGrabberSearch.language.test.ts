@@ -1,23 +1,21 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { dbModule } from "../../../test/mocks/prisma";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 let profile: Record<string, unknown> | null = null;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: mock(async () => ({
-        title: "Film",
-        year: 2020,
-        type: "movie",
-        searchTitle: null,
-        originalTitle: null,
-      })),
-    },
-    libraryEpisode: { findUnique: mock(async () => null) },
-    qualityProfile: { findUnique: mock(async () => profile) },
-    grabBlocklist: { findMany: mock(async () => []) },
-  },
-}));
+const { db } = fakeTables({
+  "select library_media": () => ({
+    title: "Film",
+    year: 2020,
+    type: "movie",
+    searchTitle: null,
+    originalTitle: null,
+  }),
+  "select quality_profiles": () => profile,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const releaseNamed = (tags: string) => ({
   guid: tags,
