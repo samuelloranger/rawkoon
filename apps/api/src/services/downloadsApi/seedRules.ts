@@ -14,16 +14,22 @@ export async function loadSeedRuleRows() {
     db
       .selectFrom("download_history")
       .select(["indexer", "torrent_hash as torrentHash"])
-      .distinctOn("torrent_hash")
       .where("completed_at", "is not", null)
       .where("failed", "=", false)
       .where("seed_released_at", "is", null)
       .where("torrent_hash", "is not", null)
-      .orderBy("torrent_hash")
       .execute(),
   ]);
+  // Keeps the first row per hash in scan order, as Prisma's `distinct` did.
+  const firstPerHash = new Set<string>();
+  const heldRows = held.filter((h) => {
+    const key = h.torrentHash ?? "";
+    if (firstPerHash.has(key)) return false;
+    firstPerHash.add(key);
+    return true;
+  });
   const heldByIndexer = new Map<string, number>();
-  for (const h of held) {
+  for (const h of heldRows) {
     const key = indexerKey(h.indexer);
     if (key) heldByIndexer.set(key, (heldByIndexer.get(key) ?? 0) + 1);
   }

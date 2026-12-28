@@ -24,70 +24,85 @@ export async function loadSeedingView(
   const [enabled, ctx, rows] = await Promise.all([
     defaultSweepDeps.isEnabled(),
     loadSeedContext(),
+    // One scan of the grabs, as before; media and editions are fetched by id below, so row order is unchanged.
     db
-      .selectFrom("download_history as dh")
-      .leftJoin("library_media as m", "m.id", "dh.media_id")
-      .leftJoin("book_editions as be", "be.id", "dh.book_edition_id")
-      .leftJoin("library_books as lb", "lb.id", "be.book_id")
+      .selectFrom("download_history")
       .select([
-        "dh.id",
-        "dh.torrent_hash as torrentHash",
-        "dh.indexer",
-        "dh.grabbed_at as grabbedAt",
-        "dh.media_id as mediaId",
-        "dh.episode_id as episodeId",
-        "dh.book_edition_id as bookEditionId",
-        "m.id as mediaRowId",
-        "m.title as mediaTitle",
-        "m.year as mediaYear",
-        "m.poster_url as mediaPosterUrl",
-        "m.type as mediaType",
-        "be.id as editionRowId",
-        "be.kind as editionKind",
-        "lb.id as bookId",
-        "lb.title as bookTitle",
-        "lb.cover_url as bookCoverUrl",
+        "id",
+        "torrent_hash as torrentHash",
+        "indexer",
+        "grabbed_at as grabbedAt",
+        "media_id as mediaId",
+        "episode_id as episodeId",
+        "book_edition_id as bookEditionId",
       ])
-      .where("dh.completed_at", "is not", null)
-      .where("dh.failed", "=", false)
-      .where("dh.seed_released_at", "is", null)
-      .where("dh.torrent_hash", "is not", null)
+      .where("completed_at", "is not", null)
+      .where("failed", "=", false)
+      .where("seed_released_at", "is", null)
+      .where("torrent_hash", "is not", null)
       .execute(),
   ]);
-  const held = rows.flatMap((r) =>
-    r.torrentHash
-      ? [
-          {
-            id: r.id,
-            torrentHash: r.torrentHash,
-            indexer: r.indexer,
-            grabbedAt: r.grabbedAt,
-            mediaId: r.mediaId,
-            episodeId: r.episodeId,
-            bookEditionId: r.bookEditionId,
-            media:
-              r.mediaRowId == null
-                ? null
-                : {
-                    id: r.mediaRowId,
-                    title: r.mediaTitle!,
-                    year: r.mediaYear,
-                    posterUrl: r.mediaPosterUrl,
-                    type: r.mediaType!,
-                  },
-            book:
-              r.editionRowId == null
-                ? null
-                : {
-                    id: r.bookId!,
-                    title: r.bookTitle!,
-                    coverUrl: r.bookCoverUrl,
-                    kind: r.editionKind!,
-                  },
-          },
-        ]
-      : [],
+  const mediaById = new Map(
+    (
+      await db
+        .selectFrom("library_media")
+        .select(["id", "title", "year", "poster_url as posterUrl", "type"])
+        .where(
+          "id",
+          "in",
+          rows.flatMap((r) => (r.mediaId != null ? [r.mediaId] : [])),
+        )
+        .execute()
+    ).map((m) => [m.id, m]),
   );
+  const editionById = new Map(
+    (
+      await db
+        .selectFrom("book_editions as be")
+        .innerJoin("library_books as lb", "lb.id", "be.book_id")
+        .select([
+          "be.id",
+          "be.kind",
+          "lb.id as bookId",
+          "lb.title as bookTitle",
+          "lb.cover_url as bookCoverUrl",
+        ])
+        .where(
+          "be.id",
+          "in",
+          rows.flatMap((r) =>
+            r.bookEditionId != null ? [r.bookEditionId] : [],
+          ),
+        )
+        .execute()
+    ).map((e) => [e.id, e]),
+  );
+  const held = rows.flatMap((r) => {
+    if (!r.torrentHash) return [];
+    const media = r.mediaId != null ? mediaById.get(r.mediaId) : undefined;
+    const edition =
+      r.bookEditionId != null ? editionById.get(r.bookEditionId) : undefined;
+    return [
+      {
+        id: r.id,
+        torrentHash: r.torrentHash,
+        indexer: r.indexer,
+        grabbedAt: r.grabbedAt,
+        mediaId: r.mediaId,
+        episodeId: r.episodeId,
+        bookEditionId: r.bookEditionId,
+        media: media ?? null,
+        book: edition
+          ? {
+              id: edition.bookId,
+              title: edition.bookTitle,
+              coverUrl: edition.bookCoverUrl,
+              kind: edition.kind,
+            }
+          : null,
+      },
+    ];
+  });
   const mediaIds = [
     ...new Set(held.flatMap((h) => (h.mediaId != null ? [h.mediaId] : []))),
   ];
@@ -123,36 +138,69 @@ export async function loadSeedingView(
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const releasedRows = (
-    await db
-      .selectFrom("download_history as dh")
-      .leftJoin("library_media as m", "m.id", "dh.media_id")
-      .leftJoin("book_editions as be", "be.id", "dh.book_edition_id")
-      .leftJoin("library_books as lb", "lb.id", "be.book_id")
-      .select([
-        "dh.torrent_hash as torrentHash",
-        "dh.release_title as releaseTitle",
-        "dh.seed_release_reason as seedReleaseReason",
-        "dh.seed_released_at as seedReleasedAt",
-        "dh.seed_released_bytes as seedReleasedBytes",
-        "m.title as mediaTitle",
-        "lb.title as bookTitle",
-      ])
-      .where("dh.seed_released_at", ">=", startOfDay)
-      .where("dh.seed_release_reason", "in", RELEASE_REASONS_SHOWN)
-      .orderBy("dh.seed_released_at", "desc")
-      .execute()
-  ).map((r) => ({
-    torrentHash: r.torrentHash,
-    releaseTitle: r.releaseTitle,
-    seedReleaseReason: r.seedReleaseReason,
-    seedReleasedAt: r.seedReleasedAt,
-    seedReleasedBytes: r.seedReleasedBytes,
-    media: r.mediaTitle == null ? null : { title: r.mediaTitle },
-    bookEdition: r.bookTitle == null ? null : { book: { title: r.bookTitle } },
-  }));
+  // Same single-table sort as before, so rows released at the same instant keep their order.
+  const releasedRows = await db
+    .selectFrom("download_history")
+    .select([
+      "torrent_hash as torrentHash",
+      "release_title as releaseTitle",
+      "seed_release_reason as seedReleaseReason",
+      "seed_released_at as seedReleasedAt",
+      "seed_released_bytes as seedReleasedBytes",
+      "media_id as mediaId",
+      "book_edition_id as bookEditionId",
+    ])
+    .where("seed_released_at", ">=", startOfDay)
+    .where("seed_release_reason", "in", RELEASE_REASONS_SHOWN)
+    .orderBy("seed_released_at", "desc")
+    .execute();
+  const mediaTitles = new Map(
+    (
+      await db
+        .selectFrom("library_media")
+        .select(["id", "title"])
+        .where(
+          "id",
+          "in",
+          releasedRows.flatMap((r) => (r.mediaId != null ? [r.mediaId] : [])),
+        )
+        .execute()
+    ).map((m) => [m.id, m.title]),
+  );
+  const bookTitles = new Map(
+    (
+      await db
+        .selectFrom("book_editions as be")
+        .innerJoin("library_books as lb", "lb.id", "be.book_id")
+        .select(["be.id", "lb.title"])
+        .where(
+          "be.id",
+          "in",
+          releasedRows.flatMap((r) =>
+            r.bookEditionId != null ? [r.bookEditionId] : [],
+          ),
+        )
+        .execute()
+    ).map((b) => [b.id, b.title]),
+  );
+  const releasedWithTitles = releasedRows.map((r) => {
+    const mediaTitle =
+      r.mediaId != null ? mediaTitles.get(r.mediaId) : undefined;
+    const bookTitle =
+      r.bookEditionId != null ? bookTitles.get(r.bookEditionId) : undefined;
+    return {
+      torrentHash: r.torrentHash,
+      releaseTitle: r.releaseTitle,
+      seedReleaseReason: r.seedReleaseReason,
+      seedReleasedAt: r.seedReleasedAt,
+      seedReleasedBytes: r.seedReleasedBytes,
+      media: mediaTitle === undefined ? null : { title: mediaTitle },
+      bookEdition:
+        bookTitle === undefined ? null : { book: { title: bookTitle } },
+    };
+  });
   const releasedByHash = new Map<string, ReleasedTorrent>();
-  for (const r of releasedRows) {
+  for (const r of releasedWithTitles) {
     const hash = r.torrentHash?.toLowerCase();
     if (!hash || releasedByHash.has(hash) || !r.seedReleasedAt) continue;
     releasedByHash.set(hash, {
