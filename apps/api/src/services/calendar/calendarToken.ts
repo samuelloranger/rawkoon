@@ -8,10 +8,10 @@ const readToken = async (userId: string) =>
   (
     await db
       .selectFrom("users")
-      .select("calendar_token")
+      .select("calendarToken")
       .where("id", "=", userId)
       .executeTakeFirst()
-  )?.calendar_token ?? null;
+  )?.calendarToken ?? null;
 
 /** Returns the user's calendar token, minting one on first use; null if none could be stored. */
 export async function getOrCreateCalendarToken(
@@ -21,9 +21,9 @@ export async function getOrCreateCalendarToken(
   if (existing) return existing;
   // Only fills an empty slot, so two first views at once can't each mint a token.
   await touch(db, "users")
-    .set({ calendar_token: generateCalendarToken() })
+    .set({ calendarToken: generateCalendarToken() })
     .where("id", "=", userId)
-    .where("calendar_token", "is", null)
+    .where("calendarToken", "is", null)
     .execute();
   return readToken(userId);
 }
@@ -31,7 +31,7 @@ export async function getOrCreateCalendarToken(
 export async function regenerateCalendarToken(userId: string): Promise<string> {
   const token = generateCalendarToken();
   await touch(db, "users")
-    .set({ calendar_token: token })
+    .set({ calendarToken: token })
     .where("id", "=", userId)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -42,6 +42,6 @@ export const findLocaleByCalendarToken = (token: string) =>
   db
     .selectFrom("users")
     .select("locale")
-    .where("calendar_token", "=", token)
+    .where("calendarToken", "=", token)
     .executeTakeFirst()
     .then((row) => row ?? null);

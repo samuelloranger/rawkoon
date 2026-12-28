@@ -24,22 +24,22 @@ const ids: { media: number[]; books: number[]; authors: number[] } = {
 
 const addShow = (tmdbId: number, title: string) =>
   db
-    .insertInto("library_media")
-    .values({ tmdb_id: tmdbId, type: "show", title, updated_at: now() })
+    .insertInto("libraryMedia")
+    .values({ tmdbId, type: "show", title, updatedAt: now() })
     .returning("id")
     .executeTakeFirstOrThrow();
 
 async function cleanup() {
   if (!hasDb) return;
   await db
-    .deleteFrom("download_history")
-    .where("release_title", "like", `${ID_PREFIX}%`)
+    .deleteFrom("downloadHistory")
+    .where("releaseTitle", "like", `${ID_PREFIX}%`)
     .execute();
   if (ids.media.length > 0) {
-    await db.deleteFrom("library_media").where("id", "in", ids.media).execute();
+    await db.deleteFrom("libraryMedia").where("id", "in", ids.media).execute();
   }
   if (ids.books.length > 0) {
-    await db.deleteFrom("library_books").where("id", "in", ids.books).execute();
+    await db.deleteFrom("libraryBooks").where("id", "in", ids.books).execute();
   }
   if (ids.authors.length > 0) {
     await db.deleteFrom("authors").where("id", "in", ids.authors).execute();
@@ -55,17 +55,17 @@ describe("library rollup triggers under concurrent writes", () => {
     // Leftovers from a crashed run in this test's own fixture range.
     await cleanup();
     await db
-      .deleteFrom("library_media")
-      .where("tmdb_id", ">=", TMDB_BASE)
-      .where("tmdb_id", "<", TMDB_BASE + 100)
+      .deleteFrom("libraryMedia")
+      .where("tmdbId", ">=", TMDB_BASE)
+      .where("tmdbId", "<", TMDB_BASE + 100)
       .execute();
     await db
-      .deleteFrom("library_books")
-      .where("google_volume_id", "like", `${ID_PREFIX}%`)
+      .deleteFrom("libraryBooks")
+      .where("googleVolumeId", "like", `${ID_PREFIX}%`)
       .execute();
     await db
       .deleteFrom("authors")
-      .where("google_author_name", "like", `${ID_PREFIX}%`)
+      .where("googleAuthorName", "like", `${ID_PREFIX}%`)
       .execute();
   });
 
@@ -82,9 +82,9 @@ describe("library rollup triggers under concurrent writes", () => {
       await Promise.all(
         Array.from({ length: 10 }, (_, i) =>
           db
-            .insertInto("library_episodes")
+            .insertInto("libraryEpisodes")
             .values({
-              media_id: media.id,
+              mediaId: media.id,
               season: (i % 2) + 1,
               episode: Math.floor(i / 2) + 1,
               status: i < 3 ? "downloaded" : "wanted",
@@ -95,8 +95,8 @@ describe("library rollup triggers under concurrent writes", () => {
     }
 
     const rows = await db
-      .selectFrom("library_media")
-      .select(["episode_count", "downloaded_episode_count", "season_count"])
+      .selectFrom("libraryMedia")
+      .select(["episodeCount", "downloadedEpisodeCount", "seasonCount"])
       .where("id", "in", ids.media)
       .execute();
     expect(rows).toHaveLength(10);
@@ -115,12 +115,12 @@ describe("library rollup triggers under concurrent writes", () => {
     await Promise.all(
       sizes.map((size, i) =>
         db
-          .insertInto("media_files")
+          .insertInto("mediaFiles")
           .values({
-            media_id: media.id,
-            file_path: `/tmp/${ID_PREFIX}${media.id}-${i}.mkv`,
-            file_name: `file-${i}.mkv`,
-            size_bytes: BigInt(size),
+            mediaId: media.id,
+            filePath: `/tmp/${ID_PREFIX}${media.id}-${i}.mkv`,
+            fileName: `file-${i}.mkv`,
+            sizeBytes: BigInt(size),
           })
           .execute(),
       ),
@@ -133,20 +133,20 @@ describe("library rollup triggers under concurrent writes", () => {
     await Promise.all(
       grabs.map((grabbedAt, i) =>
         db
-          .insertInto("download_history")
+          .insertInto("downloadHistory")
           .values({
-            media_id: media.id,
-            release_title: `${ID_PREFIX}${media.id}-${i}`,
-            grabbed_at: grabbedAt,
-            completed_at: new Date(Date.UTC(2026, 0, 2, 0, 0, i)),
+            mediaId: media.id,
+            releaseTitle: `${ID_PREFIX}${media.id}-${i}`,
+            grabbedAt,
+            completedAt: new Date(Date.UTC(2026, 0, 2, 0, 0, i)),
           })
           .execute(),
       ),
     );
 
     const row = await db
-      .selectFrom("library_media")
-      .select(["total_size_bytes", "last_grabbed_at"])
+      .selectFrom("libraryMedia")
+      .select(["totalSizeBytes", "lastGrabbedAt"])
       .where("id", "=", media.id)
       .executeTakeFirstOrThrow();
     expect(Number(row.total_size_bytes)).toBe(55_000);
@@ -157,18 +157,18 @@ describe("library rollup triggers under concurrent writes", () => {
 
   it("keeps book edition totals, last_grabbed_at and author cache exact across parallel writes", async () => {
     const book = await db
-      .insertInto("library_books")
+      .insertInto("libraryBooks")
       .values({
-        google_volume_id: `${ID_PREFIX}book-1`,
+        googleVolumeId: `${ID_PREFIX}book-1`,
         title: "Rollup Race Book",
-        updated_at: now(),
+        updatedAt: now(),
       })
       .returning("id")
       .executeTakeFirstOrThrow();
     ids.books.push(book.id);
     const edition = await db
-      .insertInto("book_editions")
-      .values({ book_id: book.id, kind: "audiobook", updated_at: now() })
+      .insertInto("bookEditions")
+      .values({ bookId: book.id, kind: "audiobook", updatedAt: now() })
       .returning("id")
       .executeTakeFirstOrThrow();
 
@@ -177,10 +177,10 @@ describe("library rollup triggers under concurrent writes", () => {
         db
           .insertInto("authors")
           .values({
-            google_author_name: `${ID_PREFIX}author-${i}`,
-            updated_at: now(),
+            googleAuthorName: `${ID_PREFIX}author-${i}`,
+            updatedAt: now(),
           })
-          .returning(["id", "google_author_name"])
+          .returning(["id", "googleAuthorName"])
           .executeTakeFirstOrThrow(),
       ),
     );
@@ -188,8 +188,8 @@ describe("library rollup triggers under concurrent writes", () => {
     await Promise.all(
       authors.map((author) =>
         db
-          .insertInto("book_authors")
-          .values({ author_id: author.id, book_id: book.id, role: "author" })
+          .insertInto("bookAuthors")
+          .values({ authorId: author.id, bookId: book.id, role: "author" })
           .execute(),
       ),
     );
@@ -197,14 +197,14 @@ describe("library rollup triggers under concurrent writes", () => {
     await Promise.all(
       Array.from({ length: 5 }, (_, i) =>
         db
-          .insertInto("book_files")
+          .insertInto("bookFiles")
           .values({
-            edition_id: edition.id,
-            file_path: `/tmp/${ID_PREFIX}${edition.id}-${i}.m4b`,
-            file_name: `part-${i}.m4b`,
-            size_bytes: BigInt((i + 1) * 1000),
+            editionId: edition.id,
+            filePath: `/tmp/${ID_PREFIX}${edition.id}-${i}.m4b`,
+            fileName: `part-${i}.m4b`,
+            sizeBytes: BigInt((i + 1) * 1000),
             format: "m4b",
-            duration_secs: (i + 1) * 10,
+            durationSecs: (i + 1) * 10,
           })
           .execute(),
       ),
@@ -217,12 +217,12 @@ describe("library rollup triggers under concurrent writes", () => {
     await Promise.all(
       grabs.map((grabbedAt, i) =>
         db
-          .insertInto("download_history")
+          .insertInto("downloadHistory")
           .values({
-            book_edition_id: edition.id,
-            release_title: `${ID_PREFIX}book-${edition.id}-${i}`,
-            grabbed_at: grabbedAt,
-            completed_at: new Date(Date.UTC(2026, 0, 2, 0, 0, i)),
+            bookEditionId: edition.id,
+            releaseTitle: `${ID_PREFIX}book-${edition.id}-${i}`,
+            grabbedAt,
+            completedAt: new Date(Date.UTC(2026, 0, 2, 0, 0, i)),
           })
           .execute(),
       ),
@@ -230,12 +230,12 @@ describe("library rollup triggers under concurrent writes", () => {
 
     const [editionRow, bookRow] = await Promise.all([
       db
-        .selectFrom("book_editions")
-        .select(["total_size_bytes", "duration_secs", "last_grabbed_at"])
+        .selectFrom("bookEditions")
+        .select(["totalSizeBytes", "durationSecs", "lastGrabbedAt"])
         .where("id", "=", edition.id)
         .executeTakeFirstOrThrow(),
       db
-        .selectFrom("library_books")
+        .selectFrom("libraryBooks")
         .select("authors")
         .where("id", "=", book.id)
         .executeTakeFirstOrThrow(),

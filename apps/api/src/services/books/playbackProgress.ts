@@ -19,34 +19,34 @@ export const clampClientTimestamp = (clientIso: string, now: Date): Date => {
 
 export const findManifestEdition = async (id: number) => {
   const edition = await db
-    .selectFrom("book_editions")
-    .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+    .selectFrom("bookEditions")
+    .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
     .select([
-      "book_editions.id",
-      "book_editions.offline_ready as offlineReady",
-      "library_books.id as bookId",
-      "library_books.title as bookTitle",
-      "library_books.authors as bookAuthors",
+      "bookEditions.id",
+      "bookEditions.offlineReady",
+      "libraryBooks.id as bookId",
+      "libraryBooks.title as bookTitle",
+      "libraryBooks.authors as bookAuthors",
     ])
-    .where("book_editions.id", "=", id)
+    .where("bookEditions.id", "=", id)
     .executeTakeFirst();
   if (!edition) return null;
 
   const chapters = await db
-    .selectFrom("book_chapters")
-    .innerJoin("book_files", "book_files.id", "book_chapters.book_file_id")
+    .selectFrom("bookChapters")
+    .innerJoin("bookFiles", "bookFiles.id", "bookChapters.bookFileId")
     .select([
-      "book_chapters.index",
-      "book_chapters.title",
-      "book_chapters.start_secs as startSecs",
-      "book_chapters.end_secs as endSecs",
-      "book_files.id as fileId",
-      "book_files.size_bytes as fileSizeBytes",
-      "book_files.sha256 as fileSha256",
-      "book_files.file_path as fileFilePath",
+      "bookChapters.index",
+      "bookChapters.title",
+      "bookChapters.startSecs",
+      "bookChapters.endSecs",
+      "bookFiles.id as fileId",
+      "bookFiles.sizeBytes as fileSizeBytes",
+      "bookFiles.sha256 as fileSha256",
+      "bookFiles.filePath as fileFilePath",
     ])
-    .where("book_chapters.edition_id", "=", id)
-    .orderBy("book_chapters.index", "asc")
+    .where("bookChapters.editionId", "=", id)
+    .orderBy("bookChapters.index", "asc")
     .execute();
 
   return {
@@ -74,33 +74,33 @@ export const findManifestEdition = async (id: number) => {
 
 export const findBookFilePath = async (id: number) =>
   (await db
-    .selectFrom("book_files")
-    .select("file_path as filePath")
+    .selectFrom("bookFiles")
+    .select("filePath")
     .where("id", "=", id)
     .executeTakeFirst()) ?? null;
 
 export const listListeningProgress = async (userId: string) => {
   const rows = await db
-    .selectFrom("book_listening_progress")
+    .selectFrom("bookListeningProgress")
     .innerJoin(
-      "book_editions",
-      "book_editions.id",
-      "book_listening_progress.edition_id",
+      "bookEditions",
+      "bookEditions.id",
+      "bookListeningProgress.editionId",
     )
-    .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+    .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
     .select([
-      "book_listening_progress.edition_id as editionId",
-      "book_listening_progress.position_secs as positionSecs",
-      "book_listening_progress.total_duration_secs as totalDurationSecs",
-      "book_listening_progress.finished",
-      "book_listening_progress.updated_at as updatedAt",
-      "library_books.id as bookId",
-      "library_books.title as bookTitle",
-      "library_books.authors as bookAuthors",
-      "library_books.cover_url as bookCoverUrl",
+      "bookListeningProgress.editionId",
+      "bookListeningProgress.positionSecs",
+      "bookListeningProgress.totalDurationSecs",
+      "bookListeningProgress.finished",
+      "bookListeningProgress.updatedAt",
+      "libraryBooks.id as bookId",
+      "libraryBooks.title as bookTitle",
+      "libraryBooks.authors as bookAuthors",
+      "libraryBooks.coverUrl as bookCoverUrl",
     ])
-    .where("book_listening_progress.user_id", "=", userId)
-    .orderBy("book_listening_progress.updated_at", "desc")
+    .where("bookListeningProgress.userId", "=", userId)
+    .orderBy("bookListeningProgress.updatedAt", "desc")
     .execute();
   return rows.map((r) => ({
     editionId: r.editionId,
@@ -121,30 +121,30 @@ export const listListeningProgress = async (userId: string) => {
 
 export const listReadingProgress = async (userId: string) => {
   const rows = await db
-    .selectFrom("book_reading_progress")
+    .selectFrom("bookReadingProgress")
     .innerJoin(
-      "book_editions",
-      "book_editions.id",
-      "book_reading_progress.edition_id",
+      "bookEditions",
+      "bookEditions.id",
+      "bookReadingProgress.editionId",
     )
-    .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+    .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
     .select([
-      "book_reading_progress.edition_id as editionId",
-      "book_reading_progress.file_id as fileId",
-      "book_reading_progress.spine_index as spineIndex",
-      "book_reading_progress.spine_path as spinePath",
-      "book_reading_progress.spine_count as spineCount",
-      "book_reading_progress.scroll_fraction as scrollFraction",
-      "book_reading_progress.locator",
-      "book_reading_progress.finished",
-      "book_reading_progress.updated_at as updatedAt",
-      "library_books.id as bookId",
-      "library_books.title as bookTitle",
-      "library_books.authors as bookAuthors",
-      "library_books.cover_url as bookCoverUrl",
+      "bookReadingProgress.editionId",
+      "bookReadingProgress.fileId",
+      "bookReadingProgress.spineIndex",
+      "bookReadingProgress.spinePath",
+      "bookReadingProgress.spineCount",
+      "bookReadingProgress.scrollFraction",
+      "bookReadingProgress.locator",
+      "bookReadingProgress.finished",
+      "bookReadingProgress.updatedAt",
+      "libraryBooks.id as bookId",
+      "libraryBooks.title as bookTitle",
+      "libraryBooks.authors as bookAuthors",
+      "libraryBooks.coverUrl as bookCoverUrl",
     ])
-    .where("book_reading_progress.user_id", "=", userId)
-    .orderBy("book_reading_progress.updated_at", "desc")
+    .where("bookReadingProgress.userId", "=", userId)
+    .orderBy("bookReadingProgress.updatedAt", "desc")
     .execute();
   return rows.map((r) => ({
     editionId: r.editionId,
@@ -169,8 +169,8 @@ export const listReadingProgress = async (userId: string) => {
 
 const findEditionForProgress = async (id: number) =>
   (await db
-    .selectFrom("book_editions")
-    .select(["id", "book_id as bookId"])
+    .selectFrom("bookEditions")
+    .select(["id", "bookId"])
     .where("id", "=", id)
     .executeTakeFirst()) ?? null;
 
@@ -197,43 +197,43 @@ export async function saveListeningProgress(
 
   const existing =
     (await db
-      .selectFrom("book_listening_progress")
-      .select(["updated_at", "position_secs", "received_at"])
-      .where("user_id", "=", userId)
-      .where("edition_id", "=", editionId)
+      .selectFrom("bookListeningProgress")
+      .select(["updatedAt", "positionSecs", "receivedAt"])
+      .where("userId", "=", userId)
+      .where("editionId", "=", editionId)
       .executeTakeFirst()) ?? null;
-  if (existing && existing.updated_at > updatedAt) return "stale";
+  if (existing && existing.updatedAt > updatedAt) return "stale";
 
   const deviceId = body.device_id ?? null;
   await db
-    .insertInto("book_listening_progress")
+    .insertInto("bookListeningProgress")
     .values({
-      user_id: userId,
-      edition_id: editionId,
-      position_secs: body.position_secs,
-      total_duration_secs: body.total_duration_secs,
+      userId,
+      editionId,
+      positionSecs: body.position_secs,
+      totalDurationSecs: body.total_duration_secs,
       finished: body.finished ?? false,
-      updated_at: updatedAt,
-      received_at: now,
-      device_id: deviceId,
+      updatedAt,
+      receivedAt: now,
+      deviceId,
     })
     .onConflict((oc) =>
       oc
-        .columns(["user_id", "edition_id"])
+        .columns(["userId", "editionId"])
         .doUpdateSet({
-          position_secs: body.position_secs,
-          total_duration_secs: body.total_duration_secs,
-          updated_at: updatedAt,
-          received_at: now,
-          device_id: deviceId,
+          positionSecs: body.position_secs,
+          totalDurationSecs: body.total_duration_secs,
+          updatedAt,
+          receivedAt: now,
+          deviceId,
           ...(body.finished === undefined ? {} : { finished: body.finished }),
         })
         // The stale pre-check races a concurrent save; the guard keeps the
         // newer client timestamp the winner whichever write commits first.
         .whereRef(
-          "book_listening_progress.updated_at",
+          "bookListeningProgress.updatedAt",
           "<=",
-          "excluded.updated_at",
+          "excluded.updatedAt",
         ),
     )
     .execute();
@@ -243,8 +243,8 @@ export async function saveListeningProgress(
     created: !existing,
     previous: existing
       ? {
-          positionSecs: existing.position_secs,
-          receivedAt: existing.received_at,
+          positionSecs: existing.positionSecs,
+          receivedAt: existing.receivedAt,
         }
       : null,
     newPosition: body.position_secs,
@@ -293,49 +293,45 @@ export async function saveReadingProgress(
 
   const existing =
     (await db
-      .selectFrom("book_reading_progress")
-      .select("updated_at")
-      .where("user_id", "=", userId)
-      .where("edition_id", "=", editionId)
+      .selectFrom("bookReadingProgress")
+      .select("updatedAt")
+      .where("userId", "=", userId)
+      .where("editionId", "=", editionId)
       .executeTakeFirst()) ?? null;
-  if (existing && existing.updated_at > updatedAt) return "stale";
+  if (existing && existing.updatedAt > updatedAt) return "stale";
 
   const baseData = {
-    file_id: body.file_id ?? null,
-    spine_index: body.spine_index,
-    spine_path: body.spine_path,
-    spine_count: body.spine_count,
+    fileId: body.file_id ?? null,
+    spineIndex: body.spine_index,
+    spinePath: body.spine_path,
+    spineCount: body.spine_count,
     // Clamped rather than rejected: a client that reports 1.0000001 after a
     // bounce-scroll should not lose its position over it.
-    scroll_fraction: Math.min(Math.max(body.scroll_fraction, 0), 1),
+    scrollFraction: Math.min(Math.max(body.scroll_fraction, 0), 1),
     locator: body.locator ?? null,
-    updated_at: updatedAt,
-    received_at: now,
-    device_id: body.device_id ?? null,
+    updatedAt,
+    receivedAt: now,
+    deviceId: body.device_id ?? null,
   };
 
   await db
-    .insertInto("book_reading_progress")
+    .insertInto("bookReadingProgress")
     .values({
       ...baseData,
-      user_id: userId,
-      edition_id: editionId,
+      userId,
+      editionId,
       finished: body.finished ?? false,
     })
     .onConflict((oc) =>
       oc
-        .columns(["user_id", "edition_id"])
+        .columns(["userId", "editionId"])
         .doUpdateSet({
           ...baseData,
           ...(body.finished === undefined ? {} : { finished: body.finished }),
-          updated_at: updatedAt,
+          updatedAt,
         })
         // Same race as the listening save: the newer client timestamp wins.
-        .whereRef(
-          "book_reading_progress.updated_at",
-          "<=",
-          "excluded.updated_at",
-        ),
+        .whereRef("bookReadingProgress.updatedAt", "<=", "excluded.updatedAt"),
     )
     .execute();
 

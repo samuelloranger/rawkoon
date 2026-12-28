@@ -1,6 +1,5 @@
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import {
@@ -19,11 +18,11 @@ export async function refreshLibraryMovieDigitalDate(
   if (!key) return null;
 
   const row = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .selectAll()
     .where("id", "=", mediaId)
     .executeTakeFirst();
-  const m = row && camelRow(row);
+  const m = row && row;
   if (!m || m.type !== "movie") return null;
   const region = await getGlobalTmdbRegion();
 
@@ -37,10 +36,10 @@ export async function refreshLibraryMovieDigitalDate(
   });
 
   const picked = pickDigitalRelease(releaseDatesData.results, region);
-  await touch(db, "library_media")
+  await touch(db, "libraryMedia")
     .set({
-      digital_release_date: picked,
-      digital_release_checked_at: new Date(),
+      digitalReleaseDate: picked,
+      digitalReleaseCheckedAt: new Date(),
     })
     .where("id", "=", mediaId)
     .returning("id")
@@ -54,11 +53,11 @@ export async function syncLibraryShowEpisodes(mediaId: number): Promise<void> {
   if (!key) return;
 
   const row = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .selectAll()
     .where("id", "=", mediaId)
     .executeTakeFirst();
-  const media = row && camelRow(row);
+  const media = row && row;
   if (!media || media.type !== "show") return;
 
   const details = await tmdbApiFetch<{ status: string | null }>(
@@ -76,12 +75,12 @@ export async function syncLibraryShowEpisodes(mediaId: number): Promise<void> {
     Number(
       (
         await db
-          .selectFrom("download_history")
+          .selectFrom("downloadHistory")
           .select((eb) => eb.fn.countAll().as("n"))
-          .where("media_id", "=", mediaId)
-          .where("episode_id", "is", null)
+          .where("mediaId", "=", mediaId)
+          .where("episodeId", "is", null)
           .where("failed", "=", false)
-          .where("completed_at", "is", null)
+          .where("completedAt", "is", null)
           .executeTakeFirstOrThrow()
       ).n,
     ) === 0;
@@ -94,9 +93,9 @@ export async function syncLibraryShowEpisodes(mediaId: number): Promise<void> {
       : "wanted"
     : null;
 
-  await touch(db, "library_media")
+  await touch(db, "libraryMedia")
     .set({
-      tmdb_status: newTmdbStatus,
+      tmdbStatus: newTmdbStatus,
       ...(nextStatus ? { status: nextStatus } : {}),
     })
     .where("id", "=", mediaId)

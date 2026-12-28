@@ -13,18 +13,18 @@ export function normalizeTmdbRegion(
 export async function getGlobalTmdbRegion(): Promise<string> {
   // Keeps updated_at on an existing row: an upsert without changes did not bump it.
   const settings = await db
-    .insertInto("app_settings")
+    .insertInto("appSettings")
     .values({
       id: 1,
-      country_code: DEFAULT_TMDB_REGION,
-      updated_at: new Date(),
+      countryCode: DEFAULT_TMDB_REGION,
+      updatedAt: new Date(),
     })
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
-        updated_at: (eb) => eb.ref("app_settings.updated_at"),
+        updatedAt: (eb) => eb.ref("appSettings.updatedAt"),
       }),
     )
-    .returning("country_code")
+    .returning("countryCode")
     .executeTakeFirstOrThrow();
-  return normalizeTmdbRegion(settings.country_code);
+  return normalizeTmdbRegion(settings.countryCode);
 }

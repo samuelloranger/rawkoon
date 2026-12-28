@@ -26,256 +26,256 @@ export type Mediarequeststatus = "approved" | "available" | "denied" | "pending"
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface ActivityLogs {
-  created_at: Generated<Timestamp>;
+  createdAt: Generated<Timestamp>;
   id: Generated<number>;
   payload: Json | null;
   type: string;
-  user_id: string | null;
+  userId: string | null;
 }
 
 export interface AiCalls {
-  agreed_with_classic: boolean | null;
-  book_edition_id: number | null;
-  classic_title: string | null;
-  created_at: Generated<Timestamp>;
-  duration_ms: number;
+  agreedWithClassic: boolean | null;
+  bookEditionId: number | null;
+  classicTitle: string | null;
+  createdAt: Generated<Timestamp>;
+  durationMs: number;
   error: string | null;
   feature: string;
   id: Generated<number>;
-  input_tokens: number | null;
-  media_id: number | null;
+  inputTokens: number | null;
+  mediaId: number | null;
   model: string;
-  output_tokens: number | null;
-  picked_title: string | null;
+  outputTokens: number | null;
+  pickedTitle: string | null;
   reasoning: string | null;
   status: string;
   structured: boolean;
-  total_tokens: number | null;
+  totalTokens: number | null;
   trigger: string | null;
 }
 
 export interface ApnsDevices {
-  app_version: string | null;
-  bundle_id: string | null;
-  created_at: Generated<Timestamp | null>;
-  device_name: string | null;
-  device_token: string;
+  appVersion: string | null;
+  bundleId: string | null;
+  createdAt: Generated<Timestamp | null>;
+  deviceName: string | null;
+  deviceToken: string;
   id: Generated<number>;
-  os_version: string | null;
-  updated_at: Timestamp | null;
-  user_id: string;
+  osVersion: string | null;
+  updatedAt: Timestamp | null;
+  userId: string;
 }
 
 export interface AppSettings {
-  books_enabled: Generated<boolean>;
-  country_code: Generated<string>;
+  booksEnabled: Generated<boolean>;
+  countryCode: Generated<string>;
   id: Generated<number>;
-  tv_library_sorts: Generated<Json>;
-  upcoming_languages: Generated<string>;
-  upcoming_window_months: Generated<number>;
-  updated_at: Timestamp;
+  tvLibrarySorts: Generated<Json>;
+  upcomingLanguages: Generated<string>;
+  upcomingWindowMonths: Generated<number>;
+  updatedAt: Timestamp;
 }
 
 export interface Authors {
-  added_at: Generated<Timestamp>;
-  audible_asin: string | null;
+  addedAt: Generated<Timestamp>;
+  audibleAsin: string | null;
   bio: string | null;
-  book_quality_profile_id: number | null;
-  google_author_name: string;
+  bookQualityProfileId: number | null;
+  googleAuthorName: string;
   id: Generated<number>;
-  image_url: string | null;
-  last_checked_at: Timestamp | null;
-  monitor_edition_kinds: Generated<string[]>;
-  monitor_from: Timestamp | null;
-  monitor_languages: Generated<string[]>;
+  imageUrl: string | null;
+  lastCheckedAt: Timestamp | null;
   monitored: Generated<boolean>;
-  sort_name: string | null;
-  updated_at: Timestamp;
+  monitorEditionKinds: Generated<string[]>;
+  monitorFrom: Timestamp | null;
+  monitorLanguages: Generated<string[]>;
+  sortName: string | null;
+  updatedAt: Timestamp;
 }
 
 export interface BaAccounts {
-  access_token: string | null;
-  access_token_expires_at: Timestamp | null;
-  account_id: string;
-  created_at: Generated<Timestamp>;
+  accessToken: string | null;
+  accessTokenExpiresAt: Timestamp | null;
+  accountId: string;
+  createdAt: Generated<Timestamp>;
   id: string;
-  id_token: string | null;
+  idToken: string | null;
   password: string | null;
-  provider_id: string;
-  refresh_token: string | null;
-  refresh_token_expires_at: Timestamp | null;
+  providerId: string;
+  refreshToken: string | null;
+  refreshTokenExpiresAt: Timestamp | null;
   scope: string | null;
-  updated_at: Timestamp;
-  user_id: string;
+  updatedAt: Timestamp;
+  userId: string;
 }
 
 export interface BaApiKeys {
-  config_id: Generated<string>;
-  created_at: Generated<Timestamp>;
+  configId: Generated<string>;
+  createdAt: Generated<Timestamp>;
   enabled: Generated<boolean>;
-  expires_at: Timestamp | null;
+  expiresAt: Timestamp | null;
   id: string;
   key: string;
-  last_refill_at: Timestamp | null;
-  last_request: Timestamp | null;
+  lastRefillAt: Timestamp | null;
+  lastRequest: Timestamp | null;
   metadata: string | null;
   name: string | null;
   permissions: string | null;
   prefix: string | null;
-  rate_limit_enabled: Generated<boolean>;
-  rate_limit_max: number | null;
-  rate_limit_time_window: number | null;
-  reference_id: string;
-  refill_amount: number | null;
-  refill_interval: number | null;
+  rateLimitEnabled: Generated<boolean>;
+  rateLimitMax: number | null;
+  rateLimitTimeWindow: number | null;
+  referenceId: string;
+  refillAmount: number | null;
+  refillInterval: number | null;
   remaining: number | null;
-  request_count: Generated<number>;
+  requestCount: Generated<number>;
   start: string | null;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface BaDeviceCodes {
-  client_id: string | null;
-  created_at: Generated<Timestamp>;
-  device_code: string;
-  expires_at: Timestamp;
+  clientId: string | null;
+  createdAt: Generated<Timestamp>;
+  deviceCode: string;
+  expiresAt: Timestamp;
   id: string;
-  last_polled_at: Timestamp | null;
-  polling_interval: number | null;
+  lastPolledAt: Timestamp | null;
+  pollingInterval: number | null;
   scope: string | null;
   status: string;
-  updated_at: Generated<Timestamp>;
-  user_code: string;
-  user_id: string | null;
+  updatedAt: Generated<Timestamp>;
+  userCode: string;
+  userId: string | null;
 }
 
 export interface BaPasskeys {
   aaguid: string | null;
-  backed_up: boolean;
+  backedUp: boolean;
   counter: number;
-  created_at: Timestamp | null;
-  credential_id: string;
-  device_type: string;
+  createdAt: Timestamp | null;
+  credentialId: string;
+  deviceType: string;
   id: string;
   name: string | null;
-  public_key: string;
+  publicKey: string;
   transports: string | null;
-  user_id: string;
+  userId: string;
 }
 
 export interface BaSessions {
-  created_at: Generated<Timestamp>;
-  expires_at: Timestamp;
+  createdAt: Generated<Timestamp>;
+  expiresAt: Timestamp;
   id: string;
-  ip_address: string | null;
-  provider_id: string | null;
+  ipAddress: string | null;
+  providerId: string | null;
   token: string;
-  updated_at: Timestamp;
-  user_agent: string | null;
-  user_id: string;
+  updatedAt: Timestamp;
+  userAgent: string | null;
+  userId: string;
 }
 
 export interface BaVerifications {
-  created_at: Generated<Timestamp>;
-  expires_at: Timestamp;
+  createdAt: Generated<Timestamp>;
+  expiresAt: Timestamp;
   id: string;
   identifier: string;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
   value: string;
 }
 
 export interface BookAuthors {
-  author_id: number;
-  book_id: number;
+  authorId: number;
+  bookId: number;
   id: Generated<number>;
   role: Generated<string>;
 }
 
 export interface BookChapters {
-  book_file_id: number;
-  edition_id: number;
-  end_secs: number;
+  bookFileId: number;
+  editionId: number;
+  endSecs: number;
   id: Generated<number>;
   index: number;
-  start_secs: number;
+  startSecs: number;
   title: string;
 }
 
 export interface BookEditions {
-  added_at: Generated<Timestamp>;
-  book_id: number;
-  book_quality_profile_id: number | null;
-  duration_secs: number | null;
+  addedAt: Generated<Timestamp>;
+  bookId: number;
+  bookQualityProfileId: number | null;
+  durationSecs: number | null;
   id: Generated<number>;
   kind: string;
-  last_grabbed_at: Timestamp | null;
+  lastGrabbedAt: Timestamp | null;
   monitored: Generated<boolean>;
   narrators: Generated<string[]>;
-  offline_ready: Generated<boolean>;
-  search_attempts: Generated<number>;
+  offlineReady: Generated<boolean>;
+  searchAttempts: Generated<number>;
   status: Generated<string>;
-  total_size_bytes: bigint | null;
-  updated_at: Timestamp;
+  totalSizeBytes: bigint | null;
+  updatedAt: Timestamp;
 }
 
 export interface BookExternalIds {
-  book_id: number;
-  external_id: string;
-  fetched_at: Generated<Timestamp>;
+  bookId: number;
+  externalId: string;
+  fetchedAt: Generated<Timestamp>;
   id: Generated<number>;
   source: string;
 }
 
 export interface BookFiles {
-  audio_bitrate: number | null;
-  audio_codec: string | null;
-  chapter_index: number | null;
-  duration_secs: number | null;
-  edition_id: number;
-  file_dev: string | null;
-  file_ino: string | null;
-  file_mtime_ms: bigint | null;
-  file_name: string;
-  file_path: string;
+  audioBitrate: number | null;
+  audioCodec: string | null;
+  chapterIndex: number | null;
+  durationSecs: number | null;
+  editionId: number;
+  fileDev: string | null;
+  fileIno: string | null;
+  fileMtimeMs: bigint | null;
+  fileName: string;
+  filePath: string;
   format: string;
   id: Generated<number>;
-  is_retail: Generated<boolean>;
-  language_tags: Generated<string[]>;
-  release_group: string | null;
-  scanned_at: Generated<Timestamp>;
+  isRetail: Generated<boolean>;
+  languageTags: Generated<string[]>;
+  releaseGroup: string | null;
+  scannedAt: Generated<Timestamp>;
   sha256: string | null;
-  size_bytes: bigint;
+  sizeBytes: bigint;
 }
 
 export interface BookListeningDaily {
   day: Timestamp;
   seconds: number;
-  user_id: string;
+  userId: string;
 }
 
 export interface BookListeningProgress {
-  device_id: string | null;
-  edition_id: number;
+  deviceId: string | null;
+  editionId: number;
   finished: Generated<boolean>;
   id: Generated<number>;
-  position_secs: number;
-  received_at: Generated<Timestamp>;
-  total_duration_secs: number;
-  updated_at: Timestamp;
-  user_id: string;
+  positionSecs: number;
+  receivedAt: Generated<Timestamp>;
+  totalDurationSecs: number;
+  updatedAt: Timestamp;
+  userId: string;
 }
 
 export interface BookMetadataFields {
-  book_id: number;
-  fetched_at: Generated<Timestamp>;
+  bookId: number;
+  fetchedAt: Generated<Timestamp>;
   field: string;
   id: Generated<number>;
   source: string;
 }
 
 export interface BookQualityProfileCustomFormats {
-  book_quality_profile_id: number;
-  custom_format_id: number;
+  bookQualityProfileId: number;
+  customFormatId: number;
   forbidden: Generated<boolean>;
   id: Generated<number>;
   required: Generated<boolean>;
@@ -283,212 +283,212 @@ export interface BookQualityProfileCustomFormats {
 }
 
 export interface BookQualityProfiles {
-  allowed_formats: Generated<string[]>;
-  created_at: Generated<Timestamp>;
-  cutoff_format: string | null;
+  allowedFormats: Generated<string[]>;
+  createdAt: Generated<Timestamp>;
+  cutoffFormat: string | null;
   id: Generated<number>;
   kind: Generated<string>;
-  max_size_mb: number | null;
-  min_audio_bitrate: number | null;
-  min_seeders: Generated<number>;
+  maxSizeMb: number | null;
+  minAudioBitrate: number | null;
+  minSeeders: Generated<number>;
   name: string;
-  prefer_retail: Generated<boolean>;
-  prefer_tracker_over_quality: Generated<boolean>;
-  preferred_languages: Generated<string[]>;
-  prioritized_trackers: Generated<string[]>;
-  updated_at: Timestamp;
+  preferredLanguages: Generated<string[]>;
+  preferRetail: Generated<boolean>;
+  preferTrackerOverQuality: Generated<boolean>;
+  prioritizedTrackers: Generated<string[]>;
+  updatedAt: Timestamp;
 }
 
 export interface BookReadingProgress {
-  device_id: string | null;
-  edition_id: number;
-  file_id: number | null;
+  deviceId: string | null;
+  editionId: number;
+  fileId: number | null;
   finished: Generated<boolean>;
   id: Generated<number>;
   locator: string | null;
-  received_at: Generated<Timestamp>;
-  scroll_fraction: Generated<number>;
-  spine_count: number;
-  spine_index: number;
-  spine_path: string;
-  updated_at: Timestamp;
-  user_id: string;
+  receivedAt: Generated<Timestamp>;
+  scrollFraction: Generated<number>;
+  spineCount: number;
+  spineIndex: number;
+  spinePath: string;
+  updatedAt: Timestamp;
+  userId: string;
 }
 
 export interface BookReadStates {
-  book_id: number;
-  read_at: Timestamp;
-  user_id: string;
+  bookId: number;
+  readAt: Timestamp;
+  userId: string;
 }
 
 export interface ClipSettings {
   enabled: Generated<boolean>;
   id: Generated<number>;
   paused: Generated<boolean>;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface CustomFormats {
   conditions: Json;
-  created_at: Generated<Timestamp>;
+  createdAt: Generated<Timestamp>;
   id: Generated<number>;
   name: string;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface DiscoverDismissals {
-  created_at: Generated<Timestamp>;
+  createdAt: Generated<Timestamp>;
   id: Generated<number>;
-  media_type: string;
-  tmdb_id: number;
-  user_id: string;
+  mediaType: string;
+  tmdbId: number;
+  userId: string;
 }
 
 export interface DownloadHistory {
-  ai_picked: Generated<boolean>;
-  book_edition_id: number | null;
-  completed_at: Timestamp | null;
-  download_url: string | null;
-  episode_id: number | null;
-  fail_reason: string | null;
+  aiPicked: Generated<boolean>;
+  bookEditionId: number | null;
+  completedAt: Timestamp | null;
+  downloadUrl: string | null;
+  episodeId: number | null;
   failed: Generated<boolean>;
-  grabbed_at: Generated<Timestamp>;
+  failReason: string | null;
+  grabbedAt: Generated<Timestamp>;
   id: Generated<number>;
   indexer: string | null;
-  is_upgrade: Generated<boolean>;
-  media_id: number | null;
-  post_process_destination_path: string | null;
-  post_process_error: string | null;
-  post_process_skip_reason: string | null;
-  quality_parsed: Json | null;
-  release_title: string;
+  isUpgrade: Generated<boolean>;
+  mediaId: number | null;
+  postProcessDestinationPath: string | null;
+  postProcessError: string | null;
+  postProcessSkipReason: string | null;
+  qualityParsed: Json | null;
+  releaseTitle: string;
   season: number | null;
-  seed_release_reason: string | null;
-  seed_released_at: Timestamp | null;
-  seed_released_bytes: bigint | null;
-  torrent_hash: string | null;
+  seedReleasedAt: Timestamp | null;
+  seedReleasedBytes: bigint | null;
+  seedReleaseReason: string | null;
+  torrentHash: string | null;
 }
 
 export interface GrabBlocklist {
-  blocked_at: Generated<Timestamp>;
-  episode_id: number | null;
+  blockedAt: Generated<Timestamp>;
+  episodeId: number | null;
   id: Generated<number>;
   indexer: string | null;
   kind: string | null;
-  media_id: number | null;
+  mediaId: number | null;
   reason: string | null;
-  release_title: string;
-  torrent_hash: string | null;
+  releaseTitle: string;
+  torrentHash: string | null;
 }
 
 export interface IndexerSeedRule {
   id: Generated<number>;
-  indexer_name: string;
+  indexerName: string;
   ratio: number | null;
-  seed_time_mins: number | null;
-  updated_at: Timestamp;
+  seedTimeMins: number | null;
+  updatedAt: Timestamp;
 }
 
 export interface Integrations {
   config: Json | null;
-  created_at: Timestamp | null;
+  createdAt: Timestamp | null;
   enabled: Generated<boolean>;
   id: Generated<number>;
   type: string;
-  updated_at: Timestamp | null;
+  updatedAt: Timestamp | null;
 }
 
 export interface Invitations {
-  accepted_at: Timestamp | null;
-  created_at: Generated<Timestamp>;
+  acceptedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
   email: string;
-  expires_at: Timestamp;
+  expiresAt: Timestamp;
   id: Generated<number>;
-  invited_by: string | null;
-  is_admin: Generated<boolean>;
+  invitedBy: string | null;
+  isAdmin: Generated<boolean>;
   locale: Generated<string>;
   status: Generated<string>;
   token: string;
 }
 
 export interface LibraryAttentionAlerts {
-  created_at: Generated<Timestamp>;
+  createdAt: Generated<Timestamp>;
   detail: string | null;
-  dismissed_at: Timestamp | null;
-  download_history_id: number | null;
-  episode_id: number | null;
-  grabbed_at: Timestamp | null;
+  dismissedAt: Timestamp | null;
+  downloadHistoryId: number | null;
+  episodeId: number | null;
+  grabbedAt: Timestamp | null;
   id: Generated<number>;
   kind: string;
-  library_status_snapshot: string | null;
-  media_id: number;
-  resolved_at: Timestamp | null;
-  scope_type: string;
-  search_attempts: number | null;
+  libraryStatusSnapshot: string | null;
+  mediaId: number;
+  resolvedAt: Timestamp | null;
+  scopeType: string;
+  searchAttempts: number | null;
   season: number | null;
   status: Generated<string>;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface LibraryBooks {
-  added_at: Generated<Timestamp>;
+  addedAt: Generated<Timestamp>;
   authors: Generated<string[]>;
-  cover_url: string | null;
+  coverUrl: string | null;
   genres: Generated<string[]>;
-  google_volume_id: string;
+  googleVolumeId: string;
   id: Generated<number>;
   isbn13: string | null;
   language: Generated<string>;
-  list_title: Generated<string>;
-  list_year: number | null;
+  listTitle: Generated<string>;
+  listYear: number | null;
   narrators: Generated<string[]>;
   overrides: Json | null;
   overview: string | null;
-  page_count: number | null;
-  published_date: Timestamp | null;
-  published_year: number | null;
+  pageCount: number | null;
+  publishedDate: Timestamp | null;
+  publishedYear: number | null;
   publisher: string | null;
   rating: number | null;
-  rating_count: number | null;
-  series_name: string | null;
-  series_position: number | null;
-  sort_title: string | null;
+  ratingCount: number | null;
+  seriesName: string | null;
+  seriesPosition: number | null;
+  sortTitle: string | null;
   subtitle: string | null;
   title: string;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface LibraryEpisodes {
-  air_date: Timestamp | null;
-  downloaded_at: Timestamp | null;
+  airDate: Timestamp | null;
+  downloadedAt: Timestamp | null;
   episode: number;
   id: Generated<number>;
-  last_miss_at: Timestamp | null;
-  media_id: number;
+  lastMissAt: Timestamp | null;
+  mediaId: number;
   monitored: Generated<boolean>;
-  search_attempts: Generated<number>;
+  searchAttempts: Generated<number>;
   season: number;
   status: Generated<string>;
   title: string | null;
-  tmdb_episode_id: number | null;
+  tmdbEpisodeId: number | null;
 }
 
 export interface LibraryHealthIgnores {
-  created_at: Generated<Timestamp>;
+  createdAt: Generated<Timestamp>;
   detail: string;
   id: Generated<number>;
-  issue_key: string;
+  issueKey: string;
   kind: string;
   title: string | null;
 }
 
 export interface LibraryHealthLog {
-  completed_at: Timestamp;
-  duration_ms: number;
+  completedAt: Timestamp;
+  durationMs: number;
   error: string | null;
   id: Generated<number>;
   issues: Json;
-  started_at: Generated<Timestamp>;
+  startedAt: Generated<Timestamp>;
   status: string;
   summary: Json;
   trigger: Generated<string>;
@@ -496,473 +496,473 @@ export interface LibraryHealthLog {
 }
 
 export interface LibraryMedia {
-  added_at: Generated<Timestamp>;
+  addedAt: Generated<Timestamp>;
   certification: string | null;
-  company_ids: Generated<number[]>;
-  digital_release_checked_at: Timestamp | null;
-  digital_release_date: Timestamp | null;
-  downloaded_episode_count: number | null;
-  episode_count: number | null;
-  facts_fetched_at: Timestamp | null;
-  genre_ids: Generated<number[]>;
+  companyIds: Generated<number[]>;
+  digitalReleaseCheckedAt: Timestamp | null;
+  digitalReleaseDate: Timestamp | null;
+  downloadedEpisodeCount: number | null;
+  episodeCount: number | null;
+  factsFetchedAt: Timestamp | null;
+  genreIds: Generated<number[]>;
   id: Generated<number>;
-  keyword_ids: Generated<number[]>;
-  last_grabbed_at: Timestamp | null;
-  last_miss_at: Timestamp | null;
-  last_search_at: Timestamp | null;
-  last_search_outcome: string | null;
-  last_search_reason: string | null;
-  list_title: Generated<string>;
-  list_year: number | null;
-  monitor_new_seasons: Generated<boolean>;
+  keywordIds: Generated<number[]>;
+  lastGrabbedAt: Timestamp | null;
+  lastMissAt: Timestamp | null;
+  lastSearchAt: Timestamp | null;
+  lastSearchOutcome: string | null;
+  lastSearchReason: string | null;
+  listTitle: Generated<string>;
+  listYear: number | null;
   monitored: Generated<boolean>;
-  network_ids: Generated<number[]>;
-  original_language: string | null;
-  original_title: string | null;
+  monitorNewSeasons: Generated<boolean>;
+  networkIds: Generated<number[]>;
+  originalLanguage: string | null;
+  originalTitle: string | null;
   overrides: Json | null;
   overview: string | null;
-  poster_url: string | null;
-  quality_profile_id: number | null;
-  search_attempts: Generated<number>;
-  search_title: string | null;
-  search_title_language: string | null;
-  season_count: number | null;
-  sort_title: string | null;
+  posterUrl: string | null;
+  qualityProfileId: number | null;
+  searchAttempts: Generated<number>;
+  searchTitle: string | null;
+  searchTitleLanguage: string | null;
+  seasonCount: number | null;
+  sortTitle: string | null;
   status: Generated<string>;
   title: string;
-  tmdb_collection_id: number | null;
-  tmdb_id: number;
-  tmdb_status: string | null;
-  tmdb_status_refreshed_at: Timestamp | null;
-  total_size_bytes: bigint | null;
+  tmdbCollectionId: number | null;
+  tmdbId: number;
+  tmdbStatus: string | null;
+  tmdbStatusRefreshedAt: Timestamp | null;
+  totalSizeBytes: bigint | null;
   type: string;
-  updated_at: Timestamp;
-  vote_average: number | null;
-  vote_count: number | null;
+  updatedAt: Timestamp;
+  voteAverage: number | null;
+  voteCount: number | null;
   year: number | null;
 }
 
 export interface LibraryMediaTitles {
   language: string;
-  media_id: number;
-  sort_title: string;
+  mediaId: number;
+  sortTitle: string;
   title: string;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface LiveActivityDevices {
-  activity_token: string | null;
-  created_at: Generated<Timestamp>;
-  current_job_id: number | null;
+  activityToken: string | null;
+  createdAt: Generated<Timestamp>;
+  currentJobId: number | null;
   id: Generated<number>;
-  installation_id: string;
-  last_progress: number | null;
-  last_sent_at: Timestamp | null;
-  last_step: string | null;
-  start_token: string;
-  updated_at: Timestamp;
-  user_id: string;
+  installationId: string;
+  lastProgress: number | null;
+  lastSentAt: Timestamp | null;
+  lastStep: string | null;
+  startToken: string;
+  updatedAt: Timestamp;
+  userId: string;
 }
 
 export interface MediaFiles {
-  audio_format: string | null;
-  audio_tracks: Generated<Json>;
-  bit_depth: number | null;
-  duration_secs: number | null;
-  episode_id: number | null;
-  file_dev: string | null;
-  file_ino: string | null;
-  file_mtime_ms: bigint | null;
-  file_name: string;
-  file_path: string;
-  frame_rate: number | null;
-  hdr_format: string | null;
+  audioFormat: string | null;
+  audioTracks: Generated<Json>;
+  bitDepth: number | null;
+  durationSecs: number | null;
+  episodeId: number | null;
+  fileDev: string | null;
+  fileIno: string | null;
+  fileMtimeMs: bigint | null;
+  fileName: string;
+  filePath: string;
+  frameRate: number | null;
+  hdrFormat: string | null;
   height: number | null;
   id: Generated<number>;
-  is_proper: Generated<boolean>;
-  language_tags: Generated<string[]>;
-  media_id: number | null;
-  release_group: string | null;
+  isProper: Generated<boolean>;
+  languageTags: Generated<string[]>;
+  mediaId: number | null;
+  releaseGroup: string | null;
   resolution: number | null;
-  scanned_at: Generated<Timestamp>;
-  size_bytes: bigint;
+  scannedAt: Generated<Timestamp>;
+  sizeBytes: bigint;
   source: string | null;
-  subtitle_tracks: Generated<Json>;
-  video_bitrate: number | null;
-  video_codec: string | null;
-  video_profile: string | null;
+  subtitleTracks: Generated<Json>;
+  videoBitrate: number | null;
+  videoCodec: string | null;
+  videoProfile: string | null;
   width: number | null;
 }
 
 export interface MediaRequests {
   author: string | null;
-  book_quality_profile_id: number | null;
-  created_at: Generated<Timestamp>;
-  decided_at: Timestamp | null;
-  decided_by_id: string | null;
-  deny_reason: string | null;
-  google_volume_id: string | null;
+  bookQualityProfileId: number | null;
+  createdAt: Generated<Timestamp>;
+  decidedAt: Timestamp | null;
+  decidedById: string | null;
+  denyReason: string | null;
+  googleVolumeId: string | null;
   id: Generated<number>;
-  library_book_id: number | null;
-  library_media_id: number | null;
-  poster_url: string | null;
-  quality_profile_id: number | null;
-  requested_by_id: string;
-  season_mode: string | null;
+  libraryBookId: number | null;
+  libraryMediaId: number | null;
+  posterUrl: string | null;
+  qualityProfileId: number | null;
+  requestedById: string;
+  seasonMode: string | null;
   seasons: Generated<number[]>;
   status: Generated<Mediarequeststatus>;
   title: string;
-  tmdb_id: number | null;
+  tmdbId: number | null;
   type: string;
   year: number | null;
 }
 
 export interface MediaSettings {
-  active_indexer_manager: string | null;
-  ask_before_adding: Generated<boolean>;
-  audiobook_template: Generated<string>;
-  audiobooks_library_path: string | null;
-  blocked_extensions: Generated<string[]>;
-  book_metadata_source_order: Generated<string[]>;
-  book_template: Generated<string>;
-  books_library_path: string | null;
-  default_book_quality_profile_id: number | null;
-  default_monitor_new_seasons: Generated<boolean>;
-  default_movie_quality_profile_id: number | null;
-  default_season_mode: Generated<string>;
-  default_show_quality_profile_id: number | null;
-  download_hook_auto_configure: Generated<boolean>;
-  download_hook_callback_url: string | null;
-  download_hook_last_seen_at: Timestamp | null;
-  download_hook_token: string | null;
-  download_max_age_secs: Generated<number>;
-  download_poll_active_hooked_secs: Generated<number>;
-  download_poll_active_secs: Generated<number>;
-  download_poll_idle_secs: Generated<number>;
-  download_stall_timeout_secs: Generated<number>;
-  downloads_path: string | null;
-  episode_template: Generated<string>;
-  file_operation: Generated<string>;
+  activeIndexerManager: string | null;
+  askBeforeAdding: Generated<boolean>;
+  audiobooksLibraryPath: string | null;
+  audiobookTemplate: Generated<string>;
+  blockedExtensions: Generated<string[]>;
+  bookMetadataSourceOrder: Generated<string[]>;
+  booksLibraryPath: string | null;
+  bookTemplate: Generated<string>;
+  defaultBookQualityProfileId: number | null;
+  defaultMonitorNewSeasons: Generated<boolean>;
+  defaultMovieQualityProfileId: number | null;
+  defaultSeasonMode: Generated<string>;
+  defaultShowQualityProfileId: number | null;
+  downloadHookAutoConfigure: Generated<boolean>;
+  downloadHookCallbackUrl: string | null;
+  downloadHookLastSeenAt: Timestamp | null;
+  downloadHookToken: string | null;
+  downloadMaxAgeSecs: Generated<number>;
+  downloadPollActiveHookedSecs: Generated<number>;
+  downloadPollActiveSecs: Generated<number>;
+  downloadPollIdleSecs: Generated<number>;
+  downloadsPath: string | null;
+  downloadStallTimeoutSecs: Generated<number>;
+  episodeTemplate: Generated<string>;
+  fileOperation: Generated<string>;
   id: Generated<number>;
-  min_free_space_gb: Generated<number>;
-  min_seed_ratio: Generated<number>;
-  movie_template: Generated<string>;
-  movies_library_path: string | null;
-  post_processing_enabled: Generated<boolean>;
-  private_seed_ratio: Generated<number | null>;
-  private_seed_time_mins: number | null;
-  public_seed_time_mins: number | null;
-  release_check_cron: Generated<string>;
-  requesters_choose_seasons: Generated<boolean>;
-  rss_poll_interval_minutes: Generated<number>;
-  search_on_add: Generated<boolean>;
-  seed_sweep_enabled: Generated<boolean>;
-  shows_library_path: string | null;
-  updated_at: Timestamp;
+  minFreeSpaceGb: Generated<number>;
+  minSeedRatio: Generated<number>;
+  moviesLibraryPath: string | null;
+  movieTemplate: Generated<string>;
+  postProcessingEnabled: Generated<boolean>;
+  privateSeedRatio: Generated<number | null>;
+  privateSeedTimeMins: number | null;
+  publicSeedTimeMins: number | null;
+  releaseCheckCron: Generated<string>;
+  requestersChooseSeasons: Generated<boolean>;
+  rssPollIntervalMinutes: Generated<number>;
+  searchOnAdd: Generated<boolean>;
+  seedSweepEnabled: Generated<boolean>;
+  showsLibraryPath: string | null;
+  updatedAt: Timestamp;
 }
 
 export interface NotificationChannels {
   config: Json;
-  created_at: Generated<Timestamp>;
+  createdAt: Generated<Timestamp>;
   enabled: Generated<boolean>;
   id: Generated<number>;
   label: string;
   type: string;
-  updated_at: Timestamp;
-  user_id: string;
+  updatedAt: Timestamp;
+  userId: string;
 }
 
 export interface Notifications {
   body: string;
-  created_at: Timestamp;
+  createdAt: Timestamp;
   id: Generated<number>;
-  image_url: string | null;
-  notification_metadata: Json | null;
+  imageUrl: string | null;
+  notificationMetadata: Json | null;
   read: Generated<boolean>;
-  read_at: Timestamp | null;
+  readAt: Timestamp | null;
   title: string;
   type: string;
   url: string | null;
-  user_id: string;
+  userId: string;
 }
 
 export interface OidcProviders {
-  client_id: string;
-  client_secret: string;
-  created_at: Generated<Timestamp>;
-  discovery_url: string;
+  clientId: string;
+  clientSecret: string;
+  createdAt: Generated<Timestamp>;
+  discoveryUrl: string;
   enabled: Generated<boolean>;
-  icon_url: string | null;
+  iconUrl: string | null;
   id: string;
   name: string;
   slug: string;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface PendingReleases {
-  created_at: Generated<Timestamp>;
-  episode_id: number | null;
-  grab_after: Timestamp;
+  createdAt: Generated<Timestamp>;
+  episodeId: number | null;
+  grabAfter: Timestamp;
   id: Generated<number>;
   indexer: string | null;
-  media_id: number;
-  published_at: Timestamp | null;
+  mediaId: number;
+  publishedAt: Timestamp | null;
   release: Json;
-  release_guid: string;
-  release_title: string;
+  releaseGuid: string;
+  releaseTitle: string;
   score: number;
   season: number | null;
   source: string | null;
-  target_key: string;
+  targetKey: string;
 }
 
 export interface PreviewClips {
   bytes: number | null;
-  created_at: Generated<Timestamp>;
+  createdAt: Generated<Timestamp>;
   error: string | null;
-  finished_at: Timestamp | null;
+  finishedAt: Timestamp | null;
   id: Generated<number>;
   kind: string;
-  manual_start: Generated<boolean>;
-  media_id: number;
-  season_number: Generated<number>;
-  source_key: string | null;
-  source_media_file_id: number | null;
-  start_sec: number | null;
-  started_at: Timestamp | null;
+  manualStart: Generated<boolean>;
+  mediaId: number;
+  seasonNumber: Generated<number>;
+  sourceKey: string | null;
+  sourceMediaFileId: number | null;
+  startedAt: Timestamp | null;
+  startSec: number | null;
   status: Generated<string>;
-  updated_at: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface QbittorrentRequestLogs {
-  auth_retried: Generated<boolean>;
-  created_at: Generated<Timestamp>;
-  duration_ms: number;
+  authRetried: Generated<boolean>;
+  createdAt: Generated<Timestamp>;
+  durationMs: number;
   endpoint: string;
-  error_message: string | null;
-  full_update: boolean | null;
+  errorMessage: string | null;
+  fullUpdate: boolean | null;
   id: Generated<number>;
-  item_count: number | null;
+  itemCount: number | null;
   meta: Json | null;
   method: string;
   ok: Generated<boolean>;
-  removed_count: number | null;
-  request_path: string;
-  response_bytes: number | null;
+  removedCount: number | null;
+  requestPath: string;
+  responseBytes: number | null;
   rid: number | null;
-  status_code: number | null;
+  statusCode: number | null;
 }
 
 export interface QualityProfileCustomFormats {
-  custom_format_id: number;
+  customFormatId: number;
   forbidden: Generated<boolean>;
   id: Generated<number>;
-  quality_profile_id: number;
+  qualityProfileId: number;
   required: Generated<boolean>;
   score: Generated<number>;
 }
 
 export interface QualityProfiles {
-  bypass_delay_if_cutoff_met: Generated<boolean>;
-  created_at: Generated<Timestamp>;
-  cutoff_resolution: number | null;
-  grab_delay_minutes: Generated<number>;
+  bypassDelayIfCutoffMet: Generated<boolean>;
+  createdAt: Generated<Timestamp>;
+  cutoffResolution: number | null;
+  grabDelayMinutes: Generated<number>;
   id: Generated<number>;
-  max_size_gb: number | null;
-  min_resolution: Generated<number>;
-  min_seeders: Generated<number>;
+  maxSizeGb: number | null;
+  minResolution: Generated<number>;
+  minSeeders: Generated<number>;
   name: string;
-  prefer_hdr: Generated<boolean>;
-  prefer_tracker_over_quality: Generated<boolean>;
-  preferred_codecs: Generated<string[]>;
-  preferred_languages: Generated<string[]>;
-  preferred_search_language: string | null;
-  preferred_sources: Generated<string[]>;
-  prioritized_trackers: Generated<string[]>;
-  require_hdr: Generated<boolean>;
-  updated_at: Timestamp;
+  preferHdr: Generated<boolean>;
+  preferredCodecs: Generated<string[]>;
+  preferredLanguages: Generated<string[]>;
+  preferredSearchLanguage: string | null;
+  preferredSources: Generated<string[]>;
+  preferTrackerOverQuality: Generated<boolean>;
+  prioritizedTrackers: Generated<string[]>;
+  requireHdr: Generated<boolean>;
+  updatedAt: Timestamp;
 }
 
 export interface ShelfEntries {
-  added_at: Generated<Timestamp>;
+  addedAt: Generated<Timestamp>;
   excluded: Generated<boolean>;
-  group_label: string | null;
+  groupLabel: string | null;
   id: Generated<number>;
   position: number;
-  poster_path: string | null;
+  posterPath: string | null;
   season: number | null;
-  shelf_id: number;
+  shelfId: number;
   source: Generated<string>;
   title: string;
-  tmdb_id: number;
+  tmdbId: number;
   type: string;
   year: number | null;
 }
 
 export interface Shelves {
-  auto_join: Generated<boolean>;
-  cover_file: string | null;
-  cover_style: Generated<string>;
-  cover_tmdb_id: number | null;
-  cover_type: string | null;
-  cover_url: string | null;
-  created_at: Generated<Timestamp>;
+  autoJoin: Generated<boolean>;
+  coverFile: string | null;
+  coverStyle: Generated<string>;
+  coverTmdbId: number | null;
+  coverType: string | null;
+  coverUrl: string | null;
+  createdAt: Generated<Timestamp>;
   description: string | null;
-  home_row: Generated<boolean>;
+  homeRow: Generated<boolean>;
   id: Generated<number>;
   name: string;
-  order_mode: Generated<string>;
+  orderMode: Generated<string>;
   position: Generated<number>;
   rules: Json | null;
-  seed_key: string | null;
-  updated_at: Timestamp;
-  visible_from: string | null;
-  visible_to: string | null;
+  seedKey: string | null;
+  updatedAt: Timestamp;
+  visibleFrom: string | null;
+  visibleTo: string | null;
 }
 
 export interface TranscodeJobs {
-  batch_id: string;
-  created_at: Generated<Timestamp>;
+  batchId: string;
+  createdAt: Generated<Timestamp>;
   error: string | null;
-  estimated_bytes: bigint | null;
-  finished_at: Timestamp | null;
+  estimatedBytes: bigint | null;
+  finishedAt: Timestamp | null;
   id: Generated<number>;
-  media_file_id: number | null;
-  media_id: number | null;
-  output_bytes: bigint | null;
+  mediaFileId: number | null;
+  mediaId: number | null;
+  outputBytes: bigint | null;
   position: number;
   progress: number | null;
   settings: Json;
-  source_bytes: bigint;
-  source_nlink: number | null;
-  ssim_avg: number | null;
-  ssim_min: number | null;
-  started_at: Timestamp | null;
+  sourceBytes: bigint;
+  sourceNlink: number | null;
+  ssimAvg: number | null;
+  ssimMin: number | null;
+  startedAt: Timestamp | null;
   status: Generated<string>;
   step: string | null;
   title: string;
 }
 
 export interface TranscodeSettings {
-  cpu_threads: number | null;
+  cpuThreads: number | null;
   id: Generated<number>;
   paused: Generated<boolean>;
-  ssim_clip_min: Generated<number>;
-  ssim_threshold: Generated<number>;
-  updated_at: Timestamp;
-  window_enabled: Generated<boolean>;
-  window_end: Generated<string>;
-  window_start: Generated<string>;
+  ssimClipMin: Generated<number>;
+  ssimThreshold: Generated<number>;
+  updatedAt: Timestamp;
+  windowEnabled: Generated<boolean>;
+  windowEnd: Generated<string>;
+  windowStart: Generated<string>;
 }
 
 export interface Users {
-  avatar_url: string | null;
-  calendar_token: string | null;
-  created_at: Timestamp | null;
-  dashboard_config: Json | null;
+  avatarUrl: string | null;
+  calendarToken: string | null;
+  createdAt: Timestamp | null;
+  dashboardConfig: Json | null;
   email: string;
-  email_verified: Generated<boolean>;
-  first_name: string | null;
+  emailVerified: Generated<boolean>;
+  firstName: string | null;
   id: string;
-  is_admin: boolean | null;
-  jellyfin_user_id: string | null;
-  last_activity: Timestamp | null;
-  last_login: Timestamp | null;
-  last_name: string | null;
+  isAdmin: boolean | null;
+  jellyfinUserId: string | null;
+  lastActivity: Timestamp | null;
+  lastLogin: Timestamp | null;
+  lastName: string | null;
   locale: string | null;
   name: Generated<string>;
-  nav_position: string | null;
-  notification_preferences: Json | null;
-  password_hash: string | null;
-  updated_at: Timestamp;
+  navPosition: string | null;
+  notificationPreferences: Json | null;
+  passwordHash: string | null;
+  updatedAt: Timestamp;
 }
 
 export interface UserSubscriptions {
-  browser_name: string | null;
-  browser_version: string | null;
-  created_at: Timestamp | null;
-  device_name: string | null;
+  browserName: string | null;
+  browserVersion: string | null;
+  createdAt: Timestamp | null;
+  deviceName: string | null;
   endpoint: string | null;
   id: Generated<number>;
-  os_name: string | null;
-  os_version: string | null;
+  osName: string | null;
+  osVersion: string | null;
   platform: string | null;
-  subscription_info: string;
-  updated_at: Timestamp | null;
-  user_id: string;
+  subscriptionInfo: string;
+  updatedAt: Timestamp | null;
+  userId: string;
 }
 
 export interface WatchlistItems {
-  added_at: Generated<Timestamp>;
+  addedAt: Generated<Timestamp>;
   id: Generated<number>;
-  media_type: string;
-  movie_release_date: Timestamp | null;
+  mediaType: string;
+  movieReleaseDate: Timestamp | null;
   overview: string | null;
-  poster_url: string | null;
-  release_reminder_sent_for: string | null;
-  release_year: number | null;
+  posterUrl: string | null;
+  releaseReminderSentFor: string | null;
+  releaseYear: number | null;
   title: string;
-  tmdb_id: number;
-  user_id: string;
-  vote_average: number | null;
+  tmdbId: number;
+  userId: string;
+  voteAverage: number | null;
 }
 
 export interface DB {
-  activity_logs: ActivityLogs;
-  ai_calls: AiCalls;
-  apns_devices: ApnsDevices;
-  app_settings: AppSettings;
+  activityLogs: ActivityLogs;
+  aiCalls: AiCalls;
+  apnsDevices: ApnsDevices;
+  appSettings: AppSettings;
   authors: Authors;
-  ba_accounts: BaAccounts;
-  ba_api_keys: BaApiKeys;
-  ba_device_codes: BaDeviceCodes;
-  ba_passkeys: BaPasskeys;
-  ba_sessions: BaSessions;
-  ba_verifications: BaVerifications;
-  book_authors: BookAuthors;
-  book_chapters: BookChapters;
-  book_editions: BookEditions;
-  book_external_ids: BookExternalIds;
-  book_files: BookFiles;
-  book_listening_daily: BookListeningDaily;
-  book_listening_progress: BookListeningProgress;
-  book_metadata_fields: BookMetadataFields;
-  book_quality_profile_custom_formats: BookQualityProfileCustomFormats;
-  book_quality_profiles: BookQualityProfiles;
-  book_read_states: BookReadStates;
-  book_reading_progress: BookReadingProgress;
-  clip_settings: ClipSettings;
-  custom_formats: CustomFormats;
-  discover_dismissals: DiscoverDismissals;
-  download_history: DownloadHistory;
-  grab_blocklist: GrabBlocklist;
-  indexer_seed_rule: IndexerSeedRule;
+  baAccounts: BaAccounts;
+  baApiKeys: BaApiKeys;
+  baDeviceCodes: BaDeviceCodes;
+  baPasskeys: BaPasskeys;
+  baSessions: BaSessions;
+  baVerifications: BaVerifications;
+  bookAuthors: BookAuthors;
+  bookChapters: BookChapters;
+  bookEditions: BookEditions;
+  bookExternalIds: BookExternalIds;
+  bookFiles: BookFiles;
+  bookListeningDaily: BookListeningDaily;
+  bookListeningProgress: BookListeningProgress;
+  bookMetadataFields: BookMetadataFields;
+  bookQualityProfileCustomFormats: BookQualityProfileCustomFormats;
+  bookQualityProfiles: BookQualityProfiles;
+  bookReadingProgress: BookReadingProgress;
+  bookReadStates: BookReadStates;
+  clipSettings: ClipSettings;
+  customFormats: CustomFormats;
+  discoverDismissals: DiscoverDismissals;
+  downloadHistory: DownloadHistory;
+  grabBlocklist: GrabBlocklist;
+  indexerSeedRule: IndexerSeedRule;
   integrations: Integrations;
   invitations: Invitations;
-  library_attention_alerts: LibraryAttentionAlerts;
-  library_books: LibraryBooks;
-  library_episodes: LibraryEpisodes;
-  library_health_ignores: LibraryHealthIgnores;
-  library_health_log: LibraryHealthLog;
-  library_media: LibraryMedia;
-  library_media_titles: LibraryMediaTitles;
-  live_activity_devices: LiveActivityDevices;
-  media_files: MediaFiles;
-  media_requests: MediaRequests;
-  media_settings: MediaSettings;
-  notification_channels: NotificationChannels;
+  libraryAttentionAlerts: LibraryAttentionAlerts;
+  libraryBooks: LibraryBooks;
+  libraryEpisodes: LibraryEpisodes;
+  libraryHealthIgnores: LibraryHealthIgnores;
+  libraryHealthLog: LibraryHealthLog;
+  libraryMedia: LibraryMedia;
+  libraryMediaTitles: LibraryMediaTitles;
+  liveActivityDevices: LiveActivityDevices;
+  mediaFiles: MediaFiles;
+  mediaRequests: MediaRequests;
+  mediaSettings: MediaSettings;
+  notificationChannels: NotificationChannels;
   notifications: Notifications;
-  oidc_providers: OidcProviders;
-  pending_releases: PendingReleases;
-  preview_clips: PreviewClips;
-  qbittorrent_request_logs: QbittorrentRequestLogs;
-  quality_profile_custom_formats: QualityProfileCustomFormats;
-  quality_profiles: QualityProfiles;
-  shelf_entries: ShelfEntries;
+  oidcProviders: OidcProviders;
+  pendingReleases: PendingReleases;
+  previewClips: PreviewClips;
+  qbittorrentRequestLogs: QbittorrentRequestLogs;
+  qualityProfileCustomFormats: QualityProfileCustomFormats;
+  qualityProfiles: QualityProfiles;
+  shelfEntries: ShelfEntries;
   shelves: Shelves;
-  transcode_jobs: TranscodeJobs;
-  transcode_settings: TranscodeSettings;
-  user_subscriptions: UserSubscriptions;
+  transcodeJobs: TranscodeJobs;
+  transcodeSettings: TranscodeSettings;
   users: Users;
-  watchlist_items: WatchlistItems;
+  userSubscriptions: UserSubscriptions;
+  watchlistItems: WatchlistItems;
 }

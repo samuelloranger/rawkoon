@@ -74,15 +74,15 @@ async function landed(p: {
   const { mediaId, episodeId, season, episodeCount } = p;
   try {
     const media = await db
-      .selectFrom("library_media")
-      .select(["title", "type", "poster_url as posterUrl", "overrides"])
+      .selectFrom("libraryMedia")
+      .select(["title", "type", "posterUrl", "overrides"])
       .where("id", "=", mediaId)
       .executeTakeFirst();
     if (!media) return;
     const episode =
       episodeId != null
         ? await db
-            .selectFrom("library_episodes")
+            .selectFrom("libraryEpisodes")
             .select(["season", "episode"])
             .where("id", "=", episodeId)
             .executeTakeFirst()

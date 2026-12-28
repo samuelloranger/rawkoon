@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import {
@@ -31,51 +30,51 @@ export async function revertToWantedIfNoActiveGrabs(
   // Books first: a book row has no mediaId, so a failed book download would stay "downloading".
   if (dh.bookEditionId != null) {
     const { count: otherBookPending } = await db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select((eb) => eb.fn.countAll().as("count"))
       .where("id", "!=", dh.id)
       .where("failed", "=", false)
-      .where("completed_at", "is", null)
-      .where("book_edition_id", "=", dh.bookEditionId)
+      .where("completedAt", "is", null)
+      .where("bookEditionId", "=", dh.bookEditionId)
       .executeTakeFirstOrThrow();
     if (Number(otherBookPending) > 0) return;
 
-    await touch(db, "book_editions")
+    await touch(db, "bookEditions")
       .set({ status: "wanted" })
       .where("id", "=", dh.bookEditionId)
       .where("status", "=", "downloading")
       .execute();
-    await touch(db, "book_editions")
+    await touch(db, "bookEditions")
       .set({ status: "downloaded" })
       .where("id", "=", dh.bookEditionId)
       .where("status", "=", "upgrading")
       .execute();
 
     const reverted = await db
-      .selectFrom("book_editions")
-      .select("book_id")
+      .selectFrom("bookEditions")
+      .select("bookId")
       .where("id", "=", dh.bookEditionId)
       .executeTakeFirst();
-    if (reverted) effects.bookChanged(reverted.book_id);
+    if (reverted) effects.bookChanged(reverted.bookId);
     return;
   }
 
   if (dh.episodeId == null && dh.mediaId == null) return;
 
   const { count: otherPending } = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select((eb) => eb.fn.countAll().as("count"))
     .where("id", "!=", dh.id)
     .where("failed", "=", false)
-    .where("completed_at", "is", null)
+    .where("completedAt", "is", null)
     .where((eb) =>
       dh.episodeId != null
-        ? eb("episode_id", "=", dh.episodeId)
+        ? eb("episodeId", "=", dh.episodeId)
         : eb.and([
             dh.mediaId == null
-              ? eb("media_id", "is", null)
-              : eb("media_id", "=", dh.mediaId),
-            eb("episode_id", "is", null),
+              ? eb("mediaId", "is", null)
+              : eb("mediaId", "=", dh.mediaId),
+            eb("episodeId", "is", null),
           ]),
     )
     .executeTakeFirstOrThrow();
@@ -87,13 +86,13 @@ export async function revertToWantedIfNoActiveGrabs(
       episodeId: dh.episodeId,
     });
     await db
-      .updateTable("library_episodes")
+      .updateTable("libraryEpisodes")
       .set({ status: episodeStatus })
       .where("id", "=", dh.episodeId)
       .where("status", "=", "downloading")
       .execute();
     await db
-      .updateTable("library_episodes")
+      .updateTable("libraryEpisodes")
       .set({ status: "downloaded" })
       .where("id", "=", dh.episodeId)
       .where("status", "=", "upgrading")
@@ -103,12 +102,12 @@ export async function revertToWantedIfNoActiveGrabs(
       mediaId: dh.mediaId,
       episodeId: null,
     });
-    await touch(db, "library_media")
+    await touch(db, "libraryMedia")
       .set({ status: mediaStatus })
       .where("id", "=", dh.mediaId)
       .where("status", "=", "downloading")
       .execute();
-    await touch(db, "library_media")
+    await touch(db, "libraryMedia")
       .set({ status: "downloaded" })
       .where("id", "=", dh.mediaId)
       .where("status", "=", "upgrading")
@@ -120,26 +119,26 @@ export async function revertToWantedIfNoActiveGrabs(
 async function applyCompletionTransition(dh: DownloadRef): Promise<void> {
   const completedAt = new Date();
   await db
-    .updateTable("download_history")
-    .set({ completed_at: completedAt })
+    .updateTable("downloadHistory")
+    .set({ completedAt })
     .where("id", "=", dh.id)
     .returning("id")
     .executeTakeFirstOrThrow();
 
   if (dh.episodeId != null) {
     await db
-      .updateTable("library_episodes")
+      .updateTable("libraryEpisodes")
       .set({
         status: "downloaded",
-        downloaded_at: completedAt,
-        search_attempts: 0,
+        downloadedAt: completedAt,
+        searchAttempts: 0,
       })
       .where("id", "=", dh.episodeId)
       .returning("id")
       .executeTakeFirstOrThrow();
   } else if (dh.mediaId != null) {
-    await touch(db, "library_media")
-      .set({ status: "downloaded", search_attempts: 0 })
+    await touch(db, "libraryMedia")
+      .set({ status: "downloaded", searchAttempts: 0 })
       .where("id", "=", dh.mediaId)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -176,8 +175,8 @@ export async function completeDownload(
       e,
     );
     await db
-      .updateTable("download_history")
-      .set({ post_process_error: `could not queue post-processing: ${msg}` })
+      .updateTable("downloadHistory")
+      .set({ postProcessError: `could not queue post-processing: ${msg}` })
       .where("id", "=", dh.id)
       .returning("id")
       .executeTakeFirstOrThrow()
@@ -195,26 +194,26 @@ export async function completeDownloadByHash(
   if (!normalizedHash) return null;
 
   const pendingRow = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .selectAll()
-    .where("torrent_hash", "=", normalizedHash)
-    .where("completed_at", "is", null)
+    .where("torrentHash", "=", normalizedHash)
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
     .orderBy("id", "desc")
     .limit(1)
     .executeTakeFirst();
-  if (pendingRow) return completeDownload(camelRow(pendingRow), effects);
+  if (pendingRow) return completeDownload(pendingRow, effects);
 
   const completedRow = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .selectAll()
-    .where("torrent_hash", "=", normalizedHash)
+    .where("torrentHash", "=", normalizedHash)
     .where("failed", "=", false)
     .orderBy("id", "desc")
     .limit(1)
     .executeTakeFirst();
   if (!completedRow) return null;
-  const completed = camelRow(completedRow);
+  const completed = completedRow;
   // A kept row whose library item was removed only seeds; there is nothing to import.
   if (completed.mediaId == null && completed.bookEditionId == null) return null;
 
@@ -230,8 +229,8 @@ export async function failDownload(
   effects: OutcomeEffects = productionOutcomeEffects,
 ): Promise<void> {
   await db
-    .updateTable("download_history")
-    .set({ failed: true, fail_reason: reason })
+    .updateTable("downloadHistory")
+    .set({ failed: true, failReason: reason })
     .where("id", "=", dh.id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -277,14 +276,14 @@ export async function adoptDownload(ctx: {
   const effects = ctx.effects ?? productionOutcomeEffects;
 
   await db
-    .updateTable("download_history")
+    .updateTable("downloadHistory")
     .set({
-      torrent_hash: torrentHash,
+      torrentHash,
       failed: false,
-      fail_reason: null,
+      failReason: null,
       // The user added this torrent; Rawkoon imports it but never removes it.
-      seed_released_at: new Date(),
-      seed_release_reason: "adopted",
+      seedReleasedAt: new Date(),
+      seedReleaseReason: "adopted",
     })
     .where("id", "=", dh.id)
     .returning("id")
@@ -297,22 +296,22 @@ export async function adoptDownload(ctx: {
 
   const nextStatus = isUpgrade ? "upgrading" : "downloading";
   if (dh.bookEditionId != null) {
-    const edition = await touch(db, "book_editions")
-      .set({ status: nextStatus, search_attempts: 0 })
+    const edition = await touch(db, "bookEditions")
+      .set({ status: nextStatus, searchAttempts: 0 })
       .where("id", "=", dh.bookEditionId)
-      .returning("book_id")
+      .returning("bookId")
       .executeTakeFirstOrThrow();
-    effects.bookChanged(edition.book_id);
+    effects.bookChanged(edition.bookId);
   } else if (dh.episodeId != null) {
     await db
-      .updateTable("library_episodes")
-      .set({ status: nextStatus, search_attempts: 0 })
+      .updateTable("libraryEpisodes")
+      .set({ status: nextStatus, searchAttempts: 0 })
       .where("id", "=", dh.episodeId)
       .returning("id")
       .executeTakeFirstOrThrow();
   } else if (dh.mediaId != null) {
-    await touch(db, "library_media")
-      .set({ status: nextStatus, search_attempts: 0 })
+    await touch(db, "libraryMedia")
+      .set({ status: nextStatus, searchAttempts: 0 })
       .where("id", "=", dh.mediaId)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -334,11 +333,11 @@ export async function enqueuePostProcess(
   opts: { force?: boolean } = {},
 ): Promise<boolean> {
   const settings = await db
-    .selectFrom("media_settings")
-    .select("post_processing_enabled")
+    .selectFrom("mediaSettings")
+    .select("postProcessingEnabled")
     .where("id", "=", 1)
     .executeTakeFirst();
-  if (!settings?.post_processing_enabled) return false;
+  if (!settings?.postProcessingEnabled) return false;
 
   const jobId = postProcessJobId(downloadHistoryId, opts);
 

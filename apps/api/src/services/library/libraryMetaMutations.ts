@@ -1,5 +1,5 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { JsonObject } from "@rawkoon/api/db/types";
 import { touch } from "@rawkoon/api/db/touch";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
@@ -14,40 +14,40 @@ export type LibraryStatusValue =
  */
 export async function findLibraryMediaInclude(id: number) {
   const row = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!row) return null;
   const [profile, titles, files] = await Promise.all([
-    row.quality_profile_id == null
+    row.qualityProfileId == null
       ? undefined
       : db
-          .selectFrom("quality_profiles")
+          .selectFrom("qualityProfiles")
           .select(["id", "name"])
-          .where("id", "=", row.quality_profile_id)
+          .where("id", "=", row.qualityProfileId)
           .executeTakeFirst(),
     db
-      .selectFrom("library_media_titles")
+      .selectFrom("libraryMediaTitles")
       .select(["language", "title"])
-      .where("media_id", "=", id)
+      .where("mediaId", "=", id)
       .execute(),
     db
-      .selectFrom("media_files")
+      .selectFrom("mediaFiles")
       .select([
-        "size_bytes as sizeBytes",
+        "sizeBytes",
         "resolution",
-        "video_codec as videoCodec",
-        "hdr_format as hdrFormat",
-        "audio_format as audioFormat",
-        "duration_secs as durationSecs",
-        "language_tags as languageTags",
+        "videoCodec",
+        "hdrFormat",
+        "audioFormat",
+        "durationSecs",
+        "languageTags",
       ])
-      .where("media_id", "=", id)
+      .where("mediaId", "=", id)
       .execute(),
   ]);
   return {
-    ...camelRow(row),
+    ...row,
     qualityProfile: profile ?? null,
     titles,
     files,
@@ -69,13 +69,11 @@ export async function updateLibraryStatus(
     status === "wanted"
       ? await reopenedStatus({ mediaId: id, episodeId: null })
       : status;
-  await touch(db, "library_media")
-    .set(
-      toColumns({
-        status: next,
-        ...(status === "wanted" ? { searchAttempts: 0 } : {}),
-      }),
-    )
+  await touch(db, "libraryMedia")
+    .set({
+      status: next,
+      ...(status === "wanted" ? { searchAttempts: 0 } : {}),
+    })
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -83,8 +81,8 @@ export async function updateLibraryStatus(
 }
 
 export async function updateLibraryMonitored(id: number, monitored: boolean) {
-  await touch(db, "library_media")
-    .set(toColumns({ monitored }))
+  await touch(db, "libraryMedia")
+    .set({ monitored })
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -93,19 +91,19 @@ export async function updateLibraryMonitored(id: number, monitored: boolean) {
 
 export async function findLibraryMedia(id: number) {
   const row = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 export async function updateLibraryQualityProfile(
   id: number,
   qualityProfileId: number | null,
 ) {
-  await touch(db, "library_media")
-    .set(toColumns({ qualityProfileId }))
+  await touch(db, "libraryMedia")
+    .set({ qualityProfileId })
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -114,18 +112,18 @@ export async function updateLibraryQualityProfile(
 
 export function listMovieFilesForUpgradeCheck(mediaId: number) {
   return db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .select(upgradeFileSelect)
-    .where("media_id", "=", mediaId)
-    .where("episode_id", "is", null)
+    .where("mediaId", "=", mediaId)
+    .where("episodeId", "is", null)
     .execute();
 }
 
 export async function findLibraryMediaForSearchTitle(id: number) {
   return (
     (await db
-      .selectFrom("library_media")
-      .select(["id", "tmdb_id as tmdbId", "type", "title"])
+      .selectFrom("libraryMedia")
+      .select(["id", "tmdbId", "type", "title"])
       .where("id", "=", id)
       .executeTakeFirst()) ?? null
   );
@@ -136,8 +134,8 @@ export async function updateLibrarySearchTitle(
   searchTitle: string,
   searchTitleLanguage: string,
 ) {
-  await touch(db, "library_media")
-    .set(toColumns({ searchTitle, searchTitleLanguage }))
+  await touch(db, "libraryMedia")
+    .set({ searchTitle, searchTitleLanguage })
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -150,9 +148,9 @@ export async function setSeasonMonitored(
   monitored: boolean,
 ): Promise<number> {
   const result = await db
-    .updateTable("library_episodes")
+    .updateTable("libraryEpisodes")
     .set({ monitored })
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .where("season", "=", season)
     .executeTakeFirstOrThrow();
   return Number(result.numUpdatedRows);
@@ -163,15 +161,13 @@ export async function setEpisodeMonitored(
   episodeId: number,
   monitored: boolean,
 ) {
-  return camelRow(
-    await db
-      .updateTable("library_episodes")
-      .set({ monitored })
-      .where("id", "=", episodeId)
-      .where("media_id", "=", mediaId)
-      .returningAll()
-      .executeTakeFirstOrThrow(),
-  );
+  return await db
+    .updateTable("libraryEpisodes")
+    .set({ monitored })
+    .where("id", "=", episodeId)
+    .where("mediaId", "=", mediaId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 export async function setEpisodeStatus(
@@ -181,24 +177,22 @@ export async function setEpisodeStatus(
 ) {
   const next =
     status === "wanted" ? await reopenedStatus({ mediaId, episodeId }) : status;
-  return camelRow(
-    await db
-      .updateTable("library_episodes")
-      .set({
-        status: next,
-        ...(status === "wanted" ? { search_attempts: 0 } : {}),
-      })
-      .where("id", "=", episodeId)
-      .where("media_id", "=", mediaId)
-      .returningAll()
-      .executeTakeFirstOrThrow(),
-  );
+  return await db
+    .updateTable("libraryEpisodes")
+    .set({
+      status: next,
+      ...(status === "wanted" ? { searchAttempts: 0 } : {}),
+    })
+    .where("id", "=", episodeId)
+    .where("mediaId", "=", mediaId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 export async function findLibraryOverrides(id: number) {
   return (
     (await db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select("overrides")
       .where("id", "=", id)
       .executeTakeFirst()) ?? null
@@ -209,7 +203,7 @@ export async function updateLibraryOverrides(
   id: number,
   overrides: Record<string, unknown>,
 ) {
-  await touch(db, "library_media")
+  await touch(db, "libraryMedia")
     .set({ overrides: jsonb(overrides as JsonObject) })
     .where("id", "=", id)
     .returning("id")
@@ -219,7 +213,7 @@ export async function updateLibraryOverrides(
 
 export async function qualityProfileExists(id: number): Promise<boolean> {
   const row = await db
-    .selectFrom("quality_profiles")
+    .selectFrom("qualityProfiles")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst();

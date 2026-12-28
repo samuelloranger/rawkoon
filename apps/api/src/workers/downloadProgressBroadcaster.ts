@@ -83,17 +83,11 @@ export function shouldBroadcast(
 /** Rows currently in flight, straight from the DB. */
 async function fetchActiveRows(): Promise<ActiveDownloadRow[]> {
   return db
-    .selectFrom("download_history")
-    .select([
-      "id",
-      "media_id as mediaId",
-      "completed_at as completedAt",
-      "failed",
-      "torrent_hash as torrentHash",
-    ])
-    .where("completed_at", "is", null)
+    .selectFrom("downloadHistory")
+    .select(["id", "mediaId", "completedAt", "failed", "torrentHash"])
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
-    .where("torrent_hash", "is not", null)
+    .where("torrentHash", "is not", null)
     .execute();
 }
 

@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { clipsRoot } from "@rawkoon/api/services/clips/clipStore";
 
 export class ClipSafetyError extends Error {}
@@ -81,11 +80,11 @@ function envRoots(): string[] {
 /** Every string column of media settings whose name contains `Path` is a root the clips must stay out of. */
 export async function libraryRoots(): Promise<string[]> {
   const row = await db
-    .selectFrom("media_settings")
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  const fromDb = Object.entries(camelRow(row ?? {}))
+  const fromDb = Object.entries(row ?? {})
     .filter(
       ([k, v]) =>
         k.includes("Path") && typeof v === "string" && v.startsWith("/"),
@@ -119,10 +118,10 @@ export async function assertClipsRootSafe(): Promise<void> {
   const prefixes = new Set([r0, resolve(clipsRoot())]);
   for (const prefix of prefixes) {
     const hit = await db
-      .selectFrom("media_files")
+      .selectFrom("mediaFiles")
       .select("id")
       // An underscore or percent in the path still acts as a wildcard.
-      .where("file_path", "like", `${prefix}/%`)
+      .where("filePath", "like", `${prefix}/%`)
       .limit(1)
       .executeTakeFirst();
     if (hit)

@@ -2,6 +2,7 @@ import { betterAuth, type Auth } from "better-auth";
 import { bearer, deviceAuthorization, genericOAuth } from "better-auth/plugins";
 import { apiKey } from "@better-auth/api-key";
 import { passkey } from "@better-auth/passkey";
+import { emptyLists } from "@rawkoon/api/db/createKysely";
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
 import { getBaseUrl, getCorsOrigins, loadConfig } from "@rawkoon/api/config";
@@ -122,7 +123,12 @@ export const auth = betterAuth({
   appName: "Rawkoon",
   baseURL,
   secret: authSecret,
-  database: { db, type: "postgres", transaction: true },
+  // better-auth maps its own field names to columns, see `columns` above.
+  database: {
+    db: db.withoutPlugins().withPlugin(emptyLists),
+    type: "postgres",
+    transaction: true,
+  },
   user: {
     modelName: "users",
     fields: {
@@ -331,7 +337,7 @@ export const auth = betterAuth({
         after: async (account) => {
           if (account.providerId !== "credential" || !account.password) return;
           await touch(db, "users")
-            .set({ password_hash: account.password })
+            .set({ passwordHash: account.password })
             .where("id", "=", account.userId)
             .returning("id")
             .executeTakeFirstOrThrow()
@@ -353,8 +359,8 @@ export const auth = betterAuth({
             (ctx as { params?: { id?: string } }).params,
           );
           if (providerId) {
-            await touch(db, "ba_sessions")
-              .set({ provider_id: providerId })
+            await touch(db, "baSessions")
+              .set({ providerId })
               .where("id", "=", session.id)
               .execute()
               .catch(() => {

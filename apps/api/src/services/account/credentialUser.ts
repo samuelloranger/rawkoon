@@ -27,29 +27,29 @@ export async function createCredentialUser(
       name: displayName || input.email,
       email: input.email,
       // See `accountLinking` in lib/auth.ts.
-      email_verified: true,
-      password_hash: input.passwordHash,
-      first_name: input.firstName || null,
-      last_name: input.lastName || null,
-      is_admin: input.isAdmin || false,
+      emailVerified: true,
+      passwordHash: input.passwordHash,
+      firstName: input.firstName || null,
+      lastName: input.lastName || null,
+      isAdmin: input.isAdmin || false,
       locale: input.locale || "en",
-      created_at: now,
-      updated_at: now,
+      createdAt: now,
+      updatedAt: now,
     })
     .returning(userColumns)
     .executeTakeFirstOrThrow();
 
   await trx
-    .insertInto("ba_accounts")
+    .insertInto("baAccounts")
     .values({
       id: crypto.randomUUID(),
       // better-auth rejects a credential account whose accountId is not the user id.
-      account_id: user.id,
-      provider_id: "credential",
-      user_id: user.id,
+      accountId: user.id,
+      providerId: "credential",
+      userId: user.id,
       password: input.passwordHash,
-      created_at: now,
-      updated_at: now,
+      createdAt: now,
+      updatedAt: now,
     })
     .execute();
 

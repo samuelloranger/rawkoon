@@ -101,11 +101,11 @@ export async function pickBookCandidate<T>(
 async function blocklistedTitles(titles: string[]): Promise<Set<string>> {
   try {
     const rows = await db
-      .selectFrom("grab_blocklist")
-      .select("release_title")
-      .where("release_title", "in", titles)
+      .selectFrom("grabBlocklist")
+      .select("releaseTitle")
+      .where("releaseTitle", "in", titles)
       .execute();
-    return new Set(rows.map((r) => r.release_title));
+    return new Set(rows.map((r) => r.releaseTitle));
   } catch (e) {
     // grabBookRelease re-checks the title, so a failed lookup only risks a refused grab.
     console.warn("[bookAiPick] blocklist lookup failed:", e);

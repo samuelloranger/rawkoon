@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { createAndQueueNotification } from "@rawkoon/api/workers/notificationService";
 import { APP_PATHS } from "@rawkoon/shared/constants";
@@ -48,12 +47,12 @@ export async function approveRequest(
   | { ok: false; reason: "invalid_seasons"; message: string }
 > {
   const found = await db
-    .selectFrom("media_requests")
+    .selectFrom("mediaRequests")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!found) return { ok: false, reason: "not_found" };
-  const req = camelRow(found);
+  const req = found;
   if (req.status !== "pending") return { ok: false, reason: "not_pending" };
 
   const hasSeasonInput = Object.values(seasonInput).some(
@@ -75,7 +74,7 @@ export async function approveRequest(
   // profile can't leave the media added (and grabbing) while the request stays
   // pending.
   const profile = await db
-    .selectFrom("quality_profiles")
+    .selectFrom("qualityProfiles")
     .select("id")
     .where("id", "=", qualityProfileId)
     .executeTakeFirst();
@@ -94,9 +93,9 @@ export async function approveRequest(
   // library add flow, and invalidate the same per-region upcoming cache.
   // Movie/show requests always carry a tmdbId; only book requests leave it null.
   const alreadyInLibrary = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("id")
-    .where("tmdb_id", "=", req.tmdbId as number)
+    .where("tmdbId", "=", req.tmdbId as number)
     .where("type", "=", req.type as "movie" | "show")
     .executeTakeFirst();
 
@@ -111,19 +110,19 @@ export async function approveRequest(
 
   try {
     await db.transaction().execute(async (trx) => {
-      await touch(trx, "library_media")
-        .set({ quality_profile_id: qualityProfileId })
+      await touch(trx, "libraryMedia")
+        .set({ qualityProfileId })
         .where("id", "=", media.id)
         .returning("id")
         .executeTakeFirstOrThrow();
       await trx
-        .updateTable("media_requests")
+        .updateTable("mediaRequests")
         .set({
           status: "approved",
-          quality_profile_id: qualityProfileId,
-          library_media_id: media.id,
-          decided_by_id: adminId,
-          decided_at: new Date(),
+          qualityProfileId,
+          libraryMediaId: media.id,
+          decidedById: adminId,
+          decidedAt: new Date(),
         })
         .where("id", "=", id)
         .returning("id")
@@ -132,7 +131,7 @@ export async function approveRequest(
   } catch (error) {
     if (!alreadyInLibrary) {
       await db
-        .deleteFrom("library_media")
+        .deleteFrom("libraryMedia")
         .where("id", "=", media.id)
         .execute()
         .catch(() => {});
@@ -215,7 +214,7 @@ async function approveBookRequest(
   if (!req.googleVolumeId) return { ok: false, reason: "not_found" };
 
   const profile = await db
-    .selectFrom("book_quality_profiles")
+    .selectFrom("bookQualityProfiles")
     .select("id")
     .where("id", "=", bookQualityProfileId)
     .executeTakeFirst();
@@ -235,13 +234,13 @@ async function approveBookRequest(
   }
 
   await db
-    .updateTable("media_requests")
+    .updateTable("mediaRequests")
     .set({
       status: "approved",
-      book_quality_profile_id: bookQualityProfileId,
-      library_book_id: result.bookId,
-      decided_by_id: adminId,
-      decided_at: new Date(),
+      bookQualityProfileId,
+      libraryBookId: result.bookId,
+      decidedById: adminId,
+      decidedAt: new Date(),
     })
     .where("id", "=", req.id)
     .returning("id")

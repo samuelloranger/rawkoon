@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { mkdir, open, unlink, link, rm, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { fakeTables } from "./mocks/kysely";
-import { camelRow, toColumns } from "../src/db/rows";
+import { camelRow, toColumns } from "./mocks/rows";
 
 type MF = {
   id?: number;

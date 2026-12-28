@@ -7,7 +7,6 @@ import type { Selectable } from "kysely";
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { buildNotificationUrl } from "@rawkoon/shared/utils";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, type CamelRow } from "@rawkoon/api/db/rows";
 import type { WatchlistItems } from "@rawkoon/api/db/types";
 import { loadTmdbConfig } from "@rawkoon/api/utils/medias/tmdbFetcherCore";
 import { fetchMediaDetails } from "@rawkoon/api/utils/medias/tmdbFetcherDetails";
@@ -16,7 +15,7 @@ import { createAndQueueNotification } from "./notificationService";
 import { notificationCopy } from "@rawkoon/api/services/notification/notificationCopy";
 import { getNotificationTarget } from "@rawkoon/api/services/notification/notificationPreferences";
 
-type ReminderItem = CamelRow<Selectable<WatchlistItems>> & {
+type ReminderItem = Selectable<WatchlistItems> & {
   user: { id: string; locale: string | null };
 };
 
@@ -55,12 +54,12 @@ async function remindIfDue(
     if (releaseYmd !== prevYmd) {
       if (releaseYmd) reminderSentFor = null;
       await db
-        .updateTable("watchlist_items")
+        .updateTable("watchlistItems")
         .set({
-          movie_release_date: releaseYmd
+          movieReleaseDate: releaseYmd
             ? new Date(`${releaseYmd}T00:00:00.000Z`)
             : null,
-          ...(releaseYmd ? { release_reminder_sent_for: null } : {}),
+          ...(releaseYmd ? { releaseReminderSentFor: null } : {}),
         })
         .where("id", "=", item.id)
         .returning("id")
@@ -97,8 +96,8 @@ async function remindIfDue(
   if (!ok) return false;
 
   await db
-    .updateTable("watchlist_items")
-    .set({ release_reminder_sent_for: releaseYmd })
+    .updateTable("watchlistItems")
+    .set({ releaseReminderSentFor: releaseYmd })
     .where("id", "=", item.id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -115,15 +114,15 @@ export async function checkMovieReleaseReminders(): Promise<void> {
   }
 
   const rows = await db
-    .selectFrom("watchlist_items")
-    .innerJoin("users", "users.id", "watchlist_items.user_id")
-    .selectAll("watchlist_items")
-    .select(["users.id as userId", "users.locale as userLocale"])
-    .where("watchlist_items.media_type", "=", "movie")
+    .selectFrom("watchlistItems")
+    .innerJoin("users", "users.id", "watchlistItems.userId")
+    .selectAll("watchlistItems")
+    .select("users.locale as userLocale")
+    .where("watchlistItems.mediaType", "=", "movie")
     .execute();
-  const items: ReminderItem[] = rows.map(({ userId, userLocale, ...row }) => ({
-    ...camelRow(row),
-    user: { id: userId, locale: userLocale },
+  const items: ReminderItem[] = rows.map(({ userLocale, ...row }) => ({
+    ...row,
+    user: { id: row.userId, locale: userLocale },
   }));
 
   const todayStr = formatDateInTimezone(new Date());

@@ -42,11 +42,8 @@ async function runLibraryMigrate(
     : null;
 
   const mediaSettings = await db
-    .selectFrom("media_settings")
-    .select([
-      "default_movie_quality_profile_id as defaultMovieQualityProfileId",
-      "default_show_quality_profile_id as defaultShowQualityProfileId",
-    ])
+    .selectFrom("mediaSettings")
+    .select(["defaultMovieQualityProfileId", "defaultShowQualityProfileId"])
     .where("id", "=", 1)
     .executeTakeFirst();
   const defaultMovieQualityProfileId =

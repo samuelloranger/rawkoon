@@ -17,7 +17,7 @@ const setLink = (
 ) =>
   db.transaction().execute(async (trx) => {
     await touch(trx, "users")
-      .set({ jellyfin_user_id: jellyfinUserId })
+      .set({ jellyfinUserId })
       .where("id", "=", userId)
       .returning("id")
       .executeTakeFirstOrThrow();

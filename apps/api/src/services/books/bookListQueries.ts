@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { deleteLibraryBookWithRequests } from "@rawkoon/api/services/mediaRequests";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
 import {
@@ -25,16 +24,16 @@ function matchingBooks(
   kind: BookEditionKind | undefined,
   status: string | undefined,
 ) {
-  let query = db.selectFrom("library_books");
-  if (q) query = query.where("library_books.title", "ilike", `%${q}%`);
+  let query = db.selectFrom("libraryBooks");
+  if (q) query = query.where("libraryBooks.title", "ilike", `%${q}%`);
   if (kind || status)
     query = query.where((eb) => {
       let edition = eb
-        .selectFrom("book_editions")
-        .select("book_editions.id")
-        .whereRef("book_editions.book_id", "=", "library_books.id");
-      if (kind) edition = edition.where("book_editions.kind", "=", kind);
-      if (status) edition = edition.where("book_editions.status", "=", status);
+        .selectFrom("bookEditions")
+        .select("bookEditions.id")
+        .whereRef("bookEditions.bookId", "=", "libraryBooks.id");
+      if (kind) edition = edition.where("bookEditions.kind", "=", kind);
+      if (status) edition = edition.where("bookEditions.status", "=", status);
       return eb.exists(edition);
     });
   return query;
@@ -49,16 +48,16 @@ export async function withBookRelations<B extends { id: number }>(books: B[]) {
   const ids = books.map((b) => b.id);
 
   const editionRows = await db
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .selectAll()
-    .where("book_id", "in", ids)
+    .where("bookId", "in", ids)
     .orderBy("kind", "asc")
     .execute();
   const editionIds = editionRows.map((e) => e.id);
   const profileIds = [
     ...new Set(
       editionRows
-        .map((e) => e.book_quality_profile_id)
+        .map((e) => e.bookQualityProfileId)
         .filter((id): id is number => id !== null),
     ),
   ];
@@ -66,37 +65,37 @@ export async function withBookRelations<B extends { id: number }>(books: B[]) {
     profileIds.length === 0
       ? []
       : db
-          .selectFrom("book_quality_profiles")
+          .selectFrom("bookQualityProfiles")
           .select(["id", "name"])
           .where("id", "in", profileIds)
           .execute(),
     editionIds.length === 0
       ? []
       : db
-          .selectFrom("book_files")
-          .select(["id", "format", "edition_id"])
-          .where("edition_id", "in", editionIds)
+          .selectFrom("bookFiles")
+          .select(["id", "format", "editionId"])
+          .where("editionId", "in", editionIds)
           .execute(),
     db
-      .selectFrom("book_metadata_fields")
-      .select(["book_id", "field", "source"])
-      .where("book_id", "in", ids)
+      .selectFrom("bookMetadataFields")
+      .select(["bookId", "field", "source"])
+      .where("bookId", "in", ids)
       .execute(),
   ]);
 
   const profileById = new Map(profiles.map((p) => [p.id, p]));
-  const filesByEdition = Map.groupBy(files, (f) => f.edition_id);
-  const editionsByBook = Map.groupBy(editionRows, (e) => e.book_id);
-  const metadataByBook = Map.groupBy(metadata, (m) => m.book_id);
+  const filesByEdition = Map.groupBy(files, (f) => f.editionId);
+  const editionsByBook = Map.groupBy(editionRows, (e) => e.bookId);
+  const metadataByBook = Map.groupBy(metadata, (m) => m.bookId);
 
   return books.map((book) => ({
     ...book,
     editions: (editionsByBook.get(book.id) ?? []).map((e) => ({
-      ...camelRow(e),
+      ...e,
       bookQualityProfile:
-        e.book_quality_profile_id === null
+        e.bookQualityProfileId === null
           ? null
-          : (profileById.get(e.book_quality_profile_id) ?? null),
+          : (profileById.get(e.bookQualityProfileId) ?? null),
       files: (filesByEdition.get(e.id) ?? []).map(({ id, format }) => ({
         id,
         format,
@@ -114,10 +113,10 @@ export async function listBooksPage(userId: string, query: ListQuery) {
   const dir = sort_dir === "asc" ? "asc" : "desc";
   const orderColumn =
     sort_by === "title"
-      ? "library_books.list_title"
+      ? "libraryBooks.listTitle"
       : sort_by === "year"
-        ? "library_books.list_year"
-        : "library_books.added_at";
+        ? "libraryBooks.listYear"
+        : "libraryBooks.addedAt";
 
   const take = Math.min(200, Math.max(1, limit ?? 50));
   const skip = Math.max(0, ((page ?? 1) - 1) * take);
@@ -136,9 +135,7 @@ export async function listBooksPage(userId: string, query: ListQuery) {
   const total = Number(counted.total);
 
   const hasMore = rows.length > take;
-  const listed = await withBookRelations(
-    (hasMore ? rows.slice(0, take) : rows).map(camelRow),
-  );
+  const listed = await withBookRelations(hasMore ? rows.slice(0, take) : rows);
   const readAt = await loadReadAtByBookId(
     db,
     userId,
@@ -149,19 +146,19 @@ export async function listBooksPage(userId: string, query: ListQuery) {
 
 export const findLibraryBooksByVolumeIds = async (volumeIds: string[]) =>
   await db
-    .selectFrom("library_books")
-    .select(["id", "google_volume_id as googleVolumeId"])
-    .where("google_volume_id", "in", volumeIds)
+    .selectFrom("libraryBooks")
+    .select(["id", "googleVolumeId"])
+    .where("googleVolumeId", "in", volumeIds)
     .execute();
 
 export const findBookDetail = async (id: number) => {
   const row = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!row) return null;
-  const [book] = await withBookRelations([camelRow(row)]);
+  const [book] = await withBookRelations([row]);
   return book ?? null;
 };
 
@@ -194,26 +191,23 @@ export async function removeBook(
   userId?: string | null,
 ): Promise<boolean> {
   const existing = await db
-    .selectFrom("library_books")
-    .select(["id", "title", "published_year as publishedYear"])
+    .selectFrom("libraryBooks")
+    .select(["id", "title", "publishedYear"])
     .where("id", "=", id)
     .executeTakeFirst();
   if (!existing) return false;
   // A grab still downloading can never import once its edition is gone.
   const pending = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .innerJoin(
-      "book_editions",
-      "book_editions.id",
-      "download_history.book_edition_id",
+      "bookEditions",
+      "bookEditions.id",
+      "downloadHistory.bookEditionId",
     )
-    .select([
-      "download_history.id",
-      "download_history.torrent_hash as torrentHash",
-    ])
-    .where("book_editions.book_id", "=", id)
-    .where("download_history.completed_at", "is", null)
-    .where("download_history.failed", "=", false)
+    .select(["downloadHistory.id", "downloadHistory.torrentHash"])
+    .where("bookEditions.bookId", "=", id)
+    .where("downloadHistory.completedAt", "is", null)
+    .where("downloadHistory.failed", "=", false)
     .execute();
   const { abandonPendingDownloads } = await import(
     "@rawkoon/api/services/seeding/seedSweep"

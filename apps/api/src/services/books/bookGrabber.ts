@@ -1,6 +1,5 @@
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { getActiveIndexerManager } from "@rawkoon/api/services/indexerManager";
 import type { GrabResult } from "@rawkoon/api/services/mediaGrabber/mediaGrabberConflicts";
 import { grabTarget } from "@rawkoon/api/services/grab/grabPipeline";
@@ -63,32 +62,32 @@ export async function loadEditionContext(
   editionId: number,
 ): Promise<EditionContext | null> {
   const edition = await db
-    .selectFrom("book_editions")
-    .select(["id", "kind", "book_id", "book_quality_profile_id"])
+    .selectFrom("bookEditions")
+    .select(["id", "kind", "bookId", "bookQualityProfileId"])
     .where("id", "=", editionId)
     .executeTakeFirst();
   if (!edition) return null;
   const book = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select([
       "title",
       "authors",
       "language",
       "overrides",
-      "series_name",
-      "series_position",
+      "seriesName",
+      "seriesPosition",
     ])
-    .where("id", "=", edition.book_id)
+    .where("id", "=", edition.bookId)
     .executeTakeFirstOrThrow();
   const profileRow =
-    edition.book_quality_profile_id == null
+    edition.bookQualityProfileId == null
       ? undefined
       : await db
-          .selectFrom("book_quality_profiles")
+          .selectFrom("bookQualityProfiles")
           .selectAll()
-          .where("id", "=", edition.book_quality_profile_id)
+          .where("id", "=", edition.bookQualityProfileId)
           .executeTakeFirst();
-  const p = profileRow ? camelRow(profileRow) : undefined;
+  const p = profileRow ? profileRow : undefined;
 
   const kind = edition.kind as BookEditionKind;
   const profile: BookScoreProfile = p
@@ -116,8 +115,8 @@ export async function loadEditionContext(
     bookTitle: book.title,
     authors: book.authors,
     bookLanguage: book.language,
-    seriesName: book.series_name ?? null,
-    seriesPosition: book.series_position ?? null,
+    seriesName: book.seriesName ?? null,
+    seriesPosition: book.seriesPosition ?? null,
     profile: { ...profile, preferredLanguages },
   };
 }
@@ -265,10 +264,10 @@ export async function grabBookRelease(opts: {
       spaceKind: ctx.kind,
       findConflict: async () => {
         const activeGrab = await db
-          .selectFrom("download_history")
+          .selectFrom("downloadHistory")
           .select("id")
-          .where("book_edition_id", "=", opts.editionId)
-          .where("completed_at", "is", null)
+          .where("bookEditionId", "=", opts.editionId)
+          .where("completedAt", "is", null)
           .where("failed", "=", false)
           .orderBy("id", "desc")
           .limit(1)
@@ -295,15 +294,15 @@ export async function grabBookRelease(opts: {
           isUpgrade: opts.isUpgrade,
         })),
       markGrabbed: async () => {
-        const updated = await touch(db, "book_editions")
+        const updated = await touch(db, "bookEditions")
           .set({
             // An upgrade keeps its old file; revertToWantedIfNoActiveGrabs relies on this to restore downloaded, not wanted.
             status: opts.isUpgrade ? "upgrading" : "downloading",
             // Kept (media resets to 0): nothing resets it on revert-to-wanted, so this caps a grab-then-fail loop at MAX_CRON_GRAB_ATTEMPTS.
-            search_attempts: (eb) => eb("search_attempts", "+", 1),
+            searchAttempts: (eb) => eb("searchAttempts", "+", 1),
           })
           .where("id", "=", opts.editionId)
-          .returning("book_id as bookId")
+          .returning("bookId")
           .executeTakeFirstOrThrow();
         emitBookUpdate(updated.bookId);
       },

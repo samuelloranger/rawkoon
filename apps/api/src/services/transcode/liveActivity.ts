@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import {
   type ReencodeLiveState,
@@ -55,40 +54,37 @@ function state(
 }
 
 /** Devices whose installation is an admin's: the only ones that get Live Activities. */
-const adminDevice = (eb: ExpressionBuilder<DB, "live_activity_devices">) =>
+const adminDevice = (eb: ExpressionBuilder<DB, "liveActivityDevices">) =>
   eb.exists(
     eb
       .selectFrom("users")
       .select("users.id")
-      .whereRef("users.id", "=", "live_activity_devices.user_id")
-      .where("users.is_admin", "=", true),
+      .whereRef("users.id", "=", "liveActivityDevices.userId")
+      .where("users.isAdmin", "=", true),
   );
 
 async function startOnDevice(
-  device: { id: number; start_token: string },
+  device: { id: number; startToken: string },
   job: ClaimedJob,
 ): Promise<void> {
   // One atomic claim, so concurrent registrations never start two activities for one job.
-  const claimed = await touch(db, "live_activity_devices")
+  const claimed = await touch(db, "liveActivityDevices")
     .set({
-      current_job_id: job.id,
-      activity_token: null,
-      last_progress: null,
-      last_step: null,
-      last_sent_at: null,
+      currentJobId: job.id,
+      activityToken: null,
+      lastProgress: null,
+      lastStep: null,
+      lastSentAt: null,
     })
     .where("id", "=", device.id)
     .where((eb) =>
-      eb.or([
-        eb("current_job_id", "is", null),
-        eb("current_job_id", "<>", job.id),
-      ]),
+      eb.or([eb("currentJobId", "is", null), eb("currentJobId", "<>", job.id)]),
     )
     .executeTakeFirstOrThrow();
   if (!Number(claimed.numUpdatedRows)) return;
   const result = await sendLiveActivityViaRelay({
     event: "start",
-    token: device.start_token,
+    token: device.startToken,
     state: state("preflight", null),
     attributes: {
       jobId: job.id,
@@ -98,15 +94,15 @@ async function startOnDevice(
   });
   if (result.expired) {
     await db
-      .deleteFrom("live_activity_devices")
+      .deleteFrom("liveActivityDevices")
       .where("id", "=", device.id)
       .returning("id")
       .executeTakeFirstOrThrow();
   } else if (!result.success) {
-    await touch(db, "live_activity_devices")
-      .set({ current_job_id: null })
+    await touch(db, "liveActivityDevices")
+      .set({ currentJobId: null })
       .where("id", "=", device.id)
-      .where("current_job_id", "=", job.id)
+      .where("currentJobId", "=", job.id)
       .executeTakeFirstOrThrow();
     console.warn(
       `[transcode] Live Activity start failed on ${device.id}: ${result.error}`,
@@ -117,13 +113,13 @@ async function startOnDevice(
 export const transcodeLiveActivity = {
   async start(job: ClaimedJob): Promise<void> {
     const devices = await db
-      .selectFrom("live_activity_devices")
-      .select(["id", "start_token"])
+      .selectFrom("liveActivityDevices")
+      .select(["id", "startToken"])
       .where(adminDevice)
       .where((eb) =>
         eb.or([
-          eb("current_job_id", "is", null),
-          eb("current_job_id", "<>", job.id),
+          eb("currentJobId", "is", null),
+          eb("currentJobId", "<>", job.id),
         ]),
       )
       .execute();
@@ -137,9 +133,9 @@ export const transcodeLiveActivity = {
     job: ClaimedJob,
   ): Promise<void> {
     const device = await db
-      .selectFrom("live_activity_devices")
-      .select(["id", "start_token"])
-      .where("installation_id", "=", installationId)
+      .selectFrom("liveActivityDevices")
+      .select(["id", "startToken"])
+      .where("installationId", "=", installationId)
       .executeTakeFirst();
     if (device) await startOnDevice(device, job);
   },
@@ -151,15 +147,13 @@ export const transcodeLiveActivity = {
   ): Promise<void> {
     const now = Date.now();
     const value = state(step, progress);
-    const devices = (
-      await db
-        .selectFrom("live_activity_devices")
-        .selectAll()
-        .where("current_job_id", "=", job.id)
-        .where("activity_token", "is not", null)
-        .where(adminDevice)
-        .execute()
-    ).map((device) => camelRow(device));
+    const devices = await db
+      .selectFrom("liveActivityDevices")
+      .selectAll()
+      .where("currentJobId", "=", job.id)
+      .where("activityToken", "is not", null)
+      .where(adminDevice)
+      .execute();
     await Promise.allSettled(
       devices.map(async (device) => {
         if (!device.activityToken) return;
@@ -170,18 +164,18 @@ export const transcodeLiveActivity = {
           state: value,
         });
         if (result.success) {
-          await touch(db, "live_activity_devices")
+          await touch(db, "liveActivityDevices")
             .set({
-              last_step: step,
-              last_progress: value.progress,
-              last_sent_at: new Date(now),
+              lastStep: step,
+              lastProgress: value.progress,
+              lastSentAt: new Date(now),
             })
             .where("id", "=", device.id)
             .returning("id")
             .executeTakeFirstOrThrow();
         } else if (result.expired) {
-          await touch(db, "live_activity_devices")
-            .set({ activity_token: null })
+          await touch(db, "liveActivityDevices")
+            .set({ activityToken: null })
             .where("id", "=", device.id)
             .returning("id")
             .executeTakeFirstOrThrow();
@@ -194,13 +188,11 @@ export const transcodeLiveActivity = {
     job: ClaimedJob,
     status: "done" | "failed" | "cancelled",
   ): Promise<void> {
-    const devices = (
-      await db
-        .selectFrom("live_activity_devices")
-        .selectAll()
-        .where("current_job_id", "=", job.id)
-        .execute()
-    ).map((device) => camelRow(device));
+    const devices = await db
+      .selectFrom("liveActivityDevices")
+      .selectAll()
+      .where("currentJobId", "=", job.id)
+      .execute();
     await Promise.allSettled(
       devices.map(async (device) => {
         if (device.activityToken) {
@@ -220,13 +212,13 @@ export const transcodeLiveActivity = {
             ),
           });
         }
-        await touch(db, "live_activity_devices")
+        await touch(db, "liveActivityDevices")
           .set({
-            current_job_id: null,
-            activity_token: null,
-            last_progress: null,
-            last_step: null,
-            last_sent_at: null,
+            currentJobId: null,
+            activityToken: null,
+            lastProgress: null,
+            lastStep: null,
+            lastSentAt: null,
           })
           .where("id", "=", device.id)
           .returning("id")

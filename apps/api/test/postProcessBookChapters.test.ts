@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeTables } from "./mocks/kysely";
-import { toColumns } from "@rawkoon/api/db/rows";
+import { toColumns } from "./mocks/rows";
 
 // Registering the chapter timeline is what makes an audiobook offline-ready.
 // If the download import skips it, every manifest request 400s until someone

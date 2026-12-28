@@ -6,11 +6,11 @@ export async function deleteLibraryMediaWithRequests(
 ): Promise<void> {
   await db.transaction().execute(async (trx) => {
     await trx
-      .deleteFrom("media_requests")
-      .where("library_media_id", "=", id)
+      .deleteFrom("mediaRequests")
+      .where("libraryMediaId", "=", id)
       .execute();
     await trx
-      .deleteFrom("library_media")
+      .deleteFrom("libraryMedia")
       .where("id", "=", id)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -21,11 +21,11 @@ export async function deleteLibraryMediaWithRequests(
 export async function deleteLibraryBookWithRequests(id: number): Promise<void> {
   await db.transaction().execute(async (trx) => {
     await trx
-      .deleteFrom("media_requests")
-      .where("library_book_id", "=", id)
+      .deleteFrom("mediaRequests")
+      .where("libraryBookId", "=", id)
       .execute();
     await trx
-      .deleteFrom("library_books")
+      .deleteFrom("libraryBooks")
       .where("id", "=", id)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -43,8 +43,8 @@ export async function deleteRequest(
   { ok: true } | { ok: false; reason: "not_found" | "not_deletable" }
 > {
   const req = await db
-    .selectFrom("media_requests")
-    .select(["requested_by_id as requestedById", "status"])
+    .selectFrom("mediaRequests")
+    .select(["requestedById", "status"])
     .where("id", "=", id)
     .executeTakeFirst();
   if (!req || (!isAdmin && req.requestedById !== userId)) {
@@ -55,13 +55,13 @@ export async function deleteRequest(
   }
   // Conditional so an approval landing after the read isn't deleted.
   const { numDeletedRows } = await db
-    .deleteFrom("media_requests")
+    .deleteFrom("mediaRequests")
     .where("id", "=", id)
     .where("status", "in", [...DELETABLE_STATUSES])
     .executeTakeFirstOrThrow();
   if (Number(numDeletedRows) > 0) return { ok: true };
   const current = await db
-    .selectFrom("media_requests")
+    .selectFrom("mediaRequests")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst();

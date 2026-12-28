@@ -1,3 +1,5 @@
+import type { Selectable } from "kysely";
+import type { BookQualityProfiles } from "@rawkoon/api/db/types";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -16,24 +18,9 @@ import {
 import type { BookQualityProfile } from "@rawkoon/shared/types";
 import { validateBookProfileFormats } from "@rawkoon/shared/utils";
 
-type ProfileRow = {
-  id: number;
-  name: string;
-  kind: string;
-  allowedFormats: string[];
-  cutoffFormat: string | null;
-  preferRetail: boolean;
-  maxSizeMb: number | null;
-  minSeeders: number;
-  minAudioBitrate: number | null;
-  preferredLanguages: string[];
-  prioritizedTrackers: string[];
-  preferTrackerOverQuality: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-};
-
-const mapProfile = (p: ProfileRow): BookQualityProfile => ({
+const mapProfile = (
+  p: Selectable<BookQualityProfiles>,
+): BookQualityProfile => ({
   id: p.id,
   name: p.name,
   kind: p.kind as BookQualityProfile["kind"],

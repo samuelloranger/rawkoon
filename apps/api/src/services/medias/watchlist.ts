@@ -1,15 +1,14 @@
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 
 export async function listWatchlistItems(userId: string) {
   const rows = await db
-    .selectFrom("watchlist_items")
+    .selectFrom("watchlistItems")
     .selectAll()
-    .where("user_id", "=", userId)
-    .orderBy("added_at", "desc")
+    .where("userId", "=", userId)
+    .orderBy("addedAt", "desc")
     .execute();
-  return rows.map((row) => camelRow(row));
+  return rows;
 }
 
 export async function upsertWatchlistItem(input: {
@@ -29,28 +28,28 @@ export async function upsertWatchlistItem(input: {
   // Without a provided date the conflict row is kept as it is (self-assigned), and still returned.
   const update =
     isMovie && input.releaseDateProvided
-      ? { movie_release_date: movieDate, release_reminder_sent_for: null }
-      : { tmdb_id: sql.ref<number>("watchlist_items.tmdb_id") };
+      ? { movieReleaseDate: movieDate, releaseReminderSentFor: null }
+      : { tmdbId: sql.ref<number>("watchlistItems.tmdbId") };
   const row = await db
-    .insertInto("watchlist_items")
+    .insertInto("watchlistItems")
     .values({
-      user_id: userId,
-      tmdb_id: tmdbId,
-      media_type: mediaType,
+      userId,
+      tmdbId,
+      mediaType,
       title: input.title,
-      poster_url: input.posterUrl,
+      posterUrl: input.posterUrl,
       overview: input.overview,
-      release_year: input.releaseYear,
-      vote_average: input.voteAverage,
-      movie_release_date: isMovie ? movieDate : null,
-      release_reminder_sent_for: null,
+      releaseYear: input.releaseYear,
+      voteAverage: input.voteAverage,
+      movieReleaseDate: isMovie ? movieDate : null,
+      releaseReminderSentFor: null,
     })
     .onConflict((oc) =>
-      oc.columns(["user_id", "tmdb_id", "media_type"]).doUpdateSet(update),
+      oc.columns(["userId", "tmdbId", "mediaType"]).doUpdateSet(update),
     )
     .returningAll()
     .executeTakeFirstOrThrow();
-  return camelRow(row);
+  return row;
 }
 
 export async function deleteWatchlistItems(
@@ -59,10 +58,10 @@ export async function deleteWatchlistItems(
   mediaType: string,
 ) {
   const { numDeletedRows } = await db
-    .deleteFrom("watchlist_items")
-    .where("user_id", "=", userId)
-    .where("tmdb_id", "=", tmdbId)
-    .where("media_type", "=", mediaType)
+    .deleteFrom("watchlistItems")
+    .where("userId", "=", userId)
+    .where("tmdbId", "=", tmdbId)
+    .where("mediaType", "=", mediaType)
     .executeTakeFirstOrThrow();
   return { count: Number(numDeletedRows) };
 }
@@ -73,11 +72,11 @@ export async function findWatchlistItemId(
   mediaType: string,
 ): Promise<number | null> {
   const item = await db
-    .selectFrom("watchlist_items")
+    .selectFrom("watchlistItems")
     .select("id")
-    .where("user_id", "=", userId)
-    .where("tmdb_id", "=", tmdbId)
-    .where("media_type", "=", mediaType)
+    .where("userId", "=", userId)
+    .where("tmdbId", "=", tmdbId)
+    .where("mediaType", "=", mediaType)
     .executeTakeFirst();
   return item?.id ?? null;
 }

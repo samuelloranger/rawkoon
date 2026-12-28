@@ -1,7 +1,6 @@
 import type { Kysely } from "kysely";
 import { db as kysely } from "@rawkoon/api/db/kysely";
 import type { DB } from "@rawkoon/api/db/types";
-import { toColumns } from "@rawkoon/api/db/rows";
 import { valkey } from "@rawkoon/api/db/valkey";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import {
@@ -111,15 +110,15 @@ async function loadEditions(
   bookId: number,
 ): Promise<EditionRow[]> {
   const editions = await db
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .select(["id", "kind"])
-    .where("book_id", "=", bookId)
+    .where("bookId", "=", bookId)
     .execute();
   const files = await db
-    .selectFrom("book_files")
-    .select(["edition_id", "format"])
+    .selectFrom("bookFiles")
+    .select(["editionId", "format"])
     .where(
-      "edition_id",
+      "editionId",
       "in",
       editions.map((e) => e.id),
     )
@@ -128,37 +127,33 @@ async function loadEditions(
     id: e.id,
     kind: e.kind,
     files: files
-      .filter((f) => f.edition_id === e.id)
+      .filter((f) => f.editionId === e.id)
       .map((f) => ({ format: f.format })),
   }));
 }
 
 const loadListening = (db: Kysely<DB>, userId: string, editionId: number) =>
   db
-    .selectFrom("book_listening_progress")
-    .select([
-      "updated_at as updatedAt",
-      "finished",
-      "position_secs as positionSecs",
-    ])
-    .where("user_id", "=", userId)
-    .where("edition_id", "=", editionId)
+    .selectFrom("bookListeningProgress")
+    .select(["updatedAt", "finished", "positionSecs"])
+    .where("userId", "=", userId)
+    .where("editionId", "=", editionId)
     .executeTakeFirst()
     .then((row): ListeningRow => row ?? null);
 
 const loadReading = (db: Kysely<DB>, userId: string, editionId: number) =>
   db
-    .selectFrom("book_reading_progress")
+    .selectFrom("bookReadingProgress")
     .select([
-      "updated_at as updatedAt",
+      "updatedAt",
       "finished",
-      "spine_index as spineIndex",
-      "spine_count as spineCount",
-      "spine_path as spinePath",
-      "scroll_fraction as scrollFraction",
+      "spineIndex",
+      "spineCount",
+      "spinePath",
+      "scrollFraction",
     ])
-    .where("user_id", "=", userId)
-    .where("edition_id", "=", editionId)
+    .where("userId", "=", userId)
+    .where("editionId", "=", editionId)
     .executeTakeFirst()
     .then((row): ReadingRow => row ?? null);
 
@@ -280,10 +275,10 @@ export async function runProgressSync(
       await targetCaughtUp(
         () =>
           db
-            .selectFrom("book_reading_progress")
-            .select("updated_at as updatedAt")
-            .where("user_id", "=", userId)
-            .where("edition_id", "=", ebook.id)
+            .selectFrom("bookReadingProgress")
+            .select("updatedAt")
+            .where("userId", "=", userId)
+            .where("editionId", "=", ebook.id)
             .executeTakeFirst()
             .then((row) => row ?? null),
         listening.updatedAt,
@@ -303,12 +298,12 @@ export async function runProgressSync(
       deviceId: AUTO_SYNC_DEVICE_ID,
     };
     await db
-      .insertInto("book_reading_progress")
-      .values({ ...toColumns(fields), user_id: userId, edition_id: ebook.id })
+      .insertInto("bookReadingProgress")
+      .values({ ...fields, userId, editionId: ebook.id })
       .onConflict((oc) =>
-        oc.columns(["user_id", "edition_id"]).doUpdateSet({
-          ...toColumns(fields),
-          updated_at: listening.updatedAt,
+        oc.columns(["userId", "editionId"]).doUpdateSet({
+          ...fields,
+          updatedAt: listening.updatedAt,
         }),
       )
       .execute();
@@ -358,10 +353,10 @@ export async function runProgressSync(
     await targetCaughtUp(
       () =>
         db
-          .selectFrom("book_listening_progress")
-          .select("updated_at as updatedAt")
-          .where("user_id", "=", userId)
-          .where("edition_id", "=", audiobook.id)
+          .selectFrom("bookListeningProgress")
+          .select("updatedAt")
+          .where("userId", "=", userId)
+          .where("editionId", "=", audiobook.id)
           .executeTakeFirst()
           .then((row) => row ?? null),
       reading.updatedAt,
@@ -378,12 +373,12 @@ export async function runProgressSync(
     deviceId: AUTO_SYNC_DEVICE_ID,
   };
   await db
-    .insertInto("book_listening_progress")
-    .values({ ...toColumns(fields), user_id: userId, edition_id: audiobook.id })
+    .insertInto("bookListeningProgress")
+    .values({ ...fields, userId, editionId: audiobook.id })
     .onConflict((oc) =>
-      oc.columns(["user_id", "edition_id"]).doUpdateSet({
-        ...toColumns(fields),
-        updated_at: reading.updatedAt,
+      oc.columns(["userId", "editionId"]).doUpdateSet({
+        ...fields,
+        updatedAt: reading.updatedAt,
       }),
     )
     .execute();

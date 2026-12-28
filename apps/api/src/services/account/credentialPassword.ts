@@ -10,18 +10,18 @@ export async function replacePassword(
   keepSessionId?: string,
 ): Promise<void> {
   await touch(trx, "users")
-    .set({ password_hash: passwordHash })
+    .set({ passwordHash })
     .where("id", "=", userId)
     .returning("id")
     .executeTakeFirstOrThrow();
-  await touch(trx, "ba_accounts")
+  await touch(trx, "baAccounts")
     .set({ password: passwordHash })
-    .where("user_id", "=", userId)
-    .where("provider_id", "=", "credential")
+    .where("userId", "=", userId)
+    .where("providerId", "=", "credential")
     .execute();
   await trx
-    .deleteFrom("ba_sessions")
-    .where("user_id", "=", userId)
+    .deleteFrom("baSessions")
+    .where("userId", "=", userId)
     .$if(keepSessionId !== undefined, (q) =>
       q.where("id", "!=", keepSessionId!),
     )

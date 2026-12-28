@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { camelRow, toColumns } from "../../../test/mocks/rows";
 import { fakeTables } from "../../../test/mocks/kysely";
 import { answerSelect } from "../../../test/helpers/shelfTestStore";
 

@@ -15,13 +15,13 @@ export async function processActivityLogJob(job: Job<ActivityLogJobData>) {
 
   try {
     await db
-      .insertInto("activity_logs")
+      .insertInto("activityLogs")
       .values({
         type,
-        user_id: userId ?? null,
+        userId: userId ?? null,
         // A missing payload is SQL NULL, not the JSON null that jsonb() would write.
         payload: payload == null ? null : jsonb(payload),
-        created_at: createdAt ? new Date(createdAt) : new Date(),
+        createdAt: createdAt ? new Date(createdAt) : new Date(),
       })
       .execute();
     return { success: true };

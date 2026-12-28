@@ -18,11 +18,8 @@ export const buildUpcomingPayload = async (
   tmdbLanguage: string = DEFAULT_UPCOMING_LANGUAGE,
 ): Promise<{ enabled: true; items: DashboardUpcomingItem[] } | null> => {
   const appSettings = await db
-    .selectFrom("app_settings")
-    .select([
-      "upcoming_window_months as upcomingWindowMonths",
-      "upcoming_languages as upcomingLanguages",
-    ])
+    .selectFrom("appSettings")
+    .select(["upcomingWindowMonths", "upcomingLanguages"])
     .where("id", "=", 1)
     .executeTakeFirst();
 

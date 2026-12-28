@@ -43,19 +43,19 @@ const hasFlag = (name: string): boolean => process.argv.includes(`--${name}`);
 async function printStatus(): Promise<void> {
   const [app, media, integration, profiles, bookCount] = await Promise.all([
     db
-      .selectFrom("app_settings")
-      .select("books_enabled")
+      .selectFrom("appSettings")
+      .select("booksEnabled")
       .where("id", "=", 1)
       .executeTakeFirst(),
     db
-      .selectFrom("media_settings")
+      .selectFrom("mediaSettings")
       .select([
-        "books_library_path",
-        "audiobooks_library_path",
-        "book_template",
-        "audiobook_template",
-        "post_processing_enabled",
-        "file_operation",
+        "booksLibraryPath",
+        "audiobooksLibraryPath",
+        "bookTemplate",
+        "audiobookTemplate",
+        "postProcessingEnabled",
+        "fileOperation",
       ])
       .where("id", "=", 1)
       .executeTakeFirst(),
@@ -66,12 +66,12 @@ async function printStatus(): Promise<void> {
       .limit(1)
       .executeTakeFirst(),
     db
-      .selectFrom("book_quality_profiles")
-      .select(["id", "name", "kind", "allowed_formats"])
+      .selectFrom("bookQualityProfiles")
+      .select(["id", "name", "kind", "allowedFormats"])
       .orderBy("name", "asc")
       .execute(),
     db
-      .selectFrom("library_books")
+      .selectFrom("libraryBooks")
       .select((eb) => eb.fn.countAll().as("count"))
       .executeTakeFirstOrThrow()
       .then((row) => Number(row.count)),
@@ -80,21 +80,21 @@ async function printStatus(): Promise<void> {
   const cfg = integration?.config as { api_key?: string } | null;
 
   console.log("Books configuration");
-  console.log(`  books_enabled        : ${app?.books_enabled ?? false}`);
+  console.log(`  books_enabled        : ${app?.booksEnabled ?? false}`);
   console.log(
-    `  books path           : ${media?.books_library_path ?? "(unset)"}`,
+    `  books path           : ${media?.booksLibraryPath ?? "(unset)"}`,
   );
   console.log(
-    `  audiobooks path      : ${media?.audiobooks_library_path ?? "(unset)"}`,
+    `  audiobooks path      : ${media?.audiobooksLibraryPath ?? "(unset)"}`,
   );
-  console.log(`  book template        : ${media?.book_template ?? "(unset)"}`);
+  console.log(`  book template        : ${media?.bookTemplate ?? "(unset)"}`);
   console.log(
-    `  audiobook template   : ${media?.audiobook_template ?? "(unset)"}`,
+    `  audiobook template   : ${media?.audiobookTemplate ?? "(unset)"}`,
   );
   console.log(
-    `  post-processing      : ${media?.post_processing_enabled ? "on" : "OFF (imports will not run)"}`,
+    `  post-processing      : ${media?.postProcessingEnabled ? "on" : "OFF (imports will not run)"}`,
   );
-  console.log(`  file operation       : ${media?.file_operation ?? "(unset)"}`);
+  console.log(`  file operation       : ${media?.fileOperation ?? "(unset)"}`);
   console.log(
     `  googlebooks          : ${
       integration
@@ -106,7 +106,7 @@ async function printStatus(): Promise<void> {
   console.log(`  quality profiles     : ${profiles.length}`);
   for (const p of profiles) {
     console.log(
-      `    - ${p.name} [${p.kind}] ${p.allowed_formats.join(" > ") || "(no formats)"}`,
+      `    - ${p.name} [${p.kind}] ${p.allowedFormats.join(" > ") || "(no formats)"}`,
     );
   }
 }
@@ -119,7 +119,7 @@ async function printStatus(): Promise<void> {
  */
 async function fixLanguages(apply: boolean): Promise<void> {
   const books = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select(["id", "title", "language", "isbn13"])
     .orderBy("id", "asc")
     .execute();
@@ -136,7 +136,7 @@ async function fixLanguages(apply: boolean): Promise<void> {
       `${apply ? "fixed" : "would fix"}  #${b.id} ${b.title}: ${correctedFrom} -> ${language}`,
     );
     if (apply) {
-      await touch(db, "library_books")
+      await touch(db, "libraryBooks")
         .set({ language })
         .where("id", "=", b.id)
         .returning("id")
@@ -176,14 +176,14 @@ async function main() {
 
   if (booksPath || audiobooksPath) {
     const paths = {
-      ...(booksPath ? { books_library_path: booksPath } : {}),
-      ...(audiobooksPath ? { audiobooks_library_path: audiobooksPath } : {}),
+      ...(booksPath ? { booksLibraryPath: booksPath } : {}),
+      ...(audiobooksPath ? { audiobooksLibraryPath: audiobooksPath } : {}),
     };
     await db
-      .insertInto("media_settings")
-      .values({ id: 1, ...paths, updated_at: new Date() })
+      .insertInto("mediaSettings")
+      .values({ id: 1, ...paths, updatedAt: new Date() })
       .onConflict((oc) =>
-        oc.column("id").doUpdateSet({ ...paths, updated_at: new Date() }),
+        oc.column("id").doUpdateSet({ ...paths, updatedAt: new Date() }),
       )
       .execute();
     if (booksPath) console.log(`Set books library path      → ${booksPath}`);
@@ -205,7 +205,7 @@ async function main() {
     if (existing) {
       await db
         .updateTable("integrations")
-        .set({ enabled: true, config: jsonb(config), updated_at: new Date() })
+        .set({ enabled: true, config: jsonb(config), updatedAt: new Date() })
         .where("id", "=", existing.id)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -216,8 +216,8 @@ async function main() {
           type: "googlebooks",
           enabled: true,
           config: jsonb(config),
-          created_at: new Date(),
-          updated_at: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
         })
         .execute();
     }
@@ -227,12 +227,12 @@ async function main() {
 
   if (enable || disable) {
     await db
-      .insertInto("app_settings")
-      .values({ id: 1, books_enabled: enable, updated_at: new Date() })
+      .insertInto("appSettings")
+      .values({ id: 1, booksEnabled: enable, updatedAt: new Date() })
       .onConflict((oc) =>
         oc.column("id").doUpdateSet({
-          books_enabled: enable,
-          updated_at: new Date(),
+          booksEnabled: enable,
+          updatedAt: new Date(),
         }),
       )
       .execute();

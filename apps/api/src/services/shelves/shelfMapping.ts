@@ -93,27 +93,27 @@ export async function loadLibraryRefs(
   if (!entries.length) return refs;
   const tmdbIds = [...new Set(entries.map((e) => e.tmdbId))];
   const rows = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select([
       "id",
-      "tmdb_id",
+      "tmdbId",
       "type",
       "title",
       "year",
-      "poster_url",
+      "posterUrl",
       "overrides",
-      "vote_average",
+      "voteAverage",
     ])
-    .where("tmdb_id", "in", tmdbIds)
+    .where("tmdbId", "in", tmdbIds)
     .execute();
   for (const row of rows) {
-    refs.set(refKey(row.type, row.tmdb_id), {
+    refs.set(refKey(row.type, row.tmdbId), {
       id: row.id,
       title: row.title,
       year: row.year,
-      posterUrl: row.poster_url,
+      posterUrl: row.posterUrl,
       overrides: row.overrides,
-      voteAverage: row.vote_average,
+      voteAverage: row.voteAverage,
     });
   }
   return refs;
@@ -139,17 +139,17 @@ export async function loadLibrarySeasons(
   const seasons: SeasonAvailability = new Map();
   if (!tmdbIds.length) return seasons;
   const shows = await db
-    .selectFrom("library_media")
-    .select(["id", "tmdb_id"])
-    .where("tmdb_id", "in", tmdbIds)
+    .selectFrom("libraryMedia")
+    .select(["id", "tmdbId"])
+    .where("tmdbId", "in", tmdbIds)
     .where("type", "=", "show")
     .execute();
   if (!shows.length) return seasons;
   const downloaded = await db
-    .selectFrom("library_episodes")
-    .select(["media_id", "season"])
+    .selectFrom("libraryEpisodes")
+    .select(["mediaId", "season"])
     .where(
-      "media_id",
+      "mediaId",
       "in",
       shows.map((show) => show.id),
     )
@@ -157,13 +157,13 @@ export async function loadLibrarySeasons(
     .execute();
   const bySeries = new Map<number, Set<number>>();
   for (const episode of downloaded) {
-    const set = bySeries.get(episode.media_id) ?? new Set<number>();
+    const set = bySeries.get(episode.mediaId) ?? new Set<number>();
     set.add(episode.season);
-    bySeries.set(episode.media_id, set);
+    bySeries.set(episode.mediaId, set);
   }
   for (const show of shows) {
     seasons.set(
-      refKey("show", show.tmdb_id),
+      refKey("show", show.tmdbId),
       bySeries.get(show.id) ?? new Set(),
     );
   }

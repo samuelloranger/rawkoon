@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { apiKeyApi } from "@rawkoon/api/lib/apiKeyApi";
 import type { McpScope } from "@rawkoon/shared/types";
 import { parseMcpScopes } from "@rawkoon/api/services/mcp/mcpScopes";
@@ -8,16 +7,16 @@ const SECONDS_PER_DAY = 60 * 60 * 24;
 
 export async function listApiKeys() {
   const rows = await db
-    .selectFrom("ba_api_keys")
+    .selectFrom("baApiKeys")
     .selectAll()
-    .orderBy("created_at", "desc")
+    .orderBy("createdAt", "desc")
     .execute();
-  return rows.map(camelRow);
+  return rows;
 }
 
 export async function deleteApiKey(id: string) {
   await db
-    .deleteFrom("ba_api_keys")
+    .deleteFrom("baApiKeys")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -34,11 +33,11 @@ export type CreateApiKeyResult =
 
 async function findApiKeyById(id: string) {
   const row = await db
-    .selectFrom("ba_api_keys")
+    .selectFrom("baApiKeys")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 export async function createApiKey(
@@ -48,7 +47,7 @@ export async function createApiKey(
   mcpScopes: McpScope[] = [],
 ): Promise<CreateApiKeyResult> {
   const existing = await db
-    .selectFrom("ba_api_keys")
+    .selectFrom("baApiKeys")
     .select("id")
     .where("name", "=", name)
     .limit(1)
@@ -97,7 +96,7 @@ export async function createApiKey(
  */
 async function rollbackCreatedKey(id: string): Promise<void> {
   await db
-    .deleteFrom("ba_api_keys")
+    .deleteFrom("baApiKeys")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow()

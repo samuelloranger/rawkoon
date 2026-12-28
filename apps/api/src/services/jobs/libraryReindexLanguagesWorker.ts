@@ -1,7 +1,7 @@
 import type { Job } from "bullmq";
 import { stat } from "node:fs/promises";
 import { db } from "@rawkoon/api/db/kysely";
-import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { Json } from "@rawkoon/api/db/types";
 import {
   fileUnchanged,
@@ -51,7 +51,7 @@ export async function processLibraryReindexLanguagesJob(
   const total = Number(
     (
       await db
-        .selectFrom("media_files")
+        .selectFrom("mediaFiles")
         .select((eb) => eb.fn.countAll().as("n"))
         .executeTakeFirstOrThrow()
     ).n,
@@ -79,16 +79,15 @@ export async function processLibraryReindexLanguagesJob(
     scannedAt?: Date;
   };
   // An undefined field is left out of the write.
-  const columnsOf = ({ audioTracks, subtitleTracks, ...rest }: FileData) =>
-    toColumns({
-      ...rest,
-      ...(audioTracks === undefined
-        ? {}
-        : { audioTracks: jsonb(audioTracks as Json) }),
-      ...(subtitleTracks === undefined
-        ? {}
-        : { subtitleTracks: jsonb(subtitleTracks as Json) }),
-    });
+  const columnsOf = ({ audioTracks, subtitleTracks, ...rest }: FileData) => ({
+    ...rest,
+    ...(audioTracks === undefined
+      ? {}
+      : { audioTracks: jsonb(audioTracks as Json) }),
+    ...(subtitleTracks === undefined
+      ? {}
+      : { subtitleTracks: jsonb(subtitleTracks as Json) }),
+  });
   type PendingWrite = {
     id: number;
     data: FileData;
@@ -100,7 +99,7 @@ export async function processLibraryReindexLanguagesJob(
     const batch = pendingWrites.splice(0, pendingWrites.length);
     await mapPool(batch, DB_WRITE_CONCURRENCY, (w) =>
       db
-        .updateTable("media_files")
+        .updateTable("mediaFiles")
         .set(columnsOf(w.data))
         .where("id", "=", w.id)
         .returning("id")
@@ -202,15 +201,15 @@ export async function processLibraryReindexLanguagesJob(
   let cursor: { id: number } | undefined;
   for (;;) {
     let query = db
-      .selectFrom("media_files")
+      .selectFrom("mediaFiles")
       .select([
         "id",
-        "file_path as filePath",
-        "size_bytes as sizeBytes",
-        "file_mtime_ms as fileMtimeMs",
-        "audio_tracks as audioTracks",
-        "language_tags as languageTags",
-        "audio_format as audioFormat",
+        "filePath",
+        "sizeBytes",
+        "fileMtimeMs",
+        "audioTracks",
+        "languageTags",
+        "audioFormat",
       ])
       .orderBy("id", "asc")
       .limit(DB_PAGE_SIZE);

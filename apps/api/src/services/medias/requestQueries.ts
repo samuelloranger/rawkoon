@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 
 /** Newest requests returned to the requests screen. */
 export const REQUEST_LIST_LIMIT = 500;
@@ -7,18 +6,18 @@ export const REQUEST_LIST_LIMIT = 500;
 /** A missing `requestedById` lists every requester's rows (admins); a set one narrows to that user. */
 export async function listMediaRequests(where: { requestedById?: string }) {
   const rows = await db
-    .selectFrom("media_requests")
-    .innerJoin("users", "users.id", "media_requests.requested_by_id")
-    .selectAll("media_requests")
+    .selectFrom("mediaRequests")
+    .innerJoin("users", "users.id", "mediaRequests.requestedById")
+    .selectAll("mediaRequests")
     .select(["users.id as requesterId", "users.name as requesterName"])
     .$if(where.requestedById !== undefined, (q) =>
-      q.where("media_requests.requested_by_id", "=", where.requestedById!),
+      q.where("mediaRequests.requestedById", "=", where.requestedById!),
     )
-    .orderBy("media_requests.created_at", "desc")
+    .orderBy("mediaRequests.createdAt", "desc")
     .limit(REQUEST_LIST_LIMIT)
     .execute();
   return rows.map(({ requesterId, requesterName, ...row }) => ({
-    ...camelRow(row),
+    ...row,
     requestedBy: { id: requesterId, name: requesterName },
   }));
 }
@@ -29,20 +28,17 @@ export async function findTitleRequestState(
 ) {
   const [media, request] = await Promise.all([
     db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .selectAll()
-      .where("tmdb_id", "=", tmdbId)
+      .where("tmdbId", "=", tmdbId)
       .where("type", "=", type)
       .executeTakeFirst(),
     db
-      .selectFrom("media_requests")
+      .selectFrom("mediaRequests")
       .selectAll()
-      .where("tmdb_id", "=", tmdbId)
+      .where("tmdbId", "=", tmdbId)
       .where("type", "=", type)
       .executeTakeFirst(),
   ]);
-  return [
-    media ? camelRow(media) : null,
-    request ? camelRow(request) : null,
-  ] as const;
+  return [media ?? null, request ?? null] as const;
 }

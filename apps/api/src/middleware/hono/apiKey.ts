@@ -19,10 +19,10 @@ export const requireApiKey = createMiddleware(async (c, next) => {
 
   const owner = await db
     .selectFrom("users")
-    .select("is_admin")
+    .select("isAdmin")
     .where("id", "=", record.referenceId)
     .executeTakeFirst();
-  if (!owner?.is_admin)
+  if (!owner?.isAdmin)
     return forbidden("This API key's owner must be an administrator");
 
   await next();

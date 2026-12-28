@@ -39,16 +39,16 @@ type KnownFile = {
 export async function dropMissingRows(editionId: number) {
   let removed = 0;
   const known = await db
-    .selectFrom("book_files")
+    .selectFrom("bookFiles")
     .select([
       "id",
-      "file_path as filePath",
-      "size_bytes as sizeBytes",
-      "file_dev as fileDev",
-      "file_ino as fileIno",
-      "file_mtime_ms as fileMtimeMs",
+      "filePath",
+      "sizeBytes",
+      "fileDev",
+      "fileIno",
+      "fileMtimeMs",
     ])
-    .where("edition_id", "=", editionId)
+    .where("editionId", "=", editionId)
     .execute();
   const survivors = new Map<string, KnownFile>();
   for (const f of known) {
@@ -63,7 +63,7 @@ export async function dropMissingRows(editionId: number) {
         continue;
       }
       await db
-        .deleteFrom("book_files")
+        .deleteFrom("bookFiles")
         .where("id", "=", f.id)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -77,11 +77,11 @@ async function invalidateChapterTimeline(editionId: number): Promise<void> {
   await db.transaction().execute(async (trx) => {
     // A changed file set invalidates the chapter timeline: offsets are cumulative.
     await trx
-      .deleteFrom("book_chapters")
-      .where("edition_id", "=", editionId)
+      .deleteFrom("bookChapters")
+      .where("editionId", "=", editionId)
       .execute();
-    await touch(trx, "book_editions")
-      .set({ offline_ready: false })
+    await touch(trx, "bookEditions")
+      .set({ offlineReady: false })
       .where("id", "=", editionId)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -187,8 +187,8 @@ async function syncKeepers(
     const prior = survivors.get(keeper.path);
     if (isUnchanged(prior, st)) {
       await db
-        .updateTable("book_files")
-        .set({ scanned_at: new Date() })
+        .updateTable("bookFiles")
+        .set({ scannedAt: new Date() })
         .where("id", "=", prior.id)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -258,7 +258,7 @@ export async function rescanBookEdition(editionId: number): Promise<{
     // Nothing on disk: if rows were removed, put the edition back to wanted.
     if (removed > 0) {
       await invalidateChapterTimeline(editionId);
-      await touch(db, "book_editions")
+      await touch(db, "bookEditions")
         .set({ status: "wanted" })
         .where("id", "=", editionId)
         .returning("id")
@@ -278,7 +278,7 @@ export async function rescanBookEdition(editionId: number): Promise<{
   let shouldEmitBookUpdate = false;
 
   if (registered + refreshed > 0) {
-    await touch(db, "book_editions")
+    await touch(db, "bookEditions")
       .set({ status: "downloaded" })
       .where("id", "=", editionId)
       .returning("id")

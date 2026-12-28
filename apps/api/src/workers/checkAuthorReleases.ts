@@ -34,11 +34,11 @@ function normalizeKinds(raw: string[]): BookEditionKind[] {
 
 export async function checkAuthorReleases(): Promise<void> {
   const settings = await db
-    .selectFrom("app_settings")
-    .select("books_enabled")
+    .selectFrom("appSettings")
+    .select("booksEnabled")
     .where("id", "=", 1)
     .executeTakeFirst();
-  if (settings?.books_enabled !== true) return;
+  if (settings?.booksEnabled !== true) return;
 
   const provider = await getBookMetadataProvider();
   if (!provider) return;
@@ -47,12 +47,12 @@ export async function checkAuthorReleases(): Promise<void> {
     .selectFrom("authors")
     .select([
       "id",
-      "google_author_name as googleAuthorName",
-      "monitor_from as monitorFrom",
-      "monitor_edition_kinds as monitorEditionKinds",
-      "monitor_languages as monitorLanguages",
-      "book_quality_profile_id as bookQualityProfileId",
-      "updated_at as updatedAt",
+      "googleAuthorName",
+      "monitorFrom",
+      "monitorEditionKinds",
+      "monitorLanguages",
+      "bookQualityProfileId",
+      "updatedAt",
     ])
     .where("monitored", "=", true)
     .execute();
@@ -95,10 +95,10 @@ export async function checkAuthorReleases(): Promise<void> {
       );
 
       const existing = await db
-        .selectFrom("library_books")
-        .select("google_volume_id as googleVolumeId")
+        .selectFrom("libraryBooks")
+        .select("googleVolumeId")
         .where(
-          "google_volume_id",
+          "googleVolumeId",
           "in",
           candidates.map((c) => c.volumeId),
         )
@@ -124,7 +124,7 @@ export async function checkAuthorReleases(): Promise<void> {
       }
 
       await touch(db, "authors")
-        .set({ last_checked_at: new Date() })
+        .set({ lastCheckedAt: new Date() })
         .where("id", "=", author.id)
         .returning("id")
         .executeTakeFirstOrThrow();

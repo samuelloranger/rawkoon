@@ -41,93 +41,81 @@ export interface TranscodeRepo {
 
 export async function loadQueueSettings(): Promise<TranscodeQueueSettings> {
   const s = await db
-    .insertInto("transcode_settings")
-    .values({ id: 1, updated_at: new Date() })
+    .insertInto("transcodeSettings")
+    .values({ id: 1, updatedAt: new Date() })
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
         id: 1,
-        updated_at: (eb) => eb.ref("transcode_settings.updated_at"),
+        updatedAt: (eb) => eb.ref("transcodeSettings.updatedAt"),
       }),
     )
     .returningAll()
     .executeTakeFirstOrThrow();
   return {
     paused: s.paused,
-    window_enabled: s.window_enabled,
-    window_start: s.window_start,
-    window_end: s.window_end,
-    ssim_threshold: s.ssim_threshold,
-    ssim_clip_min: s.ssim_clip_min,
-    cpu_threads: s.cpu_threads,
+    window_enabled: s.windowEnabled,
+    window_start: s.windowStart,
+    window_end: s.windowEnd,
+    ssim_threshold: s.ssimThreshold,
+    ssim_clip_min: s.ssimClipMin,
+    cpu_threads: s.cpuThreads,
   };
 }
 
 /** A job with the file it encodes; the file fields are null when the file row is gone. */
 const jobWithFile = () =>
   db
-    .selectFrom("transcode_jobs")
-    .leftJoin("media_files", "media_files.id", "transcode_jobs.media_file_id")
+    .selectFrom("transcodeJobs")
+    .leftJoin("mediaFiles", "mediaFiles.id", "transcodeJobs.mediaFileId")
     .select([
-      "transcode_jobs.id",
-      "transcode_jobs.batch_id",
-      "transcode_jobs.title",
-      "transcode_jobs.media_id",
-      "transcode_jobs.media_file_id",
+      "transcodeJobs.id",
+      "transcodeJobs.batchId",
+      "transcodeJobs.title",
+      "transcodeJobs.mediaId",
+      "transcodeJobs.mediaFileId",
       (eb) =>
         eb
-          .ref("transcode_jobs.settings")
+          .ref("transcodeJobs.settings")
           .$castTo<TranscodeJobSettings>()
           .as("settings"),
-      "transcode_jobs.estimated_bytes",
-      "transcode_jobs.step",
-      "media_files.file_path",
-      "media_files.size_bytes",
-      "media_files.file_mtime_ms",
-      "media_files.file_dev",
-      "media_files.file_ino",
+      "transcodeJobs.estimatedBytes",
+      "transcodeJobs.step",
+      "mediaFiles.filePath",
+      "mediaFiles.sizeBytes",
+      "mediaFiles.fileMtimeMs",
+      "mediaFiles.fileDev",
+      "mediaFiles.fileIno",
     ]);
 
-type JobRow = {
-  id: number;
-  batch_id: string;
-  title: string;
-  media_id: number | null;
-  media_file_id: number | null;
-  settings: TranscodeJobSettings;
-  estimated_bytes: bigint | null;
-  step: string | null;
-  file_path: string | null;
-  size_bytes: bigint | null;
-  file_mtime_ms: bigint | null;
-  file_dev: string | null;
-  file_ino: string | null;
-};
+type JobRow = Awaited<
+  ReturnType<ReturnType<typeof jobWithFile>["execute"]>
+>[number];
 
 function toClaimed(row: JobRow): ClaimedJob {
   return {
     id: row.id,
-    batchId: row.batch_id,
+    batchId: row.batchId,
     title: row.title,
-    mediaId: row.media_id,
-    mediaFileId: row.media_file_id,
+    mediaId: row.mediaId,
+    mediaFileId: row.mediaFileId,
     settings: row.settings,
-    estimatedBytes: row.estimated_bytes,
+    estimatedBytes: row.estimatedBytes,
     step: row.step,
     source:
-      row.file_path != null && row.size_bytes != null
+      row.filePath != null && row.sizeBytes != null
         ? {
-            dbPath: row.file_path,
-            sizeBytes: row.size_bytes,
-            fileMtimeMs: row.file_mtime_ms,
-            fileDev: row.file_dev,
-            fileIno: row.file_ino,
+            dbPath: row.filePath,
+            sizeBytes: row.sizeBytes,
+            fileMtimeMs: row.fileMtimeMs,
+            fileDev: row.fileDev,
+            fileIno: row.fileIno,
           }
         : null,
   };
 }
 
 function loadJob(id: number) {
-  return jobWithFile().where("transcode_jobs.id", "=", id).executeTakeFirst();
+  return jobWithFile().where("transcodeJobs.id", "=", id).executeTakeFirst();
 }
 
 export const transcodeRepo: TranscodeRepo = {
@@ -148,15 +136,15 @@ export const transcodeRepo: TranscodeRepo = {
 
   async runningJobs() {
     const rows = await jobWithFile()
-      .where("transcode_jobs.status", "=", "running")
+      .where("transcodeJobs.status", "=", "running")
       .execute();
     return rows.map(toClaimed);
   },
 
   async requeue(id) {
     await db
-      .updateTable("transcode_jobs")
-      .set({ status: "queued", step: null, progress: null, started_at: null })
+      .updateTable("transcodeJobs")
+      .set({ status: "queued", step: null, progress: null, startedAt: null })
       .where("id", "=", id)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -164,7 +152,7 @@ export const transcodeRepo: TranscodeRepo = {
 
   async markStep(id, step) {
     await db
-      .updateTable("transcode_jobs")
+      .updateTable("transcodeJobs")
       .set({ step })
       .where("id", "=", id)
       .returning("id")
@@ -173,7 +161,7 @@ export const transcodeRepo: TranscodeRepo = {
 
   async saveProgress(id, progress) {
     await db
-      .updateTable("transcode_jobs")
+      .updateTable("transcodeJobs")
       .set({ progress })
       .where("id", "=", id)
       .returning("id")
@@ -182,20 +170,20 @@ export const transcodeRepo: TranscodeRepo = {
 
   async finish(id, r) {
     const base = {
-      finished_at: new Date(),
+      finishedAt: new Date(),
       step: null,
-      source_nlink: r.nlink ?? null,
-      ssim_avg: r.ssimAvg ?? null,
-      ssim_min: r.ssimMin ?? null,
+      sourceNlink: r.nlink ?? null,
+      ssimAvg: r.ssimAvg ?? null,
+      ssimMin: r.ssimMin ?? null,
     };
     if (r.ok) {
       await db
-        .updateTable("transcode_jobs")
+        .updateTable("transcodeJobs")
         .set({
           ...base,
           status: "done",
           progress: 1,
-          output_bytes: r.outputBytes,
+          outputBytes: r.outputBytes,
           error: null,
         })
         .where("id", "=", id)
@@ -203,7 +191,7 @@ export const transcodeRepo: TranscodeRepo = {
         .executeTakeFirstOrThrow();
     } else {
       await db
-        .updateTable("transcode_jobs")
+        .updateTable("transcodeJobs")
         .set({
           ...base,
           status: r.cancelled ? "cancelled" : "failed",
@@ -217,9 +205,9 @@ export const transcodeRepo: TranscodeRepo = {
 
   async batchRemaining(batchId) {
     const { count } = await db
-      .selectFrom("transcode_jobs")
+      .selectFrom("transcodeJobs")
       .select((eb) => eb.fn.countAll().as("count"))
-      .where("batch_id", "=", batchId)
+      .where("batchId", "=", batchId)
       .where("status", "in", ["queued", "running"])
       .executeTakeFirstOrThrow();
     return Number(count);
@@ -227,17 +215,17 @@ export const transcodeRepo: TranscodeRepo = {
 
   async batchSummary(batchId) {
     const rows = await db
-      .selectFrom("transcode_jobs")
-      .select(["status", "source_bytes", "output_bytes", "source_nlink"])
-      .where("batch_id", "=", batchId)
+      .selectFrom("transcodeJobs")
+      .select(["status", "sourceBytes", "outputBytes", "sourceNlink"])
+      .where("batchId", "=", batchId)
       .where("status", "in", ["done", "failed"])
       .execute();
     let savedBytes = 0n;
     let pendingSeedBytes = 0n;
     for (const r of rows) {
-      if (r.status !== "done" || r.output_bytes == null) continue;
-      const diff = r.source_bytes - r.output_bytes;
-      if ((r.source_nlink ?? 1) > 1) pendingSeedBytes += diff;
+      if (r.status !== "done" || r.outputBytes == null) continue;
+      const diff = r.sourceBytes - r.outputBytes;
+      if ((r.sourceNlink ?? 1) > 1) pendingSeedBytes += diff;
       else savedBytes += diff;
     }
     return {

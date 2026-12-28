@@ -31,18 +31,18 @@ export async function checkMovieReleases(): Promise<void> {
   const todayCutoff = toUtcMidnightDate(localDateYmd(APP_DISPLAY_TIMEZONE));
 
   const movies = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select([
       "id",
       "title",
-      "search_title as searchTitle",
-      "original_title as originalTitle",
+      "searchTitle",
+      "originalTitle",
       "year",
-      "quality_profile_id as qualityProfileId",
-      "search_attempts as searchAttempts",
-      "last_miss_at as lastMissAt",
-      "digital_release_date as digitalReleaseDate",
-      "digital_release_checked_at as digitalReleaseCheckedAt",
+      "qualityProfileId",
+      "searchAttempts",
+      "lastMissAt",
+      "digitalReleaseDate",
+      "digitalReleaseCheckedAt",
     ])
     .where("type", "=", "movie")
     .where("status", "=", "wanted")
@@ -50,13 +50,13 @@ export async function checkMovieReleases(): Promise<void> {
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(
-          selectFrom("media_files")
-            .select("media_files.id")
-            .whereRef("media_files.media_id", "=", "library_media.id"),
+          selectFrom("mediaFiles")
+            .select("mediaFiles.id")
+            .whereRef("mediaFiles.mediaId", "=", "libraryMedia.id"),
         ),
       ),
     )
-    .where("search_attempts", "<", MAX_LIBRARY_GRAB_ATTEMPTS)
+    .where("searchAttempts", "<", MAX_LIBRARY_GRAB_ATTEMPTS)
     .execute();
 
   for (const m of movies) {

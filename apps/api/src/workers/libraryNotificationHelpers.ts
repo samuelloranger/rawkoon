@@ -25,8 +25,8 @@ export async function loadMediaContext(
   mediaId: number,
 ): Promise<MediaContext | null> {
   const media = await db
-    .selectFrom("library_media")
-    .select(["id", "title", "year", "type", "poster_url"])
+    .selectFrom("libraryMedia")
+    .select(["id", "title", "year", "type", "posterUrl"])
     .where("id", "=", mediaId)
     .executeTakeFirst();
   if (!media) return null;
@@ -35,7 +35,7 @@ export async function loadMediaContext(
     title: media.title,
     year: media.year,
     type: media.type as "movie" | "show",
-    posterUrl: media.poster_url,
+    posterUrl: media.posterUrl,
     label: showLabel(media.title, media.year),
   };
 }
@@ -44,7 +44,7 @@ export async function loadEpisodeContext(
   episodeId: number,
 ): Promise<EpisodeContext | null> {
   const episode = await db
-    .selectFrom("library_episodes")
+    .selectFrom("libraryEpisodes")
     .select(["season", "episode", "title"])
     .where("id", "=", episodeId)
     .executeTakeFirst();

@@ -1,6 +1,6 @@
 import type { Json } from "@rawkoon/api/db/types";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, jsonb } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import { nowUtc } from "@rawkoon/api/utils";
 
 export async function findIntegrationRow(
@@ -14,7 +14,7 @@ export async function findIntegrationRow(
     .$if(Boolean(options.enabledOnly), (q) => q.where("enabled", "=", true))
     .limit(1)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 export async function upsertIntegrationRow(input: {
@@ -30,17 +30,17 @@ export async function upsertIntegrationRow(input: {
       type,
       enabled,
       config: jsonb(config),
-      created_at: now,
-      updated_at: now,
+      createdAt: now,
+      updatedAt: now,
     })
     .onConflict((oc) =>
       oc.column("type").doUpdateSet({
         enabled,
         config: jsonb(config),
-        updated_at: now,
+        updatedAt: now,
       }),
     )
     .returningAll()
     .executeTakeFirstOrThrow();
-  return camelRow(row);
+  return row;
 }

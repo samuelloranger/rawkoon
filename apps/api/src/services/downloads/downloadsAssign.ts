@@ -3,7 +3,6 @@ import { copyFileAtomic } from "@rawkoon/api/services/postProcessor/postProcesso
 import { basename, dirname, extname, join, resolve } from "node:path";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { persistMediaAndStatuses } from "@rawkoon/api/services/downloads/downloadsAssignPersist";
 import {
   invalidateDownloadsScannerCache,
@@ -145,12 +144,11 @@ async function classifyDestForAssign(
 export async function assignDownloadFromDisk(
   input: AssignDownloadInput,
 ): Promise<AssignDownloadSuccess | { error: string; status: number }> {
-  const settingsRow = await db
-    .selectFrom("media_settings")
+  const settings = await db
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  const settings = settingsRow ? camelRow(settingsRow) : null;
   if (!settings) return { status: 500, error: "Media settings missing" };
   if (!settings.postProcessingEnabled)
     return { status: 400, error: "Post-processing is disabled in settings" };
@@ -232,9 +230,9 @@ export async function assignDownloadFromDisk(
     }
     episodeRow =
       (await db
-        .selectFrom("library_episodes")
+        .selectFrom("libraryEpisodes")
         .select(["id", "title"])
-        .where("media_id", "=", library.id)
+        .where("mediaId", "=", library.id)
         .where("season", "=", season)
         .where("episode", "=", episodeNum)
         .executeTakeFirst()) ?? null;
@@ -258,10 +256,10 @@ export async function assignDownloadFromDisk(
       return { status: 400, error: "Movies library path is not configured" };
 
     const existingTracked = await db
-      .selectFrom("media_files")
-      .select("file_path as filePath")
-      .where("media_id", "=", library.id)
-      .where("episode_id", "is", null)
+      .selectFrom("mediaFiles")
+      .select("filePath")
+      .where("mediaId", "=", library.id)
+      .where("episodeId", "is", null)
       .limit(1)
       .executeTakeFirst();
 
@@ -304,9 +302,9 @@ export async function assignDownloadFromDisk(
 
     const epId = episodeRow!.id;
     const existingEpisodeFile = await db
-      .selectFrom("media_files")
-      .select("file_path as filePath")
-      .where("episode_id", "=", epId)
+      .selectFrom("mediaFiles")
+      .select("filePath")
+      .where("episodeId", "=", epId)
       .limit(1)
       .executeTakeFirst();
 

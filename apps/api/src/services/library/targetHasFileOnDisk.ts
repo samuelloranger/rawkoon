@@ -8,16 +8,16 @@ export async function targetHasFileOnDisk(target: {
 }): Promise<boolean> {
   // A null media id means "no media": IS NULL.
   const files = await db
-    .selectFrom("media_files")
-    .select("file_path as filePath")
+    .selectFrom("mediaFiles")
+    .select("filePath")
     .where((eb) =>
       target.episodeId != null
-        ? eb("episode_id", "=", target.episodeId)
+        ? eb("episodeId", "=", target.episodeId)
         : eb.and([
             target.mediaId === null
-              ? eb("media_id", "is", null)
-              : eb("media_id", "=", target.mediaId),
-            eb("episode_id", "is", null),
+              ? eb("mediaId", "is", null)
+              : eb("mediaId", "=", target.mediaId),
+            eb("episodeId", "is", null),
           ]),
     )
     .execute();

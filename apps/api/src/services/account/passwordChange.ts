@@ -14,15 +14,15 @@ export async function changeUserPassword(
 ): Promise<PasswordChangeResult> {
   const dbUser = await db
     .selectFrom("users")
-    .select("password_hash")
+    .select("passwordHash")
     .where("id", "=", userId)
     .executeTakeFirst();
   if (!dbUser) return { ok: false, reason: "user_not_found" };
-  if (!dbUser.password_hash) return { ok: false, reason: "no_password" };
+  if (!dbUser.passwordHash) return { ok: false, reason: "no_password" };
 
   const isCurrentValid = await verifyPassword(
     currentPassword,
-    dbUser.password_hash,
+    dbUser.passwordHash,
   );
   if (!isCurrentValid) return { ok: false, reason: "incorrect" };
 

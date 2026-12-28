@@ -1,6 +1,5 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import {
   generateOpaqueToken,
   hashOpaqueToken,
@@ -38,14 +37,13 @@ function insertInvitation(values: {
       email: values.email,
       token: values.token,
       status: "pending",
-      expires_at: values.expiresAt,
-      invited_by: values.invitedBy,
+      expiresAt: values.expiresAt,
+      invitedBy: values.invitedBy,
       locale: values.locale,
-      is_admin: values.isAdmin,
+      isAdmin: values.isAdmin,
     })
     .returningAll()
-    .executeTakeFirstOrThrow()
-    .then(camelRow);
+    .executeTakeFirstOrThrow();
 }
 
 export async function createInvitation(
@@ -64,7 +62,7 @@ export async function createInvitation(
     .select("id")
     .where("email", "=", input.email)
     .where("status", "=", "pending")
-    .where("expires_at", ">", new Date())
+    .where("expiresAt", ">", new Date())
     .limit(1)
     .executeTakeFirst();
   if (existingInvitation) return { kind: "pending_exists" };
@@ -95,27 +93,21 @@ export async function listInvitations() {
   const rows = await db
     .selectFrom("invitations")
     .selectAll()
-    .orderBy("created_at", "desc")
+    .orderBy("createdAt", "desc")
     .execute();
-  const inviterIds = [...new Set(rows.flatMap((row) => row.invited_by ?? []))];
+  const inviterIds = [...new Set(rows.flatMap((row) => row.invitedBy ?? []))];
   const inviters = inviterIds.length
     ? await db
         .selectFrom("users")
-        .select([
-          "id",
-          "name",
-          "email",
-          "first_name as firstName",
-          "last_name as lastName",
-        ])
+        .select(["id", "name", "email", "firstName", "lastName"])
         .where("id", "in", inviterIds)
         .execute()
     : [];
   // The inviter's id keys the lookup only and is not returned.
   const byId = new Map(inviters.map(({ id, ...user }) => [id, user]));
   return rows.map((row) => ({
-    ...camelRow(row),
-    inviter: (row.invited_by && byId.get(row.invited_by)) || null,
+    ...row,
+    inviter: (row.invitedBy && byId.get(row.invitedBy)) || null,
   }));
 }
 
@@ -145,7 +137,7 @@ export async function regenerateInvitation(
 
   const result = await db
     .updateTable("invitations")
-    .set({ token: hashOpaqueToken(token), expires_at: expiresAt })
+    .set({ token: hashOpaqueToken(token), expiresAt })
     .where("id", "=", id)
     .where("status", "=", "pending")
     .executeTakeFirstOrThrow();

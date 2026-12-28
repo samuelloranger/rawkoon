@@ -1,7 +1,7 @@
 import { readdir, stat as statFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import { db } from "@rawkoon/api/db/kysely";
-import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { JsonArray } from "@rawkoon/api/db/types";
 import { touch } from "@rawkoon/api/db/touch";
 import {
@@ -112,14 +112,14 @@ export async function discoverMovieFiles({
             ? new Set(
                 (
                   await db
-                    .selectFrom("media_files")
-                    .select("file_path as filePath")
+                    .selectFrom("mediaFiles")
+                    .select("filePath")
                     .where(
-                      "file_path",
+                      "filePath",
                       "in",
                       candidates.map((c) => c.dbPath),
                     )
-                    .where("media_id", "<>", mediaId)
+                    .where("mediaId", "<>", mediaId)
                     .execute()
                 ).map((f) => f.filePath),
               )
@@ -142,33 +142,31 @@ export async function discoverMovieFiles({
 
             const fnData = parseFilenameMetadata(name);
             await db
-              .insertInto("media_files")
-              .values(
-                toColumns({
-                  mediaId,
-                  filePath: dbPath,
-                  fileName: name,
-                  ...fingerprintDbFields(fp),
-                  durationSecs: mi.durationSecs,
-                  releaseGroup: mi.releaseGroup,
-                  videoCodec: mi.videoCodec,
-                  videoProfile: mi.videoProfile,
-                  width: mi.width,
-                  height: mi.height,
-                  frameRate: mi.frameRate,
-                  bitDepth: mi.bitDepth,
-                  videoBitrate: mi.videoBitrate,
-                  hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                  resolution: mi.resolution ?? fnData.resolution,
-                  source: mi.source ?? fnData.source,
-                  audioTracks: jsonb(mi.audioTracks as JsonArray),
-                  subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
-                  languageTags: classifyLanguageTags(
-                    mi.audioTracks as LibraryAudioTrack[],
-                    null,
-                  ),
-                }),
-              )
+              .insertInto("mediaFiles")
+              .values({
+                mediaId,
+                filePath: dbPath,
+                fileName: name,
+                ...fingerprintDbFields(fp),
+                durationSecs: mi.durationSecs,
+                releaseGroup: mi.releaseGroup,
+                videoCodec: mi.videoCodec,
+                videoProfile: mi.videoProfile,
+                width: mi.width,
+                height: mi.height,
+                frameRate: mi.frameRate,
+                bitDepth: mi.bitDepth,
+                videoBitrate: mi.videoBitrate,
+                hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+                resolution: mi.resolution ?? fnData.resolution,
+                source: mi.source ?? fnData.source,
+                audioTracks: jsonb(mi.audioTracks as JsonArray),
+                subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
+                languageTags: classifyLanguageTags(
+                  mi.audioTracks as LibraryAudioTrack[],
+                  null,
+                ),
+              })
               .execute();
             trackedPaths.add(dbPath);
             return true;
@@ -180,7 +178,7 @@ export async function discoverMovieFiles({
       }
 
       if (imported > 0 && media.status === "wanted") {
-        await touch(db, "library_media")
+        await touch(db, "libraryMedia")
           .set({ status: "downloaded" })
           .where("id", "=", mediaId)
           .returning("id")
@@ -213,9 +211,9 @@ export async function discoverShowEpisodes({
         showDirNames.add(`${normalizedTitle} ${media.year}`);
       }
       const episodes = await db
-        .selectFrom("library_episodes")
+        .selectFrom("libraryEpisodes")
         .select(["id", "season", "episode", "status"])
-        .where("media_id", "=", mediaId)
+        .where("mediaId", "=", mediaId)
         .execute();
       const epByKey = new Map(
         episodes.map((e) => [`${e.season}x${e.episode}`, e]),
@@ -297,38 +295,36 @@ export async function discoverShowEpisodes({
 
                 const fnData = parseFilenameMetadata(name);
                 await db
-                  .insertInto("media_files")
-                  .values(
-                    toColumns({
-                      mediaId,
-                      episodeId: epId,
-                      filePath: dbPath,
-                      fileName: name,
-                      ...fingerprintDbFields(fp),
-                      durationSecs: mi.durationSecs,
-                      releaseGroup: mi.releaseGroup,
-                      videoCodec: mi.videoCodec,
-                      videoProfile: mi.videoProfile,
-                      width: mi.width,
-                      height: mi.height,
-                      frameRate: mi.frameRate,
-                      bitDepth: mi.bitDepth,
-                      videoBitrate: mi.videoBitrate,
-                      hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                      resolution: mi.resolution ?? fnData.resolution,
-                      source: mi.source ?? fnData.source,
-                      audioTracks: jsonb(mi.audioTracks as JsonArray),
-                      subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
-                      languageTags: classifyLanguageTags(
-                        mi.audioTracks as LibraryAudioTrack[],
-                        null,
-                      ),
-                    }),
-                  )
+                  .insertInto("mediaFiles")
+                  .values({
+                    mediaId,
+                    episodeId: epId,
+                    filePath: dbPath,
+                    fileName: name,
+                    ...fingerprintDbFields(fp),
+                    durationSecs: mi.durationSecs,
+                    releaseGroup: mi.releaseGroup,
+                    videoCodec: mi.videoCodec,
+                    videoProfile: mi.videoProfile,
+                    width: mi.width,
+                    height: mi.height,
+                    frameRate: mi.frameRate,
+                    bitDepth: mi.bitDepth,
+                    videoBitrate: mi.videoBitrate,
+                    hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+                    resolution: mi.resolution ?? fnData.resolution,
+                    source: mi.source ?? fnData.source,
+                    audioTracks: jsonb(mi.audioTracks as JsonArray),
+                    subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
+                    languageTags: classifyLanguageTags(
+                      mi.audioTracks as LibraryAudioTrack[],
+                      null,
+                    ),
+                  })
                   .execute();
                 await db
-                  .updateTable("library_episodes")
-                  .set({ status: "downloaded", downloaded_at: new Date() })
+                  .updateTable("libraryEpisodes")
+                  .set({ status: "downloaded", downloadedAt: new Date() })
                   .where("id", "=", epId)
                   .returning("id")
                   .executeTakeFirstOrThrow();

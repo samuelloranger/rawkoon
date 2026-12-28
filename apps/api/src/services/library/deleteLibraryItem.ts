@@ -14,27 +14,27 @@ export async function deleteLibraryItem(
   },
 ): Promise<{ released: number } | null> {
   const existing = await db
-    .selectFrom("library_media")
-    .select(["id", "tmdb_id as tmdbId", "type", "title", "year"])
+    .selectFrom("libraryMedia")
+    .select(["id", "tmdbId", "type", "title", "year"])
     .where("id", "=", id)
     .executeTakeFirst();
   if (!existing) return null;
   const files = await db
-    .selectFrom("media_files")
-    .select("file_path as filePath")
-    .where("media_id", "=", id)
+    .selectFrom("mediaFiles")
+    .select("filePath")
+    .where("mediaId", "=", id)
     .execute();
   const downloadHistories = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select([
       "id",
-      "torrent_hash as torrentHash",
-      "completed_at as completedAt",
+      "torrentHash",
+      "completedAt",
       "failed",
-      "seed_released_at as seedReleasedAt",
-      "post_process_destination_path as postProcessDestinationPath",
+      "seedReleasedAt",
+      "postProcessDestinationPath",
     ])
-    .where("media_id", "=", id)
+    .where("mediaId", "=", id)
     .execute();
 
   let filesRemoved = 0;

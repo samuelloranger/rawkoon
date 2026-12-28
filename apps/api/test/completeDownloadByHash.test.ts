@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow } from "./mocks/rows";
 import { fakeTables, type FakeQuery } from "./mocks/kysely";
 
 // Regression test for the recovery handle on /qbittorrent/completed.

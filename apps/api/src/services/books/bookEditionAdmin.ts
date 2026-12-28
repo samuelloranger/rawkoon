@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import type { BookEditionKind } from "@rawkoon/shared/types";
 
@@ -12,17 +11,17 @@ export const EDITION_STATUSES = [
 ];
 
 const editionColumns = [
-  "book_editions.id",
-  "book_editions.kind",
-  "book_editions.status",
-  "book_editions.monitored",
-  "book_editions.book_quality_profile_id as bookQualityProfileId",
-  "book_editions.narrators",
-  "book_editions.duration_secs as durationSecs",
-  "book_editions.search_attempts as searchAttempts",
-  "book_editions.last_grabbed_at as lastGrabbedAt",
-  "book_editions.total_size_bytes as totalSizeBytes",
-  "book_editions.offline_ready as offlineReady",
+  "bookEditions.id",
+  "bookEditions.kind",
+  "bookEditions.status",
+  "bookEditions.monitored",
+  "bookEditions.bookQualityProfileId",
+  "bookEditions.narrators",
+  "bookEditions.durationSecs",
+  "bookEditions.searchAttempts",
+  "bookEditions.lastGrabbedAt",
+  "bookEditions.totalSizeBytes",
+  "bookEditions.offlineReady",
 ] as const;
 
 /** The edition with its profile (name only) and its files (id and format), as the mapper reads them. */
@@ -35,14 +34,14 @@ const withRelations = async <
     row.bookQualityProfileId === null
       ? null
       : ((await db
-          .selectFrom("book_quality_profiles")
+          .selectFrom("bookQualityProfiles")
           .select(["id", "name"])
           .where("id", "=", row.bookQualityProfileId)
           .executeTakeFirst()) ?? null);
   const files = await db
-    .selectFrom("book_files")
+    .selectFrom("bookFiles")
     .select(["id", "format"])
-    .where("edition_id", "=", row.id)
+    .where("editionId", "=", row.id)
     .execute();
   return { ...row, bookQualityProfile, files };
 };
@@ -52,17 +51,10 @@ export const findEditionIdByKind = async (
   kind: BookEditionKind,
 ) =>
   (await db
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .select("id")
-    .where("book_id", "=", bookId)
+    .where("bookId", "=", bookId)
     .where("kind", "=", kind)
-    .executeTakeFirst()) ?? null;
-
-export const findBookQualityProfile = async (id: number) =>
-  (await db
-    .selectFrom("book_quality_profiles")
-    .select(["id", "kind"])
-    .where("id", "=", id)
     .executeTakeFirst()) ?? null;
 
 export const updateEdition = async (
@@ -77,28 +69,28 @@ export const updateEdition = async (
     ...(data.monitored !== undefined ? { monitored: data.monitored } : {}),
     ...(data.status !== undefined ? { status: data.status } : {}),
     ...(data.bookQualityProfileId !== undefined
-      ? { book_quality_profile_id: data.bookQualityProfileId }
+      ? { bookQualityProfileId: data.bookQualityProfileId }
       : {}),
   };
   // An empty update leaves updated_at alone but still throws on a missing row.
   const row =
     Object.keys(fields).length === 0
       ? await db
-          .selectFrom("book_editions")
+          .selectFrom("bookEditions")
           .select(editionColumns)
           .where("id", "=", id)
           .executeTakeFirstOrThrow()
-      : await touch(db, "book_editions")
+      : await touch(db, "bookEditions")
           .set(fields)
           .where("id", "=", id)
           .returning(editionColumns)
           .executeTakeFirstOrThrow();
-  return withRelations(camelRow(row));
+  return withRelations(row);
 };
 
 export const bookExists = async (id: number): Promise<boolean> =>
   (await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst()) !== undefined;
@@ -112,7 +104,7 @@ export async function createEdition(
     opts.bookQualityProfileId ??
     (
       await db
-        .selectFrom("book_quality_profiles")
+        .selectFrom("bookQualityProfiles")
         .select("id")
         .where((eb) => eb.or([eb("kind", "=", kind), eb("kind", "=", "both")]))
         .orderBy("kind", "asc")
@@ -122,17 +114,17 @@ export async function createEdition(
     null;
 
   const created = await db
-    .insertInto("book_editions")
+    .insertInto("bookEditions")
     .values({
-      book_id: bookId,
+      bookId,
       kind,
       monitored: opts.monitored ?? true,
-      book_quality_profile_id: profile,
-      updated_at: new Date(),
+      bookQualityProfileId: profile,
+      updatedAt: new Date(),
     })
     .returning(editionColumns)
     .executeTakeFirstOrThrow();
-  return withRelations(camelRow(created));
+  return withRelations(created);
 }
 
 export const findEditionWithFiles = async (
@@ -140,19 +132,19 @@ export const findEditionWithFiles = async (
   kind: BookEditionKind,
 ) => {
   const edition = await db
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .selectAll()
-    .where("book_id", "=", bookId)
+    .where("bookId", "=", bookId)
     .where("kind", "=", kind)
     .executeTakeFirst();
   if (!edition) return null;
   const files = await db
-    .selectFrom("book_files")
+    .selectFrom("bookFiles")
     .selectAll()
-    .where("edition_id", "=", edition.id)
-    .orderBy("file_name", "asc")
+    .where("editionId", "=", edition.id)
+    .orderBy("fileName", "asc")
     .execute();
-  return { ...camelRow(edition), files: files.map(camelRow) };
+  return { ...edition, files };
 };
 
 export async function deleteEditionFile(
@@ -160,15 +152,15 @@ export async function deleteEditionFile(
   fileId: number,
 ): Promise<boolean> {
   const file = await db
-    .selectFrom("book_files")
-    .innerJoin("book_editions", "book_editions.id", "book_files.edition_id")
-    .select("book_files.id")
-    .where("book_files.id", "=", fileId)
-    .where("book_editions.book_id", "=", bookId)
+    .selectFrom("bookFiles")
+    .innerJoin("bookEditions", "bookEditions.id", "bookFiles.editionId")
+    .select("bookFiles.id")
+    .where("bookFiles.id", "=", fileId)
+    .where("bookEditions.bookId", "=", bookId)
     .executeTakeFirst();
   if (!file) return false;
   await db
-    .deleteFrom("book_files")
+    .deleteFrom("bookFiles")
     .where("id", "=", file.id)
     .returning("id")
     .executeTakeFirstOrThrow();

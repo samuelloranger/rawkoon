@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow } from "./mocks/rows";
 import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.

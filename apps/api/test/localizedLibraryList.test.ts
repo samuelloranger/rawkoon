@@ -21,21 +21,21 @@ const ids: number[] = [];
 
 const addMovie = (tmdbId: number, title: string) =>
   db
-    .insertInto("library_media")
+    .insertInto("libraryMedia")
     .values({
-      tmdb_id: tmdbId,
+      tmdbId,
       type: "movie",
       title,
-      list_title: title,
-      updated_at: new Date(),
+      listTitle: title,
+      updatedAt: new Date(),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
 
 const override = (overrides: { title?: string }) =>
   db
-    .updateTable("library_media")
-    .set({ overrides: jsonb(overrides), updated_at: new Date() })
+    .updateTable("libraryMedia")
+    .set({ overrides: jsonb(overrides), updatedAt: new Date() })
     .where("id", "=", ids[0] as number)
     .execute();
 
@@ -65,12 +65,12 @@ describe("localized library list query", () => {
     for (const [i, f] of fixtures.entries()) {
       const media = await addMovie(TMDB_BASE + i, f.en);
       ids.push(media.id);
-      const row = { media_id: media.id, updated_at: new Date() };
+      const row = { mediaId: media.id, updatedAt: new Date() };
       await db
-        .insertInto("library_media_titles")
+        .insertInto("libraryMediaTitles")
         .values([
-          { ...row, language: "en", title: f.en, sort_title: f.en },
-          { ...row, language: "fr", title: f.fr, sort_title: f.frSort },
+          { ...row, language: "en", title: f.en, sortTitle: f.en },
+          { ...row, language: "fr", title: f.fr, sortTitle: f.frSort },
         ])
         .execute();
     }
@@ -79,7 +79,7 @@ describe("localized library list query", () => {
   afterAll(async () => {
     if (!hasDb) return;
     if (ids.length > 0) {
-      await db.deleteFrom("library_media").where("id", "in", ids).execute();
+      await db.deleteFrom("libraryMedia").where("id", "in", ids).execute();
     }
     await db.destroy();
   });

@@ -11,13 +11,13 @@ export async function upgradeMediaSearch({
   episodeId?: number | null;
 }): Promise<void> {
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select([
       "title",
-      "search_title as searchTitle",
-      "original_title as originalTitle",
+      "searchTitle",
+      "originalTitle",
       "type",
-      "quality_profile_id as qualityProfileId",
+      "qualityProfileId",
     ])
     .where("id", "=", mediaId)
     .executeTakeFirst();
@@ -33,7 +33,7 @@ export async function upgradeMediaSearch({
 
   if (episodeId != null) {
     const ep = await db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .select(["season", "episode"])
       .where("id", "=", episodeId)
       .executeTakeFirst();
@@ -68,13 +68,13 @@ export async function upgradeMediaSearch({
     if (episodeId != null) {
       // library_episodes has no updated_at, so a plain update.
       await db
-        .updateTable("library_episodes")
+        .updateTable("libraryEpisodes")
         .set({ status: "downloaded" })
         .where("id", "=", episodeId)
         .returning("id")
         .executeTakeFirstOrThrow();
     } else {
-      await touch(db, "library_media")
+      await touch(db, "libraryMedia")
         .set({ status: "downloaded" })
         .where("id", "=", mediaId)
         .returning("id")

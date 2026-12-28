@@ -59,7 +59,7 @@ export async function grabRelease(opts: {
       return { grabbed: false, reason: "Missing release title" };
 
     const media = await db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select("type")
       .where("id", "=", mediaId)
       .executeTakeFirst();
@@ -115,14 +115,14 @@ export async function grabRelease(opts: {
           const status = isUpgrade ? "upgrading" : "downloading";
           if (episodeId != null) {
             await db
-              .updateTable("library_episodes")
-              .set({ status, search_attempts: 0 })
+              .updateTable("libraryEpisodes")
+              .set({ status, searchAttempts: 0 })
               .where("id", "=", episodeId)
               .returning("id")
               .executeTakeFirstOrThrow();
           } else {
-            await touch(db, "library_media")
-              .set({ status, search_attempts: 0 })
+            await touch(db, "libraryMedia")
+              .set({ status, searchAttempts: 0 })
               .where("id", "=", mediaId)
               .returning("id")
               .executeTakeFirstOrThrow();

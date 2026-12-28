@@ -11,7 +11,7 @@ export async function getAdminUserIds(): Promise<string[]> {
   const admins = await db
     .selectFrom("users")
     .select("id")
-    .where("is_admin", "=", true)
+    .where("isAdmin", "=", true)
     .execute();
   return admins.map((u) => u.id);
 }

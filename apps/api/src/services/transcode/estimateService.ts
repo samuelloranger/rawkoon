@@ -63,12 +63,12 @@ async function nlinkOf(f: CandidateFile): Promise<number> {
 
 export async function activeFileIds(ids: number[]): Promise<Set<number>> {
   const rows = await db
-    .selectFrom("transcode_jobs")
-    .select("media_file_id")
-    .where("media_file_id", "in", ids)
+    .selectFrom("transcodeJobs")
+    .select("mediaFileId")
+    .where("mediaFileId", "in", ids)
     .where("status", "in", ["queued", "running"])
     .execute();
-  return new Set(rows.map((r) => r.media_file_id!));
+  return new Set(rows.map((r) => r.mediaFileId!));
 }
 
 export async function resolveEligible(

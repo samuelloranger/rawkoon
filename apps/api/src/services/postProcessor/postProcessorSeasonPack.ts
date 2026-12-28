@@ -185,11 +185,11 @@ export async function postProcessSeasonPack(
    */
   const refusePack = async (reason: string): Promise<PostProcessFailure> => {
     await db
-      .insertInto("grab_blocklist")
+      .insertInto("grabBlocklist")
       .values({
-        torrent_hash: hash,
-        release_title: dh.releaseTitle,
-        media_id: dh.media.id,
+        torrentHash: hash,
+        releaseTitle: dh.releaseTitle,
+        mediaId: dh.media.id,
         kind: "import_rejected",
         reason,
       })
@@ -229,7 +229,7 @@ export async function postProcessSeasonPack(
   if (placements.length === 0) {
     // A harmless duplicate, not a failure: record why, keep the torrent seeding, blocklist nothing.
     await markEpisodesDownloaded(mapping.placements.map((p) => p.episode.id));
-    await touch(db, "library_media")
+    await touch(db, "libraryMedia")
       .set({ status: "downloaded" })
       .where("id", "=", dh.media.id)
       .returning("id")
@@ -440,16 +440,16 @@ export async function postProcessSeasonPack(
     };
   }
 
-  await touch(db, "library_media")
+  await touch(db, "libraryMedia")
     .set({ status: "downloaded" })
     .where("id", "=", dh.media.id)
     .returning("id")
     .executeTakeFirstOrThrow();
   await db
-    .updateTable("download_history")
+    .updateTable("downloadHistory")
     .set({
-      post_process_destination_path: firstDest,
-      post_process_error: errors.length > 0 ? errors.join("; ") : null,
+      postProcessDestinationPath: firstDest,
+      postProcessError: errors.length > 0 ? errors.join("; ") : null,
     })
     .where("id", "=", downloadHistoryId)
     .returning("id")

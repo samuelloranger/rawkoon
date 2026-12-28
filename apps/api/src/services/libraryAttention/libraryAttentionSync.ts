@@ -1,6 +1,7 @@
 import type { ExpressionBuilder } from "kysely";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
+import { equals } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import type { DB } from "@rawkoon/api/db/types";
 import { buildAttentionCandidates } from "@rawkoon/api/services/libraryAttention/libraryAttentionCandidates";
@@ -10,38 +11,31 @@ import {
   buildValidationContext,
 } from "@rawkoon/api/services/libraryAttention/libraryAttentionSyncValidation";
 
-type Alias = "library_attention_alerts";
-
-/** `col = value`, or `col is null` for a null value. */
-const sameOrNull = (
-  eb: ExpressionBuilder<DB, Alias>,
-  column: "episode_id" | "season",
-  value: number | null,
-) => (value == null ? eb(column, "is", null) : eb(column, "=", value));
+type Alias = "libraryAttentionAlerts";
 
 function matchOpenAlertWhere(c: AttentionCandidate) {
   return (eb: ExpressionBuilder<DB, Alias>) =>
     eb.and([
       eb("status", "=", "open"),
-      eb("media_id", "=", c.media_id),
+      eb("mediaId", "=", c.media_id),
       eb("kind", "=", c.kind),
-      eb("scope_type", "=", c.scope_type),
-      sameOrNull(eb, "episode_id", c.episode_id ?? null),
-      sameOrNull(eb, "season", c.season ?? null),
+      eb("scopeType", "=", c.scope_type),
+      eb("episodeId", equals(c.episode_id), c.episode_id ?? null),
+      eb("season", equals(c.season), c.season ?? null),
     ]);
 }
 
 const openAlertRows = () =>
   db
-    .selectFrom("library_attention_alerts")
+    .selectFrom("libraryAttentionAlerts")
     .select([
       "id",
       "kind",
-      "scope_type as scopeType",
-      "media_id as mediaId",
-      "episode_id as episodeId",
+      "scopeType",
+      "mediaId",
+      "episodeId",
       "season",
-      "download_history_id as downloadHistoryId",
+      "downloadHistoryId",
     ])
     .where("status", "=", "open");
 
@@ -81,14 +75,14 @@ export async function syncLibraryAttentionAlerts(): Promise<{
 
     const data = {
       detail: c.detail,
-      download_history_id: c.download_history_id,
-      search_attempts: c.search_attempts,
-      grabbed_at: c.grabbed_at,
-      library_status_snapshot: c.library_status,
+      downloadHistoryId: c.download_history_id,
+      searchAttempts: c.search_attempts,
+      grabbedAt: c.grabbed_at,
+      libraryStatusSnapshot: c.library_status,
     };
 
     if (existing) {
-      await touch(db, "library_attention_alerts")
+      await touch(db, "libraryAttentionAlerts")
         .set(data)
         .where("id", "=", existing.id)
         .returning("id")
@@ -97,16 +91,16 @@ export async function syncLibraryAttentionAlerts(): Promise<{
     } else {
       try {
         await db
-          .insertInto("library_attention_alerts")
+          .insertInto("libraryAttentionAlerts")
           .values({
-            media_id: c.media_id,
-            episode_id: c.episode_id,
+            mediaId: c.media_id,
+            episodeId: c.episode_id,
             season: c.season,
-            scope_type: c.scope_type,
+            scopeType: c.scope_type,
             kind: c.kind,
             status: "open",
             ...data,
-            updated_at: new Date(),
+            updatedAt: new Date(),
           })
           .execute();
         created++;
@@ -133,13 +127,13 @@ export async function syncLibraryAttentionAlerts(): Promise<{
         }
         // Race condition: fell back to find + update
         const existing2 = await db
-          .selectFrom("library_attention_alerts")
+          .selectFrom("libraryAttentionAlerts")
           .select("id")
           .where(matchOpenAlertWhere(c))
           .limit(1)
           .executeTakeFirst();
         if (existing2) {
-          await touch(db, "library_attention_alerts")
+          await touch(db, "libraryAttentionAlerts")
             .set(data)
             .where("id", "=", existing2.id)
             .returning("id")
@@ -160,8 +154,8 @@ export async function syncLibraryAttentionAlerts(): Promise<{
     .map((row) => row.id);
 
   if (toResolve.length > 0) {
-    await touch(db, "library_attention_alerts")
-      .set({ status: "resolved_auto", resolved_at: new Date() })
+    await touch(db, "libraryAttentionAlerts")
+      .set({ status: "resolved_auto", resolvedAt: new Date() })
       .where("id", "in", toResolve)
       .execute();
   }

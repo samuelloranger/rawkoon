@@ -82,26 +82,26 @@ const idsOf = (xs: Array<number | null>) =>
 export async function loadActiveGrabRows(): Promise<ActiveGrabRow[]> {
   // One grab scan, then media and episodes by id: the order of ties on grabbed_at stays the scan's.
   const rows = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select([
       "id",
-      "release_title as releaseTitle",
-      "torrent_hash as torrentHash",
+      "releaseTitle",
+      "torrentHash",
       "season",
-      "episode_id as episodeId",
-      "media_id as mediaId",
+      "episodeId",
+      "mediaId",
     ])
-    .where("completed_at", "is", null)
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
-    .where("torrent_hash", "is not", null)
-    .where("media_id", "is not", null)
-    .orderBy("grabbed_at", "asc")
+    .where("torrentHash", "is not", null)
+    .where("mediaId", "is not", null)
+    .orderBy("grabbedAt", "asc")
     .execute();
   const media = new Map(
     (
       await db
-        .selectFrom("library_media")
-        .select(["id", "title", "type", "poster_url as posterUrl"])
+        .selectFrom("libraryMedia")
+        .select(["id", "title", "type", "posterUrl"])
         .where("id", "in", idsOf(rows.map((r) => r.mediaId)))
         .execute()
     ).map((m) => [m.id, m]),
@@ -109,7 +109,7 @@ export async function loadActiveGrabRows(): Promise<ActiveGrabRow[]> {
   const episodes = new Map(
     (
       await db
-        .selectFrom("library_episodes")
+        .selectFrom("libraryEpisodes")
         .select(["id", "season", "episode"])
         .where("id", "in", idsOf(rows.map((r) => r.episodeId)))
         .execute()
@@ -141,24 +141,20 @@ export interface ActiveBookGrabRow {
 /** Book grabs still in flight, oldest first. */
 export async function loadActiveBookGrabRows(): Promise<ActiveBookGrabRow[]> {
   const rows = await db
-    .selectFrom("download_history")
-    .select([
-      "id",
-      "torrent_hash as torrentHash",
-      "book_edition_id as bookEditionId",
-    ])
-    .where("completed_at", "is", null)
+    .selectFrom("downloadHistory")
+    .select(["id", "torrentHash", "bookEditionId"])
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
-    .where("torrent_hash", "is not", null)
-    .where("book_edition_id", "is not", null)
-    .orderBy("grabbed_at", "asc")
+    .where("torrentHash", "is not", null)
+    .where("bookEditionId", "is not", null)
+    .orderBy("grabbedAt", "asc")
     .execute();
   const editions = new Map(
     (
       await db
-        .selectFrom("book_editions as be")
-        .innerJoin("library_books as lb", "lb.id", "be.book_id")
-        .select(["be.id as id", "lb.id as bookId", "lb.title as bookTitle"])
+        .selectFrom("bookEditions as be")
+        .innerJoin("libraryBooks as lb", "lb.id", "be.bookId")
+        .select(["be.id", "lb.id as bookId", "lb.title as bookTitle"])
         .where("be.id", "in", idsOf(rows.map((r) => r.bookEditionId)))
         .execute()
     ).map((e) => [e.id, e]),

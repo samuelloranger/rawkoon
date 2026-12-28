@@ -8,9 +8,9 @@ export const findBookEditionId = async (
 ): Promise<number | null> =>
   (
     await db
-      .selectFrom("book_editions")
+      .selectFrom("bookEditions")
       .select("id")
-      .where("book_id", "=", bookId)
+      .where("bookId", "=", bookId)
       .where("kind", "=", kind)
       .executeTakeFirst()
   )?.id ?? null;

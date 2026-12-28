@@ -33,14 +33,14 @@ export async function getAdminNotificationTargets(): Promise<
 > {
   const admins = await db
     .selectFrom("users")
-    .select(["id", "locale", "notification_preferences"])
-    .where("is_admin", "=", true)
+    .select(["id", "locale", "notificationPreferences"])
+    .where("isAdmin", "=", true)
     .execute();
   return admins.map((u) => ({
     id: u.id,
     locale: u.locale,
     notificationPreferences: userNotificationPreferences(
-      u.notification_preferences,
+      u.notificationPreferences,
     ),
   }));
 }
@@ -50,7 +50,7 @@ export async function getNotificationTarget(
 ): Promise<NotificationTarget | null> {
   const user = await db
     .selectFrom("users")
-    .select(["id", "locale", "notification_preferences"])
+    .select(["id", "locale", "notificationPreferences"])
     .where("id", "=", userId)
     .executeTakeFirst();
   if (!user) return null;
@@ -58,7 +58,7 @@ export async function getNotificationTarget(
     id: user.id,
     locale: user.locale,
     notificationPreferences: userNotificationPreferences(
-      user.notification_preferences,
+      user.notificationPreferences,
     ),
   };
 }
@@ -78,9 +78,9 @@ export async function updateUserNotificationPreferences(
   prefs: NotificationPreferences,
 ): Promise<NotificationPreferences> {
   const user = await touch(db, "users")
-    .set({ notification_preferences: jsonb(prefs) })
+    .set({ notificationPreferences: jsonb(prefs) })
     .where("id", "=", userId)
-    .returning("notification_preferences")
+    .returning("notificationPreferences")
     .executeTakeFirstOrThrow();
-  return userNotificationPreferences(user.notification_preferences);
+  return userNotificationPreferences(user.notificationPreferences);
 }

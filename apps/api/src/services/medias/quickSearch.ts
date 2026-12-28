@@ -9,21 +9,15 @@ export async function searchUsers(
   const pattern = `%${q}%`;
   return db
     .selectFrom("users")
-    .select([
-      "id",
-      "name",
-      "first_name as firstName",
-      "last_name as lastName",
-      "email",
-    ])
+    .select(["id", "name", "firstName", "lastName", "email"])
     .where((eb) =>
       eb.or([
-        eb("first_name", "ilike", pattern),
-        eb("last_name", "ilike", pattern),
+        eb("firstName", "ilike", pattern),
+        eb("lastName", "ilike", pattern),
         // Older accounts only carry `name`; it can hold the email, which members must not search.
         eb.and([
-          eb.or([eb("first_name", "is", null), eb("first_name", "=", "")]),
-          eb.or([eb("last_name", "is", null), eb("last_name", "=", "")]),
+          eb.or([eb("firstName", "is", null), eb("firstName", "=", "")]),
+          eb.or([eb("lastName", "is", null), eb("lastName", "=", "")]),
           eb("name", "ilike", pattern),
           eb.not(eb("name", "ilike", "%@%")),
         ]),
@@ -37,15 +31,8 @@ export async function searchUsers(
 
 export async function searchLibraryMedias(q: string, limit: number) {
   const rows = await db
-    .selectFrom("library_media")
-    .select([
-      "id",
-      "title",
-      "type",
-      "year",
-      "status",
-      "tmdb_status as tmdbStatus",
-    ])
+    .selectFrom("libraryMedia")
+    .select(["id", "title", "type", "year", "status", "tmdbStatus"])
     .where("title", "ilike", `%${q}%`)
     .orderBy("id", "asc")
     .limit(limit)
@@ -59,16 +46,16 @@ export async function searchLibraryMedias(q: string, limit: number) {
 /** Empty unless books are enabled, so a movies-only install skips the query. */
 export async function searchLibraryBooks(q: string, limit: number) {
   const settings = await db
-    .selectFrom("app_settings")
-    .select("books_enabled as booksEnabled")
+    .selectFrom("appSettings")
+    .select("booksEnabled")
     .where("id", "=", 1)
     .executeTakeFirst();
   if (settings?.booksEnabled !== true) return [];
   const rows = await db
-    .selectFrom("library_books")
-    .select(["id", "title", "authors", "list_year as listYear"])
+    .selectFrom("libraryBooks")
+    .select(["id", "title", "authors", "listYear"])
     .where("title", "ilike", `%${q}%`)
-    .orderBy("list_title", "asc")
+    .orderBy("listTitle", "asc")
     .limit(limit)
     .execute();
   return rows.map((b) => ({

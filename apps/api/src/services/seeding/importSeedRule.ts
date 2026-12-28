@@ -24,12 +24,12 @@ export async function loadImportSeedRules(input: {
     const [ctx, rows] = await Promise.all([
       loadSeedContext(),
       db
-        .selectFrom("download_history")
+        .selectFrom("downloadHistory")
         .select("indexer")
         // ilike, as the old insensitive equals: its wildcards are part of which rows count.
-        .where("torrent_hash", "ilike", input.hash)
+        .where("torrentHash", "ilike", input.hash)
         .where("failed", "=", false)
-        .where("seed_released_at", "is", null)
+        .where("seedReleasedAt", "is", null)
         .execute(),
     ]);
     const indexers = new Set([input.indexer, ...rows.map((r) => r.indexer)]);

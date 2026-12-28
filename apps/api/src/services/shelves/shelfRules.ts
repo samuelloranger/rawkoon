@@ -1,3 +1,6 @@
+import type { Selectable } from "kysely";
+import type { LibraryMedia } from "@rawkoon/api/db/types";
+import type { ReasonFacts } from "./shelfReasons";
 import { type RawBuilder, sql } from "kysely";
 import type { ShelfRules } from "@rawkoon/shared/types";
 import { db } from "@rawkoon/api/db/kysely";
@@ -79,23 +82,11 @@ export function rulesWhere(
   return and(parts);
 }
 
-export interface RuleMatchRow {
-  id: number;
-  tmdb_id: number;
-  type: string;
-  title: string;
-  year: number | null;
-  poster_url: string | null;
-  overrides: unknown;
-  genre_ids: number[];
-  keyword_ids: number[];
-  company_ids: number[];
-  network_ids: number[];
-  tmdb_collection_id: number | null;
-  certification: string | null;
-  vote_count: number | null;
-  vote_average: number | null;
-}
+export type RuleMatchRow = Pick<
+  Selectable<LibraryMedia>,
+  "id" | "tmdbId" | "type" | "title" | "year" | "posterUrl" | "overrides"
+> &
+  ReasonFacts;
 
 /** Library titles the rules select (or, for `excluded`, that a `*_none` rule removed), best-known first. */
 export async function findRuleTitles(

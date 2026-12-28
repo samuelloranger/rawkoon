@@ -10,11 +10,11 @@ export const TV_SORT_VALUE = /^[A-Z]{1,20}(:reverse)?$/;
 
 export async function getTvLibrarySorts(): Promise<Record<string, string>> {
   const row = await db
-    .selectFrom("app_settings")
-    .select("tv_library_sorts")
+    .selectFrom("appSettings")
+    .select("tvLibrarySorts")
     .where("id", "=", 1)
     .executeTakeFirst();
-  const sorts = row?.tv_library_sorts;
+  const sorts = row?.tvLibrarySorts;
   return sorts && typeof sorts === "object" && !Array.isArray(sorts)
     ? (sorts as Record<string, string>)
     : {};

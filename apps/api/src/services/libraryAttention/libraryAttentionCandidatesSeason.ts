@@ -17,7 +17,7 @@ export function inferSeasonFromReleaseTitle(title: string): number | null {
 
 type SeasonKey = { mediaId: number; season: number };
 
-type EpisodeQuery = SelectQueryBuilder<DB, "library_episodes", {}>;
+type EpisodeQuery = SelectQueryBuilder<DB, "libraryEpisodes", {}>;
 
 /** Extra predicate that the whole monitored season must satisfy to group as a pack. */
 function packMemberFilter(
@@ -36,17 +36,17 @@ function packMemberFilter(
   // instead of fragmenting into per-episode alerts.
   return query
     .where("status", "=", "wanted")
-    .where("air_date", "<=", cutoff)
+    .where("airDate", "<=", cutoff)
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(
-          selectFrom("media_files")
-            .select("media_files.id")
-            .whereRef("media_files.episode_id", "=", "library_episodes.id"),
+          selectFrom("mediaFiles")
+            .select("mediaFiles.id")
+            .whereRef("mediaFiles.episodeId", "=", "libraryEpisodes.id"),
         ),
       ),
     )
-    .where("search_attempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS);
+    .where("searchAttempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS);
 }
 
 /**
@@ -65,21 +65,21 @@ export async function resolveSeasonPackScopes(
   );
   if (pending.length === 0) return cache;
 
-  const inScope = (eb: ExpressionBuilder<DB, "library_episodes">) =>
+  const inScope = (eb: ExpressionBuilder<DB, "libraryEpisodes">) =>
     eb.or(
       pending.map((s) =>
-        eb.and([eb("media_id", "=", s.mediaId), eb("season", "=", s.season)]),
+        eb.and([eb("mediaId", "=", s.mediaId), eb("season", "=", s.season)]),
       ),
     );
   const monitoredInScope = () =>
     db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .where(inScope)
       .where("monitored", "=", true);
   const countBySeason = (query: EpisodeQuery) =>
     query
-      .select(["media_id", "season", (eb) => eb.fn.countAll().as("count")])
-      .groupBy(["media_id", "season"])
+      .select(["mediaId", "season", (eb) => eb.fn.countAll().as("count")])
+      .groupBy(["mediaId", "season"])
       .execute();
   const [totals, matching] = await Promise.all([
     countBySeason(monitoredInScope()),
@@ -87,10 +87,10 @@ export async function resolveSeasonPackScopes(
   ]);
 
   const matchedCounts = new Map(
-    matching.map((r) => [`${r.media_id}:${r.season}`, Number(r.count)]),
+    matching.map((r) => [`${r.mediaId}:${r.season}`, Number(r.count)]),
   );
   const totalCounts = new Map(
-    totals.map((r) => [`${r.media_id}:${r.season}`, Number(r.count)]),
+    totals.map((r) => [`${r.mediaId}:${r.season}`, Number(r.count)]),
   );
 
   for (const s of pending) {

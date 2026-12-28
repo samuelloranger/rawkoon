@@ -13,12 +13,12 @@ export async function revokeJellyfinSessions(
 ): Promise<number> {
   if (userIds.length === 0) return 0;
   const { numDeletedRows } = await client
-    .deleteFrom("ba_sessions")
-    .where("user_id", "in", userIds)
+    .deleteFrom("baSessions")
+    .where("userId", "in", userIds)
     .where((eb) =>
       eb.or([
-        eb("provider_id", "=", JELLYFIN_PROVIDER_ID),
-        eb("user_agent", "like", `${JELLYFIN_SESSION_AGENT_PREFIX}%`),
+        eb("providerId", "=", JELLYFIN_PROVIDER_ID),
+        eb("userAgent", "like", `${JELLYFIN_SESSION_AGENT_PREFIX}%`),
       ]),
     )
     .$if(Boolean(keepSessionId), (q) => q.where("id", "!=", keepSessionId!))

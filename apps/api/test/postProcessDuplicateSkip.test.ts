@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
 import { fakeTables } from "./mocks/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { camelRow, toColumns } from "./mocks/rows";
 
 /**
  * Regression (board task 723): a second grab for an item whose file another

@@ -27,7 +27,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
         : [],
     // The owning item, else the requested episode by id, else every episode of the item.
     "select library_episodes": (q) => {
-      if (q.sql.includes('as "mediaId"'))
+      if (q.sql.startsWith('select "media_id" from'))
         return state.episode ? [{ mediaId: state.episode.mediaId }] : [];
       return "id" in q.where
         ? state.showEpisodes.filter((e) => e.id === q.where.id)

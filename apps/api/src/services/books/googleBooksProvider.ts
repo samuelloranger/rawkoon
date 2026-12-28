@@ -205,8 +205,8 @@ async function loadConfig(): Promise<{ apiKey: string } | null> {
 async function loadCountry(): Promise<string> {
   try {
     const row = await db
-      .selectFrom("app_settings")
-      .select("country_code as countryCode")
+      .selectFrom("appSettings")
+      .select("countryCode")
       .where("id", "=", 1)
       .executeTakeFirst();
     return row?.countryCode || "US";

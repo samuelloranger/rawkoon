@@ -53,14 +53,14 @@ export async function createJellyfinRawkoonUser(
       .values({
         id: crypto.randomUUID(),
         name: jellyfinUser.name || jellyfinUser.id,
-        first_name: jellyfinUser.name || jellyfinUser.id,
+        firstName: jellyfinUser.name || jellyfinUser.id,
         email: placeholderJellyfinEmail(jellyfinUser.id),
-        email_verified: true,
-        is_admin: isAdmin,
-        jellyfin_user_id: jellyfinUser.id,
+        emailVerified: true,
+        isAdmin,
+        jellyfinUserId: jellyfinUser.id,
         locale: "en",
-        created_at: now,
-        updated_at: now,
+        createdAt: now,
+        updatedAt: now,
       })
       .returning(userColumns)
       .executeTakeFirstOrThrow();
@@ -136,18 +136,18 @@ export async function copyJellyfinAvatar(
 
     const current = await db
       .selectFrom("users")
-      .select("avatar_url")
+      .select("avatarUrl")
       .where("id", "=", rawkoonUserId)
       .executeTakeFirst();
-    if (!current || current.avatar_url) return;
+    if (!current || current.avatarUrl) return;
 
     const file = new File([bytes], `jellyfin.${extension}`, { type });
     const filename = await saveImageAndCreateThumbnail(file);
     // The null guard keeps a picture uploaded in the meantime.
     await touch(db, "users")
-      .set({ avatar_url: getAvatarUrl(filename) })
+      .set({ avatarUrl: getAvatarUrl(filename) })
       .where("id", "=", rawkoonUserId)
-      .where("avatar_url", "is", null)
+      .where("avatarUrl", "is", null)
       .execute();
   } catch (error) {
     console.warn("[jellyfin] avatar copy failed:", error);

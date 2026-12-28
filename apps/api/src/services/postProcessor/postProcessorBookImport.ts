@@ -179,25 +179,25 @@ async function recordKeeper(
 
   // Idempotent: re-importing the same destination replaces its row rather
   // than accumulating duplicates, since a retried post-process is normal.
-  await db.deleteFrom("book_files").where("file_path", "=", dst).execute();
+  await db.deleteFrom("bookFiles").where("filePath", "=", dst).execute();
   await db
-    .insertInto("book_files")
+    .insertInto("bookFiles")
     .values({
-      edition_id: editionId,
-      file_path: dst,
-      file_name: basename(dst),
-      size_bytes: st?.size ?? 0n,
+      editionId,
+      filePath: dst,
+      fileName: basename(dst),
+      sizeBytes: st?.size ?? 0n,
       sha256: await sha256File(dst),
       format: keeper.format,
-      duration_secs: probe.durationSecs,
-      audio_bitrate: probe.audioBitrate ?? parsedRelease.audioBitrate,
-      audio_codec: probe.audioCodec,
-      is_retail: parsedRelease.isRetail,
-      release_group: parsedRelease.releaseGroup,
-      language_tags: languageTags,
-      file_dev: fileIno.fileDev,
-      file_ino: fileIno.fileIno,
-      file_mtime_ms: st?.mtimeMs ?? null,
+      durationSecs: probe.durationSecs,
+      audioBitrate: probe.audioBitrate ?? parsedRelease.audioBitrate,
+      audioCodec: probe.audioCodec,
+      isRetail: parsedRelease.isRetail,
+      releaseGroup: parsedRelease.releaseGroup,
+      languageTags,
+      fileDev: fileIno.fileDev,
+      fileIno: fileIno.fileIno,
+      fileMtimeMs: st?.mtimeMs ?? null,
     })
     .execute();
 }
@@ -211,7 +211,7 @@ async function finalizeEdition(
   // Narrators come from container tags, never from the metadata provider.
   const narrators = await collectNarrators(editionId);
 
-  await touch(db, "book_editions")
+  await touch(db, "bookEditions")
     .set({
       status: "downloaded",
       ...(narrators.length > 0 ? { narrators } : {}),

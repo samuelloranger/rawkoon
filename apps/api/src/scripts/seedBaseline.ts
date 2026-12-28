@@ -65,46 +65,43 @@ async function seedMovies(count: number): Promise<void> {
     const title = `Seed Movie ${i}`;
     const year = 1980 + (i % 45);
     const media = await db
-      .insertInto("library_media")
+      .insertInto("libraryMedia")
       .values({
-        tmdb_id: tmdbId,
+        tmdbId,
         type: "movie",
         title,
         year,
         status: "downloaded",
         monitored: true,
-        list_title: title,
-        list_year: year,
-        updated_at: new Date(),
+        listTitle: title,
+        listYear: year,
+        updatedAt: new Date(),
       })
       .onConflict((oc) =>
-        oc.columns(["tmdb_id", "type"]).doUpdateSet({
+        oc.columns(["tmdbId", "type"]).doUpdateSet({
           title,
           year,
-          list_title: title,
-          list_year: year,
-          updated_at: new Date(),
+          listTitle: title,
+          listYear: year,
+          updatedAt: new Date(),
         }),
       )
       .returning("id")
       .executeTakeFirstOrThrow();
 
+    await db.deleteFrom("mediaFiles").where("mediaId", "=", media.id).execute();
     await db
-      .deleteFrom("media_files")
-      .where("media_id", "=", media.id)
-      .execute();
-    await db
-      .insertInto("media_files")
+      .insertInto("mediaFiles")
       .values({
-        media_id: media.id,
-        file_path: `/library/movies/${title} (${year})/${title} (${year}).mkv`,
-        file_name: `${title} (${year}).mkv`,
-        size_bytes: BigInt(2_000_000_000 + i * 1000),
-        duration_secs: 5400 + (i % 60) * 60,
+        mediaId: media.id,
+        filePath: `/library/movies/${title} (${year})/${title} (${year}).mkv`,
+        fileName: `${title} (${year}).mkv`,
+        sizeBytes: BigInt(2_000_000_000 + i * 1000),
+        durationSecs: 5400 + (i % 60) * 60,
         resolution: RESOLUTIONS[i % RESOLUTIONS.length],
         source: SOURCES[i % SOURCES.length],
-        video_codec: "h264",
-        language_tags: ["en"],
+        videoCodec: "h264",
+        languageTags: ["en"],
       })
       .execute();
   });
@@ -123,26 +120,26 @@ async function seedShows(
       const title = `Seed Show ${i}`;
       const year = 1990 + (i % 35);
       const media = await db
-        .insertInto("library_media")
+        .insertInto("libraryMedia")
         .values({
-          tmdb_id: tmdbId,
+          tmdbId,
           type: "show",
           title,
           year,
           status: "downloaded",
-          tmdb_status: "Returning Series",
+          tmdbStatus: "Returning Series",
           monitored: true,
-          list_title: title,
-          list_year: year,
-          updated_at: new Date(),
+          listTitle: title,
+          listYear: year,
+          updatedAt: new Date(),
         })
         .onConflict((oc) =>
-          oc.columns(["tmdb_id", "type"]).doUpdateSet({
+          oc.columns(["tmdbId", "type"]).doUpdateSet({
             title,
             year,
-            list_title: title,
-            list_year: year,
-            updated_at: new Date(),
+            listTitle: title,
+            listYear: year,
+            updatedAt: new Date(),
           }),
         )
         .returning("id")
@@ -150,12 +147,12 @@ async function seedShows(
 
       // Clear children, then recreate deterministically.
       await db
-        .deleteFrom("library_episodes")
-        .where("media_id", "=", media.id)
+        .deleteFrom("libraryEpisodes")
+        .where("mediaId", "=", media.id)
         .execute();
       await db
-        .deleteFrom("media_files")
-        .where("media_id", "=", media.id)
+        .deleteFrom("mediaFiles")
+        .where("mediaId", "=", media.id)
         .execute();
 
       for (let e = 0; e < episodesPerShow; e++) {
@@ -163,33 +160,33 @@ async function seedShows(
         const episode = (e % 10) + 1;
         const downloaded = e % 3 !== 0; // ~2/3 have a file
         const ep = await db
-          .insertInto("library_episodes")
+          .insertInto("libraryEpisodes")
           .values({
-            media_id: media.id,
+            mediaId: media.id,
             season,
             episode,
             title: `Episode ${episode}`,
             status: downloaded ? "downloaded" : "wanted",
             monitored: true,
-            downloaded_at: downloaded ? new Date() : null,
+            downloadedAt: downloaded ? new Date() : null,
           })
           .returning("id")
           .executeTakeFirstOrThrow();
         if (downloaded) {
           const name = `${title} - S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}.mkv`;
           await db
-            .insertInto("media_files")
+            .insertInto("mediaFiles")
             .values({
-              media_id: media.id,
-              episode_id: ep.id,
-              file_path: `/library/shows/${title}/Season ${season}/${name}`,
-              file_name: name,
-              size_bytes: BigInt(1_200_000_000 + e * 1000),
-              duration_secs: 2600,
+              mediaId: media.id,
+              episodeId: ep.id,
+              filePath: `/library/shows/${title}/Season ${season}/${name}`,
+              fileName: name,
+              sizeBytes: BigInt(1_200_000_000 + e * 1000),
+              durationSecs: 2600,
               resolution: RESOLUTIONS[e % RESOLUTIONS.length],
               source: SOURCES[e % SOURCES.length],
-              video_codec: "h265",
-              language_tags: ["en"],
+              videoCodec: "h265",
+              languageTags: ["en"],
             })
             .execute();
         }
@@ -208,15 +205,15 @@ async function seedBooks(count: number): Promise<void> {
       const author = await db
         .insertInto("authors")
         .values({
-          google_author_name: authorName,
-          sort_name: authorName,
-          updated_at: new Date(),
+          googleAuthorName: authorName,
+          sortName: authorName,
+          updatedAt: new Date(),
         })
         .onConflict((oc) =>
-          oc.column("google_author_name").doUpdateSet({
-            google_author_name: sql.ref("excluded.google_author_name"),
+          oc.column("googleAuthorName").doUpdateSet({
+            googleAuthorName: sql.ref("excluded.googleAuthorName"),
             // Nothing changes on an existing author: keep the stored timestamp.
-            updated_at: sql`"authors"."updated_at"`,
+            updatedAt: sql`"authors"."updated_at"`,
           }),
         )
         .returning("id")
@@ -226,37 +223,37 @@ async function seedBooks(count: number): Promise<void> {
       const title = `Seed Book ${i}`;
       const year = 1970 + (i % 55);
       const book = await db
-        .insertInto("library_books")
+        .insertInto("libraryBooks")
         .values({
-          google_volume_id: volumeId,
+          googleVolumeId: volumeId,
           title,
           language: i % 5 === 0 ? "fr" : "en",
-          published_year: year,
-          list_title: title,
-          list_year: year,
+          publishedYear: year,
+          listTitle: title,
+          listYear: year,
           authors: [authorName],
-          updated_at: new Date(),
+          updatedAt: new Date(),
         })
         .onConflict((oc) =>
-          oc.column("google_volume_id").doUpdateSet({
+          oc.column("googleVolumeId").doUpdateSet({
             title,
-            published_year: year,
-            list_title: title,
-            list_year: year,
+            publishedYear: year,
+            listTitle: title,
+            listYear: year,
             authors: [authorName],
-            updated_at: new Date(),
+            updatedAt: new Date(),
           }),
         )
         .returning("id")
         .executeTakeFirstOrThrow();
 
       await db
-        .deleteFrom("book_authors")
-        .where("book_id", "=", book.id)
+        .deleteFrom("bookAuthors")
+        .where("bookId", "=", book.id)
         .execute();
       await db
-        .insertInto("book_authors")
-        .values({ book_id: book.id, author_id: author.id, role: "author" })
+        .insertInto("bookAuthors")
+        .values({ bookId: book.id, authorId: author.id, role: "author" })
         .execute();
 
       // One ebook + one audiobook edition, each with a file.
@@ -266,37 +263,37 @@ async function seedBooks(count: number): Promise<void> {
       ];
       for (const spec of editions) {
         const edition = await db
-          .insertInto("book_editions")
+          .insertInto("bookEditions")
           .values({
-            book_id: book.id,
+            bookId: book.id,
             kind: spec.kind,
             status: "downloaded",
-            updated_at: new Date(),
+            updatedAt: new Date(),
           })
           .onConflict((oc) =>
-            oc.columns(["book_id", "kind"]).doUpdateSet({
+            oc.columns(["bookId", "kind"]).doUpdateSet({
               status: "downloaded",
-              updated_at: new Date(),
+              updatedAt: new Date(),
             }),
           )
           .returning("id")
           .executeTakeFirstOrThrow();
         await db
-          .deleteFrom("book_files")
-          .where("edition_id", "=", edition.id)
+          .deleteFrom("bookFiles")
+          .where("editionId", "=", edition.id)
           .execute();
         await db
-          .insertInto("book_files")
+          .insertInto("bookFiles")
           .values({
-            edition_id: edition.id,
-            file_path: `/library/books/${authorName}/${title} (${year})/${title}.${spec.ext}`,
-            file_name: `${title}.${spec.ext}`,
-            size_bytes: BigInt(
+            editionId: edition.id,
+            filePath: `/library/books/${authorName}/${title} (${year})/${title}.${spec.ext}`,
+            fileName: `${title}.${spec.ext}`,
+            sizeBytes: BigInt(
               spec.kind === "audiobook" ? 400_000_000 : 3_000_000,
             ),
             format: spec.format,
-            duration_secs: spec.kind === "audiobook" ? 32000 : null,
-            language_tags: [i % 5 === 0 ? "fr" : "en"],
+            durationSecs: spec.kind === "audiobook" ? 32000 : null,
+            languageTags: [i % 5 === 0 ? "fr" : "en"],
           })
           .execute();
       }
@@ -307,16 +304,16 @@ async function seedBooks(count: number): Promise<void> {
 /** Remove every seed-namespaced row (cascades handle children). */
 async function clean(): Promise<void> {
   const media = await db
-    .deleteFrom("library_media")
-    .where("tmdb_id", ">=", TMDB_BASE)
+    .deleteFrom("libraryMedia")
+    .where("tmdbId", ">=", TMDB_BASE)
     .executeTakeFirstOrThrow();
   const books = await db
-    .deleteFrom("library_books")
-    .where("google_volume_id", "like", `${BOOK_VOLUME_PREFIX}%`)
+    .deleteFrom("libraryBooks")
+    .where("googleVolumeId", "like", `${BOOK_VOLUME_PREFIX}%`)
     .executeTakeFirstOrThrow();
   const authors = await db
     .deleteFrom("authors")
-    .where("google_author_name", "like", `${AUTHOR_NAME_PREFIX}%`)
+    .where("googleAuthorName", "like", `${AUTHOR_NAME_PREFIX}%`)
     .executeTakeFirstOrThrow();
   console.log(
     `Removed ${media.numDeletedRows} library_media, ${books.numDeletedRows} library_books, ${authors.numDeletedRows} authors (seed namespace).`,
@@ -352,11 +349,7 @@ async function main(): Promise<void> {
   await seedBooks(spec.books);
 
   const countRows = (
-    table:
-      | "library_media"
-      | "library_episodes"
-      | "media_files"
-      | "library_books",
+    table: "libraryMedia" | "libraryEpisodes" | "mediaFiles" | "libraryBooks",
     type?: string,
   ) => {
     let query = db.selectFrom(table).select((eb) => eb.fn.countAll().as("n"));
@@ -365,11 +358,11 @@ async function main(): Promise<void> {
   };
   const [movieCount, showCount, epCount, fileCount, bookCount] =
     await Promise.all([
-      countRows("library_media", "movie"),
-      countRows("library_media", "show"),
-      countRows("library_episodes"),
-      countRows("media_files"),
-      countRows("library_books"),
+      countRows("libraryMedia", "movie"),
+      countRows("libraryMedia", "show"),
+      countRows("libraryEpisodes"),
+      countRows("mediaFiles"),
+      countRows("libraryBooks"),
     ]);
 
   console.log(`\nDone in ${Date.now() - startedAt}ms. Totals now:`);

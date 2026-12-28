@@ -19,9 +19,9 @@ export async function buildDiscoverDeck(
     await loadAllLibraryTmdbIds();
 
   const dismissals = await db
-    .selectFrom("discover_dismissals")
-    .select("tmdb_id as tmdbId")
-    .where("user_id", "=", input.userId)
+    .selectFrom("discoverDismissals")
+    .select("tmdbId")
+    .where("userId", "=", input.userId)
     .execute();
 
   const excludedTmdbIds = new Set<number>(allTmdbIds);

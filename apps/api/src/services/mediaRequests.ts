@@ -1,6 +1,5 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { createAndQueueNotification } from "@rawkoon/api/workers/notificationService";
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { resolveDefaultQualityProfileId } from "@rawkoon/api/lib/defaultQualityProfile";
@@ -63,11 +62,8 @@ async function defaultQualityProfileId(
   type: "movie" | "show",
 ): Promise<number | null> {
   const settings = await db
-    .selectFrom("media_settings")
-    .select([
-      "default_movie_quality_profile_id as defaultMovieQualityProfileId",
-      "default_show_quality_profile_id as defaultShowQualityProfileId",
-    ])
+    .selectFrom("mediaSettings")
+    .select(["defaultMovieQualityProfileId", "defaultShowQualityProfileId"])
     .where("id", "=", 1)
     .executeTakeFirst();
   return resolveDefaultQualityProfileId(type, settings ?? null);
@@ -92,7 +88,7 @@ async function settleMovieShowRequest(
     } catch (error) {
       // The approval may have committed before a later step threw.
       const current = await db
-        .selectFrom("media_requests")
+        .selectFrom("mediaRequests")
         .select("status")
         .where("id", "=", id)
         .executeTakeFirst();
@@ -115,16 +111,16 @@ async function settleMovieShowRequest(
 export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
   if (opts.type === "book") {
     const inLibrary = await db
-      .selectFrom("library_books")
+      .selectFrom("libraryBooks")
       .select("id")
-      .where("google_volume_id", "=", opts.googleVolumeId)
+      .where("googleVolumeId", "=", opts.googleVolumeId)
       .executeTakeFirst();
     if (inLibrary) return { ok: false, reason: "exists_in_library" };
 
     const dupe = await db
-      .selectFrom("media_requests")
+      .selectFrom("mediaRequests")
       .select(["id", "status"])
-      .where("google_volume_id", "=", opts.googleVolumeId)
+      .where("googleVolumeId", "=", opts.googleVolumeId)
       .executeTakeFirst();
     if (dupe) {
       // The title isn't in the library (checked above), so an approved or
@@ -133,14 +129,14 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
         return { ok: false, reason: "already_requested" };
       }
       const reopened = await db
-        .updateTable("media_requests")
+        .updateTable("mediaRequests")
         .set({
           status: "pending",
-          deny_reason: null,
-          decided_by_id: null,
-          decided_at: null,
-          requested_by_id: opts.userId,
-          created_at: new Date(),
+          denyReason: null,
+          decidedById: null,
+          decidedAt: null,
+          requestedById: opts.userId,
+          createdAt: new Date(),
         })
         .where("id", "=", dupe.id)
         .returning("id")
@@ -160,15 +156,15 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
     let created;
     try {
       created = await db
-        .insertInto("media_requests")
+        .insertInto("mediaRequests")
         .values({
           type: opts.type,
-          google_volume_id: opts.googleVolumeId,
+          googleVolumeId: opts.googleVolumeId,
           title: opts.title,
           author: opts.author,
-          poster_url: opts.posterUrl,
+          posterUrl: opts.posterUrl,
           year: opts.year,
-          requested_by_id: opts.userId,
+          requestedById: opts.userId,
           status: "pending",
         })
         .returning("id")
@@ -192,17 +188,17 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
   }
 
   const inLibrary = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("id")
-    .where("tmdb_id", "=", opts.tmdbId)
+    .where("tmdbId", "=", opts.tmdbId)
     .where("type", "=", opts.type)
     .executeTakeFirst();
   if (inLibrary) return { ok: false, reason: "exists_in_library" };
 
   const dupe = await db
-    .selectFrom("media_requests")
+    .selectFrom("mediaRequests")
     .select(["id", "status"])
-    .where("tmdb_id", "=", opts.tmdbId)
+    .where("tmdbId", "=", opts.tmdbId)
     .where("type", "=", opts.type)
     .executeTakeFirst();
   if (dupe) {
@@ -212,15 +208,15 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
       return { ok: false, reason: "already_requested" };
     }
     const reopened = await db
-      .updateTable("media_requests")
+      .updateTable("mediaRequests")
       .set({
         status: "pending",
-        deny_reason: null,
-        decided_by_id: null,
-        decided_at: null,
-        requested_by_id: opts.userId,
-        created_at: new Date(),
-        season_mode: opts.seasonMode ?? null,
+        denyReason: null,
+        decidedById: null,
+        decidedAt: null,
+        requestedById: opts.userId,
+        createdAt: new Date(),
+        seasonMode: opts.seasonMode ?? null,
         seasons: opts.seasons ?? [],
       })
       .where("id", "=", dupe.id)
@@ -233,16 +229,16 @@ export async function createRequest(opts: CreateOpts): Promise<CreateResult> {
   let created;
   try {
     created = await db
-      .insertInto("media_requests")
+      .insertInto("mediaRequests")
       .values({
-        tmdb_id: opts.tmdbId,
+        tmdbId: opts.tmdbId,
         type: opts.type,
         title: opts.title,
-        poster_url: opts.posterUrl,
+        posterUrl: opts.posterUrl,
         year: opts.year,
-        requested_by_id: opts.userId,
+        requestedById: opts.userId,
         status: "pending",
-        season_mode: opts.seasonMode ?? null,
+        seasonMode: opts.seasonMode ?? null,
         seasons: opts.seasons ?? [],
       })
       .returning("id")
@@ -263,21 +259,21 @@ export async function denyRequest(
   denyReason?: string,
 ): Promise<{ ok: true } | { ok: false; reason: "not_found" | "not_pending" }> {
   const found = await db
-    .selectFrom("media_requests")
+    .selectFrom("mediaRequests")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!found) return { ok: false, reason: "not_found" };
-  const req = camelRow(found);
+  const req = found;
   if (req.status !== "pending") return { ok: false, reason: "not_pending" };
 
   await db
-    .updateTable("media_requests")
+    .updateTable("mediaRequests")
     .set({
       status: "denied",
-      deny_reason: denyReason ?? null,
-      decided_by_id: adminId,
-      decided_at: new Date(),
+      denyReason: denyReason ?? null,
+      decidedById: adminId,
+      decidedAt: new Date(),
     })
     .where("id", "=", id)
     .returning("id")

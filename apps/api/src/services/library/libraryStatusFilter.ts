@@ -19,5 +19,5 @@ export function airingStateSql(
   alias: string,
   state: AiringState,
 ): RawBuilder<boolean> {
-  return sql<boolean>`(${sql.ref(`${alias}type`)} = 'show' AND ${sql.ref(`${alias}tmdb_status`)} IN (${sql.join([...AIRING_STATE_TMDB_STATUSES[state]])}))`;
+  return sql<boolean>`(${sql.ref(`${alias}type`)} = 'show' AND ${sql.ref(`${alias}tmdbStatus`)} IN (${sql.join([...AIRING_STATE_TMDB_STATUSES[state]])}))`;
 }

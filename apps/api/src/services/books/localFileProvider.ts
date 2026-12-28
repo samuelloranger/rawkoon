@@ -55,15 +55,15 @@ class LocalFileProvider implements BookMetadataProvider {
 
   async enrich(book: BookMatchInput): Promise<ProviderFields> {
     const editions = await db
-      .selectFrom("book_editions")
+      .selectFrom("bookEditions")
       .select(["id", "narrators"])
-      .where("book_id", "=", book.bookId)
+      .where("bookId", "=", book.bookId)
       .execute();
     const files = await db
-      .selectFrom("book_files")
-      .select(["file_path as filePath", "format"])
+      .selectFrom("bookFiles")
+      .select(["filePath", "format"])
       .where(
-        "edition_id",
+        "editionId",
         "in",
         editions.map((e) => e.id),
       )

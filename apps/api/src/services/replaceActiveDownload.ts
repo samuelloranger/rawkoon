@@ -39,17 +39,11 @@ export async function cancelActiveMovieDownloads(
   release?: { releaseTitle: string; downloadUrl: string },
 ): Promise<ReplacePrep> {
   const rows = await db
-    .selectFrom("download_history")
-    .select([
-      "id",
-      "media_id as mediaId",
-      "episode_id as episodeId",
-      "torrent_hash as torrentHash",
-      "release_title as releaseTitle",
-    ])
-    .where("media_id", "=", mediaId)
-    .where("episode_id", "is", null)
-    .where("completed_at", "is", null)
+    .selectFrom("downloadHistory")
+    .select(["id", "mediaId", "episodeId", "torrentHash", "releaseTitle"])
+    .where("mediaId", "=", mediaId)
+    .where("episodeId", "is", null)
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
     .execute();
 
@@ -78,8 +72,8 @@ export async function cancelActiveMovieDownloads(
   const unclaim = async (ids: number[]): Promise<boolean> => {
     try {
       await db
-        .updateTable("download_history")
-        .set({ failed: false, fail_reason: null })
+        .updateTable("downloadHistory")
+        .set({ failed: false, failReason: null })
         .where("id", "in", ids)
         .execute();
       return true;
@@ -94,10 +88,10 @@ export async function cancelActiveMovieDownloads(
   for (const row of rows) {
     // One conditional UPDATE: a row that finished or was claimed meanwhile matches nothing.
     const claim = await db
-      .updateTable("download_history")
-      .set({ failed: true, fail_reason: REPLACED_FAIL_REASON })
+      .updateTable("downloadHistory")
+      .set({ failed: true, failReason: REPLACED_FAIL_REASON })
       .where("id", "=", row.id)
-      .where("completed_at", "is", null)
+      .where("completedAt", "is", null)
       .where("failed", "=", false)
       .executeTakeFirstOrThrow();
     if (Number(claim.numUpdatedRows) !== 1) {
@@ -113,9 +107,9 @@ export async function cancelActiveMovieDownloads(
     if (row.torrentHash && active) {
       const hash = row.torrentHash;
       const { count } = await db
-        .selectFrom("download_history")
+        .selectFrom("downloadHistory")
         .select((eb) => eb.fn.countAll().as("count"))
-        .where("torrent_hash", "=", hash)
+        .where("torrentHash", "=", hash)
         .where("id", "!=", row.id)
         .where("failed", "=", false)
         .executeTakeFirstOrThrow();
@@ -155,7 +149,7 @@ export async function cancelActiveMovieDownloads(
 
   // A stale "downloading" status with no active row would still block the grab.
   const status = await reopenedStatus({ mediaId, episodeId: null });
-  await touch(db, "library_media")
+  await touch(db, "libraryMedia")
     .set({ status })
     .where("id", "=", mediaId)
     .where("status", "=", "downloading")

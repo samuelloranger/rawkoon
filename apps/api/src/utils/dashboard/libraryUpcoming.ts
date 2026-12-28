@@ -91,39 +91,39 @@ export const collectLibraryUpcoming = async (
 
   const [episodeRows, movies] = await Promise.all([
     db
-      .selectFrom("library_episodes as ep")
-      .innerJoin("library_media as m", "m.id", "ep.media_id")
+      .selectFrom("libraryEpisodes as ep")
+      .innerJoin("libraryMedia as m", "m.id", "ep.mediaId")
       .select([
-        "ep.air_date as airDate",
+        "ep.airDate",
         "ep.season",
         "ep.episode",
-        "ep.media_id as mediaId",
-        "m.tmdb_id as tmdbId",
+        "ep.mediaId",
+        "m.tmdbId",
         "m.title",
-        "m.poster_url as posterUrl",
+        "m.posterUrl",
         "m.overview",
       ])
-      .where("ep.air_date", ">=", fromDate)
-      .where("ep.air_date", "<=", toDate)
+      .where("ep.airDate", ">=", fromDate)
+      .where("ep.airDate", "<=", toDate)
       .where("ep.monitored", "=", true)
       .where("m.type", "=", "show")
       .where("m.monitored", "=", true)
-      .orderBy("ep.air_date", "asc")
+      .orderBy("ep.airDate", "asc")
       .execute(),
     db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select([
-        "tmdb_id as tmdbId",
+        "tmdbId",
         "id",
         "title",
-        "poster_url as posterUrl",
+        "posterUrl",
         "overview",
-        "digital_release_date as digitalReleaseDate",
+        "digitalReleaseDate",
       ])
       .where("type", "=", "movie")
       .where("monitored", "=", true)
-      .where("digital_release_date", ">=", fromDate)
-      .where("digital_release_date", "<=", toDate)
+      .where("digitalReleaseDate", ">=", fromDate)
+      .where("digitalReleaseDate", "<=", toDate)
       .execute(),
   ]);
   const episodes = episodeRows.map(
@@ -226,9 +226,9 @@ export const attachLibraryIds = async (
   if (tmdbIds.length === 0) return items;
 
   const libraryRows = await db
-    .selectFrom("library_media")
-    .select(["id", "tmdb_id as tmdbId", "type"])
-    .where("tmdb_id", "in", tmdbIds)
+    .selectFrom("libraryMedia")
+    .select(["id", "tmdbId", "type"])
+    .where("tmdbId", "in", tmdbIds)
     .execute();
   const libraryIdByKey = new Map(
     libraryRows.map((row) => [

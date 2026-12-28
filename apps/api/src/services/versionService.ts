@@ -58,9 +58,9 @@ async function sendAppUpdateNotifications(newVersion?: string): Promise<void> {
       .where((eb) =>
         eb.exists(
           eb
-            .selectFrom("user_subscriptions")
-            .select("user_subscriptions.id")
-            .whereRef("user_subscriptions.user_id", "=", "users.id"),
+            .selectFrom("userSubscriptions")
+            .select("userSubscriptions.id")
+            .whereRef("userSubscriptions.userId", "=", "users.id"),
         ),
       )
       .execute();

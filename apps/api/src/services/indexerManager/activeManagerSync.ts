@@ -13,25 +13,25 @@ export async function syncActiveIndexerManager(
   enabled: boolean,
 ): Promise<void> {
   const settings = await db
-    .selectFrom("media_settings")
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  if (enabled && !settings?.active_indexer_manager) {
+  if (enabled && !settings?.activeIndexerManager) {
     const now = new Date();
     await db
-      .insertInto("media_settings")
-      .values({ id: 1, active_indexer_manager: type, updated_at: now })
+      .insertInto("mediaSettings")
+      .values({ id: 1, activeIndexerManager: type, updatedAt: now })
       .onConflict((oc) =>
         oc.column("id").doUpdateSet({
-          active_indexer_manager: type,
-          updated_at: now,
+          activeIndexerManager: type,
+          updatedAt: now,
         }),
       )
       .execute();
   }
 
-  if (!enabled && settings?.active_indexer_manager === type) {
+  if (!enabled && settings?.activeIndexerManager === type) {
     const otherType: IndexerManagerType =
       type === "jackett" ? "prowlarr" : "jackett";
     const other = await db
@@ -41,8 +41,8 @@ export async function syncActiveIndexerManager(
       .where("enabled", "=", true)
       .limit(1)
       .executeTakeFirst();
-    await touch(db, "media_settings")
-      .set({ active_indexer_manager: other ? otherType : null })
+    await touch(db, "mediaSettings")
+      .set({ activeIndexerManager: other ? otherType : null })
       .where("id", "=", 1)
       .returning("id")
       .executeTakeFirstOrThrow();

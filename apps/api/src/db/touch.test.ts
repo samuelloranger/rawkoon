@@ -16,7 +16,7 @@ function argumentAt(source: string, open: number): string {
   return source.slice(open);
 }
 
-/** Writes to a table with `updated_at` whose `set` leaves it out. */
+/** Writes to a table with `updatedAt` whose `set` leaves it out. */
 function forgotten(source: string, tables: Set<string>): string[] {
   const found: string[] = [];
   const writes =
@@ -36,7 +36,7 @@ function forgotten(source: string, tables: Set<string>): string[] {
       i = statement.indexOf(setter, open);
     }
     const writesRow = method === "updateTable" || sets.length > 0;
-    if (writesRow && !sets.some((set) => /\bupdated_at\b/.test(set)))
+    if (writesRow && !sets.some((set) => /\bupdatedAt\b/.test(set)))
       found.push(table);
   }
   return found;
@@ -47,7 +47,7 @@ async function touchedTables(): Promise<Set<string>> {
   const db = types.slice(types.indexOf("export interface DB "));
   const withColumn = new Set(
     [...types.matchAll(/^export interface (\w+) \{([\s\S]*?)^\}/gm)]
-      .filter((m) => /^ {2}updated_at:/m.test(m[2]!))
+      .filter((m) => /^ {2}updatedAt:/m.test(m[2]!))
       .map((m) => m[1]),
   );
   return new Set(
@@ -58,7 +58,7 @@ async function touchedTables(): Promise<Set<string>> {
 }
 
 describe("touch", () => {
-  it("sets updated_at next to the other columns", async () => {
+  it("sets updatedAt next to the other columns", async () => {
     const { db, queries } = fakeKysely();
     await touch(db, "users")
       .set({ locale: "fr" })
@@ -71,7 +71,7 @@ describe("touch", () => {
   });
 });
 
-describe("updated_at", () => {
+describe("updatedAt", () => {
   it("is set by every update and upsert in the API", async () => {
     const tables = await touchedTables();
     expect(tables.has("users")).toBe(true);
@@ -91,12 +91,12 @@ describe("updated_at", () => {
       "users",
     ]);
     expect(
-      check('db.updateTable("users").set({ updated_at }).execute()'),
+      check('db.updateTable("users").set({ updatedAt }).execute()'),
     ).toEqual([]);
     // Mentioning the column elsewhere is not setting it.
     for (const source of [
-      'db.updateTable("users").set({ a }).where("updated_at", "<", d).execute()',
-      'db.updateTable("users").set({ a: f(b) }).returning("updated_at").execute()',
+      'db.updateTable("users").set({ a }).where("updatedAt", "<", d).execute()',
+      'db.updateTable("users").set({ a: f(b) }).returning("updatedAt").execute()',
       'db.updateTable("users as u").set({ a }).execute()',
     ])
       expect(check(source)).toEqual(["users"]);
@@ -106,12 +106,12 @@ describe("updated_at", () => {
     expect(check('db.updateTable("other").set({ a }).execute()')).toEqual([]);
     expect(
       check(
-        'db.insertInto("users").values({ updated_at }).onConflict((c) => c.column("id").doUpdateSet({ a })).execute()',
+        'db.insertInto("users").values({ updatedAt }).onConflict((c) => c.column("id").doUpdateSet({ a })).execute()',
       ),
     ).toEqual(["users"]);
     expect(
       check(
-        'db.insertInto("users").values({ a }).onConflict((c) => c.column("id").doUpdateSet({ updated_at })).execute()',
+        'db.insertInto("users").values({ a }).onConflict((c) => c.column("id").doUpdateSet({ updatedAt })).execute()',
       ),
     ).toEqual([]);
   });

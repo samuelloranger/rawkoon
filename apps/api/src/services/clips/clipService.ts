@@ -6,7 +6,7 @@ import type {
   ClipSummary,
 } from "@rawkoon/shared/types";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, chunks } from "@rawkoon/api/db/rows";
+import { chunks } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { assertClipsRootSafe } from "@rawkoon/api/services/clips/clipGuard";
 import {
@@ -30,12 +30,12 @@ const STALE_TEMP_MS = 60 * 60_000;
 
 export async function loadClipSettings(): Promise<ClipSettings> {
   const s = await db
-    .insertInto("clip_settings")
-    .values({ id: 1, updated_at: new Date() })
+    .insertInto("clipSettings")
+    .values({ id: 1, updatedAt: new Date() })
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
         id: 1,
-        updated_at: (eb) => eb.ref("clip_settings.updated_at"),
+        updatedAt: (eb) => eb.ref("clipSettings.updatedAt"),
       }),
     )
     .returning(["enabled", "paused"])
@@ -59,10 +59,10 @@ export async function syncQueuePause(): Promise<void> {
 export async function requeueInterruptedClips(
   processStart = new Date(Date.now() - process.uptime() * 1000),
 ): Promise<number> {
-  const { numUpdatedRows } = await touch(db, "preview_clips")
+  const { numUpdatedRows } = await touch(db, "previewClips")
     .set({ status: "queued" })
     .where("status", "=", "running")
-    .where("updated_at", "<", processStart)
+    .where("updatedAt", "<", processStart)
     .executeTakeFirstOrThrow();
   const count = Number(numUpdatedRows);
   if (count > 0 && (await loadClipSettings()).enabled) await enqueueQueued();
@@ -76,7 +76,7 @@ export async function updateClipSettings(patch: {
 }): Promise<ClipSettings> {
   const before = await loadClipSettings();
   if (patch.enabled && !before.enabled) await assertClipsRootSafe();
-  const s = await touch(db, "clip_settings")
+  const s = await touch(db, "clipSettings")
     .set(patch)
     .where("id", "=", 1)
     .returning(["enabled", "paused"])
@@ -92,7 +92,7 @@ export async function enqueueClip(clipId: number): Promise<void> {
 
 async function enqueueQueued(): Promise<void> {
   const rows = await db
-    .selectFrom("preview_clips")
+    .selectFrom("previewClips")
     .select("id")
     .where("status", "=", "queued")
     .orderBy("id", "asc")
@@ -111,49 +111,44 @@ type Wanted = {
 async function wantedClips(): Promise<Wanted[]> {
   const out: Wanted[] = [];
   const movieFiles = await db
-    .selectFrom("media_files")
-    .innerJoin("library_media as m", "m.id", "media_files.media_id")
-    .select(["media_files.id", "media_files.media_id", "media_files.file_path"])
-    .where("media_files.episode_id", "is", null)
+    .selectFrom("mediaFiles")
+    .innerJoin("libraryMedia as m", "m.id", "mediaFiles.mediaId")
+    .select(["mediaFiles.id", "mediaFiles.mediaId", "mediaFiles.filePath"])
+    .where("mediaFiles.episodeId", "is", null)
     .where("m.type", "=", "movie")
-    .orderBy("media_files.id", "asc")
+    .orderBy("mediaFiles.id", "asc")
     .execute();
   const seenMovies = new Set<number>();
   for (const f of movieFiles) {
-    if (f.media_id === null || seenMovies.has(f.media_id)) continue;
-    seenMovies.add(f.media_id);
+    if (f.mediaId === null || seenMovies.has(f.mediaId)) continue;
+    seenMovies.add(f.mediaId);
     out.push({
       kind: "movie",
-      mediaId: f.media_id,
+      mediaId: f.mediaId,
       seasonNumber: 0,
       sourceMediaFileId: f.id,
-      sourceKey: sourceKeyFor(f.file_path),
+      sourceKey: sourceKeyFor(f.filePath),
     });
   }
   const seasonFiles = await db
-    .selectFrom("media_files")
-    .innerJoin("library_episodes as e", "e.id", "media_files.episode_id")
-    .select([
-      "media_files.id",
-      "media_files.file_path",
-      "e.media_id",
-      "e.season",
-    ])
+    .selectFrom("mediaFiles")
+    .innerJoin("libraryEpisodes as e", "e.id", "mediaFiles.episodeId")
+    .select(["mediaFiles.id", "mediaFiles.filePath", "e.mediaId", "e.season"])
     .where("e.season", ">=", 1)
     .orderBy("e.episode", "asc")
-    .orderBy("media_files.id", "asc")
+    .orderBy("mediaFiles.id", "asc")
     .execute();
   const seen = new Set<string>();
   for (const f of seasonFiles) {
-    const k = `${f.media_id}:${f.season}`;
+    const k = `${f.mediaId}:${f.season}`;
     if (seen.has(k)) continue;
     seen.add(k);
     out.push({
       kind: "season",
-      mediaId: f.media_id,
+      mediaId: f.mediaId,
       seasonNumber: f.season,
       sourceMediaFileId: f.id,
-      sourceKey: sourceKeyFor(f.file_path),
+      sourceKey: sourceKeyFor(f.filePath),
     });
   }
   return out;
@@ -170,9 +165,7 @@ export async function reconcileClips(): Promise<void> {
   await assertClipsRootSafe();
 
   const wanted = await wantedClips();
-  const existing = (
-    await db.selectFrom("preview_clips").selectAll().execute()
-  ).map((c) => camelRow(c));
+  const existing = await db.selectFrom("previewClips").selectAll().execute();
   const have = new Map(
     existing.map((c) => [`${c.mediaId}:${c.seasonNumber}`, c]),
   );
@@ -184,15 +177,15 @@ export async function reconcileClips(): Promise<void> {
     const now = new Date();
     const rows = fresh.map((w) => ({
       kind: w.kind,
-      media_id: w.mediaId,
-      season_number: w.seasonNumber,
-      source_media_file_id: w.sourceMediaFileId,
-      source_key: w.sourceKey,
-      updated_at: now,
+      mediaId: w.mediaId,
+      seasonNumber: w.seasonNumber,
+      sourceMediaFileId: w.sourceMediaFileId,
+      sourceKey: w.sourceKey,
+      updatedAt: now,
     }));
     for (const part of chunks(rows)) {
       await db
-        .insertInto("preview_clips")
+        .insertInto("previewClips")
         .values(part)
         .onConflict((oc) => oc.doNothing())
         .execute();
@@ -207,12 +200,12 @@ export async function reconcileClips(): Promise<void> {
   const seasonsLeft = new Set(
     (
       await db
-        .selectFrom("library_episodes")
-        .select(["media_id", "season"])
+        .selectFrom("libraryEpisodes")
+        .select(["mediaId", "season"])
         .distinct()
         .where("season", ">=", 1)
         .execute()
-    ).map((e) => `${e.media_id}:${e.season}`),
+    ).map((e) => `${e.mediaId}:${e.season}`),
   );
   for (const c of existing) {
     if (
@@ -231,14 +224,14 @@ export async function reconcileClips(): Promise<void> {
           `[clips] left a non-plain file for clip ${c.id}: ${e.message}`,
         );
       }
-      await db.deleteFrom("preview_clips").where("id", "=", c.id).execute();
+      await db.deleteFrom("previewClips").where("id", "=", c.id).execute();
     }
   }
 
   // Upgrade rule: re-cut at the stored start only when the source row is gone or its path changed.
   const sources = await db
-    .selectFrom("media_files")
-    .select(["id", "file_path"])
+    .selectFrom("mediaFiles")
+    .select(["id", "filePath"])
     .where(
       "id",
       "in",
@@ -247,7 +240,7 @@ export async function reconcileClips(): Promise<void> {
       ),
     )
     .execute();
-  const sourceById = new Map(sources.map((s) => [s.id, s.file_path]));
+  const sourceById = new Map(sources.map((s) => [s.id, s.filePath]));
   for (const c of existing) {
     if (
       c.status !== "done" ||
@@ -259,7 +252,7 @@ export async function reconcileClips(): Promise<void> {
         ? undefined
         : sourceById.get(c.sourceMediaFileId);
     if (path === undefined || sourceKeyFor(path) !== c.sourceKey) {
-      await touch(db, "preview_clips")
+      await touch(db, "previewClips")
         .set({ status: "queued" })
         .where("id", "=", c.id)
         .returning("id")
@@ -267,16 +260,16 @@ export async function reconcileClips(): Promise<void> {
     }
   }
 
-  await touch(db, "preview_clips")
+  await touch(db, "previewClips")
     .set({ status: "queued" })
     .where("status", "=", "running")
-    .where("updated_at", "<", new Date(Date.now() - STALE_RUNNING_MS))
+    .where("updatedAt", "<", new Date(Date.now() - STALE_RUNNING_MS))
     .executeTakeFirstOrThrow();
 
   await sweepOrphans(
     async () =>
       new Set(
-        (await db.selectFrom("preview_clips").select("id").execute()).map(
+        (await db.selectFrom("previewClips").select("id").execute()).map(
           (r) => r.id,
         ),
       ),
@@ -286,7 +279,7 @@ export async function reconcileClips(): Promise<void> {
 }
 
 export async function retryFailed(): Promise<number> {
-  const { numUpdatedRows } = await touch(db, "preview_clips")
+  const { numUpdatedRows } = await touch(db, "previewClips")
     .set({ status: "queued", error: null })
     .where("status", "=", "failed")
     .executeTakeFirstOrThrow();
@@ -303,7 +296,7 @@ export async function deleteAllClips(): Promise<
     return { ok: false, reason: "enabled" };
   // A job started before disabling may still be encoding into the folder.
   const { count } = await db
-    .selectFrom("preview_clips")
+    .selectFrom("previewClips")
     .select((eb) => eb.fn.countAll().as("count"))
     .where("status", "=", "running")
     .executeTakeFirstOrThrow();
@@ -312,7 +305,7 @@ export async function deleteAllClips(): Promise<
   }
   await assertClipsRootSafe();
   const removed = await deleteAllClipFiles();
-  await db.deleteFrom("preview_clips").execute();
+  await db.deleteFrom("previewClips").execute();
   return { ok: true, files: removed.files, bytes: removed.bytes };
 }
 
@@ -322,27 +315,27 @@ export async function recutClip(
 ): Promise<"ok" | "not_found" | "running" | "disabled"> {
   if (!(await loadClipSettings()).enabled) return "disabled";
   const row = await db
-    .selectFrom("preview_clips")
+    .selectFrom("previewClips")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!row) return "not_found";
-  const clip = camelRow(row);
+  const clip = row;
   if (clip.status === "running") return "running";
   const source = clip.sourceMediaFileId
     ? await db
-        .selectFrom("media_files")
-        .select("duration_secs")
+        .selectFrom("mediaFiles")
+        .select("durationSecs")
         .where("id", "=", clip.sourceMediaFileId)
         .executeTakeFirst()
     : null;
-  await touch(db, "preview_clips")
+  await touch(db, "previewClips")
     .set({
       status: "queued",
       error: null,
-      manual_start: true,
-      start_sec: source?.duration_secs
-        ? clampStart(startSec, source.duration_secs)
+      manualStart: true,
+      startSec: source?.durationSecs
+        ? clampStart(startSec, source.durationSecs)
         : startSec,
     })
     .where("id", "=", id)
@@ -378,12 +371,12 @@ const toSummary = (c: {
 
 export async function clipsForMedia(mediaId: number): Promise<ClipSummary[]> {
   const rows = await db
-    .selectFrom("preview_clips")
+    .selectFrom("previewClips")
     .selectAll()
-    .where("media_id", "=", mediaId)
-    .orderBy("season_number", "asc")
+    .where("mediaId", "=", mediaId)
+    .orderBy("seasonNumber", "asc")
     .execute();
-  return rows.map((row) => toSummary(camelRow(row)));
+  return rows.map((row) => toSummary(row));
 }
 
 /** The clip a TV card maps to; a show without a season gets season 1. */
@@ -393,17 +386,17 @@ export async function findClipByTmdb(
   season: number | undefined,
 ) {
   const clip = await db
-    .selectFrom("preview_clips")
-    .innerJoin("library_media as m", "m.id", "preview_clips.media_id")
-    .select("preview_clips.id")
-    .where("preview_clips.kind", "=", type === "movie" ? "movie" : "season")
+    .selectFrom("previewClips")
+    .innerJoin("libraryMedia as m", "m.id", "previewClips.mediaId")
+    .select("previewClips.id")
+    .where("previewClips.kind", "=", type === "movie" ? "movie" : "season")
     .where(
-      "preview_clips.season_number",
+      "previewClips.seasonNumber",
       "=",
       type === "movie" ? 0 : (season ?? 1),
     )
-    .where("preview_clips.bytes", "is not", null)
-    .where("m.tmdb_id", "=", tmdbId)
+    .where("previewClips.bytes", "is not", null)
+    .where("m.tmdbId", "=", tmdbId)
     .where("m.type", "=", type)
     .limit(1)
     .executeTakeFirst();
@@ -413,46 +406,46 @@ export async function findClipByTmdb(
 /** Clips with their media title, for the progress view. */
 const clipWithTitle = () =>
   db
-    .selectFrom("preview_clips")
-    .innerJoin("library_media as m", "m.id", "preview_clips.media_id")
+    .selectFrom("previewClips")
+    .innerJoin("libraryMedia as m", "m.id", "previewClips.mediaId")
     .select([
-      "preview_clips.id",
-      "preview_clips.kind",
-      "preview_clips.season_number",
-      "preview_clips.error",
-      "m.title as media_title",
+      "previewClips.id",
+      "previewClips.kind",
+      "previewClips.seasonNumber",
+      "previewClips.error",
+      "m.title as mediaTitle",
     ]);
 
 export async function getClipProgress(): Promise<ClipProgress> {
   const [settings, groups, sum, running, failed, recent] = await Promise.all([
     loadClipSettings(),
     db
-      .selectFrom("preview_clips")
+      .selectFrom("previewClips")
       .select(["status"])
       .select((eb) => eb.fn.countAll().as("count"))
       .groupBy("status")
       .execute(),
     db
-      .selectFrom("preview_clips")
+      .selectFrom("previewClips")
       .select((eb) => eb.fn.sum("bytes").as("total"))
       .executeTakeFirstOrThrow(),
     clipWithTitle()
-      .where("preview_clips.status", "=", "running")
-      .orderBy("preview_clips.id", "asc")
+      .where("previewClips.status", "=", "running")
+      .orderBy("previewClips.id", "asc")
       .limit(1)
       .executeTakeFirst(),
     clipWithTitle()
-      .where("preview_clips.status", "=", "failed")
-      .orderBy("preview_clips.updated_at", "desc")
+      .where("previewClips.status", "=", "failed")
+      .orderBy("previewClips.updatedAt", "desc")
       .limit(20)
       .execute(),
     db
-      .selectFrom("preview_clips")
-      .select(["started_at", "finished_at"])
+      .selectFrom("previewClips")
+      .select(["startedAt", "finishedAt"])
       .where("status", "=", "done")
-      .where("started_at", "is not", null)
-      .where("finished_at", "is not", null)
-      .orderBy("finished_at", "desc")
+      .where("startedAt", "is not", null)
+      .where("finishedAt", "is not", null)
+      .orderBy("finishedAt", "desc")
       .limit(20)
       .execute(),
   ]);
@@ -460,7 +453,7 @@ export async function getClipProgress(): Promise<ClipProgress> {
     Number(groups.find((g) => g.status === s)?.count ?? 0);
   const left = n("queued") + n("running");
   const durations = recent.map(
-    (r) => (r.finished_at!.getTime() - r.started_at!.getTime()) / 1000,
+    (r) => (r.finishedAt!.getTime() - r.startedAt!.getTime()) / 1000,
   );
   const avg = durations.length
     ? durations.reduce((a, b) => a + b, 0) / durations.length
@@ -468,13 +461,13 @@ export async function getClipProgress(): Promise<ClipProgress> {
   const item = (c: {
     id: number;
     kind: string;
-    season_number: number;
-    media_title: string;
+    seasonNumber: number;
+    mediaTitle: string;
   }) => ({
     clip_id: c.id,
     kind: c.kind as ClipKind,
-    title: c.media_title,
-    season_number: c.kind === "season" ? c.season_number : null,
+    title: c.mediaTitle,
+    season_number: c.kind === "season" ? c.seasonNumber : null,
   });
   return {
     settings,

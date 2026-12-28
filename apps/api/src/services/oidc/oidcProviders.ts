@@ -5,20 +5,20 @@ const columns = [
   "id",
   "slug",
   "name",
-  "discovery_url as discoveryUrl",
-  "client_id as clientId",
-  "client_secret as clientSecret",
+  "discoveryUrl",
+  "clientId",
+  "clientSecret",
   "enabled",
-  "icon_url as iconUrl",
+  "iconUrl",
 ] as const;
 
-const selectProviders = () => db.selectFrom("oidc_providers").select(columns);
+const selectProviders = () => db.selectFrom("oidcProviders").select(columns);
 
 export const listOidcProviders = () =>
-  selectProviders().orderBy("created_at").execute();
+  selectProviders().orderBy("createdAt").execute();
 
 export const listEnabledOidcProviders = () =>
-  selectProviders().where("enabled", "=", true).orderBy("created_at").execute();
+  selectProviders().where("enabled", "=", true).orderBy("createdAt").execute();
 
 export const findOidcProviderBySlug = (slug: string) =>
   selectProviders().where("slug", "=", slug).executeTakeFirst();
@@ -37,18 +37,18 @@ export function createOidcProvider(data: {
 }) {
   const now = nowUtc();
   return db
-    .insertInto("oidc_providers")
+    .insertInto("oidcProviders")
     .values({
       id: crypto.randomUUID(),
       slug: data.slug,
       name: data.name,
-      discovery_url: data.discoveryUrl,
-      client_id: data.clientId,
-      client_secret: data.clientSecret,
+      discoveryUrl: data.discoveryUrl,
+      clientId: data.clientId,
+      clientSecret: data.clientSecret,
       enabled: data.enabled,
-      icon_url: data.iconUrl,
-      created_at: now,
-      updated_at: now,
+      iconUrl: data.iconUrl,
+      createdAt: now,
+      updatedAt: now,
     })
     .returning(columns)
     .executeTakeFirstOrThrow();
@@ -66,15 +66,15 @@ export function updateOidcProvider(
   },
 ) {
   return db
-    .updateTable("oidc_providers")
+    .updateTable("oidcProviders")
     .set({
       name: data.name,
-      discovery_url: data.discoveryUrl,
-      client_id: data.clientId,
-      client_secret: data.clientSecret,
+      discoveryUrl: data.discoveryUrl,
+      clientId: data.clientId,
+      clientSecret: data.clientSecret,
       enabled: data.enabled,
-      icon_url: data.iconUrl,
-      updated_at: nowUtc(),
+      iconUrl: data.iconUrl,
+      updatedAt: nowUtc(),
     })
     .where("id", "=", id)
     .returning(columns)
@@ -83,7 +83,7 @@ export function updateOidcProvider(
 
 export const deleteOidcProvider = (id: string) =>
   db
-    .deleteFrom("oidc_providers")
+    .deleteFrom("oidcProviders")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();

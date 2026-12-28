@@ -55,9 +55,9 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
   const subscriptions = isNightTime()
     ? []
     : await db
-        .selectFrom("user_subscriptions")
-        .select(["id", "subscription_info"])
-        .where("user_id", "=", userId)
+        .selectFrom("userSubscriptions")
+        .select(["id", "subscriptionInfo"])
+        .where("userId", "=", userId)
         // Cap fan-out: stale endpoints only self-heal on a 410, so a user with
         // many dead subscriptions shouldn't balloon every job's outbound sends.
         .limit(50)
@@ -66,9 +66,7 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
     try {
       let subscriptionInfo: PushSubscription;
       try {
-        subscriptionInfo = JSON.parse(
-          sub.subscription_info,
-        ) as PushSubscription;
+        subscriptionInfo = JSON.parse(sub.subscriptionInfo) as PushSubscription;
       } catch {
         console.error(
           `Invalid subscription JSON for subscription ${sub.id}, skipping`,
@@ -91,7 +89,7 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
 
       if (result.expired) {
         await db
-          .deleteFrom("user_subscriptions")
+          .deleteFrom("userSubscriptions")
           .where("id", "=", sub.id)
           .returning("id")
           .executeTakeFirstOrThrow();
@@ -109,14 +107,14 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
   const apnsDevices = isNightTime()
     ? []
     : await db
-        .selectFrom("apns_devices")
-        .select(["id", "device_token"])
-        .where("user_id", "=", userId)
+        .selectFrom("apnsDevices")
+        .select(["id", "deviceToken"])
+        .where("userId", "=", userId)
         .limit(50)
         .execute();
   for (const device of apnsDevices) {
     try {
-      const result = await sendPushViaRelay(device.device_token, {
+      const result = await sendPushViaRelay(device.deviceToken, {
         title,
         body,
         tag: notificationType,
@@ -129,7 +127,7 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
       });
       if (result.expired) {
         await db
-          .deleteFrom("apns_devices")
+          .deleteFrom("apnsDevices")
           .where("id", "=", device.id)
           .returning("id")
           .executeTakeFirstOrThrow();
@@ -145,9 +143,9 @@ async function processRegularNotificationJob(job: Job<NotificationJobData>) {
   // Dispatch to user-configured channels (provider-agnostic — routed by
   // dispatchToChannel, which parses `config` at the boundary)
   const channels = await db
-    .selectFrom("notification_channels")
+    .selectFrom("notificationChannels")
     .select(["id", "type", "label", "config"])
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .where("enabled", "=", true)
     .limit(20)
     .execute();

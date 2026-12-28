@@ -4,7 +4,7 @@
  * the route suites inspect, so the tests keep exercising the real filtering,
  * ordering and idempotency logic without a database.
  */
-import { toColumns, camelRow } from "@rawkoon/api/db/rows";
+import { toColumns, camelRow } from "../mocks/rows";
 import { type FakeQuery, fakeTables } from "../mocks/kysely";
 
 export type ShelfRec = {

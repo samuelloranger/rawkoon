@@ -1,6 +1,5 @@
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import type {
   AiCallEntry,
   AiCallsResponse,
@@ -16,18 +15,18 @@ export type AiPrices = { input?: number; output?: number };
 type MetricsRow = {
   calls: number;
   ok: number;
-  invalid_pick: number;
-  rate_limited: number;
+  invalidPick: number;
+  rateLimited: number;
   error: number;
-  budget_skipped: number;
-  agreement_checked: number;
+  budgetSkipped: number;
+  agreementChecked: number;
   agreed: number;
-  input_tokens: number;
-  output_tokens: number;
-  total_tokens: number;
-  avg_duration_ms: number | null;
-  p50_duration_ms: number | null;
-  p95_duration_ms: number | null;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  avgDurationMs: number | null;
+  p50DurationMs: number | null;
+  p95DurationMs: number | null;
 };
 
 const DAY_MS = 86_400_000;
@@ -48,39 +47,39 @@ function toMetrics(row: MetricsRow, prices: AiPrices): AiUsageMetrics {
   return {
     calls: row.calls,
     ok: row.ok,
-    invalid_pick: row.invalid_pick,
-    rate_limited: row.rate_limited,
+    invalid_pick: row.invalidPick,
+    rate_limited: row.rateLimited,
     error: row.error,
-    budget_skipped: row.budget_skipped,
-    agreement_checked: row.agreement_checked,
+    budget_skipped: row.budgetSkipped,
+    agreement_checked: row.agreementChecked,
     agreement_rate:
-      row.agreement_checked > 0 ? row.agreed / row.agreement_checked : null,
+      row.agreementChecked > 0 ? row.agreed / row.agreementChecked : null,
     success_rate: row.calls > 0 ? row.ok / row.calls : 0,
-    input_tokens: row.input_tokens,
-    output_tokens: row.output_tokens,
-    total_tokens: row.total_tokens,
-    avg_duration_ms: row.avg_duration_ms,
-    p50_duration_ms: row.p50_duration_ms,
-    p95_duration_ms: row.p95_duration_ms,
-    estimated_cost: estimateCost(row.input_tokens, row.output_tokens, prices),
+    input_tokens: row.inputTokens,
+    output_tokens: row.outputTokens,
+    total_tokens: row.totalTokens,
+    avg_duration_ms: row.avgDurationMs,
+    p50_duration_ms: row.p50DurationMs,
+    p95_duration_ms: row.p95DurationMs,
+    estimated_cost: estimateCost(row.inputTokens, row.outputTokens, prices),
   };
 }
 
 const EMPTY_ROW: MetricsRow = {
   calls: 0,
   ok: 0,
-  invalid_pick: 0,
-  rate_limited: 0,
+  invalidPick: 0,
+  rateLimited: 0,
   error: 0,
-  budget_skipped: 0,
-  agreement_checked: 0,
+  budgetSkipped: 0,
+  agreementChecked: 0,
   agreed: 0,
-  input_tokens: 0,
-  output_tokens: 0,
-  total_tokens: 0,
-  avg_duration_ms: null,
-  p50_duration_ms: null,
-  p95_duration_ms: null,
+  inputTokens: 0,
+  outputTokens: 0,
+  totalTokens: 0,
+  avgDurationMs: null,
+  p50DurationMs: null,
+  p95DurationMs: null,
 };
 
 // float8 casts keep Postgres bigint/numeric out of JSON as BigInt or strings.
@@ -106,11 +105,11 @@ function zeroFilledDays(
     day: string;
     calls: number;
     errors: number;
-    rate_limited: number;
-    budget_skipped: number;
-    input_tokens: number;
-    output_tokens: number;
-    total_tokens: number;
+    rateLimited: number;
+    budgetSkipped: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
   }>,
   prices: AiPrices,
   now: Date,
@@ -129,12 +128,12 @@ function zeroFilledDays(
       date,
       calls: row?.calls ?? 0,
       errors: row?.errors ?? 0,
-      rate_limited: row?.rate_limited ?? 0,
-      budget_skipped: row?.budget_skipped ?? 0,
-      total_tokens: row?.total_tokens ?? 0,
+      rate_limited: row?.rateLimited ?? 0,
+      budget_skipped: row?.budgetSkipped ?? 0,
+      total_tokens: row?.totalTokens ?? 0,
       estimated_cost: estimateCost(
-        row?.input_tokens ?? 0,
-        row?.output_tokens ?? 0,
+        row?.inputTokens ?? 0,
+        row?.outputTokens ?? 0,
         prices,
       ),
     });
@@ -143,7 +142,7 @@ function zeroFilledDays(
 }
 
 type GrabRow = {
-  ai_picked: boolean;
+  aiPicked: boolean;
   total: number;
   completed: number;
   failed: number;
@@ -198,11 +197,11 @@ export async function getAiStats(
         day: string;
         calls: number;
         errors: number;
-        rate_limited: number;
-        budget_skipped: number;
-        input_tokens: number;
-        output_tokens: number;
-        total_tokens: number;
+        rateLimited: number;
+        budgetSkipped: number;
+        inputTokens: number;
+        outputTokens: number;
+        totalTokens: number;
       }>`
       SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day,
         (count(*) FILTER (WHERE status <> 'budget_skipped'))::float8 AS calls,
@@ -242,8 +241,8 @@ export async function getAiStats(
     })),
     daily: dailyStats,
     grabs: {
-      ai: toGrabOutcome(grabs.find((g) => g.ai_picked)),
-      classic: toGrabOutcome(grabs.find((g) => !g.ai_picked)),
+      ai: toGrabOutcome(grabs.find((g) => g.aiPicked)),
+      classic: toGrabOutcome(grabs.find((g) => !g.aiPicked)),
     },
     prices_configured: prices.input != null || prices.output != null,
     today_spend: dailyStats[dailyStats.length - 1]?.estimated_cost ?? null,
@@ -260,51 +259,46 @@ export async function listAiCalls(opts: {
 }): Promise<AiCallsResponse> {
   const { feature, status } = opts;
 
-  const [countRow, found] = await Promise.all([
+  const [countRow, rows] = await Promise.all([
     db
-      .selectFrom("ai_calls")
+      .selectFrom("aiCalls")
       .select((eb) => eb.fn.countAll().as("n"))
       .$if(Boolean(feature), (q) => q.where("feature", "=", feature!))
       .$if(Boolean(status), (q) => q.where("status", "=", status!))
       .executeTakeFirstOrThrow(),
     db
-      .selectFrom("ai_calls")
+      .selectFrom("aiCalls")
       .selectAll()
       .$if(Boolean(feature), (q) => q.where("feature", "=", feature!))
       .$if(Boolean(status), (q) => q.where("status", "=", status!))
-      .orderBy("created_at", "desc")
+      .orderBy("createdAt", "desc")
       .orderBy("id", "desc")
       .offset((opts.page - 1) * opts.pageSize)
       .limit(opts.pageSize)
       .execute(),
   ]);
   const total = Number(countRow.n);
-  const rows = found.map((row) => camelRow(row));
 
   const mediaIds = [...new Set(rows.flatMap((r) => r.mediaId ?? []))];
   const editionIds = [...new Set(rows.flatMap((r) => r.bookEditionId ?? []))];
   const [media, editions] = await Promise.all([
     mediaIds.length
       ? db
-          .selectFrom("library_media")
+          .selectFrom("libraryMedia")
           .select(["id", "title", "type"])
           .where("id", "in", mediaIds)
           .execute()
       : [],
     editionIds.length
       ? db
-          .selectFrom("book_editions")
-          .innerJoin(
-            "library_books",
-            "library_books.id",
-            "book_editions.book_id",
-          )
+          .selectFrom("bookEditions")
+          .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
           .select([
-            "book_editions.id",
-            "book_editions.book_id as bookId",
-            "library_books.title as bookTitle",
+            "bookEditions.id",
+            "bookEditions.bookId",
+            "libraryBooks.title as bookTitle",
           ])
-          .where("book_editions.id", "in", editionIds)
+          .where("bookEditions.id", "in", editionIds)
           .execute()
       : [],
   ]);

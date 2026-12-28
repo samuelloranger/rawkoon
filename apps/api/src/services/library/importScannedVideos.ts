@@ -56,9 +56,9 @@ export async function importScannedVideos(
           continue;
         }
         const exists = await db
-          .selectFrom("library_media")
+          .selectFrom("libraryMedia")
           .select("id")
-          .where("tmdb_id", "=", top.id)
+          .where("tmdbId", "=", top.id)
           .where("type", "=", "movie")
           .executeTakeFirst();
         if (exists) continue;
@@ -80,17 +80,17 @@ export async function importScannedVideos(
           : null;
 
         await db
-          .insertInto("library_media")
+          .insertInto("libraryMedia")
           .values({
-            tmdb_id: top.id,
+            tmdbId: top.id,
             type: "movie",
             title: details.title,
-            sort_title: sortTitleFromName(details.title),
+            sortTitle: sortTitleFromName(details.title),
             year: y,
             status: "downloaded",
-            poster_url: posterUrl,
+            posterUrl,
             overview: details.overview || null,
-            updated_at: new Date(),
+            updatedAt: new Date(),
           })
           .execute();
         matched++;
@@ -111,9 +111,9 @@ export async function importScannedVideos(
           continue;
         }
         const exists = await db
-          .selectFrom("library_media")
+          .selectFrom("libraryMedia")
           .select("id")
-          .where("tmdb_id", "=", top.id)
+          .where("tmdbId", "=", top.id)
           .where("type", "=", "show")
           .executeTakeFirst();
         if (exists) continue;
@@ -136,18 +136,18 @@ export async function importScannedVideos(
           : null;
 
         await db
-          .insertInto("library_media")
+          .insertInto("libraryMedia")
           .values({
-            tmdb_id: top.id,
+            tmdbId: top.id,
             type: "show",
             title: details.name,
-            sort_title: sortTitleFromName(details.name),
+            sortTitle: sortTitleFromName(details.name),
             year: y,
             status: "downloaded",
-            tmdb_status: details.status ?? null,
-            poster_url: posterUrl,
+            tmdbStatus: details.status ?? null,
+            posterUrl,
             overview: details.overview || null,
-            updated_at: new Date(),
+            updatedAt: new Date(),
           })
           .execute();
         await sql`

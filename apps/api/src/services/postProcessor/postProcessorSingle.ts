@@ -6,11 +6,9 @@ import type {
   LibraryEpisodes,
   LibraryMedia,
 } from "@rawkoon/api/db/types";
-import type { CamelRow } from "@rawkoon/api/db/rows";
 import { stat, unlink } from "node:fs/promises";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { syncAudioLanguageAlert } from "@rawkoon/api/services/libraryAttention/audioLanguageAlert";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import {
@@ -50,9 +48,9 @@ import {
 } from "@rawkoon/api/services/downloadClient/afterImport";
 
 /** The row a media post-process needs, loaded once by `finishPostProcess`. */
-export type MediaPostProcessRow = CamelRow<Selectable<DownloadHistory>> & {
-  media: CamelRow<Selectable<LibraryMedia>> | null;
-  episode: CamelRow<Selectable<LibraryEpisodes>> | null;
+export type MediaPostProcessRow = Selectable<DownloadHistory> & {
+  media: Selectable<LibraryMedia> | null;
+  episode: Selectable<LibraryEpisodes> | null;
 };
 
 /**
@@ -63,12 +61,11 @@ export async function postProcess(
   dh: MediaPostProcessRow,
 ): Promise<PostProcessOutcome> {
   const downloadHistoryId = dh.id;
-  const settingsRow = await db
-    .selectFrom("media_settings")
+  const settings = await db
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  const settings = settingsRow ? camelRow(settingsRow) : null;
   if (!dh.media) {
     return { success: false, reason: "Download history or media not found" };
   }
@@ -140,15 +137,12 @@ export async function postProcess(
     const episode = dh.episode;
     const mediaId = dh.media.id;
     const existingFiles = await db
-      .selectFrom("media_files")
-      .select(["id", "file_path as filePath"])
+      .selectFrom("mediaFiles")
+      .select(["id", "filePath"])
       .where((eb) =>
         episode
-          ? eb("episode_id", "=", episode.id)
-          : eb.and([
-              eb("media_id", "=", mediaId),
-              eb("episode_id", "is", null),
-            ]),
+          ? eb("episodeId", "=", episode.id)
+          : eb.and([eb("mediaId", "=", mediaId), eb("episodeId", "is", null)]),
       )
       .execute();
     for (const ef of existingFiles) {
@@ -293,9 +287,9 @@ export async function postProcess(
     const mi = await scanMediaInfo(destinationPath);
 
     const existingFile = await db
-      .selectFrom("media_files")
+      .selectFrom("mediaFiles")
       .select("id")
-      .where("file_path", "=", destinationPath)
+      .where("filePath", "=", destinationPath)
       .limit(1)
       .executeTakeFirst();
 
@@ -350,7 +344,7 @@ export async function postProcess(
     let newMediaFileId: number | null = null;
     if (existingFile) {
       await db
-        .updateTable("media_files")
+        .updateTable("mediaFiles")
         .set(mediaFileColumns(fileData))
         .where("id", "=", existingFile.id)
         .returning("id")
@@ -358,7 +352,7 @@ export async function postProcess(
       newMediaFileId = existingFile.id;
     } else {
       const created = await db
-        .insertInto("media_files")
+        .insertInto("mediaFiles")
         .values(mediaFileColumns(fileData))
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -379,17 +373,17 @@ export async function postProcess(
       const upgradedEpisode = dh.episode;
       const upgradedMediaId = dh.media!.id;
       const oldFiles = await db
-        .selectFrom("media_files")
-        .select(["id", "file_path as filePath"])
+        .selectFrom("mediaFiles")
+        .select(["id", "filePath"])
         .where((eb) =>
           upgradedEpisode != null
             ? eb.and([
-                eb("episode_id", "=", upgradedEpisode.id),
+                eb("episodeId", "=", upgradedEpisode.id),
                 eb("id", "!=", newId),
               ])
             : eb.and([
-                eb("media_id", "=", upgradedMediaId),
-                eb("episode_id", "is", null),
+                eb("mediaId", "=", upgradedMediaId),
+                eb("episodeId", "is", null),
                 eb("id", "!=", newId),
               ]),
         )
@@ -420,7 +414,7 @@ export async function postProcess(
       );
       if (idsToDelete.length > 0) {
         await db
-          .deleteFrom("media_files")
+          .deleteFrom("mediaFiles")
           .where("id", "in", idsToDelete)
           .execute();
       }

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
 import { fakeTables } from "./mocks/kysely";
-import { camelRow } from "../src/db/rows";
+import { camelRow } from "./mocks/rows";
 
 // A book edition whose earlier grab outlived its DownloadHistory row was
 // permanently ungrabbable: the download client still held the torrent, so every

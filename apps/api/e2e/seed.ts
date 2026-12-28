@@ -44,26 +44,26 @@ async function createUser(
       id: userId,
       email,
       name: email,
-      email_verified: true,
-      password_hash: pwdHash,
-      first_name: "E2E",
-      last_name: isAdmin ? "Admin" : "User",
-      is_admin: isAdmin,
-      created_at: new Date(),
-      updated_at: new Date(),
+      emailVerified: true,
+      passwordHash: pwdHash,
+      firstName: "E2E",
+      lastName: isAdmin ? "Admin" : "User",
+      isAdmin,
+      createdAt: new Date(),
+      updatedAt: new Date(),
     })
     .execute();
   await db
-    .insertInto("ba_accounts")
+    .insertInto("baAccounts")
     .values({
       id: crypto.randomUUID(),
       // better-auth keys the credential account by the user id, not the email.
-      account_id: userId,
-      provider_id: "credential",
-      user_id: userId,
+      accountId: userId,
+      providerId: "credential",
+      userId,
       password: pwdHash,
-      created_at: new Date(),
-      updated_at: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
     })
     .execute();
   return userId;
@@ -91,87 +91,87 @@ async function signIn(email: string, password: string): Promise<string> {
 // + episode, one author + book + ebook edition — enough for :id-bearing fixtures.
 async function seedLibrary(ctx: Context): Promise<void> {
   const movie = await db
-    .insertInto("library_media")
+    .insertInto("libraryMedia")
     .values({
-      tmdb_id: 990_000_001,
+      tmdbId: 990_000_001,
       type: "movie",
       title: "E2E Movie",
-      updated_at: new Date(),
+      updatedAt: new Date(),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
   const show = await db
-    .insertInto("library_media")
+    .insertInto("libraryMedia")
     .values({
-      tmdb_id: 990_000_002,
+      tmdbId: 990_000_002,
       type: "show",
       title: "E2E Show",
-      updated_at: new Date(),
+      updatedAt: new Date(),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
   const episode = await db
-    .insertInto("library_episodes")
-    .values({ media_id: show.id, season: 1, episode: 1 })
+    .insertInto("libraryEpisodes")
+    .values({ mediaId: show.id, season: 1, episode: 1 })
     .returning("id")
     .executeTakeFirstOrThrow();
   // French titles whose A-Z order is the reverse of the English one, so a
   // localized-sort assertion can actually fail.
   await db
-    .insertInto("library_media_titles")
+    .insertInto("libraryMediaTitles")
     .values([
       {
-        media_id: movie.id,
+        mediaId: movie.id,
         language: "en",
         title: "E2E Movie",
-        sort_title: "E2E Movie",
-        updated_at: new Date(),
+        sortTitle: "E2E Movie",
+        updatedAt: new Date(),
       },
       {
-        media_id: movie.id,
+        mediaId: movie.id,
         language: "fr",
         title: "Zoulou E2E",
-        sort_title: "Zoulou E2E",
-        updated_at: new Date(),
+        sortTitle: "Zoulou E2E",
+        updatedAt: new Date(),
       },
       {
-        media_id: show.id,
+        mediaId: show.id,
         language: "en",
         title: "E2E Show",
-        sort_title: "E2E Show",
-        updated_at: new Date(),
+        sortTitle: "E2E Show",
+        updatedAt: new Date(),
       },
       {
-        media_id: show.id,
+        mediaId: show.id,
         language: "fr",
         title: "Le Amaranthe E2E",
-        sort_title: "Amaranthe E2E",
-        updated_at: new Date(),
+        sortTitle: "Amaranthe E2E",
+        updatedAt: new Date(),
       },
     ])
     .execute();
   const author = await db
     .insertInto("authors")
     .values({
-      google_author_name: "E2E Author",
-      sort_name: "E2E Author",
-      updated_at: new Date(),
+      googleAuthorName: "E2E Author",
+      sortName: "E2E Author",
+      updatedAt: new Date(),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
   const book = await db
-    .insertInto("library_books")
+    .insertInto("libraryBooks")
     .values({
-      google_volume_id: "e2e-vol-1",
+      googleVolumeId: "e2e-vol-1",
       title: "E2E Book",
       authors: ["E2E Author"],
-      updated_at: new Date(),
+      updatedAt: new Date(),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
   const edition = await db
-    .insertInto("book_editions")
-    .values({ book_id: book.id, kind: "ebook", updated_at: new Date() })
+    .insertInto("bookEditions")
+    .values({ bookId: book.id, kind: "ebook", updatedAt: new Date() })
     .returning("id")
     .executeTakeFirstOrThrow();
   // A finished health run with one issue, so the ignore routes have something to ignore.
@@ -183,12 +183,12 @@ async function seedLibrary(ctx: Context): Promise<void> {
     detail: "E2E episode runtime differs from TMDB",
   };
   await db
-    .insertInto("library_health_log")
+    .insertInto("libraryHealthLog")
     .values({
       status: "success",
       trigger: "manual",
-      completed_at: new Date(),
-      duration_ms: 1,
+      completedAt: new Date(),
+      durationMs: 1,
       summary: jsonb({ total_issues: 1, episode_duration_mismatches: 1 }),
       issues: jsonb([healthIssue]),
     })
@@ -212,8 +212,8 @@ async function insertIntegration(
       type,
       enabled: true,
       config: jsonb(config),
-      created_at: new Date(),
-      updated_at: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
     })
     .execute();
   return type;
@@ -236,31 +236,31 @@ async function seedExtras(ctx: Context, adminId: string): Promise<void> {
     api_key: "k",
   });
   const qp = await db
-    .insertInto("quality_profiles")
+    .insertInto("qualityProfiles")
     .values({
       name: "E2E Profile",
-      preferred_sources: ["bluray", "web"],
-      preferred_codecs: ["h265"],
-      updated_at: new Date(),
+      preferredSources: ["bluray", "web"],
+      preferredCodecs: ["h265"],
+      updatedAt: new Date(),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
   const cf = await db
-    .insertInto("custom_formats")
+    .insertInto("customFormats")
     .values({
       name: "E2E Format",
       conditions: jsonb([{ type: "release_title", pattern: "REMUX" }]),
-      updated_at: new Date(),
+      updatedAt: new Date(),
     })
     .returning("id")
     .executeTakeFirstOrThrow();
   const req = await db
-    .insertInto("media_requests")
+    .insertInto("mediaRequests")
     .values({
       type: "movie",
       title: "E2E Requested Movie",
-      tmdb_id: 999000001,
-      requested_by_id: adminId,
+      tmdbId: 999000001,
+      requestedById: adminId,
     })
     .returning("id")
     .executeTakeFirstOrThrow();

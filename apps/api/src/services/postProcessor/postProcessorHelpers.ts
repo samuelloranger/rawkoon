@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 
 import { db } from "@rawkoon/api/db/kysely";
 import type { Json, JsonArray } from "@rawkoon/api/db/types";
-import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import {
@@ -233,13 +233,13 @@ export async function markItemDownloaded(dh: {
 }): Promise<void> {
   if (dh.episode) {
     await db
-      .updateTable("library_episodes")
-      .set({ status: "downloaded", downloaded_at: new Date() })
+      .updateTable("libraryEpisodes")
+      .set({ status: "downloaded", downloadedAt: new Date() })
       .where("id", "=", dh.episode.id)
       .returning("id")
       .executeTakeFirstOrThrow();
   } else {
-    await touch(db, "library_media")
+    await touch(db, "libraryMedia")
       .set({ status: "downloaded" })
       .where("id", "=", dh.media.id)
       .returning("id")
@@ -252,11 +252,11 @@ export function mediaFileColumns<
   T extends { audioTracks: object[]; subtitleTracks: object[] },
 >(data: T) {
   const { audioTracks, subtitleTracks, ...rest } = data;
-  return toColumns({
+  return {
     ...rest,
     audioTracks: jsonb<Json>(audioTracks as JsonArray),
     subtitleTracks: jsonb<Json>(subtitleTracks as JsonArray),
-  });
+  };
 }
 
 const NOT_AN_EPISODE = /\b(?:sample|trailer)\b/i;

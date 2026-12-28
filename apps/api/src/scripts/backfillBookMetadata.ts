@@ -37,7 +37,7 @@ async function main() {
   const limit = Number(arg("limit") ?? "0");
 
   let query = db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select(["id", "title"])
     .orderBy("id", "asc");
   if (only) query = query.where("id", "=", Number(only));

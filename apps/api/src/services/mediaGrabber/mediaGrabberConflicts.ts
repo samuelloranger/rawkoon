@@ -1,3 +1,4 @@
+import { equals } from "@rawkoon/api/db/rows";
 import type { ExpressionBuilder } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
 import type { DB } from "@rawkoon/api/db/types";
@@ -46,13 +47,6 @@ export function duplicateGrabReason(
   return `A download is already active for ${scope}${ref} — cancel it before grabbing another release`;
 }
 
-/** A target column: null matches only NULL. */
-const sameOrNull = (
-  eb: ExpressionBuilder<DB, "download_history">,
-  column: "episode_id" | "season",
-  value: number | null,
-) => (value == null ? eb(column, "is", null) : eb(column, "=", value));
-
 /** The refusal for a target that already has an active grab, or null when the way is clear. */
 export async function findGrabConflict(
   media: { type: string },
@@ -61,16 +55,12 @@ export async function findGrabConflict(
 ): Promise<GrabResult | null> {
   const { mediaId } = target;
   const activeGrab = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select("id")
-    .where("media_id", "=", mediaId)
-    .where((eb) =>
-      eb.and([
-        sameOrNull(eb, "episode_id", target.episodeId),
-        sameOrNull(eb, "season", target.season),
-      ]),
-    )
-    .where("completed_at", "is", null)
+    .where("mediaId", "=", mediaId)
+    .where("episodeId", equals(target.episodeId), target.episodeId)
+    .where("season", equals(target.season), target.season)
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
     .orderBy("id", "desc")
     .limit(1)
@@ -93,27 +83,27 @@ export async function findGrabConflict(
     const windowMs = await importWindowMs();
     const inside = (
       await db
-        .selectFrom("download_history")
+        .selectFrom("downloadHistory")
         .leftJoin(
-          "library_episodes",
-          "library_episodes.id",
-          "download_history.episode_id",
+          "libraryEpisodes",
+          "libraryEpisodes.id",
+          "downloadHistory.episodeId",
         )
         .select([
-          "download_history.season",
-          "library_episodes.season as episode_season",
+          "downloadHistory.season",
+          "libraryEpisodes.season as episodeSeason",
         ])
         .where((eb) => inFlightGrab(eb, windowMs))
-        .where("download_history.media_id", "=", mediaId)
+        .where("downloadHistory.mediaId", "=", mediaId)
         .where((eb) =>
           eb.or([
-            eb("download_history.episode_id", "is not", null),
-            eb("download_history.season", "is not", null),
+            eb("downloadHistory.episodeId", "is not", null),
+            eb("downloadHistory.season", "is not", null),
           ]),
         )
         .execute()
     ).some((r) => {
-      const s = r.season ?? r.episode_season;
+      const s = r.season ?? r.episodeSeason;
       return span == null || s == null || (s >= span.from && s <= span.to);
     });
     if (inside) {
@@ -133,7 +123,7 @@ export async function findGrabConflict(
         target.episodeId != null
           ? (
               await db
-                .selectFrom("library_episodes")
+                .selectFrom("libraryEpisodes")
                 .select("season")
                 .where("id", "=", target.episodeId)
                 .executeTakeFirst()

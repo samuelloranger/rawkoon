@@ -13,11 +13,8 @@ export async function pruneLibraryDirsAfterDelete(
   if (paths.length === 0) return;
   try {
     const settings = await db
-      .selectFrom("media_settings")
-      .select([
-        "movies_library_path as moviesLibraryPath",
-        "shows_library_path as showsLibraryPath",
-      ])
+      .selectFrom("mediaSettings")
+      .select(["moviesLibraryPath", "showsLibraryPath"])
       .where("id", "=", 1)
       .executeTakeFirst();
     const roots = [settings?.moviesLibraryPath, settings?.showsLibraryPath];

@@ -56,23 +56,23 @@ export async function applySeasonChoice(
   choice: SeasonChoice,
 ): Promise<void> {
   const episodes = await db
-    .selectFrom("library_episodes")
-    .select(["id", "season", "air_date as airDate"])
-    .where("media_id", "=", mediaId)
+    .selectFrom("libraryEpisodes")
+    .select(["id", "season", "airDate"])
+    .where("mediaId", "=", mediaId)
     .where("season", ">", 0)
     .execute();
   const ids = [...planMonitoredEpisodes(choice, episodes)];
   await db
-    .updateTable("library_episodes")
+    .updateTable("libraryEpisodes")
     .set({ monitored: true })
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .where("season", ">", 0)
     .where("id", "in", ids)
     .executeTakeFirstOrThrow();
   await db
-    .updateTable("library_episodes")
+    .updateTable("libraryEpisodes")
     .set({ monitored: false })
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .where("season", ">", 0)
     .where("id", "not in", ids)
     .executeTakeFirstOrThrow();
@@ -136,8 +136,8 @@ export async function setMonitoredSeasons(
     monitorNewSeasons,
   );
   await applySeasonChoice(mediaId, choice);
-  await touch(db, "library_media")
-    .set({ monitor_new_seasons: stored })
+  await touch(db, "libraryMedia")
+    .set({ monitorNewSeasons: stored })
     .where("id", "=", mediaId)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -149,8 +149,8 @@ export async function setMonitorNewSeasons(
   mediaId: number,
   monitorNewSeasons: boolean,
 ): Promise<boolean> {
-  await touch(db, "library_media")
-    .set({ monitor_new_seasons: monitorNewSeasons })
+  await touch(db, "libraryMedia")
+    .set({ monitorNewSeasons })
     .where("id", "=", mediaId)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -162,11 +162,8 @@ export async function resolveSeasonChoiceWithSettings(
   input: Parameters<typeof resolveSeasonChoice>[0],
 ): Promise<ResolvedSeasonChoice | { error: string }> {
   const settings = await db
-    .selectFrom("media_settings")
-    .select([
-      "default_season_mode as defaultSeasonMode",
-      "default_monitor_new_seasons as defaultMonitorNewSeasons",
-    ])
+    .selectFrom("mediaSettings")
+    .select(["defaultSeasonMode", "defaultMonitorNewSeasons"])
     .where("id", "=", 1)
     .executeTakeFirst();
   return resolveSeasonChoice(input, settings ?? null);
@@ -175,11 +172,8 @@ export async function resolveSeasonChoiceWithSettings(
 /** The add-dialog switches, readable by any client before it decides to open the dialog. */
 export async function getAddDialogFlags() {
   const row = await db
-    .selectFrom("media_settings")
-    .select([
-      "ask_before_adding as askBeforeAdding",
-      "requesters_choose_seasons as requestersChooseSeasons",
-    ])
+    .selectFrom("mediaSettings")
+    .select(["askBeforeAdding", "requestersChooseSeasons"])
     .where("id", "=", 1)
     .executeTakeFirst();
   return {

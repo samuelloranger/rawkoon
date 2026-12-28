@@ -46,10 +46,10 @@ export async function renameFilesToTemplate({
     media.title
   ) {
     const { n } = await db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select((eb) => eb.fn.countAll().as("n"))
-      .where("media_id", "=", mediaId)
-      .where("completed_at", "is", null)
+      .where("mediaId", "=", mediaId)
+      .where("completedAt", "is", null)
       .where("failed", "=", false)
       .executeTakeFirstOrThrow();
     if (Number(n) === 0) {
@@ -96,10 +96,10 @@ export async function renameFilesToTemplate({
         await renameFile(diskFrom, diskTo);
         claimedTargets.add(diskTo);
         await db
-          .updateTable("media_files")
+          .updateTable("mediaFiles")
           .set({
-            file_path: join(dirname(file.filePath), newFileName),
-            file_name: newFileName,
+            filePath: join(dirname(file.filePath), newFileName),
+            fileName: newFileName,
           })
           .where("id", "=", file.id)
           .returning("id")

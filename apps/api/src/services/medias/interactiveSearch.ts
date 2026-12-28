@@ -7,7 +7,6 @@ import type {
 } from "@rawkoon/shared/types";
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager";
 import { profileToScoreInput } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import { profilesWithFormats } from "@rawkoon/api/services/qualityProfiles/profileRows";
@@ -65,8 +64,8 @@ export async function findEpisodeMediaId(
   episodeId: number,
 ): Promise<number | undefined> {
   const episode = await db
-    .selectFrom("library_episodes")
-    .select("media_id as mediaId")
+    .selectFrom("libraryEpisodes")
+    .select("mediaId")
     .where("id", "=", episodeId)
     .executeTakeFirst();
   return episode?.mediaId;
@@ -75,7 +74,7 @@ export async function findEpisodeMediaId(
 /** The library item's type, or null when it does not exist. */
 export async function findLibraryMediaType(id: number): Promise<string | null> {
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("type")
     .where("id", "=", id)
     .executeTakeFirst();
@@ -85,17 +84,17 @@ export async function findLibraryMediaType(id: number): Promise<string | null> {
 /** The item with its quality profile and that profile's custom formats; null when the item is missing. */
 export async function findMediaWithQualityProfile(id: number) {
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!media) return null;
   const qualityProfile =
-    media.quality_profile_id == null
+    media.qualityProfileId == null
       ? null
-      : ((await profilesWithFormats({ id: media.quality_profile_id }))[0] ??
+      : ((await profilesWithFormats({ id: media.qualityProfileId }))[0] ??
         null);
-  return { ...camelRow(media), qualityProfile };
+  return { ...media, qualityProfile };
 }
 
 export function normalizedToInteractive(

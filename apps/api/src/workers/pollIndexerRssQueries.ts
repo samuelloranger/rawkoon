@@ -1,4 +1,4 @@
-import { jsonArrayFrom } from "kysely/helpers/postgres";
+import { jsonArrayFrom } from "@rawkoon/api/db/nested";
 import { db } from "@rawkoon/api/db/kysely";
 import {
   type DelaySettings,
@@ -23,26 +23,26 @@ export async function rssIndexerIds(integration: string): Promise<string[]> {
 
 export function wantedMovies(releasedBy: Date) {
   return db
-    .selectFrom("library_media as m")
+    .selectFrom("libraryMedia as m")
     .select([
       "m.id",
       "m.title",
-      "m.search_title as searchTitle",
-      "m.original_title as originalTitle",
+      "m.searchTitle",
+      "m.originalTitle",
       "m.year",
-      "m.digital_release_date as digitalReleaseDate",
-      "m.quality_profile_id as qualityProfileId",
+      "m.digitalReleaseDate",
+      "m.qualityProfileId",
     ])
     .where("m.type", "=", "movie")
     .where("m.status", "=", "wanted")
     .where("m.monitored", "=", true)
-    .where("m.digital_release_date", "<=", releasedBy)
+    .where("m.digitalReleaseDate", "<=", releasedBy)
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(
-          selectFrom("media_files as f")
+          selectFrom("mediaFiles as f")
             .select("f.id")
-            .whereRef("f.media_id", "=", "m.id"),
+            .whereRef("f.mediaId", "=", "m.id"),
         ),
       ),
     )
@@ -55,33 +55,33 @@ export function wantedEpisodes(airedBy: Date) {
   return db
     .with("wanted", (cte) =>
       cte
-        .selectFrom("library_episodes as e")
-        .innerJoin("library_media as m", "m.id", "e.media_id")
+        .selectFrom("libraryEpisodes as e")
+        .innerJoin("libraryMedia as m", "m.id", "e.mediaId")
         .select((eb) => [
           "e.id",
-          "e.media_id as mediaId",
+          "e.mediaId",
           "e.season",
           "e.episode",
           "m.title",
-          "m.search_title as searchTitle",
-          "m.original_title as originalTitle",
-          "m.quality_profile_id as qualityProfileId",
+          "m.searchTitle",
+          "m.originalTitle",
+          "m.qualityProfileId",
           eb.fn
             .countAll()
-            .over((over) => over.partitionBy(["e.media_id", "e.season"]))
+            .over((over) => over.partitionBy(["e.mediaId", "e.season"]))
             .as("wantedInSeason"),
         ])
         .where("e.status", "=", "wanted")
         .where("e.monitored", "=", true)
-        .where("e.air_date", "<=", airedBy)
+        .where("e.airDate", "<=", airedBy)
         .where("m.type", "=", "show")
         .where("m.monitored", "=", true)
         .where(({ not, exists, selectFrom }) =>
           not(
             exists(
-              selectFrom("media_files as f")
+              selectFrom("mediaFiles as f")
                 .select("f.id")
-                .whereRef("f.episode_id", "=", "e.id"),
+                .whereRef("f.episodeId", "=", "e.id"),
             ),
           ),
         ),
@@ -102,9 +102,9 @@ export function wantedEpisodes(airedBy: Date) {
         "w.wantedInSeason",
         "=",
         eb
-          .selectFrom("library_episodes as a")
+          .selectFrom("libraryEpisodes as a")
           .select((a) => a.fn.countAll().as("n"))
-          .whereRef("a.media_id", "=", "w.mediaId")
+          .whereRef("a.mediaId", "=", "w.mediaId")
           .whereRef("a.season", "=", "w.season")
           .where("a.monitored", "=", true),
       ).as("seasonComplete"),
@@ -123,13 +123,13 @@ export async function grabProfiles(
 ): Promise<Map<number, GrabProfile>> {
   if (ids.length === 0) return new Map();
   const rows = await db
-    .selectFrom("quality_profiles as p")
+    .selectFrom("qualityProfiles as p")
     .selectAll("p")
     .select((eb) =>
       jsonArrayFrom(
         eb
-          .selectFrom("quality_profile_custom_formats as l")
-          .innerJoin("custom_formats as f", "f.id", "l.custom_format_id")
+          .selectFrom("qualityProfileCustomFormats as l")
+          .innerJoin("customFormats as f", "f.id", "l.customFormatId")
           .select([
             "f.name",
             "f.conditions",
@@ -137,7 +137,7 @@ export async function grabProfiles(
             "l.required",
             "l.forbidden",
           ])
-          .whereRef("l.quality_profile_id", "=", "p.id")
+          .whereRef("l.qualityProfileId", "=", "p.id")
           .orderBy("l.id"),
       ).as("formats"),
     )
@@ -149,23 +149,23 @@ export async function grabProfiles(
       p.id,
       {
         scoring: {
-          minResolution: p.min_resolution,
-          cutoffResolution: p.cutoff_resolution,
-          preferredSources: p.preferred_sources,
-          preferredCodecs: p.preferred_codecs,
-          preferredLanguages: p.preferred_languages,
-          prioritizedTrackers: p.prioritized_trackers,
-          preferTrackerOverQuality: p.prefer_tracker_over_quality,
-          maxSizeGb: p.max_size_gb,
-          requireHdr: p.require_hdr,
-          preferHdr: p.prefer_hdr,
-          minSeeders: p.min_seeders,
+          minResolution: p.minResolution,
+          cutoffResolution: p.cutoffResolution,
+          preferredSources: p.preferredSources,
+          preferredCodecs: p.preferredCodecs,
+          preferredLanguages: p.preferredLanguages,
+          prioritizedTrackers: p.prioritizedTrackers,
+          preferTrackerOverQuality: p.preferTrackerOverQuality,
+          maxSizeGb: p.maxSizeGb,
+          requireHdr: p.requireHdr,
+          preferHdr: p.preferHdr,
+          minSeeders: p.minSeeders,
           // Validated when saved.
           customFormats: p.formats as unknown as AssignedCustomFormat[],
         },
         delay: delaySettingsOf({
-          grabDelayMinutes: p.grab_delay_minutes,
-          bypassDelayIfCutoffMet: p.bypass_delay_if_cutoff_met,
+          grabDelayMinutes: p.grabDelayMinutes,
+          bypassDelayIfCutoffMet: p.bypassDelayIfCutoffMet,
         }),
       },
     ]),

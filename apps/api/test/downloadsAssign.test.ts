@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, open, rm, link, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeTables } from "./mocks/kysely";
-import { toColumns } from "../src/db/rows";
+import { toColumns } from "./mocks/rows";
 
 type Settings = {
   moviesLibraryPath: string | null;

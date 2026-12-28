@@ -69,54 +69,54 @@ export async function loadCandidates(
   // selectionSchema rejects this; without the guard an undefined media_id would match every file.
   if (!sel.file_ids?.length && sel.media_id === undefined) return [];
   let query = db
-    .selectFrom("media_files")
-    .leftJoin("library_media as m", "m.id", "media_files.media_id")
-    .leftJoin("library_episodes as e", "e.id", "media_files.episode_id")
-    .leftJoin("library_media as em", "em.id", "e.media_id")
+    .selectFrom("mediaFiles")
+    .leftJoin("libraryMedia as m", "m.id", "mediaFiles.mediaId")
+    .leftJoin("libraryEpisodes as e", "e.id", "mediaFiles.episodeId")
+    .leftJoin("libraryMedia as em", "em.id", "e.mediaId")
     .select([
-      "media_files.id",
-      "media_files.file_path",
-      "media_files.size_bytes",
-      "media_files.media_id",
-      "media_files.file_mtime_ms",
-      "media_files.file_dev",
-      "media_files.file_ino",
-      "m.title as media_title",
+      "mediaFiles.id",
+      "mediaFiles.filePath",
+      "mediaFiles.sizeBytes",
+      "mediaFiles.mediaId",
+      "mediaFiles.fileMtimeMs",
+      "mediaFiles.fileDev",
+      "mediaFiles.fileIno",
+      "m.title as mediaTitle",
       "e.season",
       "e.episode",
-      "e.media_id as episode_media_id",
-      "em.title as episode_media_title",
+      "e.mediaId as episodeMediaId",
+      "em.title as episodeMediaTitle",
     ]);
   if (sel.file_ids?.length) {
-    query = query.where("media_files.id", "in", sel.file_ids);
+    query = query.where("mediaFiles.id", "in", sel.file_ids);
   } else if (sel.season != null) {
     query = query
-      .where("e.media_id", "=", sel.media_id!)
+      .where("e.mediaId", "=", sel.media_id!)
       .where("e.season", "=", sel.season);
   } else {
     query = query.where((eb) =>
       eb.or([
-        eb("media_files.media_id", "=", sel.media_id!),
-        eb("e.media_id", "=", sel.media_id!),
+        eb("mediaFiles.mediaId", "=", sel.media_id!),
+        eb("e.mediaId", "=", sel.media_id!),
       ]),
     );
   }
   const rows = await query
     .orderBy("e.season", "asc")
     .orderBy("e.episode", "asc")
-    .orderBy("media_files.id", "asc")
+    .orderBy("mediaFiles.id", "asc")
     .execute();
   return rows.map((r) => ({
     id: r.id,
     title:
       r.season != null
-        ? `${r.episode_media_title} — S${pad(r.season)}E${pad(r.episode!)}`
-        : (r.media_title ?? `File ${r.id}`),
-    dbPath: r.file_path,
-    sizeBytes: r.size_bytes,
-    mediaId: r.media_id ?? r.episode_media_id ?? null,
-    fileMtimeMs: r.file_mtime_ms,
-    fileDev: r.file_dev,
-    fileIno: r.file_ino,
+        ? `${r.episodeMediaTitle} — S${pad(r.season)}E${pad(r.episode!)}`
+        : (r.mediaTitle ?? `File ${r.id}`),
+    dbPath: r.filePath,
+    sizeBytes: r.sizeBytes,
+    mediaId: r.mediaId ?? r.episodeMediaId ?? null,
+    fileMtimeMs: r.fileMtimeMs,
+    fileDev: r.fileDev,
+    fileIno: r.fileIno,
   }));
 }

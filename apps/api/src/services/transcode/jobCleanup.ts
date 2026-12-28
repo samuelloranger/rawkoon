@@ -48,26 +48,23 @@ export interface FreeSourceDeps {
 
 async function heldRows(mediaId: number, episodeId: number | null) {
   const rows = await db
-    .selectFrom("download_history")
-    .select(["torrent_hash", "indexer"])
-    .where("media_id", "=", mediaId)
+    .selectFrom("downloadHistory")
+    .select(["torrentHash", "indexer"])
+    .where("mediaId", "=", mediaId)
     // A season pack row has no episode of its own; it still holds this file.
     .$if(episodeId != null, (q) =>
       q.where((eb) =>
-        eb.or([
-          eb("episode_id", "=", episodeId!),
-          eb("episode_id", "is", null),
-        ]),
+        eb.or([eb("episodeId", "=", episodeId!), eb("episodeId", "is", null)]),
       ),
     )
-    .where("completed_at", "is not", null)
+    .where("completedAt", "is not", null)
     .where("failed", "=", false)
-    .where("seed_released_at", "is", null)
-    .where("torrent_hash", "is not", null)
+    .where("seedReleasedAt", "is", null)
+    .where("torrentHash", "is not", null)
     .execute();
   return rows.flatMap((r) =>
-    r.torrent_hash
-      ? [{ hash: r.torrent_hash.trim().toLowerCase(), indexer: r.indexer }]
+    r.torrentHash
+      ? [{ hash: r.torrentHash.trim().toLowerCase(), indexer: r.indexer }]
       : [],
   );
 }
@@ -75,20 +72,20 @@ async function heldRows(mediaId: number, episodeId: number | null) {
 const defaultFreeDeps: FreeSourceDeps = {
   loadJob: async (id) => {
     const row = await db
-      .selectFrom("transcode_jobs")
-      .leftJoin("media_files", "media_files.id", "transcode_jobs.media_file_id")
+      .selectFrom("transcodeJobs")
+      .leftJoin("mediaFiles", "mediaFiles.id", "transcodeJobs.mediaFileId")
       .select([
-        "transcode_jobs.status",
-        "transcode_jobs.media_id",
-        "media_files.episode_id",
+        "transcodeJobs.status",
+        "transcodeJobs.mediaId",
+        "mediaFiles.episodeId",
       ])
-      .where("transcode_jobs.id", "=", id)
+      .where("transcodeJobs.id", "=", id)
       .executeTakeFirst();
     return row
       ? {
           status: row.status,
-          mediaId: row.media_id,
-          episodeId: row.episode_id ?? null,
+          mediaId: row.mediaId,
+          episodeId: row.episodeId ?? null,
         }
       : null;
   },
@@ -129,8 +126,8 @@ const defaultFreeDeps: FreeSourceDeps = {
   release: (hash) => releaseTorrentNow(hash),
   markFreed: async (jobId) => {
     await db
-      .updateTable("transcode_jobs")
-      .set({ source_nlink: 1 })
+      .updateTable("transcodeJobs")
+      .set({ sourceNlink: 1 })
       .where("id", "=", jobId)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -210,20 +207,20 @@ export interface DiscardDeps {
 const defaultDiscardDeps: DiscardDeps = {
   loadJob: async (id) => {
     const row = await db
-      .selectFrom("transcode_jobs")
-      .leftJoin("media_files", "media_files.id", "transcode_jobs.media_file_id")
+      .selectFrom("transcodeJobs")
+      .leftJoin("mediaFiles", "mediaFiles.id", "transcodeJobs.mediaFileId")
       .select([
-        "transcode_jobs.status",
-        "transcode_jobs.media_file_id",
-        "media_files.file_path",
+        "transcodeJobs.status",
+        "transcodeJobs.mediaFileId",
+        "mediaFiles.filePath",
       ])
-      .where("transcode_jobs.id", "=", id)
+      .where("transcodeJobs.id", "=", id)
       .executeTakeFirst();
     return row
       ? {
           status: row.status,
-          mediaFileId: row.media_file_id,
-          filePath: row.file_path ?? null,
+          mediaFileId: row.mediaFileId,
+          filePath: row.filePath ?? null,
         }
       : null;
   },
@@ -232,7 +229,7 @@ const defaultDiscardDeps: DiscardDeps = {
   mapPath: remapPath,
   deleteRow: async (id) => {
     await db
-      .deleteFrom("transcode_jobs")
+      .deleteFrom("transcodeJobs")
       .where("id", "=", id)
       .returning("id")
       .executeTakeFirstOrThrow();

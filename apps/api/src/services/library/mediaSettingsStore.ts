@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import {
   DEFAULT_RELEASE_CHECK_CRON,
@@ -46,22 +45,20 @@ export type MediaSettingsUpdate = {
 export async function loadOrCreateMediaSettings() {
   const row = await loadMediaSettingsRow();
   if (row) return row;
-  return camelRow(
-    await db
-      .insertInto("media_settings")
-      .values({ id: 1, updated_at: new Date() })
-      .returningAll()
-      .executeTakeFirstOrThrow(),
-  );
+  return await db
+    .insertInto("mediaSettings")
+    .values({ id: 1, updatedAt: new Date() })
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 async function loadMediaSettingsRow() {
   const row = await db
-    .selectFrom("media_settings")
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 /** Persists the update, rescheduling cron/RSS jobs first so a rejected schedule is never stored. */
@@ -74,21 +71,17 @@ export async function saveMediaSettings(
   const existing = row;
   const persist = async () => {
     if (!existing) {
-      row = camelRow(
-        await db
-          .insertInto("media_settings")
-          .values({ id: 1, ...toColumns(update), updated_at: new Date() })
-          .returningAll()
-          .executeTakeFirstOrThrow(),
-      );
+      row = await db
+        .insertInto("mediaSettings")
+        .values({ id: 1, ...update, updatedAt: new Date() })
+        .returningAll()
+        .executeTakeFirstOrThrow();
     } else if (Object.values(update).some((value) => value !== undefined)) {
-      row = camelRow(
-        await touch(db, "media_settings")
-          .set(toColumns(update))
-          .where("id", "=", 1)
-          .returningAll()
-          .executeTakeFirstOrThrow(),
-      );
+      row = await touch(db, "mediaSettings")
+        .set(update)
+        .where("id", "=", 1)
+        .returningAll()
+        .executeTakeFirstOrThrow();
     }
   };
   let save = persist;

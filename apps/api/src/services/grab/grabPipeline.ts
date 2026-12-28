@@ -1,6 +1,6 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
-import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { Json } from "@rawkoon/api/db/types";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
@@ -148,19 +148,19 @@ export async function grabTarget(
     let dhRow: { id: number };
     try {
       dhRow = await db
-        .insertInto("download_history")
+        .insertInto("downloadHistory")
         .values({
-          ...toColumns({
+          ...{
             ...target,
             releaseTitle,
             indexer: release.indexer?.trim() || null,
             downloadUrl,
             isUpgrade: release.isUpgrade ?? false,
             aiPicked: release.aiPicked ?? false,
-          }),
+          },
           ...(qualityParsed === undefined
             ? {}
-            : { quality_parsed: jsonb(qualityParsed) }),
+            : { qualityParsed: jsonb(qualityParsed) }),
         })
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -173,8 +173,8 @@ export async function grabTarget(
 
     const fail = async (reason: string): Promise<GrabResult> => {
       await db
-        .updateTable("download_history")
-        .set({ failed: true, fail_reason: reason })
+        .updateTable("downloadHistory")
+        .set({ failed: true, failReason: reason })
         .where("id", "=", dhRow.id)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -215,8 +215,8 @@ export async function grabTarget(
 
     queuedTitle = releaseTitle;
     await db
-      .updateTable("download_history")
-      .set({ torrent_hash: sent.hash })
+      .updateTable("downloadHistory")
+      .set({ torrentHash: sent.hash })
       .where("id", "=", dhRow.id)
       .returning("id")
       .executeTakeFirstOrThrow()
@@ -247,8 +247,8 @@ export async function grabTarget(
       e instanceof Error ? e.message : "Unexpected error during grab";
     if (dhId != null) {
       await db
-        .updateTable("download_history")
-        .set({ failed: true, fail_reason: reason })
+        .updateTable("downloadHistory")
+        .set({ failed: true, failReason: reason })
         .where("id", "=", dhId)
         .returning("id")
         .executeTakeFirstOrThrow()

@@ -7,7 +7,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow } from "../../../test/mocks/rows";
 import { fakeTables, type FakeQuery } from "../../../test/mocks/kysely";
 
 type MockBookFile = { id: number; filePath: string; fileName: string };

@@ -43,8 +43,8 @@ const linkRows = (
   formats: NonNullable<QualityProfileInput["custom_formats"]>,
 ) =>
   dedupeCustomFormats(formats).map((a) => ({
-    quality_profile_id: qualityProfileId,
-    custom_format_id: a.custom_format_id,
+    qualityProfileId,
+    customFormatId: a.custom_format_id,
     score: a.score,
     required: a.required ?? false,
     forbidden: a.forbidden ?? false,
@@ -65,30 +65,30 @@ export const createQualityProfile = (
 ) =>
   db.transaction().execute(async (trx) => {
     const profile = await trx
-      .insertInto("quality_profiles")
+      .insertInto("qualityProfiles")
       .values({
         name: body.name.trim(),
-        min_resolution: body.min_resolution,
-        preferred_sources: body.preferred_sources,
-        preferred_codecs: body.preferred_codecs,
-        preferred_languages: body.preferred_languages ?? [],
-        preferred_search_language: preferredSearchLanguage,
-        prioritized_trackers: body.prioritized_trackers ?? [],
-        prefer_tracker_over_quality: body.prefer_tracker_over_quality ?? false,
-        max_size_gb: body.max_size_gb ?? null,
-        require_hdr: body.require_hdr,
-        prefer_hdr: body.prefer_hdr,
-        cutoff_resolution: body.cutoff_resolution ?? null,
-        min_seeders: body.min_seeders ?? 0,
-        grab_delay_minutes: body.grab_delay_minutes ?? 0,
-        bypass_delay_if_cutoff_met: body.bypass_delay_if_cutoff_met ?? true,
-        updated_at: new Date(),
+        minResolution: body.min_resolution,
+        preferredSources: body.preferred_sources,
+        preferredCodecs: body.preferred_codecs,
+        preferredLanguages: body.preferred_languages ?? [],
+        preferredSearchLanguage,
+        prioritizedTrackers: body.prioritized_trackers ?? [],
+        preferTrackerOverQuality: body.prefer_tracker_over_quality ?? false,
+        maxSizeGb: body.max_size_gb ?? null,
+        requireHdr: body.require_hdr,
+        preferHdr: body.prefer_hdr,
+        cutoffResolution: body.cutoff_resolution ?? null,
+        minSeeders: body.min_seeders ?? 0,
+        grabDelayMinutes: body.grab_delay_minutes ?? 0,
+        bypassDelayIfCutoffMet: body.bypass_delay_if_cutoff_met ?? true,
+        updatedAt: new Date(),
       })
       .returning("id")
       .executeTakeFirstOrThrow();
     if (body.custom_formats !== undefined && body.custom_formats.length > 0) {
       await trx
-        .insertInto("quality_profile_custom_formats")
+        .insertInto("qualityProfileCustomFormats")
         .values(linkRows(profile.id, body.custom_formats))
         .execute();
     }
@@ -103,43 +103,41 @@ export const updateQualityProfile = (
 ) =>
   db.transaction().execute(async (trx) => {
     const existing = await trx
-      .selectFrom("quality_profiles")
+      .selectFrom("qualityProfiles")
       .selectAll()
       .where("id", "=", id)
       .executeTakeFirst();
     if (!existing) return null;
-    await touch(trx, "quality_profiles")
+    await touch(trx, "qualityProfiles")
       .set({
         name: body.name.trim(),
-        min_resolution: body.min_resolution,
-        preferred_sources: body.preferred_sources,
-        preferred_codecs: body.preferred_codecs,
-        preferred_languages: body.preferred_languages ?? [],
-        preferred_search_language: preferredSearchLanguage,
-        prioritized_trackers: body.prioritized_trackers ?? [],
-        prefer_tracker_over_quality: body.prefer_tracker_over_quality ?? false,
-        max_size_gb: body.max_size_gb ?? null,
-        require_hdr: body.require_hdr,
-        prefer_hdr: body.prefer_hdr,
-        cutoff_resolution: body.cutoff_resolution ?? null,
-        min_seeders: body.min_seeders ?? existing.min_seeders,
-        grab_delay_minutes:
-          body.grab_delay_minutes ?? existing.grab_delay_minutes,
-        bypass_delay_if_cutoff_met:
-          body.bypass_delay_if_cutoff_met ??
-          existing.bypass_delay_if_cutoff_met,
+        minResolution: body.min_resolution,
+        preferredSources: body.preferred_sources,
+        preferredCodecs: body.preferred_codecs,
+        preferredLanguages: body.preferred_languages ?? [],
+        preferredSearchLanguage,
+        prioritizedTrackers: body.prioritized_trackers ?? [],
+        preferTrackerOverQuality: body.prefer_tracker_over_quality ?? false,
+        maxSizeGb: body.max_size_gb ?? null,
+        requireHdr: body.require_hdr,
+        preferHdr: body.prefer_hdr,
+        cutoffResolution: body.cutoff_resolution ?? null,
+        minSeeders: body.min_seeders ?? existing.minSeeders,
+        grabDelayMinutes: body.grab_delay_minutes ?? existing.grabDelayMinutes,
+        bypassDelayIfCutoffMet:
+          body.bypass_delay_if_cutoff_met ?? existing.bypassDelayIfCutoffMet,
       })
       .where("id", "=", id)
       .returning("id")
       .executeTakeFirstOrThrow();
     if (body.custom_formats !== undefined) {
       await trx
-        .deleteFrom("quality_profile_custom_formats")
-        .where("quality_profile_id", "=", id)
+        .deleteFrom("qualityProfileCustomFormats")
+        .where("qualityProfileId", "=", id)
         .execute();
       if (body.custom_formats.length > 0) {
         await trx
-          .insertInto("quality_profile_custom_formats")
+          .insertInto("qualityProfileCustomFormats")
           .values(linkRows(id, body.custom_formats))
           .execute();
       }
@@ -154,19 +152,19 @@ export async function deleteQualityProfile(
   id: number,
 ): Promise<DeleteQualityProfileResult> {
   const existing = await db
-    .selectFrom("quality_profiles")
+    .selectFrom("qualityProfiles")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst();
   if (!existing) return { status: "not_found" };
   const { n } = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select((eb) => eb.fn.countAll().as("n"))
-    .where("quality_profile_id", "=", id)
+    .where("qualityProfileId", "=", id)
     .executeTakeFirstOrThrow();
   if (Number(n) > 0) return { status: "in_use" };
   await db
-    .deleteFrom("quality_profiles")
+    .deleteFrom("qualityProfiles")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();

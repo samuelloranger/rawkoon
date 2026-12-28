@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import type { AppUser } from "@rawkoon/api/services/account/users";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow } from "../../test/mocks/rows";
 import { fakeTables } from "../../test/mocks/kysely";
 import { mapUser } from "@rawkoon/api/utils/mappers";
 

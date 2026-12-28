@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import { jsonArrayFrom } from "kysely/helpers/postgres";
+import { jsonArrayFrom } from "@rawkoon/api/db/nested";
 import { jsonTimestamp } from "@rawkoon/api/db/createKysely";
 import { db } from "@rawkoon/api/db/kysely";
 import type { ExportLibraryResponse, ExportMedia } from "@rawkoon/shared/types";
@@ -9,86 +9,92 @@ export async function buildLibraryExport(
   limit: number,
 ): Promise<ExportLibraryResponse> {
   const rows = await db
-    .selectFrom("library_media as m")
+    .selectFrom("libraryMedia as m")
     .select([
       "m.id",
-      "m.tmdb_id",
+      "m.tmdbId",
       "m.type",
       "m.title",
-      "m.original_title",
-      "m.original_language",
+      "m.originalTitle",
+      "m.originalLanguage",
       "m.year",
       "m.overview",
-      "m.poster_url",
+      "m.posterUrl",
       "m.overrides",
-      "m.updated_at",
+      "m.updatedAt",
     ])
     .select((eb) => [
       jsonArrayFrom(
         eb
-          .selectFrom("media_files as f")
-          .leftJoin("library_episodes as e", "e.id", "f.episode_id")
+          .selectFrom("mediaFiles as f")
+          .leftJoin("libraryEpisodes as e", "e.id", "f.episodeId")
           .select((f) => [
             "f.id",
-            "f.episode_id",
+            "f.episodeId as episode_id",
             "e.season",
             "e.episode",
-            "f.file_path",
-            "f.file_name",
-            f.cast<string>("f.size_bytes", "text").as("size_bytes"),
-            "f.duration_secs",
-            "f.release_group",
+            "f.filePath as file_path",
+            "f.fileName as file_name",
+            f.cast<string>("f.sizeBytes", "text").as("size_bytes"),
+            "f.durationSecs as duration_secs",
+            "f.releaseGroup as release_group",
             "f.source",
             "f.resolution",
-            "f.video_codec",
-            "f.video_profile",
-            "f.hdr_format",
-            "f.bit_depth",
+            "f.videoCodec as video_codec",
+            "f.videoProfile as video_profile",
+            "f.hdrFormat as hdr_format",
+            "f.bitDepth as bit_depth",
             "f.width",
             "f.height",
-            "f.frame_rate",
-            "f.audio_format",
-            "f.audio_tracks",
-            "f.subtitle_tracks",
+            "f.frameRate as frame_rate",
+            "f.audioFormat as audio_format",
+            "f.audioTracks as audio_tracks",
+            "f.subtitleTracks as subtitle_tracks",
             f.fn
-              .coalesce("f.language_tags", sql<string[]>`'{}'`)
+              .coalesce("f.languageTags", sql<string[]>`'{}'`)
               .as("language_tags"),
           ])
-          .whereRef("f.media_id", "=", "m.id")
+          .whereRef("f.mediaId", "=", "m.id")
           .orderBy("f.id"),
       ).as("files"),
       jsonArrayFrom(
         eb
-          .selectFrom("library_episodes as e")
-          .select(["e.id", "e.season", "e.episode", "e.air_date", "e.status"])
-          .whereRef("e.media_id", "=", "m.id")
+          .selectFrom("libraryEpisodes as e")
+          .select([
+            "e.id",
+            "e.season",
+            "e.episode",
+            "e.airDate as air_date",
+            "e.status",
+          ])
+          .whereRef("e.mediaId", "=", "m.id")
           .where("m.type", "=", "show")
           .orderBy("e.season")
           .orderBy("e.episode"),
       ).as("episodes"),
       jsonArrayFrom(
         eb
-          .selectFrom("download_history as d")
+          .selectFrom("downloadHistory as d")
           .select((d) => [
-            "d.release_title",
-            "d.torrent_hash",
+            "d.releaseTitle as release_title",
+            "d.torrentHash as torrent_hash",
             "d.indexer",
             "d.season",
-            "d.episode_id",
-            d.ref("d.completed_at").$notNull().as("completed_at"),
+            "d.episodeId as episode_id",
+            d.ref("d.completedAt").$notNull().as("completed_at"),
           ])
-          .whereRef("d.media_id", "=", "m.id")
-          .where("d.completed_at", "is not", null)
+          .whereRef("d.mediaId", "=", "m.id")
+          .where("d.completedAt", "is not", null)
           .where("d.failed", "=", false)
-          .orderBy("d.completed_at", "desc"),
+          .orderBy("d.completedAt", "desc"),
       ).as("downloads"),
     ])
     .where((eb) =>
       eb.exists(
         eb
-          .selectFrom("media_files as f")
+          .selectFrom("mediaFiles as f")
           .select("f.id")
-          .whereRef("f.media_id", "=", "m.id"),
+          .whereRef("f.mediaId", "=", "m.id"),
       ),
     )
     .orderBy("m.id")
@@ -97,24 +103,28 @@ export async function buildLibraryExport(
     .limit(limit + 1)
     .execute();
 
-  const items: ExportMedia[] = rows
-    .slice(0, limit)
-    .map(({ overrides, ...row }) => {
-      const ov = (overrides ?? {}) as Record<string, unknown>;
-      return {
-        ...row,
-        title: typeof ov.title === "string" ? ov.title : row.title,
-        year: typeof ov.year === "number" ? ov.year : row.year,
-        overview: typeof ov.overview === "string" ? ov.overview : row.overview,
-        poster_url:
-          typeof ov.poster_url === "string" ? ov.poster_url : row.poster_url,
-        updated_at: row.updated_at.toISOString(),
-        downloads: row.downloads.map((d) => ({
-          ...d,
-          completed_at: jsonTimestamp(d.completed_at).toISOString(),
-        })),
-      };
-    });
+  const items: ExportMedia[] = rows.slice(0, limit).map((row) => {
+    const ov = (row.overrides ?? {}) as Record<string, unknown>;
+    return {
+      id: row.id,
+      tmdb_id: row.tmdbId,
+      type: row.type,
+      original_title: row.originalTitle,
+      original_language: row.originalLanguage,
+      title: typeof ov.title === "string" ? ov.title : row.title,
+      year: typeof ov.year === "number" ? ov.year : row.year,
+      overview: typeof ov.overview === "string" ? ov.overview : row.overview,
+      poster_url:
+        typeof ov.poster_url === "string" ? ov.poster_url : row.posterUrl,
+      updated_at: row.updatedAt.toISOString(),
+      files: row.files,
+      episodes: row.episodes,
+      downloads: row.downloads.map((d) => ({
+        ...d,
+        completed_at: jsonTimestamp(d.completed_at).toISOString(),
+      })),
+    };
+  });
 
   return { items, page, limit, has_more: rows.length > limit };
 }

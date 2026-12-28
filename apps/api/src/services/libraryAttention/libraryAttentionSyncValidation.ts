@@ -1,3 +1,7 @@
+import {
+  episodeFileCount,
+  mediaFileCount,
+} from "@rawkoon/api/services/library/fileCounts";
 import type { ExpressionBuilder } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
 import type { DB } from "@rawkoon/api/db/types";
@@ -54,18 +58,6 @@ type ValidationContext = {
   >;
 };
 
-const mediaFileCount = (eb: ExpressionBuilder<DB, "library_media">) =>
-  eb
-    .selectFrom("media_files")
-    .select((e) => e.fn.countAll().as("n"))
-    .whereRef("media_files.media_id", "=", "library_media.id");
-
-const episodeFileCount = (eb: ExpressionBuilder<DB, "library_episodes">) =>
-  eb
-    .selectFrom("media_files")
-    .select((e) => e.fn.countAll().as("n"))
-    .whereRef("media_files.episode_id", "=", "library_episodes.id");
-
 export async function buildValidationContext(
   openAlerts: Array<{
     kind: string;
@@ -108,14 +100,14 @@ export async function buildValidationContext(
   const [dhs, medias, episodes, seasonEps] = await Promise.all([
     dhIds.length > 0
       ? db
-          .selectFrom("download_history")
+          .selectFrom("downloadHistory")
           .select([
             "id",
             "failed",
-            "fail_reason as failReason",
-            "post_process_error as postProcessError",
-            "completed_at as completedAt",
-            "grabbed_at as grabbedAt",
+            "failReason",
+            "postProcessError",
+            "completedAt",
+            "grabbedAt",
           ])
           .where("id", "in", dhIds)
           .execute()
@@ -131,13 +123,13 @@ export async function buildValidationContext(
     // No rows to look up for an empty list.
     mediaIds.length > 0
       ? db
-          .selectFrom("library_media")
+          .selectFrom("libraryMedia")
           .select((eb) => [
             "id",
             "status",
             "type",
             "monitored",
-            "search_attempts as searchAttempts",
+            "searchAttempts",
             mediaFileCount(eb).as("fileCount"),
           ])
           .where("id", "in", mediaIds)
@@ -154,13 +146,13 @@ export async function buildValidationContext(
         ),
     episodeIds.length > 0
       ? db
-          .selectFrom("library_episodes")
+          .selectFrom("libraryEpisodes")
           .select((eb) => [
             "id",
-            "media_id as mediaId",
+            "mediaId",
             "status",
             "monitored",
-            "search_attempts as searchAttempts",
+            "searchAttempts",
             episodeFileCount(eb).as("fileCount"),
           ])
           .where("id", "in", episodeIds)
@@ -177,20 +169,20 @@ export async function buildValidationContext(
         ),
     seasonPairs.length > 0
       ? db
-          .selectFrom("library_episodes")
+          .selectFrom("libraryEpisodes")
           .select((eb) => [
-            "media_id as mediaId",
+            "mediaId",
             "season",
             "status",
             "monitored",
-            "search_attempts as searchAttempts",
+            "searchAttempts",
             episodeFileCount(eb).as("fileCount"),
           ])
           .where((eb) =>
             eb.or(
               seasonPairs.map((p) =>
                 eb.and([
-                  eb("media_id", "=", p.mediaId),
+                  eb("mediaId", "=", p.mediaId),
                   eb("season", "=", p.season),
                 ]),
               ),

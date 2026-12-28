@@ -1,7 +1,6 @@
 import { stat } from "node:fs/promises";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { applyAfterImportAction } from "@rawkoon/api/services/downloadClient/afterImport";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
@@ -40,9 +39,9 @@ async function adoptExistingFiles(
   editionId: number,
 ): Promise<PostProcessOutcome | null> {
   const existing = await db
-    .selectFrom("book_files")
-    .select("file_path as filePath")
-    .where("edition_id", "=", editionId)
+    .selectFrom("bookFiles")
+    .select("filePath")
+    .where("editionId", "=", editionId)
     .execute();
   for (const file of existing) {
     try {
@@ -56,24 +55,24 @@ async function adoptExistingFiles(
     // notification is suppressed. The rescan branch below, which registers
     // genuinely new files, stays a real import. Written here rather than by
     // finishPostProcess because the request notice below can throw first.
-    await touch(db, "book_editions")
+    await touch(db, "bookEditions")
       .set({ status: "downloaded" })
       .where("id", "=", editionId)
       .returning("id")
       .executeTakeFirstOrThrow();
     await db
-      .updateTable("download_history")
+      .updateTable("downloadHistory")
       .set({
-        post_process_destination_path: file.filePath,
-        post_process_error: null,
-        post_process_skip_reason: "duplicate-already-imported",
+        postProcessDestinationPath: file.filePath,
+        postProcessError: null,
+        postProcessSkipReason: "duplicate-already-imported",
       })
       .where("id", "=", downloadHistoryId)
       .returning("id")
       .executeTakeFirstOrThrow();
     const ed = await db
-      .selectFrom("book_editions")
-      .select("book_id as bookId")
+      .selectFrom("bookEditions")
+      .select("bookId")
       .where("id", "=", editionId)
       .executeTakeFirst();
     if (ed) {
@@ -111,12 +110,11 @@ export async function postProcessBookDownload(
   dh: BookPostProcessRow,
 ): Promise<PostProcessOutcome> {
   const downloadHistoryId = dh.id;
-  const settingsRow = await db
-    .selectFrom("media_settings")
+  const settings = await db
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  const settings = settingsRow ? camelRow(settingsRow) : null;
 
   if (!dh.bookEditionId) {
     return {

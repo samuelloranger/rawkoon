@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { camelRow, toColumns } from "./mocks/rows";
 import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // Profile and season options on POST /api/library, the manage-seasons PATCH, and the new settings.

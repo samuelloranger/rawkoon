@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { camelRow, toColumns } from "./mocks/rows";
 import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // POST /api/library must answer without waiting for the search: it only queues one.

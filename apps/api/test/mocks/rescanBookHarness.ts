@@ -2,7 +2,7 @@ import { mock } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { camelRow, toColumns } from "./rows";
 import { fakeTables } from "./kysely";
 
 // rescanBookEdition adopts files already sitting in the library. It walks real

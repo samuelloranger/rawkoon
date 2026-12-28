@@ -44,11 +44,11 @@ export function parseReleaseCheckCron(raw: string): ParsedReleaseCheckCron {
 
 async function readStoredCron(): Promise<string | undefined> {
   const row = await db
-    .selectFrom("media_settings")
-    .select("release_check_cron")
+    .selectFrom("mediaSettings")
+    .select("releaseCheckCron")
     .where("id", "=", 1)
     .executeTakeFirst();
-  return row?.release_check_cron;
+  return row?.releaseCheckCron;
 }
 
 /** The stored cron, or the default when the row is missing or holds something unusable. */

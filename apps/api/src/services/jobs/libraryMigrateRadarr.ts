@@ -1,6 +1,6 @@
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import { db } from "@rawkoon/api/db/kysely";
-import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { Json } from "@rawkoon/api/db/types";
 import {
   scanMediaInfo,
@@ -73,9 +73,9 @@ export async function migrateFromRadarr(
           movie.images.find((i) => i.coverType === "poster")?.remoteUrl ?? null;
 
         const existing = await db
-          .selectFrom("library_media")
+          .selectFrom("libraryMedia")
           .select(["id", "status"])
-          .where("tmdb_id", "=", movie.tmdbId)
+          .where("tmdbId", "=", movie.tmdbId)
           .where("type", "=", "movie")
           .executeTakeFirst();
 
@@ -101,28 +101,28 @@ export async function migrateFromRadarr(
         }
 
         const mediaRow = await db
-          .insertInto("library_media")
+          .insertInto("libraryMedia")
           .values({
-            tmdb_id: movie.tmdbId,
+            tmdbId: movie.tmdbId,
             type: "movie",
             title: movie.title,
-            sort_title: sortTitleFromName(movie.title),
+            sortTitle: sortTitleFromName(movie.title),
             year: movie.year || null,
             status: movie.hasFile ? "downloaded" : "wanted",
-            poster_url: poster,
+            posterUrl: poster,
             overview: movie.overview || null,
-            digital_release_date: digitalReleaseDate,
-            ...(movie.added ? { added_at: new Date(movie.added) } : {}),
+            digitalReleaseDate,
+            ...(movie.added ? { addedAt: new Date(movie.added) } : {}),
             ...(defaultMovieQualityProfileId != null
-              ? { quality_profile_id: defaultMovieQualityProfileId }
+              ? { qualityProfileId: defaultMovieQualityProfileId }
               : {}),
-            updated_at: new Date(),
+            updatedAt: new Date(),
           })
           .onConflict((oc) =>
-            oc.columns(["tmdb_id", "type"]).doUpdateSet({
+            oc.columns(["tmdbId", "type"]).doUpdateSet({
               title: movie.title,
               year: movie.year || null,
-              poster_url: poster,
+              posterUrl: poster,
               status: existing
                 ? existing.status === "wanted" ||
                   existing.status === "downloaded"
@@ -133,8 +133,8 @@ export async function migrateFromRadarr(
                 : movie.hasFile
                   ? "downloaded"
                   : "wanted",
-              digital_release_date: digitalReleaseDate,
-              updated_at: new Date(),
+              digitalReleaseDate,
+              updatedAt: new Date(),
             }),
           )
           .returning("id")
@@ -155,14 +155,9 @@ export async function migrateFromRadarr(
           const fnData = parseFilenameMetadata(fileName);
 
           const existingFile = await db
-            .selectFrom("media_files")
-            .select([
-              "id",
-              "resolution",
-              "hdr_format as hdrFormat",
-              "bit_depth as bitDepth",
-            ])
-            .where("media_id", "=", mediaRow.id)
+            .selectFrom("mediaFiles")
+            .select(["id", "resolution", "hdrFormat", "bitDepth"])
+            .where("mediaId", "=", mediaRow.id)
             .limit(1)
             .executeTakeFirst();
 
@@ -194,15 +189,15 @@ export async function migrateFromRadarr(
                 null,
               ),
             };
-            const columns = toColumns({
+            const columns = {
               ...miData,
               audioTracks: jsonb(miData.audioTracks as Json),
               subtitleTracks: jsonb(miData.subtitleTracks as Json),
-            });
+            };
             if (existingFile) {
               if (fileQualityScore(miData) >= fileQualityScore(existingFile)) {
                 await db
-                  .updateTable("media_files")
+                  .updateTable("mediaFiles")
                   .set(columns)
                   .where("id", "=", existingFile.id)
                   .returning("id")
@@ -210,8 +205,8 @@ export async function migrateFromRadarr(
               }
             } else {
               await db
-                .insertInto("media_files")
-                .values({ media_id: mediaRow.id, ...columns })
+                .insertInto("mediaFiles")
+                .values({ mediaId: mediaRow.id, ...columns })
                 .execute();
             }
           } else {
@@ -242,15 +237,15 @@ export async function migrateFromRadarr(
                 null,
               ),
             };
-            const columns = toColumns({
+            const columns = {
               ...arrData,
               audioTracks: jsonb(arrData.audioTracks as Json),
               subtitleTracks: jsonb(arrData.subtitleTracks as Json),
-            });
+            };
             if (existingFile) {
               if (fileQualityScore(arrData) >= fileQualityScore(existingFile)) {
                 await db
-                  .updateTable("media_files")
+                  .updateTable("mediaFiles")
                   .set(columns)
                   .where("id", "=", existingFile.id)
                   .returning("id")
@@ -258,8 +253,8 @@ export async function migrateFromRadarr(
               }
             } else {
               await db
-                .insertInto("media_files")
-                .values({ media_id: mediaRow.id, ...columns })
+                .insertInto("mediaFiles")
+                .values({ mediaId: mediaRow.id, ...columns })
                 .execute();
             }
           }

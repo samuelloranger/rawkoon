@@ -84,23 +84,23 @@ export async function persistMediaAndStatuses(opts: {
       };
 
   const existing = await db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .select("id")
-    .where("file_path", "=", opts.destinationPathHost)
+    .where("filePath", "=", opts.destinationPathHost)
     .limit(1)
     .executeTakeFirst();
 
   let mfRow: { id: number };
   if (existing) {
     mfRow = await db
-      .updateTable("media_files")
+      .updateTable("mediaFiles")
       .set(mediaFileColumns(fileDataMi))
       .where("id", "=", existing.id)
       .returning("id")
       .executeTakeFirstOrThrow();
   } else {
     mfRow = await db
-      .insertInto("media_files")
+      .insertInto("mediaFiles")
       .values(mediaFileColumns(fileDataMi))
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -108,14 +108,14 @@ export async function persistMediaAndStatuses(opts: {
 
   if (opts.episodeId != null) {
     await db
-      .updateTable("library_episodes")
-      .set({ status: "downloaded", downloaded_at: new Date() })
+      .updateTable("libraryEpisodes")
+      .set({ status: "downloaded", downloadedAt: new Date() })
       .where("id", "=", opts.episodeId)
       .returning("id")
       .executeTakeFirstOrThrow();
   }
 
-  await touch(db, "library_media")
+  await touch(db, "libraryMedia")
     .set({ status: "downloaded" })
     .where("id", "=", opts.mediaId)
     .returning("id")

@@ -16,17 +16,17 @@ import type { IndexerManagerAdapter } from "./types";
  */
 export async function getActiveIndexerManager(): Promise<IndexerManagerAdapter | null> {
   const row = await db
-    .insertInto("media_settings")
-    .values({ id: 1, updated_at: new Date() })
+    .insertInto("mediaSettings")
+    .values({ id: 1, updatedAt: new Date() })
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
-        updated_at: (eb) => eb.ref("media_settings.updated_at"),
+        updatedAt: (eb) => eb.ref("mediaSettings.updatedAt"),
       }),
     )
-    .returning("active_indexer_manager")
+    .returning("activeIndexerManager")
     .executeTakeFirstOrThrow();
 
-  const active = row.active_indexer_manager;
+  const active = row.activeIndexerManager;
   if (!active) return null;
 
   if (active === "prowlarr") {

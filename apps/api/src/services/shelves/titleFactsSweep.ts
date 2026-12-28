@@ -56,11 +56,11 @@ type Target = { id: number; tmdbId: number; type: string };
 
 /** The ids, TMDB ids and kinds of the titles a query selects. */
 const targetsWhere = async (
-  query: SelectQueryBuilder<DB, "library_media", object>,
+  query: SelectQueryBuilder<DB, "libraryMedia", object>,
 ): Promise<Target[]> =>
-  (await query.select(["id", "tmdb_id", "type"]).execute()).map((row) => ({
+  (await query.select(["id", "tmdbId", "type"]).execute()).map((row) => ({
     id: row.id,
-    tmdbId: row.tmdb_id,
+    tmdbId: row.tmdbId,
     type: row.type,
   }));
 
@@ -140,8 +140,8 @@ export async function runTitleFactsSweep(
   // queue; if hundreds ever do, add an attempted-at column to rotate past them
   const fresh = await targetsWhere(
     db
-      .selectFrom("library_media")
-      .where("facts_fetched_at", "is", null)
+      .selectFrom("libraryMedia")
+      .where("factsFetchedAt", "is", null)
       .orderBy("id", "asc")
       .limit(maxTitles),
   );
@@ -152,17 +152,17 @@ export async function runTitleFactsSweep(
     opts,
     async (target, facts) => {
       const f = facts ?? EMPTY_FACTS;
-      await touch(db, "library_media")
+      await touch(db, "libraryMedia")
         .set({
-          genre_ids: f.genreIds,
-          keyword_ids: f.keywordIds,
-          company_ids: f.companyIds,
-          network_ids: f.networkIds,
-          tmdb_collection_id: f.tmdbCollectionId,
+          genreIds: f.genreIds,
+          keywordIds: f.keywordIds,
+          companyIds: f.companyIds,
+          networkIds: f.networkIds,
+          tmdbCollectionId: f.tmdbCollectionId,
           certification: f.certification,
-          vote_count: f.voteCount,
-          vote_average: f.voteAverage,
-          facts_fetched_at: new Date(),
+          voteCount: f.voteCount,
+          voteAverage: f.voteAverage,
+          factsFetchedAt: new Date(),
         })
         .where("id", "=", target.id)
         .returning("id")
@@ -175,9 +175,9 @@ export async function runTitleFactsSweep(
   if (!result.rateLimited) {
     const stale = await targetsWhere(
       db
-        .selectFrom("library_media")
-        .where("facts_fetched_at", "<", new Date(Date.now() - STALE_AFTER_MS))
-        .orderBy("facts_fetched_at", "asc")
+        .selectFrom("libraryMedia")
+        .where("factsFetchedAt", "<", new Date(Date.now() - STALE_AFTER_MS))
+        .orderBy("factsFetchedAt", "asc")
         .limit(maxTitles),
     );
     await processTargets(
@@ -188,15 +188,15 @@ export async function runTitleFactsSweep(
       async (target, facts) => {
         // Genres and keywords rarely change; votes do. Only they are refreshed.
         // A title TMDB dropped keeps the numbers it had
-        await touch(db, "library_media")
+        await touch(db, "libraryMedia")
           .set(
             facts
               ? {
-                  vote_count: facts.voteCount,
-                  vote_average: facts.voteAverage,
-                  facts_fetched_at: new Date(),
+                  voteCount: facts.voteCount,
+                  voteAverage: facts.voteAverage,
+                  factsFetchedAt: new Date(),
                 }
-              : { facts_fetched_at: new Date() },
+              : { factsFetchedAt: new Date() },
           )
           .where("id", "=", target.id)
           .returning("id")

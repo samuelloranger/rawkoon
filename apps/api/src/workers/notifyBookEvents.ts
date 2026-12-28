@@ -26,17 +26,17 @@ async function editionContext(editionId: number): Promise<{
   coverUrl: string | null;
 } | null> {
   const edition = await db
-    .selectFrom("book_editions")
-    .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+    .selectFrom("bookEditions")
+    .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
     .select([
-      "book_editions.kind",
-      "library_books.id as bookId",
-      "library_books.title",
-      "library_books.published_year as publishedYear",
-      "library_books.authors",
-      "library_books.cover_url as coverUrl",
+      "bookEditions.kind",
+      "libraryBooks.id as bookId",
+      "libraryBooks.title",
+      "libraryBooks.publishedYear",
+      "libraryBooks.authors",
+      "libraryBooks.coverUrl",
     ])
-    .where("book_editions.id", "=", editionId)
+    .where("bookEditions.id", "=", editionId)
     .executeTakeFirst();
   if (!edition) return null;
 

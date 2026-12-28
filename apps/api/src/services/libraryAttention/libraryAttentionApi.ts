@@ -9,7 +9,7 @@ import {
 
 export async function countOpenLibraryAttention(): Promise<number> {
   const { n } = await db
-    .selectFrom("library_attention_alerts")
+    .selectFrom("libraryAttentionAlerts")
     .select((eb) => eb.fn.countAll().as("n"))
     .where("status", "=", "open")
     .executeTakeFirstOrThrow();
@@ -36,57 +36,57 @@ export async function listOpenLibraryAttentionForApi(): Promise<{
   }>;
 }> {
   const rows = await db
-    .selectFrom("library_attention_alerts as a")
-    .leftJoin("library_media as m", "m.id", "a.media_id")
-    .leftJoin("library_episodes as e", "e.id", "a.episode_id")
+    .selectFrom("libraryAttentionAlerts as a")
+    .leftJoin("libraryMedia as m", "m.id", "a.mediaId")
+    .leftJoin("libraryEpisodes as e", "e.id", "a.episodeId")
     .select([
       "a.id",
       "a.kind",
-      "a.scope_type",
-      "a.media_id",
-      "a.episode_id",
+      "a.scopeType",
+      "a.mediaId",
+      "a.episodeId",
       "a.season",
       "a.detail",
-      "a.search_attempts",
-      "a.library_status_snapshot",
-      "a.download_history_id",
-      "a.grabbed_at",
-      "a.updated_at",
-      "m.title as media_title",
-      "m.type as media_type",
-      "e.season as episode_season",
-      "e.episode as episode_number",
+      "a.searchAttempts",
+      "a.libraryStatusSnapshot",
+      "a.downloadHistoryId",
+      "a.grabbedAt",
+      "a.updatedAt",
+      "m.title as mediaTitle",
+      "m.type as mediaType",
+      "e.season as episodeSeason",
+      "e.episode as episodeNumber",
     ])
     .where("a.status", "=", "open")
-    .orderBy("a.updated_at", "desc")
+    .orderBy("a.updatedAt", "desc")
     .limit(200)
     .execute();
 
   const items = rows
     .map((r) => {
-      const scope = r.scope_type as LibraryAttentionScopeType;
+      const scope = r.scopeType as LibraryAttentionScopeType;
       const season =
         scope === "season_pack"
           ? r.season
           : scope === "episode"
-            ? (r.episode_season ?? r.season)
+            ? (r.episodeSeason ?? r.season)
             : null;
       return {
         id: r.id,
         kind: r.kind as LibraryAttentionKind,
         scope_type: scope,
-        media_id: r.media_id,
-        media_title: r.media_title ?? "?",
-        media_type: (r.media_type ?? "movie") as "movie" | "show",
-        episode_id: r.episode_id,
+        media_id: r.mediaId,
+        media_title: r.mediaTitle ?? "?",
+        media_type: (r.mediaType ?? "movie") as "movie" | "show",
+        episode_id: r.episodeId,
         season,
-        episode_number: scope === "episode" ? (r.episode_number ?? null) : null,
+        episode_number: scope === "episode" ? (r.episodeNumber ?? null) : null,
         detail: r.detail,
-        search_attempts: r.search_attempts,
-        library_status: r.library_status_snapshot,
-        download_history_id: r.download_history_id,
-        grabbed_at: r.grabbed_at?.toISOString() ?? null,
-        updated_at: r.updated_at.toISOString(),
+        search_attempts: r.searchAttempts,
+        library_status: r.libraryStatusSnapshot,
+        download_history_id: r.downloadHistoryId,
+        grabbed_at: r.grabbedAt?.toISOString() ?? null,
+        updated_at: r.updatedAt.toISOString(),
       };
     })
     .sort(
@@ -104,13 +104,13 @@ export async function dismissLibraryAttentionAlert(
   alertId: number,
 ): Promise<boolean> {
   const row = await db
-    .selectFrom("library_attention_alerts")
+    .selectFrom("libraryAttentionAlerts")
     .select(["id", "status"])
     .where("id", "=", alertId)
     .executeTakeFirst();
   if (!row || row.status !== "open") return false;
-  await touch(db, "library_attention_alerts")
-    .set({ status: "dismissed", dismissed_at: new Date() })
+  await touch(db, "libraryAttentionAlerts")
+    .set({ status: "dismissed", dismissedAt: new Date() })
     .where("id", "=", alertId)
     .returning("id")
     .executeTakeFirstOrThrow();

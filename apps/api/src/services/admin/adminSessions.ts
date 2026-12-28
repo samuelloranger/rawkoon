@@ -1,59 +1,52 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 
 // Only the fields the admin list shows: never the password hash.
 const userSummaries = (ids: string[]) =>
   db
     .selectFrom("users")
-    .select([
-      "id",
-      "name",
-      "email",
-      "first_name as firstName",
-      "last_name as lastName",
-    ])
+    .select(["id", "name", "email", "firstName", "lastName"])
     .where("id", "in", ids)
     .execute();
 
-async function withUsers<T extends { user_id: string }>(rows: T[]) {
-  const users = await userSummaries(rows.map((row) => row.user_id));
+async function withUsers<T extends { userId: string }>(rows: T[]) {
+  const users = await userSummaries(rows.map((row) => row.userId));
   const byId = new Map(users.map((user) => [user.id, user]));
   return rows.flatMap((row) => {
-    const user = byId.get(row.user_id);
-    return user ? [{ ...camelRow(row), user }] : [];
+    const user = byId.get(row.userId);
+    return user ? [{ ...row, user }] : [];
   });
 }
 
 export async function listActiveSessions() {
   const sessions = await db
-    .selectFrom("ba_sessions")
+    .selectFrom("baSessions")
     .selectAll()
-    .where("expires_at", ">", new Date())
-    .orderBy("created_at", "desc")
+    .where("expiresAt", ">", new Date())
+    .orderBy("createdAt", "desc")
     .execute();
   return withUsers(sessions);
 }
 
 export async function revokeSession(id: string) {
-  await db.deleteFrom("ba_sessions").where("id", "=", id).execute();
+  await db.deleteFrom("baSessions").where("id", "=", id).execute();
 }
 
 export async function revokeUserSessions(userId: string) {
-  await db.deleteFrom("ba_sessions").where("user_id", "=", userId).execute();
+  await db.deleteFrom("baSessions").where("userId", "=", userId).execute();
 }
 
 export async function listWebPushSubscriptions() {
   const subscriptions = await db
-    .selectFrom("user_subscriptions")
+    .selectFrom("userSubscriptions")
     .selectAll()
-    .orderBy("created_at", "desc")
+    .orderBy("createdAt", "desc")
     .execute();
   return withUsers(subscriptions);
 }
 
 export async function deleteWebPushSubscription(id: number) {
   await db
-    .deleteFrom("user_subscriptions")
+    .deleteFrom("userSubscriptions")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();

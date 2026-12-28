@@ -98,7 +98,7 @@ export const jellyfinSignIn = () =>
             user: sessionUser(user),
           });
           await touch(db, "users")
-            .set({ last_login: new Date() })
+            .set({ lastLogin: new Date() })
             .where("id", "=", user.id)
             .execute()
             .catch(() => {

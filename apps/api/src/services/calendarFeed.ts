@@ -223,13 +223,13 @@ async function titlesByMedia(ids: number[]) {
   const byMedia = new Map<number, { language: string; title: string }[]>();
   if (ids.length === 0) return byMedia;
   const rows = await db
-    .selectFrom("library_media_titles")
-    .select(["media_id", "language", "title"])
-    .where("media_id", "in", ids)
+    .selectFrom("libraryMediaTitles")
+    .select(["mediaId", "language", "title"])
+    .where("mediaId", "in", ids)
     .execute();
   for (const row of rows) {
-    byMedia.set(row.media_id, [
-      ...(byMedia.get(row.media_id) ?? []),
+    byMedia.set(row.mediaId, [
+      ...(byMedia.get(row.mediaId) ?? []),
       { language: row.language, title: row.title },
     ]);
   }
@@ -238,26 +238,26 @@ async function titlesByMedia(ids: number[]) {
 
 async function episodeRows(from: Date, to: Date): Promise<EpisodeRow[]> {
   const rows = await db
-    .selectFrom("library_episodes")
-    .select(["season", "episode", "title", "status", "air_date", "media_id"])
-    .where("air_date", ">=", from)
-    .where("air_date", "<=", to)
+    .selectFrom("libraryEpisodes")
+    .select(["season", "episode", "title", "status", "airDate", "mediaId"])
+    .where("airDate", ">=", from)
+    .where("airDate", "<=", to)
     .where("monitored", "=", true)
     .where((eb) =>
       eb.exists(
         eb
-          .selectFrom("library_media")
-          .select("library_media.id")
-          .whereRef("library_media.id", "=", "library_episodes.media_id")
-          .where("library_media.type", "=", "show")
-          .where("library_media.monitored", "=", true),
+          .selectFrom("libraryMedia")
+          .select("libraryMedia.id")
+          .whereRef("libraryMedia.id", "=", "libraryEpisodes.mediaId")
+          .where("libraryMedia.type", "=", "show")
+          .where("libraryMedia.monitored", "=", true),
       ),
     )
     .execute();
-  const mediaIds = [...new Set(rows.map((row) => row.media_id))];
+  const mediaIds = [...new Set(rows.map((row) => row.mediaId))];
   const media = mediaIds.length
     ? await db
-        .selectFrom("library_media")
+        .selectFrom("libraryMedia")
         .select(["id", "title", "overview", "overrides"])
         .where("id", "in", mediaIds)
         .execute()
@@ -276,7 +276,7 @@ async function episodeRows(from: Date, to: Date): Promise<EpisodeRow[]> {
     ]),
   );
   return rows.flatMap((row) => {
-    const mediaRow = mediaById.get(row.media_id);
+    const mediaRow = mediaById.get(row.mediaId);
     return mediaRow
       ? [
           {
@@ -284,7 +284,7 @@ async function episodeRows(from: Date, to: Date): Promise<EpisodeRow[]> {
             episode: row.episode,
             title: row.title,
             status: row.status,
-            airDate: row.air_date,
+            airDate: row.airDate,
             media: mediaRow,
           },
         ]
@@ -294,19 +294,19 @@ async function episodeRows(from: Date, to: Date): Promise<EpisodeRow[]> {
 
 async function movieRows(from: Date, to: Date): Promise<MovieRow[]> {
   const rows = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select([
       "id",
       "title",
       "overview",
       "overrides",
       "status",
-      "digital_release_date",
+      "digitalReleaseDate",
     ])
     .where("type", "=", "movie")
     .where("monitored", "=", true)
-    .where("digital_release_date", ">=", from)
-    .where("digital_release_date", "<=", to)
+    .where("digitalReleaseDate", ">=", from)
+    .where("digitalReleaseDate", "<=", to)
     .execute();
   const titles = await titlesByMedia(rows.map((row) => row.id));
   return rows.map((row) => ({
@@ -316,7 +316,7 @@ async function movieRows(from: Date, to: Date): Promise<MovieRow[]> {
     overrides: row.overrides,
     titles: titles.get(row.id) ?? [],
     status: row.status,
-    digitalReleaseDate: row.digital_release_date,
+    digitalReleaseDate: row.digitalReleaseDate,
   }));
 }
 

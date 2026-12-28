@@ -19,19 +19,19 @@ export async function writeLocalizedTitles(
     for (const row of rows) {
       const now = new Date();
       await db
-        .insertInto("library_media_titles")
+        .insertInto("libraryMediaTitles")
         .values({
-          media_id: mediaId,
+          mediaId,
           language: row.language,
           title: row.title,
-          sort_title: row.sortTitle,
-          updated_at: now,
+          sortTitle: row.sortTitle,
+          updatedAt: now,
         })
         .onConflict((oc) =>
-          oc.columns(["media_id", "language"]).doUpdateSet({
+          oc.columns(["mediaId", "language"]).doUpdateSet({
             title: row.title,
-            sort_title: row.sortTitle,
-            updated_at: now,
+            sortTitle: row.sortTitle,
+            updatedAt: now,
           }),
         )
         .execute();

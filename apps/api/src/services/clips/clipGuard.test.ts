@@ -54,7 +54,7 @@ describe("assertClipsRootSafe", () => {
     );
     const block =
       /interface MediaSettings \{([\s\S]*?)\n\}/.exec(schema)?.[1] ?? "";
-    const columns = [...block.matchAll(/^\s+(\w*path\w*):/gm)].map(
+    const columns = [...block.matchAll(/^\s+(\w*Path\w*):/gm)].map(
       (m) => m[1] as string,
     );
     expect(columns.length).toBeGreaterThanOrEqual(5);

@@ -7,31 +7,31 @@ export async function registerLiveActivityDevice(
   startToken: string,
 ): Promise<void> {
   const existing = await db
-    .selectFrom("live_activity_devices")
-    .select("user_id")
-    .where("installation_id", "=", installationId)
+    .selectFrom("liveActivityDevices")
+    .select("userId")
+    .where("installationId", "=", installationId)
     .executeTakeFirst();
   const now = new Date();
   await db
-    .insertInto("live_activity_devices")
+    .insertInto("liveActivityDevices")
     .values({
-      installation_id: installationId,
-      user_id: userId,
-      start_token: startToken,
-      updated_at: now,
+      installationId,
+      userId,
+      startToken,
+      updatedAt: now,
     })
     .onConflict((oc) =>
-      oc.column("installation_id").doUpdateSet({
-        user_id: userId,
-        start_token: startToken,
-        updated_at: now,
-        ...(existing?.user_id !== userId
+      oc.column("installationId").doUpdateSet({
+        userId,
+        startToken,
+        updatedAt: now,
+        ...(existing?.userId !== userId
           ? {
-              current_job_id: null,
-              activity_token: null,
-              last_progress: null,
-              last_step: null,
-              last_sent_at: null,
+              currentJobId: null,
+              activityToken: null,
+              lastProgress: null,
+              lastStep: null,
+              lastSentAt: null,
             }
           : {}),
       }),
@@ -46,11 +46,11 @@ export async function setLiveActivityToken(
   jobId: number,
   activityToken: string,
 ): Promise<number> {
-  const updated = await touch(db, "live_activity_devices")
-    .set({ activity_token: activityToken, last_sent_at: null })
-    .where("installation_id", "=", installationId)
-    .where("user_id", "=", userId)
-    .where("current_job_id", "=", jobId)
+  const updated = await touch(db, "liveActivityDevices")
+    .set({ activityToken, lastSentAt: null })
+    .where("installationId", "=", installationId)
+    .where("userId", "=", userId)
+    .where("currentJobId", "=", jobId)
     .executeTakeFirstOrThrow();
   return Number(updated.numUpdatedRows);
 }
@@ -60,8 +60,8 @@ export async function removeLiveActivityDevices(
   userId: string,
 ): Promise<void> {
   await db
-    .deleteFrom("live_activity_devices")
-    .where("installation_id", "=", installationId)
-    .where("user_id", "=", userId)
+    .deleteFrom("liveActivityDevices")
+    .where("installationId", "=", installationId)
+    .where("userId", "=", userId)
     .execute();
 }

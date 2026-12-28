@@ -8,30 +8,30 @@ const BATCH = 200;
 export async function healWantedWithFiles(): Promise<number> {
   const [movies, episodes] = await Promise.all([
     db
-      .selectFrom("library_media as m")
+      .selectFrom("libraryMedia as m")
       .select("m.id")
       .where("m.status", "=", "wanted")
       .where("m.type", "=", "movie")
       .where((eb) =>
         eb.exists(
           eb
-            .selectFrom("media_files as f")
+            .selectFrom("mediaFiles as f")
             .select("f.id")
-            .whereRef("f.media_id", "=", "m.id"),
+            .whereRef("f.mediaId", "=", "m.id"),
         ),
       )
       .limit(BATCH)
       .execute(),
     db
-      .selectFrom("library_episodes as e")
-      .select(["e.id", "e.media_id as mediaId"])
+      .selectFrom("libraryEpisodes as e")
+      .select(["e.id", "e.mediaId"])
       .where("e.status", "=", "wanted")
       .where((eb) =>
         eb.exists(
           eb
-            .selectFrom("media_files as f")
+            .selectFrom("mediaFiles as f")
             .select("f.id")
-            .whereRef("f.episode_id", "=", "e.id"),
+            .whereRef("f.episodeId", "=", "e.id"),
         ),
       )
       .limit(BATCH)
@@ -52,7 +52,7 @@ export async function healWantedWithFiles(): Promise<number> {
     onDisk(episodes, (e) => ({ mediaId: e.mediaId, episodeId: e.id })),
   ]);
   const [m, e] = await Promise.all([
-    touch(db, "library_media")
+    touch(db, "libraryMedia")
       .set({ status: "downloaded" })
       .where(
         "id",
@@ -62,7 +62,7 @@ export async function healWantedWithFiles(): Promise<number> {
       .where("status", "=", "wanted")
       .executeTakeFirstOrThrow(),
     db
-      .updateTable("library_episodes")
+      .updateTable("libraryEpisodes")
       .set({ status: "downloaded" })
       .where(
         "id",

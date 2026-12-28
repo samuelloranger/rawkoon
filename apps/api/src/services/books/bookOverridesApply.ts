@@ -10,7 +10,7 @@ import { loadReadAtByBookId } from "@rawkoon/api/services/books/setBookRead";
 
 export const bookIdExists = async (id: number): Promise<boolean> =>
   (await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst()) !== undefined;
@@ -35,7 +35,7 @@ export async function applyBookOverrides(
      * value that is no longer the one it is reverting.
      */
     const before = await db
-      .selectFrom("library_books")
+      .selectFrom("libraryBooks")
       .select("overrides")
       .where("id", "=", id)
       .executeTakeFirst();
@@ -78,7 +78,7 @@ export async function applyBookOverrides(
        * shows the old value — a request reported as failed that changed
        * something anyway. Put the previous state back before rethrowing.
        */
-      await touch(db, "library_books")
+      await touch(db, "libraryBooks")
         .set({ overrides: jsonb(priorOverrides) })
         .where("id", "=", id)
         .returning("id")

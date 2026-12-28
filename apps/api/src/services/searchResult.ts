@@ -97,11 +97,11 @@ export async function publishSearchResult(
 ): Promise<void> {
   if (opts.persist !== false) {
     try {
-      await touch(db, "library_media")
+      await touch(db, "libraryMedia")
         .set({
-          last_search_at: new Date(),
-          last_search_outcome: payload.outcome,
-          last_search_reason:
+          lastSearchAt: new Date(),
+          lastSearchOutcome: payload.outcome,
+          lastSearchReason:
             payload.outcome === "no_match" || payload.outcome === "error"
               ? (payload.reason ?? null)
               : null,

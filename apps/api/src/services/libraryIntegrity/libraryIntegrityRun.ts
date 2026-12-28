@@ -21,21 +21,21 @@ let integrityCheckRunning = false;
 
 async function pruneOldLibraryHealthLogs(): Promise<void> {
   const { n } = await db
-    .selectFrom("library_health_log")
+    .selectFrom("libraryHealthLog")
     .select((eb) => eb.fn.countAll().as("n"))
     .executeTakeFirstOrThrow();
   const total = Number(n);
   if (total <= MAX_LIBRARY_HEALTH_LOG_ROWS) return;
   const deleteCount = total - MAX_LIBRARY_HEALTH_LOG_ROWS;
   const stale = await db
-    .selectFrom("library_health_log")
+    .selectFrom("libraryHealthLog")
     .select("id")
-    .orderBy("started_at", "asc")
+    .orderBy("startedAt", "asc")
     .limit(deleteCount)
     .execute();
   const ids = stale.map((s) => s.id);
   if (ids.length === 0) return;
-  await db.deleteFrom("library_health_log").where("id", "in", ids).execute();
+  await db.deleteFrom("libraryHealthLog").where("id", "in", ids).execute();
 }
 
 async function persistLibraryRun(data: {
@@ -50,13 +50,13 @@ async function persistLibraryRun(data: {
   error: string | null;
 }): Promise<void> {
   await db
-    .insertInto("library_health_log")
+    .insertInto("libraryHealthLog")
     .values({
       status: data.status,
       trigger: data.trigger,
-      started_at: data.startedAt,
-      completed_at: data.completedAt,
-      duration_ms: data.durationMs,
+      startedAt: data.startedAt,
+      completedAt: data.completedAt,
+      durationMs: data.durationMs,
       summary: jsonColumn(data.summary),
       issues: jsonColumn(data.issues),
       warnings: data.warnings,

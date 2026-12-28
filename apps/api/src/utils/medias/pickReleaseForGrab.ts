@@ -55,13 +55,13 @@ export async function blocklistedTitles(
   if (titles.length === 0) return new Set();
   try {
     const rows = await db
-      .selectFrom("grab_blocklist")
-      .select("release_title")
+      .selectFrom("grabBlocklist")
+      .select("releaseTitle")
       .where(sql`lower(release_title)`, "in", [
         ...new Set(titles.map((t) => t.toLowerCase())),
       ])
       .execute();
-    return new Set(rows.map((r) => r.release_title.toLowerCase()));
+    return new Set(rows.map((r) => r.releaseTitle.toLowerCase()));
   } catch (e) {
     console.warn("[pickReleaseForGrab] blocklist lookup failed:", e);
     return new Set();

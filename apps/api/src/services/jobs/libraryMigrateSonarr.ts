@@ -1,6 +1,6 @@
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import { db } from "@rawkoon/api/db/kysely";
-import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { Json } from "@rawkoon/api/db/types";
 import {
   scanMediaInfo,
@@ -94,34 +94,34 @@ export async function migrateFromSonarr(
         );
 
         const existing = await db
-          .selectFrom("library_media")
+          .selectFrom("libraryMedia")
           .select(["id", "status"])
-          .where("tmdb_id", "=", tmdbId)
+          .where("tmdbId", "=", tmdbId)
           .where("type", "=", "show")
           .executeTakeFirst();
 
         const mediaRow = await db
-          .insertInto("library_media")
+          .insertInto("libraryMedia")
           .values({
-            tmdb_id: tmdbId,
+            tmdbId,
             type: "show",
             title: series.title,
-            sort_title: sortTitleFromName(series.title),
+            sortTitle: sortTitleFromName(series.title),
             year: series.year || null,
             status: hasAnyFile ? "downloaded" : "wanted",
-            poster_url: poster,
+            posterUrl: poster,
             overview: series.overview || null,
-            ...(series.added ? { added_at: new Date(series.added) } : {}),
+            ...(series.added ? { addedAt: new Date(series.added) } : {}),
             ...(defaultShowQualityProfileId != null
-              ? { quality_profile_id: defaultShowQualityProfileId }
+              ? { qualityProfileId: defaultShowQualityProfileId }
               : {}),
-            updated_at: new Date(),
+            updatedAt: new Date(),
           })
           .onConflict((oc) =>
-            oc.columns(["tmdb_id", "type"]).doUpdateSet({
+            oc.columns(["tmdbId", "type"]).doUpdateSet({
               title: series.title,
               year: series.year || null,
-              poster_url: poster,
+              posterUrl: poster,
               status: existing
                 ? existing.status === "wanted" ||
                   existing.status === "downloaded"
@@ -132,7 +132,7 @@ export async function migrateFromSonarr(
                 : hasAnyFile
                   ? "downloaded"
                   : "wanted",
-              updated_at: new Date(),
+              updatedAt: new Date(),
             }),
           )
           .returning("id")
@@ -158,9 +158,9 @@ export async function migrateFromSonarr(
         }
 
         const existingEpisodes = await db
-          .selectFrom("library_episodes")
+          .selectFrom("libraryEpisodes")
           .select(["season", "episode", "status"])
-          .where("media_id", "=", mediaRow.id)
+          .where("mediaId", "=", mediaRow.id)
           .execute();
         const existingEpisodesMap = new Map<string, string>();
         for (const exEp of existingEpisodes) {
@@ -188,20 +188,20 @@ export async function migrateFromSonarr(
             : newEpStatus;
 
           await db
-            .insertInto("library_episodes")
+            .insertInto("libraryEpisodes")
             .values({
-              media_id: mediaRow.id,
+              mediaId: mediaRow.id,
               season: ep.seasonNumber,
               episode: ep.episodeNumber,
               title: ep.title || null,
-              air_date: ep.airDate ? new Date(ep.airDate) : null,
+              airDate: ep.airDate ? new Date(ep.airDate) : null,
               status: epStatusToSet,
               monitored,
             })
             .onConflict((oc) =>
-              oc.columns(["media_id", "season", "episode"]).doUpdateSet({
+              oc.columns(["mediaId", "season", "episode"]).doUpdateSet({
                 title: ep.title || null,
-                air_date: ep.airDate ? new Date(ep.airDate) : null,
+                airDate: ep.airDate ? new Date(ep.airDate) : null,
                 status: epStatusToSet,
               }),
             )
@@ -231,9 +231,9 @@ export async function migrateFromSonarr(
 
             // An undefined season means no season filter.
             let epQuery = db
-              .selectFrom("library_episodes")
+              .selectFrom("libraryEpisodes")
               .select("id")
-              .where("media_id", "=", mediaRow.id);
+              .where("mediaId", "=", mediaRow.id);
             if (file.seasonNumber !== undefined)
               epQuery = epQuery.where("season", "=", file.seasonNumber);
             if (epNumber != null)
@@ -243,16 +243,11 @@ export async function migrateFromSonarr(
             const fnData = parseFilenameMetadata(fileName);
 
             let fileQuery = db
-              .selectFrom("media_files")
-              .select([
-                "id",
-                "resolution",
-                "hdr_format as hdrFormat",
-                "bit_depth as bitDepth",
-              ]);
+              .selectFrom("mediaFiles")
+              .select(["id", "resolution", "hdrFormat", "bitDepth"]);
             fileQuery = epRow
-              ? fileQuery.where("episode_id", "=", epRow.id)
-              : fileQuery.where("file_path", "=", filePath);
+              ? fileQuery.where("episodeId", "=", epRow.id)
+              : fileQuery.where("filePath", "=", filePath);
             const existingFile = await fileQuery.limit(1).executeTakeFirst();
 
             const mi = filePath ? await scanMediaInfo(filePath) : null;
@@ -285,24 +280,24 @@ export async function migrateFromSonarr(
                   null,
                 ),
               };
-              const columns = toColumns({
+              const columns = {
                 ...miData,
                 audioTracks: jsonb(miData.audioTracks as Json),
                 subtitleTracks: jsonb(miData.subtitleTracks as Json),
-              });
+              };
               if (existingFile) {
                 if (
                   fileQualityScore(miData) >= fileQualityScore(existingFile)
                 ) {
                   await db
-                    .updateTable("media_files")
+                    .updateTable("mediaFiles")
                     .set(columns)
                     .where("id", "=", existingFile.id)
                     .returning("id")
                     .executeTakeFirstOrThrow();
                 }
               } else {
-                await db.insertInto("media_files").values(columns).execute();
+                await db.insertInto("mediaFiles").values(columns).execute();
               }
             } else {
               const arrMi = file.mediaInfo ?? {};
@@ -334,24 +329,24 @@ export async function migrateFromSonarr(
                   null,
                 ),
               };
-              const columns = toColumns({
+              const columns = {
                 ...arrData,
                 audioTracks: jsonb(arrData.audioTracks as Json),
                 subtitleTracks: jsonb(arrData.subtitleTracks as Json),
-              });
+              };
               if (existingFile) {
                 if (
                   fileQualityScore(arrData) >= fileQualityScore(existingFile)
                 ) {
                   await db
-                    .updateTable("media_files")
+                    .updateTable("mediaFiles")
                     .set(columns)
                     .where("id", "=", existingFile.id)
                     .returning("id")
                     .executeTakeFirstOrThrow();
                 }
               } else {
-                await db.insertInto("media_files").values(columns).execute();
+                await db.insertInto("mediaFiles").values(columns).execute();
               }
             }
             progress.sonarr.imported_files++;

@@ -84,18 +84,18 @@ async function main() {
   const region = await getGlobalTmdbRegion();
 
   let query = db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .orderBy("id", "asc")
     .select([
       "id",
-      "tmdb_id as tmdbId",
+      "tmdbId",
       "type",
       "title",
-      "sort_title as sortTitle",
+      "sortTitle",
       "overview",
       "year",
-      "poster_url as posterUrl",
-      "digital_release_date as digitalReleaseDate",
+      "posterUrl",
+      "digitalReleaseDate",
     ]);
   if (limit != null) query = query.limit(limit);
   const rows = await query.execute();
@@ -190,14 +190,14 @@ async function main() {
         });
 
         if (!dryRun) {
-          await touch(db, "library_media")
+          await touch(db, "libraryMedia")
             .set({
               title: details.title,
-              sort_title: sortTitle,
+              sortTitle,
               overview,
               year,
-              poster_url: posterUrl,
-              digital_release_date: digitalReleaseDate,
+              posterUrl,
+              digitalReleaseDate,
             })
             .where("id", "=", row.id)
             .returning("id")
@@ -263,13 +263,13 @@ async function main() {
         });
 
         if (!dryRun) {
-          await touch(db, "library_media")
+          await touch(db, "libraryMedia")
             .set({
               title: details.name,
-              sort_title: sortTitle,
+              sortTitle,
               overview,
               year,
-              poster_url: posterUrl,
+              posterUrl,
             })
             .where("id", "=", row.id)
             .returning("id")

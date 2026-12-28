@@ -4,10 +4,10 @@ export async function hasPendingDownloadForHash(
   hash: string,
 ): Promise<boolean> {
   const row = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select("id")
-    .where("torrent_hash", "=", hash)
-    .where("completed_at", "is", null)
+    .where("torrentHash", "=", hash)
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
     .limit(1)
     .executeTakeFirst();
@@ -19,16 +19,16 @@ export async function stampHookSeen(): Promise<void> {
   // fails on a fresh install. See indexerManager/factory.ts:18.
   const downloadHookLastSeenAt = new Date();
   await db
-    .insertInto("media_settings")
+    .insertInto("mediaSettings")
     .values({
       id: 1,
-      download_hook_last_seen_at: downloadHookLastSeenAt,
-      updated_at: downloadHookLastSeenAt,
+      downloadHookLastSeenAt,
+      updatedAt: downloadHookLastSeenAt,
     })
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
-        download_hook_last_seen_at: downloadHookLastSeenAt,
-        updated_at: downloadHookLastSeenAt,
+        downloadHookLastSeenAt,
+        updatedAt: downloadHookLastSeenAt,
       }),
     )
     .execute();
@@ -36,20 +36,20 @@ export async function stampHookSeen(): Promise<void> {
 
 export async function readHookSettings() {
   const settings = await db
-    .selectFrom("media_settings")
+    .selectFrom("mediaSettings")
     .select([
-      "download_hook_callback_url",
-      "download_hook_auto_configure",
-      "download_hook_last_seen_at",
-      "download_poll_active_hooked_secs",
+      "downloadHookCallbackUrl",
+      "downloadHookAutoConfigure",
+      "downloadHookLastSeenAt",
+      "downloadPollActiveHookedSecs",
     ])
     .where("id", "=", 1)
     .executeTakeFirst();
   return {
-    callbackUrl: settings?.download_hook_callback_url ?? null,
-    autoConfigure: settings?.download_hook_auto_configure ?? true,
-    lastSeenAt: settings?.download_hook_last_seen_at ?? null,
-    activeHookedSecs: settings?.download_poll_active_hooked_secs ?? 120,
+    callbackUrl: settings?.downloadHookCallbackUrl ?? null,
+    autoConfigure: settings?.downloadHookAutoConfigure ?? true,
+    lastSeenAt: settings?.downloadHookLastSeenAt ?? null,
+    activeHookedSecs: settings?.downloadPollActiveHookedSecs ?? 120,
   };
 }
 
@@ -61,20 +61,20 @@ export async function saveHookSettings(input: {
   const now = new Date();
   // upsert, not update: nothing seeds media_settings row 1.
   await db
-    .insertInto("media_settings")
+    .insertInto("mediaSettings")
     .values({
       id: 1,
-      download_hook_callback_url: input.callbackUrl,
-      download_hook_auto_configure: input.autoConfigure,
-      download_poll_active_hooked_secs: input.activeHookedSecs,
-      updated_at: now,
+      downloadHookCallbackUrl: input.callbackUrl,
+      downloadHookAutoConfigure: input.autoConfigure,
+      downloadPollActiveHookedSecs: input.activeHookedSecs,
+      updatedAt: now,
     })
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
-        download_hook_callback_url: input.callbackUrl,
-        download_hook_auto_configure: input.autoConfigure,
-        download_poll_active_hooked_secs: input.activeHookedSecs,
-        updated_at: now,
+        downloadHookCallbackUrl: input.callbackUrl,
+        downloadHookAutoConfigure: input.autoConfigure,
+        downloadPollActiveHookedSecs: input.activeHookedSecs,
+        updatedAt: now,
       }),
     )
     .execute();

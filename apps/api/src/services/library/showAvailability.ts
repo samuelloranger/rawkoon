@@ -28,21 +28,21 @@ export async function allAiredEpisodesDownloaded(
   mediaId: number,
   now: Date = new Date(),
 ): Promise<boolean> {
-  const aired = (eb: ExpressionBuilder<DB, "library_episodes">) =>
+  const aired = (eb: ExpressionBuilder<DB, "libraryEpisodes">) =>
     eb.and([
-      eb("media_id", "=", mediaId),
+      eb("mediaId", "=", mediaId),
       eb("season", ">", 0),
       eb("monitored", "=", true),
-      eb("air_date", "<=", now),
+      eb("airDate", "<=", now),
     ]);
   const [total, missing] = await Promise.all([
     db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .select((eb) => eb.fn.countAll().as("n"))
       .where(aired)
       .executeTakeFirstOrThrow(),
     db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .select((eb) => eb.fn.countAll().as("n"))
       .where((eb) =>
         eb.and([

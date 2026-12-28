@@ -35,36 +35,36 @@ import type { BookFormat } from "@rawkoon/shared/types";
 
 async function booksEnabled(): Promise<boolean> {
   const settings = await db
-    .selectFrom("app_settings")
-    .select("books_enabled")
+    .selectFrom("appSettings")
+    .select("booksEnabled")
     .where("id", "=", 1)
     .executeTakeFirst();
-  return settings?.books_enabled === true;
+  return settings?.booksEnabled === true;
 }
 
 /** Pass 1: search every monitored wanted edition. */
 export async function searchWantedBookEditions(): Promise<void> {
   const editions = await db
-    .selectFrom("book_editions")
-    .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+    .selectFrom("bookEditions")
+    .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
     .select([
-      "book_editions.id",
-      "book_editions.search_attempts as searchAttempts",
-      "library_books.title as bookTitle",
+      "bookEditions.id",
+      "bookEditions.searchAttempts",
+      "libraryBooks.title as bookTitle",
     ])
-    .where("book_editions.monitored", "=", true)
-    .where("book_editions.status", "=", "wanted")
+    .where("bookEditions.monitored", "=", true)
+    .where("bookEditions.status", "=", "wanted")
     .where((eb) =>
       eb.not(
         eb.exists(
           eb
-            .selectFrom("book_files")
-            .select("book_files.id")
-            .whereRef("book_files.edition_id", "=", "book_editions.id"),
+            .selectFrom("bookFiles")
+            .select("bookFiles.id")
+            .whereRef("bookFiles.editionId", "=", "bookEditions.id"),
         ),
       ),
     )
-    .where("book_editions.search_attempts", "<", MAX_CRON_GRAB_ATTEMPTS)
+    .where("bookEditions.searchAttempts", "<", MAX_CRON_GRAB_ATTEMPTS)
     .execute();
 
   for (const edition of editions) {
@@ -77,9 +77,9 @@ export async function searchWantedBookEditions(): Promise<void> {
       // permanently unavailable title would be searched forever.
       const next = edition.searchAttempts + 1;
       const reachedCap = next >= MAX_CRON_GRAB_ATTEMPTS;
-      await touch(db, "book_editions")
+      await touch(db, "bookEditions")
         .set({
-          search_attempts: next,
+          searchAttempts: next,
           ...(reachedCap ? { status: "skipped" } : {}),
         })
         .where("id", "=", edition.id)
@@ -119,42 +119,38 @@ const upgradeCooldownKey = (editionId: number) =>
  */
 export async function searchBookUpgrades(): Promise<void> {
   const editionRows = await db
-    .selectFrom("book_editions")
-    .select(["id", "book_quality_profile_id"])
+    .selectFrom("bookEditions")
+    .select(["id", "bookQualityProfileId"])
     .where("monitored", "=", true)
     .where("status", "=", "downloaded")
     .execute();
   const files = await db
-    .selectFrom("book_files")
-    .select(["edition_id", "format", "audio_bitrate as audioBitrate"])
+    .selectFrom("bookFiles")
+    .select(["editionId", "format", "audioBitrate"])
     .where(
-      "edition_id",
+      "editionId",
       "in",
       editionRows.map((e) => e.id),
     )
     .execute();
   const profileRows = await db
-    .selectFrom("book_quality_profiles")
-    .select([
-      "id",
-      "allowed_formats as allowedFormats",
-      "cutoff_format as cutoffFormat",
-    ])
+    .selectFrom("bookQualityProfiles")
+    .select(["id", "allowedFormats", "cutoffFormat"])
     .where(
       "id",
       "in",
       editionRows.flatMap((e) =>
-        e.book_quality_profile_id == null ? [] : [e.book_quality_profile_id],
+        e.bookQualityProfileId == null ? [] : [e.bookQualityProfileId],
       ),
     )
     .execute();
   const editions = editionRows.map((e) => ({
     id: e.id,
     files: files
-      .filter((f) => f.edition_id === e.id)
+      .filter((f) => f.editionId === e.id)
       .map((f) => ({ format: f.format, audioBitrate: f.audioBitrate })),
     bookQualityProfile:
-      profileRows.find((p) => p.id === e.book_quality_profile_id) ?? null,
+      profileRows.find((p) => p.id === e.bookQualityProfileId) ?? null,
   }));
 
   for (const edition of editions) {

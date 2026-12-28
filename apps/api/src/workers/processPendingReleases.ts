@@ -41,41 +41,37 @@ type PendingRow = {
 const asRelease = (v: unknown) => v as NormalizedRelease;
 
 /** Whether a media file belongs to the episode. */
-const episodeHasFiles = (eb: ExpressionBuilder<DB, "library_episodes">) =>
+const episodeHasFiles = (eb: ExpressionBuilder<DB, "libraryEpisodes">) =>
   eb.exists(
     eb
-      .selectFrom("media_files")
-      .select("media_files.id")
-      .whereRef("media_files.episode_id", "=", "library_episodes.id"),
+      .selectFrom("mediaFiles")
+      .select("mediaFiles.id")
+      .whereRef("mediaFiles.episodeId", "=", "libraryEpisodes.id"),
   );
 
 /** Monitored, wanted episodes of one season with no file. */
 const wantedSeasonEpisodes = (mediaId: number, season: number) =>
   db
-    .selectFrom("library_episodes")
-    .where("library_episodes.media_id", "=", mediaId)
-    .where("library_episodes.season", "=", season)
-    .where("library_episodes.monitored", "=", true)
-    .where("library_episodes.status", "=", "wanted")
+    .selectFrom("libraryEpisodes")
+    .where("libraryEpisodes.mediaId", "=", mediaId)
+    .where("libraryEpisodes.season", "=", season)
+    .where("libraryEpisodes.monitored", "=", true)
+    .where("libraryEpisodes.status", "=", "wanted")
     .where((eb) => eb.not(episodeHasFiles(eb)));
 
 /** True while nothing has satisfied the target: still monitored, wanted, and fileless. */
 async function isStillWanted(row: PendingRow): Promise<boolean> {
   if (row.episodeId != null) {
     const ep = await db
-      .selectFrom("library_episodes")
-      .innerJoin(
-        "library_media",
-        "library_media.id",
-        "library_episodes.media_id",
-      )
+      .selectFrom("libraryEpisodes")
+      .innerJoin("libraryMedia", "libraryMedia.id", "libraryEpisodes.mediaId")
       .select((eb) => [
-        "library_episodes.monitored",
-        "library_episodes.status",
-        "library_media.monitored as mediaMonitored",
+        "libraryEpisodes.monitored",
+        "libraryEpisodes.status",
+        "libraryMedia.monitored as mediaMonitored",
         episodeHasFiles(eb).as("hasFiles"),
       ])
-      .where("library_episodes.id", "=", row.episodeId)
+      .where("libraryEpisodes.id", "=", row.episodeId)
       .executeTakeFirst();
     return Boolean(
       ep &&
@@ -86,20 +82,20 @@ async function isStillWanted(row: PendingRow): Promise<boolean> {
     );
   }
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select((eb) => [
-      "library_media.monitored",
-      "library_media.status",
+      "libraryMedia.monitored",
+      "libraryMedia.status",
       eb
         .exists(
           eb
-            .selectFrom("media_files")
-            .select("media_files.id")
-            .whereRef("media_files.media_id", "=", "library_media.id"),
+            .selectFrom("mediaFiles")
+            .select("mediaFiles.id")
+            .whereRef("mediaFiles.mediaId", "=", "libraryMedia.id"),
         )
         .as("hasFiles"),
     ])
-    .where("library_media.id", "=", row.mediaId)
+    .where("libraryMedia.id", "=", row.mediaId)
     .executeTakeFirst();
   if (!media?.monitored) return false;
   if (row.season != null) {
@@ -115,12 +111,8 @@ async function isStillWanted(row: PendingRow): Promise<boolean> {
 async function recordMiss(row: PendingRow, reason: string): Promise<void> {
   if (row.episodeId != null) {
     const ep = await db
-      .selectFrom("library_episodes")
-      .select([
-        "id",
-        "media_id as mediaId",
-        "search_attempts as searchAttempts",
-      ])
+      .selectFrom("libraryEpisodes")
+      .select(["id", "mediaId", "searchAttempts"])
       .where("id", "=", row.episodeId)
       .executeTakeFirst();
     if (ep) await recordEpisodeMiss(ep, reason);
@@ -128,17 +120,14 @@ async function recordMiss(row: PendingRow, reason: string): Promise<void> {
   }
   if (row.season != null) {
     const episodes = await wantedSeasonEpisodes(row.mediaId, row.season)
-      .select([
-        "library_episodes.id",
-        "library_episodes.search_attempts as searchAttempts",
-      ])
+      .select(["libraryEpisodes.id", "libraryEpisodes.searchAttempts"])
       .execute();
     await recordSeasonPackMiss(row.mediaId, row.season, episodes, reason);
     return;
   }
   const media = await db
-    .selectFrom("library_media")
-    .select(["id", "search_attempts as searchAttempts"])
+    .selectFrom("libraryMedia")
+    .select(["id", "searchAttempts"])
     .where("id", "=", row.mediaId)
     .executeTakeFirst();
   if (media) await recordMovieMiss(media, reason);
@@ -164,7 +153,7 @@ async function judgeHeld(opts: {
   let episode: number | null = null;
   if (first.episodeId != null) {
     const ep = await db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .select(["season", "episode"])
       .where("id", "=", first.episodeId)
       .executeTakeFirst();
@@ -216,18 +205,18 @@ export async function processPendingReleases(
   reason: GrabPendingReason | null;
 }> {
   await db
-    .deleteFrom("pending_releases")
-    .where("created_at", "<", new Date(now.getTime() - PENDING_TTL_MS))
+    .deleteFrom("pendingReleases")
+    .where("createdAt", "<", new Date(now.getTime() - PENDING_TTL_MS))
     .execute();
 
   const due = await db
-    .selectFrom("pending_releases")
-    .select("target_key as targetKey")
-    .where("grab_after", "<=", now)
+    .selectFrom("pendingReleases")
+    .select("targetKey")
+    .where("grabAfter", "<=", now)
     .$if(Boolean(onlyTargetKey), (q) =>
-      q.where("target_key", "=", onlyTargetKey!),
+      q.where("targetKey", "=", onlyTargetKey!),
     )
-    .groupBy("target_key")
+    .groupBy("targetKey")
     // Oldest target first.
     .orderBy((eb) => eb.fn.min("id"))
     .execute();
@@ -240,26 +229,26 @@ export async function processPendingReleases(
   for (const { targetKey } of due) {
     try {
       const rows = await db
-        .selectFrom("pending_releases")
+        .selectFrom("pendingReleases")
         .select([
           "id",
-          "target_key as targetKey",
+          "targetKey",
           "source",
-          "media_id as mediaId",
-          "episode_id as episodeId",
+          "mediaId",
+          "episodeId",
           "season",
           "release",
           "score",
         ])
-        .where("target_key", "=", targetKey)
+        .where("targetKey", "=", targetKey)
         .execute();
       const first = rows[0];
       if (!first) continue;
 
       if (!(await isStillWanted(first))) {
         await db
-          .deleteFrom("pending_releases")
-          .where("target_key", "=", targetKey)
+          .deleteFrom("pendingReleases")
+          .where("targetKey", "=", targetKey)
           .execute();
         dropped++;
         reason = "not_wanted";
@@ -268,13 +257,8 @@ export async function processPendingReleases(
 
       const media =
         (await db
-          .selectFrom("library_media")
-          .select([
-            "quality_profile_id as qualityProfileId",
-            "title",
-            "year",
-            "type",
-          ])
+          .selectFrom("libraryMedia")
+          .select(["qualityProfileId", "title", "year", "type"])
           .where("id", "=", first.mediaId)
           .executeTakeFirst()) ?? null;
       const profile = media?.qualityProfileId
@@ -320,7 +304,7 @@ export async function processPendingReleases(
         reason = "all_failed";
         await recordMiss(first, AI_DECLINED_REASON);
         await db
-          .deleteFrom("pending_releases")
+          .deleteFrom("pendingReleases")
           .where(
             "id",
             "in",
@@ -383,8 +367,8 @@ export async function processPendingReleases(
       if (success || alreadyActive) {
         if (!success) reason = "already_active";
         await db
-          .deleteFrom("pending_releases")
-          .where("target_key", "=", targetKey)
+          .deleteFrom("pendingReleases")
+          .where("targetKey", "=", targetKey)
           .execute();
       } else if (spaceRefused) {
         reason = "no_space";
@@ -395,7 +379,7 @@ export async function processPendingReleases(
         await recordMiss(first, lastReason);
         // Only the rows this pass read: a poll may have added fresh candidates meanwhile.
         await db
-          .deleteFrom("pending_releases")
+          .deleteFrom("pendingReleases")
           .where(
             "id",
             "in",

@@ -1,3 +1,4 @@
+import { mediaFileCount } from "@rawkoon/api/services/library/fileCounts";
 import { access } from "node:fs/promises";
 import type { LibraryHealthIssue } from "@rawkoon/shared";
 import type { ExpressionBuilder } from "kysely";
@@ -9,12 +10,6 @@ const STALE_TMDB_STATUS_MS = 7 * 24 * 60 * 60 * 1000;
 const FILE_CHECK_BATCH = 20;
 /** Rows loaded per DB page for large-table scans */
 const DB_PAGE_SIZE = 500;
-
-const mediaFileCount = (eb: ExpressionBuilder<DB, "library_media">) =>
-  eb
-    .selectFrom("media_files")
-    .select((e) => e.fn.countAll().as("n"))
-    .whereRef("media_files.media_id", "=", "library_media.id");
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -33,10 +28,10 @@ async function collectDownloadedMediaWithoutFiles(): Promise<
 
   for (;;) {
     const rows = await db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select([
         "id",
-        "tmdb_id as tmdbId",
+        "tmdbId",
         "type",
         "title",
         (eb) => mediaFileCount(eb).as("fileCount"),
@@ -76,21 +71,21 @@ async function collectDownloadedEpisodesWithoutFiles(): Promise<
 
   for (;;) {
     const rows = await db
-      .selectFrom("library_episodes as e")
-      .innerJoin("library_media as m", "m.id", "e.media_id")
+      .selectFrom("libraryEpisodes as e")
+      .innerJoin("libraryMedia as m", "m.id", "e.mediaId")
       .select([
         "e.id",
         "e.season",
         "e.episode",
-        "e.tmdb_episode_id as tmdbEpisodeId",
+        "e.tmdbEpisodeId",
         "m.id as mediaId",
-        "m.tmdb_id as mediaTmdbId",
+        "m.tmdbId as mediaTmdbId",
         "m.title as mediaTitle",
         (eb) =>
           eb
-            .selectFrom("media_files")
+            .selectFrom("mediaFiles")
             .select((e) => e.fn.countAll().as("n"))
-            .whereRef("media_files.episode_id", "=", "e.id")
+            .whereRef("mediaFiles.episodeId", "=", "e.id")
             .as("fileCount"),
       ])
       .where("e.status", "=", "downloaded")
@@ -130,20 +125,20 @@ async function collectMissingFilePaths(): Promise<LibraryHealthIssue[]> {
 
   for (;;) {
     const files = await db
-      .selectFrom("media_files as f")
-      .leftJoin("library_media as m", "m.id", "f.media_id")
-      .leftJoin("library_episodes as e", "e.id", "f.episode_id")
+      .selectFrom("mediaFiles as f")
+      .leftJoin("libraryMedia as m", "m.id", "f.mediaId")
+      .leftJoin("libraryEpisodes as e", "e.id", "f.episodeId")
       .select([
         "f.id",
-        "f.file_path as filePath",
+        "f.filePath",
         "m.id as mediaId",
-        "m.tmdb_id as mediaTmdbId",
+        "m.tmdbId as mediaTmdbId",
         "m.title as mediaTitle",
         "m.type as mediaType",
         "e.id as episodeId",
         "e.season as episodeSeason",
         "e.episode as episodeNumber",
-        "e.tmdb_episode_id as episodeTmdbEpisodeId",
+        "e.tmdbEpisodeId as episodeTmdbEpisodeId",
       ])
       .$if(cursor !== undefined, (q) => q.where("f.id", ">", cursor!.id))
       .orderBy("f.id", "asc")
@@ -193,20 +188,20 @@ async function collectStaleTmdbStatuses(): Promise<LibraryHealthIssue[]> {
 
   for (;;) {
     const rows = await db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select([
         "id",
-        "tmdb_id as tmdbId",
+        "tmdbId",
         "title",
         "type",
-        "tmdb_status as tmdbStatus",
-        "tmdb_status_refreshed_at as tmdbStatusRefreshedAt",
+        "tmdbStatus",
+        "tmdbStatusRefreshedAt",
       ])
       .where("type", "=", "show")
       .where((eb) =>
         eb.or([
-          eb("tmdb_status_refreshed_at", "is", null),
-          eb("tmdb_status_refreshed_at", "<", cutoff),
+          eb("tmdbStatusRefreshedAt", "is", null),
+          eb("tmdbStatusRefreshedAt", "<", cutoff),
         ]),
       )
       .$if(cursor !== undefined, (q) => q.where("id", ">", cursor!.id))
@@ -243,8 +238,8 @@ async function collectStaleTmdbStatuses(): Promise<LibraryHealthIssue[]> {
  */
 async function booksEnabled(): Promise<boolean> {
   const settings = await db
-    .selectFrom("app_settings")
-    .select("books_enabled as booksEnabled")
+    .selectFrom("appSettings")
+    .select("booksEnabled")
     .where("id", "=", 1)
     .executeTakeFirst();
   return settings?.booksEnabled === true;
@@ -265,8 +260,8 @@ export async function collectDownloadedBookEditionsWithoutFiles(): Promise<
 
   for (;;) {
     const rows = await db
-      .selectFrom("book_editions as be")
-      .innerJoin("library_books as b", "b.id", "be.book_id")
+      .selectFrom("bookEditions as be")
+      .innerJoin("libraryBooks as b", "b.id", "be.bookId")
       .select([
         "be.id",
         "be.kind",
@@ -274,9 +269,9 @@ export async function collectDownloadedBookEditionsWithoutFiles(): Promise<
         "b.title as bookTitle",
         (eb) =>
           eb
-            .selectFrom("book_files")
+            .selectFrom("bookFiles")
             .select((e) => e.fn.countAll().as("n"))
-            .whereRef("book_files.edition_id", "=", "be.id")
+            .whereRef("bookFiles.editionId", "=", "be.id")
             .as("fileCount"),
       ])
       .where("be.status", "=", "downloaded")
@@ -317,12 +312,12 @@ export async function collectMissingBookFilePaths(): Promise<
 
   for (;;) {
     const files = await db
-      .selectFrom("book_files as f")
-      .innerJoin("book_editions as be", "be.id", "f.edition_id")
-      .innerJoin("library_books as b", "b.id", "be.book_id")
+      .selectFrom("bookFiles as f")
+      .innerJoin("bookEditions as be", "be.id", "f.editionId")
+      .innerJoin("libraryBooks as b", "b.id", "be.bookId")
       .select([
         "f.id",
-        "f.file_path as filePath",
+        "f.filePath",
         "be.id as editionId",
         "be.kind as editionKind",
         "b.id as bookId",

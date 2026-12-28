@@ -1,6 +1,5 @@
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { allAiredEpisodesDownloaded } from "@rawkoon/api/services/library/showAvailability";
 import { createAndQueueNotification } from "@rawkoon/api/workers/notificationService";
 import { notifyAdmins } from "@rawkoon/api/services/notification/notifyAdmins";
@@ -67,17 +66,17 @@ export async function notifyRequestAvailable(
   libraryMediaId: number,
 ): Promise<void> {
   const found = await db
-    .selectFrom("media_requests")
+    .selectFrom("mediaRequests")
     .selectAll()
-    .where("library_media_id", "=", libraryMediaId)
+    .where("libraryMediaId", "=", libraryMediaId)
     .where("status", "=", "approved")
     .limit(1)
     .executeTakeFirst();
   if (!found) return;
-  const req = camelRow(found);
+  const req = found;
 
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select(["status", "type"])
     .where("id", "=", libraryMediaId)
     .executeTakeFirst();
@@ -128,19 +127,19 @@ export async function notifyBookRequestAvailable(
   // of whether the request-notify side effect succeeds.
   try {
     const found = await db
-      .selectFrom("media_requests")
+      .selectFrom("mediaRequests")
       .selectAll()
-      .where("library_book_id", "=", libraryBookId)
+      .where("libraryBookId", "=", libraryBookId)
       .where("status", "=", "approved")
       .limit(1)
       .executeTakeFirst();
     if (!found) return;
-    const req = camelRow(found);
+    const req = found;
 
     const downloadedEdition = await db
-      .selectFrom("book_editions")
+      .selectFrom("bookEditions")
       .select("id")
-      .where("book_id", "=", libraryBookId)
+      .where("bookId", "=", libraryBookId)
       .where("status", "=", "downloaded")
       .limit(1)
       .executeTakeFirst();
@@ -171,7 +170,7 @@ async function finalizeRequestAvailable(
 ): Promise<void> {
   // Claim the flip first so concurrent re-checks notify only once.
   const claimed = await db
-    .updateTable("media_requests")
+    .updateTable("mediaRequests")
     .set({ status: "available" })
     .where("id", "=", req.id)
     .where("status", "=", "approved")

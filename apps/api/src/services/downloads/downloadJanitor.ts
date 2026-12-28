@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { toColumns } from "@rawkoon/api/db/rows";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
 import {
@@ -46,7 +45,7 @@ export interface JanitorDeps {
 const defaultDeps: JanitorDeps = {
   failDownload,
   createBlocklist: async (data) => {
-    await db.insertInto("grab_blocklist").values(toColumns(data)).execute();
+    await db.insertInto("grabBlocklist").values(data).execute();
   },
   hashInUseByOthers: async (hash, excludeId) => {
     const { protectedHashes } = await import(
@@ -56,11 +55,11 @@ const defaultDeps: JanitorDeps = {
   },
   stampReleased: async (id, reason, bytes) => {
     await db
-      .updateTable("download_history")
+      .updateTable("downloadHistory")
       .set({
-        seed_released_at: new Date(),
-        seed_release_reason: reason,
-        seed_released_bytes: bytes,
+        seedReleasedAt: new Date(),
+        seedReleaseReason: reason,
+        seedReleasedBytes: bytes,
       })
       .where("id", "=", id)
       .returning("id")
@@ -69,8 +68,8 @@ const defaultDeps: JanitorDeps = {
   resolveAdapter: async () => (await resolveActiveAdapter())?.adapter ?? null,
   markRejected: async (id, kind) => {
     await db
-      .updateTable("download_history")
-      .set({ seed_release_reason: kind })
+      .updateTable("downloadHistory")
+      .set({ seedReleaseReason: kind })
       .where("id", "=", id)
       .returning("id")
       .executeTakeFirstOrThrow();

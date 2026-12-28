@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { mapLibraryMedia } from "@rawkoon/api/routes/library/libraryHelpers";
 import { loadEnabledTmdbConfig } from "@rawkoon/api/routes/medias/tmdb/tmdbRouteHelpers";
 import { buildDiscoverDeck } from "@rawkoon/api/services/discover/buildDiscoverDeck";
@@ -19,28 +18,28 @@ async function loadMediaIncludes(mediaIds: number[]) {
   }
   const [titles, files] = await Promise.all([
     db
-      .selectFrom("library_media_titles")
-      .select(["media_id", "language", "title"])
-      .where("media_id", "in", mediaIds)
+      .selectFrom("libraryMediaTitles")
+      .select(["mediaId", "language", "title"])
+      .where("mediaId", "in", mediaIds)
       .execute(),
     db
-      .selectFrom("media_files")
+      .selectFrom("mediaFiles")
       .select([
-        "media_id",
-        "size_bytes as sizeBytes",
+        "mediaId",
+        "sizeBytes",
         "resolution",
-        "video_codec as videoCodec",
-        "hdr_format as hdrFormat",
-        "audio_format as audioFormat",
-        "duration_secs as durationSecs",
-        "language_tags as languageTags",
+        "videoCodec",
+        "hdrFormat",
+        "audioFormat",
+        "durationSecs",
+        "languageTags",
       ])
-      .where("media_id", "in", mediaIds)
+      .where("mediaId", "in", mediaIds)
       .execute(),
   ]);
   return {
-    titles: Map.groupBy(titles, (t) => t.media_id),
-    files: Map.groupBy(files, (f) => f.media_id),
+    titles: Map.groupBy(titles, (t) => t.mediaId),
+    files: Map.groupBy(files, (f) => f.mediaId),
   };
 }
 
@@ -57,27 +56,27 @@ export function createHomeHeroDeps(
       // Same success signature downloadOutcome writes: a destination path with
       // no error and no skip (a skipped import placed nothing new).
       const rows = await db
-        .selectFrom("download_history as dh")
-        .innerJoin("library_media as m", "m.id", "dh.media_id")
-        .leftJoin("library_episodes as ep", "ep.id", "dh.episode_id")
-        .leftJoin("quality_profiles as qp", "qp.id", "m.quality_profile_id")
+        .selectFrom("downloadHistory as dh")
+        .innerJoin("libraryMedia as m", "m.id", "dh.mediaId")
+        .leftJoin("libraryEpisodes as ep", "ep.id", "dh.episodeId")
+        .leftJoin("qualityProfiles as qp", "qp.id", "m.qualityProfileId")
         .selectAll("m")
         .select([
-          "dh.completed_at as completedAt",
+          "dh.completedAt",
           "dh.season as downloadSeason",
           "ep.season as episodeSeason",
           "ep.episode as episodeNumber",
-          "qp.id as qualityProfileId",
-          "qp.name as qualityProfileName",
+          "qp.id as profileId",
+          "qp.name as profileName",
         ])
         .where("dh.failed", "=", false)
         // An upgrade replaces a file the user already had; it isn't an arrival.
-        .where("dh.is_upgrade", "=", false)
-        .where("dh.completed_at", ">=", since)
-        .where("dh.post_process_destination_path", "is not", null)
-        .where("dh.post_process_error", "is", null)
-        .where("dh.post_process_skip_reason", "is", null)
-        .orderBy("dh.completed_at", "desc")
+        .where("dh.isUpgrade", "=", false)
+        .where("dh.completedAt", ">=", since)
+        .where("dh.postProcessDestinationPath", "is not", null)
+        .where("dh.postProcessError", "is", null)
+        .where("dh.postProcessSkipReason", "is", null)
+        .orderBy("dh.completedAt", "desc")
         .limit(ARRIVAL_SCAN_ROWS)
         .execute();
 
@@ -92,16 +91,14 @@ export function createHomeHeroDeps(
           downloadSeason,
           episodeSeason,
           episodeNumber,
-          qualityProfileId,
-          qualityProfileName,
+          profileId,
+          profileName,
           ...mediaRow
         } = row;
         const media = {
-          ...camelRow(mediaRow),
+          ...mediaRow,
           qualityProfile:
-            qualityProfileId == null
-              ? null
-              : { id: qualityProfileId, name: qualityProfileName! },
+            profileId == null ? null : { id: profileId, name: profileName! },
           titles: titles.get(row.id) ?? [],
           files: files.get(row.id) ?? [],
         };

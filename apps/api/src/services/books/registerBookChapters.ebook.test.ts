@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow } from "../../../test/mocks/rows";
 import { fakeTables } from "../../../test/mocks/kysely";
 
 const files = [1, 2, 3].map((n) => ({

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { detectCapabilities } from "@rawkoon/api/services/transcode/capabilities";
 import { probeFile } from "@rawkoon/api/services/transcode/probe";
@@ -39,33 +38,33 @@ export async function pickSource(clip: {
   seasonNumber: number;
 }): Promise<ClipSource | null> {
   const query = db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .select([
-      "media_files.id",
-      "media_files.file_path",
-      "media_files.duration_secs",
+      "mediaFiles.id",
+      "mediaFiles.filePath",
+      "mediaFiles.durationSecs",
     ]);
   const file =
     clip.kind === "movie"
       ? await query
-          .where("media_files.media_id", "=", clip.mediaId)
-          .where("media_files.episode_id", "is", null)
-          .orderBy("media_files.id", "asc")
+          .where("mediaFiles.mediaId", "=", clip.mediaId)
+          .where("mediaFiles.episodeId", "is", null)
+          .orderBy("mediaFiles.id", "asc")
           .limit(1)
           .executeTakeFirst()
       : await query
-          .innerJoin("library_episodes as e", "e.id", "media_files.episode_id")
-          .where("e.media_id", "=", clip.mediaId)
+          .innerJoin("libraryEpisodes as e", "e.id", "mediaFiles.episodeId")
+          .where("e.mediaId", "=", clip.mediaId)
           .where("e.season", "=", clip.seasonNumber)
           .orderBy("e.episode", "asc")
-          .orderBy("media_files.id", "asc")
+          .orderBy("mediaFiles.id", "asc")
           .limit(1)
           .executeTakeFirst();
   return file
     ? {
         mediaFileId: file.id,
-        filePath: file.file_path,
-        durationSecs: file.duration_secs,
+        filePath: file.filePath,
+        durationSecs: file.durationSecs,
       }
     : null;
 }
@@ -123,15 +122,15 @@ export async function cutClip(
   deps: ClipDeps = defaultDeps,
 ): Promise<void> {
   const row = await db
-    .selectFrom("preview_clips")
+    .selectFrom("previewClips")
     .selectAll()
     .where("id", "=", clipId)
     .executeTakeFirst();
-  const clip = row ? camelRow(row) : undefined;
+  const clip = row ? row : undefined;
   if (!clip || clip.status === "done" || clip.status === "running") return;
 
   const settings = await db
-    .selectFrom("clip_settings")
+    .selectFrom("clipSettings")
     .select("enabled")
     .where("id", "=", 1)
     .executeTakeFirst();
@@ -139,8 +138,8 @@ export async function cutClip(
   if (!settings?.enabled) return;
 
   const fail = async (error: string) => {
-    await touch(db, "preview_clips")
-      .set({ status: "failed", error, finished_at: new Date() })
+    await touch(db, "previewClips")
+      .set({ status: "failed", error, finishedAt: new Date() })
       .where("id", "=", clipId)
       .executeTakeFirstOrThrow();
   };
@@ -158,12 +157,12 @@ export async function cutClip(
     return;
   }
 
-  await touch(db, "preview_clips")
+  await touch(db, "previewClips")
     .set({
       status: "running",
       error: null,
-      started_at: new Date(),
-      finished_at: null,
+      startedAt: new Date(),
+      finishedAt: null,
     })
     .where("id", "=", clipId)
     .executeTakeFirstOrThrow();
@@ -202,15 +201,15 @@ export async function cutClip(
 
     const bytes = await publish(clipId, temp.name);
     tempName = null;
-    await touch(db, "preview_clips")
+    await touch(db, "previewClips")
       .set({
         status: "done",
-        start_sec: startSec,
+        startSec,
         bytes,
         error: null,
-        source_media_file_id: source.mediaFileId,
-        source_key: sourceKeyFor(source.filePath),
-        finished_at: new Date(),
+        sourceMediaFileId: source.mediaFileId,
+        sourceKey: sourceKeyFor(source.filePath),
+        finishedAt: new Date(),
       })
       .where("id", "=", clipId)
       .executeTakeFirstOrThrow();

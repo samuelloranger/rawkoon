@@ -25,24 +25,24 @@ const upsertAuthor = async (trx: Trx, name: string) => {
   const existing = await trx
     .selectFrom("authors")
     .select("id")
-    .where("google_author_name", "=", name)
+    .where("googleAuthorName", "=", name)
     .executeTakeFirst();
   if (existing) return existing.id;
   const inserted = await trx
     .insertInto("authors")
     .values({
-      google_author_name: name,
-      sort_name: name,
-      updated_at: new Date(),
+      googleAuthorName: name,
+      sortName: name,
+      updatedAt: new Date(),
     })
-    .onConflict((oc) => oc.column("google_author_name").doNothing())
+    .onConflict((oc) => oc.column("googleAuthorName").doNothing())
     .returning("id")
     .executeTakeFirst();
   if (inserted) return inserted.id;
   const raced = await trx
     .selectFrom("authors")
     .select("id")
-    .where("google_author_name", "=", name)
+    .where("googleAuthorName", "=", name)
     .executeTakeFirstOrThrow();
   return raced.id;
 };
@@ -57,40 +57,38 @@ const upsertEdition = async (
   },
 ) => {
   const existing = await trx
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .select("id")
-    .where("book_id", "=", values.bookId)
+    .where("bookId", "=", values.bookId)
     .where("kind", "=", values.kind)
     .executeTakeFirst();
   if (existing) return;
   await trx
-    .insertInto("book_editions")
+    .insertInto("bookEditions")
     .values({
-      book_id: values.bookId,
+      bookId: values.bookId,
       kind: values.kind,
       monitored: values.monitored,
-      book_quality_profile_id: values.bookQualityProfileId,
-      updated_at: new Date(),
+      bookQualityProfileId: values.bookQualityProfileId,
+      updatedAt: new Date(),
     })
-    .onConflict((oc) => oc.columns(["book_id", "kind"]).doNothing())
+    .onConflict((oc) => oc.columns(["bookId", "kind"]).doNothing())
     .execute();
 };
 
 const linkBookAuthor = async (trx: Trx, authorId: number, bookId: number) => {
   const existing = await trx
-    .selectFrom("book_authors")
+    .selectFrom("bookAuthors")
     .select("id")
-    .where("author_id", "=", authorId)
-    .where("book_id", "=", bookId)
+    .where("authorId", "=", authorId)
+    .where("bookId", "=", bookId)
     .where("role", "=", "author")
     .executeTakeFirst();
   if (existing) return;
   await trx
-    .insertInto("book_authors")
-    .values({ author_id: authorId, book_id: bookId, role: "author" })
-    .onConflict((oc) =>
-      oc.columns(["author_id", "book_id", "role"]).doNothing(),
-    )
+    .insertInto("bookAuthors")
+    .values({ authorId, bookId, role: "author" })
+    .onConflict((oc) => oc.columns(["authorId", "bookId", "role"]).doNothing())
     .execute();
 };
 
@@ -111,10 +109,10 @@ export async function resolveBookProfileId(
 ): Promise<number | null> {
   if (explicit) return explicit;
   const [profiles, settings] = await Promise.all([
-    db.selectFrom("book_quality_profiles").select(["id", "kind"]).execute(),
+    db.selectFrom("bookQualityProfiles").select(["id", "kind"]).execute(),
     db
-      .selectFrom("media_settings")
-      .select("default_book_quality_profile_id as defaultBookQualityProfileId")
+      .selectFrom("mediaSettings")
+      .select("defaultBookQualityProfileId")
       .where("id", "=", 1)
       .executeTakeFirst(),
   ]);
@@ -178,30 +176,30 @@ export async function addBookFromVolume(opts: {
   }
 
   const existing = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select("id")
-    .where("google_volume_id", "=", volumeId)
+    .where("googleVolumeId", "=", volumeId)
     .executeTakeFirst();
 
   const bookId = await db.transaction().execute(async (trx) => {
     const created = await trx
-      .insertInto("library_books")
+      .insertInto("libraryBooks")
       .values({
-        google_volume_id: volumeId,
+        googleVolumeId: volumeId,
         isbn13: meta.isbn13,
         title: meta.title,
-        sort_title: meta.title,
+        sortTitle: meta.title,
         subtitle: meta.subtitle,
         overview: meta.overview,
-        cover_url: meta.coverUrl,
+        coverUrl: meta.coverUrl,
         language: meta.language,
-        published_year: meta.publishedYear,
-        series_name: meta.seriesName,
-        series_position: meta.seriesPosition,
-        updated_at: new Date(),
+        publishedYear: meta.publishedYear,
+        seriesName: meta.seriesName,
+        seriesPosition: meta.seriesPosition,
+        updatedAt: new Date(),
       })
       .onConflict((oc) =>
-        oc.column("google_volume_id").doUpdateSet({
+        oc.column("googleVolumeId").doUpdateSet({
           // Refresh metadata but never clobber the title, which is the indexer
           // search term and may have been overridden.
           //
@@ -211,10 +209,10 @@ export async function addBookFromVolume(opts: {
           // empty column is filled by the enrich below.
           ...(opts.isbn13 ? { isbn13: meta.isbn13 } : {}),
           overview: meta.overview,
-          cover_url: meta.coverUrl,
-          series_name: meta.seriesName,
-          series_position: meta.seriesPosition,
-          updated_at: new Date(),
+          coverUrl: meta.coverUrl,
+          seriesName: meta.seriesName,
+          seriesPosition: meta.seriesPosition,
+          updatedAt: new Date(),
         }),
       )
       .returning("id")
@@ -291,7 +289,7 @@ export async function addBookFromMetadata(opts: {
   // If the book already exists (added earlier via a real Google volume or a
   // previous metadata add), reuse it rather than creating a duplicate row.
   const byIsbn = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select("id")
     .where("isbn13", "=", isbn13)
     .limit(1)
@@ -309,28 +307,28 @@ export async function addBookFromMetadata(opts: {
   const bookId = await db.transaction().execute(async (trx) => {
     const book = byIsbn
       ? await trx
-          .selectFrom("library_books")
+          .selectFrom("libraryBooks")
           .select("id")
           .where("id", "=", byIsbn.id)
           .executeTakeFirstOrThrow()
       : await trx
-          .insertInto("library_books")
+          .insertInto("libraryBooks")
           .values({
-            google_volume_id: syntheticId,
+            googleVolumeId: syntheticId,
             isbn13,
             title,
-            sort_title: title,
+            sortTitle: title,
             overview: opts.overview ?? null,
-            cover_url: opts.coverUrl ?? null,
+            coverUrl: opts.coverUrl ?? null,
             language: opts.language ?? undefined,
-            published_year: opts.publishedYear ?? null,
-            updated_at: new Date(),
+            publishedYear: opts.publishedYear ?? null,
+            updatedAt: new Date(),
           })
           .onConflict((oc) =>
-            oc.column("google_volume_id").doUpdateSet({
+            oc.column("googleVolumeId").doUpdateSet({
               overview: opts.overview ?? null,
-              cover_url: opts.coverUrl ?? null,
-              updated_at: new Date(),
+              coverUrl: opts.coverUrl ?? null,
+              updatedAt: new Date(),
             }),
           )
           .returning("id")

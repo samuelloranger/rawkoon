@@ -5,8 +5,8 @@ const RECENT_MOVIES_LIMIT = 100;
 
 export async function listOwnedMovieTmdbIds(): Promise<Set<number>> {
   const rows = await db
-    .selectFrom("library_media")
-    .select("tmdb_id as tmdbId")
+    .selectFrom("libraryMedia")
+    .select("tmdbId")
     .where("type", "=", "movie")
     .execute();
   return new Set(rows.map((m) => m.tmdbId));
@@ -14,10 +14,10 @@ export async function listOwnedMovieTmdbIds(): Promise<Set<number>> {
 
 export async function listRecentMovieTmdbIds(): Promise<number[]> {
   const rows = await db
-    .selectFrom("library_media")
-    .select("tmdb_id as tmdbId")
+    .selectFrom("libraryMedia")
+    .select("tmdbId")
     .where("type", "=", "movie")
-    .orderBy("added_at", "desc")
+    .orderBy("addedAt", "desc")
     .limit(RECENT_MOVIES_LIMIT)
     .execute();
   return rows.map((m) => m.tmdbId);

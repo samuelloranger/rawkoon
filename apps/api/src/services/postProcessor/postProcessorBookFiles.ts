@@ -2,7 +2,6 @@ import { readdir, stat, unlink } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 import { isAudiobookFormat } from "@rawkoon/api/utils/books/bookReleaseParser";
 import {
   formatForPath,
@@ -75,26 +74,26 @@ export async function collectFiles(root: string): Promise<string[]> {
  */
 export async function loadEditionContext(editionId: number) {
   const row = await db
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .selectAll()
     .where("id", "=", editionId)
     .executeTakeFirst();
   if (!row) return { error: "Edition not found" as const };
   const book = await db
-    .selectFrom("library_books")
-    .select(["title", "authors", "language", "published_year as publishedYear"])
-    .where("id", "=", row.book_id)
+    .selectFrom("libraryBooks")
+    .select(["title", "authors", "language", "publishedYear"])
+    .where("id", "=", row.bookId)
     .executeTakeFirstOrThrow();
   const profile =
-    row.book_quality_profile_id == null
+    row.bookQualityProfileId == null
       ? null
       : await db
-          .selectFrom("book_quality_profiles")
-          .select("allowed_formats as allowedFormats")
-          .where("id", "=", row.book_quality_profile_id)
+          .selectFrom("bookQualityProfiles")
+          .select("allowedFormats")
+          .where("id", "=", row.bookQualityProfileId)
           .executeTakeFirst();
   const edition = {
-    ...camelRow(row),
+    ...row,
     book,
     bookQualityProfile: profile ?? null,
   };
@@ -102,17 +101,17 @@ export async function loadEditionContext(editionId: number) {
   const kind = edition.kind as BookEditionKind;
   // Creates the singleton row on first use; the update is a no-op.
   const settingsRow = await db
-    .insertInto("media_settings")
-    .values({ id: 1, updated_at: new Date() })
+    .insertInto("mediaSettings")
+    .values({ id: 1, updatedAt: new Date() })
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
         id: (eb) => eb.ref("excluded.id"),
-        updated_at: (eb) => eb.ref("media_settings.updated_at"),
+        updatedAt: (eb) => eb.ref("mediaSettings.updatedAt"),
       }),
     )
     .returningAll()
     .executeTakeFirstOrThrow();
-  const settings = camelRow(settingsRow);
+  const settings = settingsRow;
   const libraryRoot =
     kind === "audiobook"
       ? settings.audiobooksLibraryPath
@@ -191,10 +190,10 @@ export async function removeSupersededFiles(
   keepPaths: string[],
 ): Promise<void> {
   const old = await db
-    .selectFrom("book_files")
-    .select(["id", "file_path as filePath"])
-    .where("edition_id", "=", editionId)
-    .where("file_path", "not in", keepPaths)
+    .selectFrom("bookFiles")
+    .select(["id", "filePath"])
+    .where("editionId", "=", editionId)
+    .where("filePath", "not in", keepPaths)
     .execute();
 
   const removable: number[] = [];
@@ -215,7 +214,7 @@ export async function removeSupersededFiles(
   }
 
   if (removable.length > 0) {
-    await db.deleteFrom("book_files").where("id", "in", removable).execute();
+    await db.deleteFrom("bookFiles").where("id", "in", removable).execute();
     console.log(
       `[postProcessBook/upgrade] removed ${removable.length} superseded file(s) from edition ${editionId}`,
     );
@@ -229,9 +228,9 @@ export async function removeSupersededFiles(
  */
 export async function collectNarrators(editionId: number): Promise<string[]> {
   const files = await db
-    .selectFrom("book_files")
-    .select(["file_path as filePath", "format"])
-    .where("edition_id", "=", editionId)
+    .selectFrom("bookFiles")
+    .select(["filePath", "format"])
+    .where("editionId", "=", editionId)
     .limit(1)
     .execute();
   const first = files[0];
@@ -276,21 +275,21 @@ export async function upsertBookFile(
   // the row off the real one, and rescanning the real one moved
   // it back. Whichever ran last owned the file and the other looked empty.
   const existing = await db
-    .selectFrom("book_files")
+    .selectFrom("bookFiles")
     .select("id")
-    .where("edition_id", "=", data.editionId)
-    .where("file_path", "=", data.filePath)
+    .where("editionId", "=", data.editionId)
+    .where("filePath", "=", data.filePath)
     .limit(1)
     .executeTakeFirst();
 
   if (existing) {
     await db
-      .updateTable("book_files")
+      .updateTable("bookFiles")
       .set({
-        ...toColumns(data),
-        scanned_at: new Date(),
+        ...data,
+        scannedAt: new Date(),
         // A scan has no release title to judge, so retail stays unknown.
-        is_retail: false,
+        isRetail: false,
       })
       .where("id", "=", existing.id)
       .returning("id")
@@ -299,11 +298,11 @@ export async function upsertBookFile(
   }
 
   const created = await db
-    .insertInto("book_files")
+    .insertInto("bookFiles")
     .values({
-      ...toColumns(data),
+      ...data,
       // A scan has no release title to judge, so retail stays unknown.
-      is_retail: false,
+      isRetail: false,
     })
     .returning("id")
     .executeTakeFirstOrThrow();

@@ -20,7 +20,7 @@ export async function syncAudioLanguageAlert(opts: {
 }): Promise<void> {
   if (opts.episodeId != null) {
     const episode = await db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .select("season")
       .where("id", "=", opts.episodeId)
       .executeTakeFirst();
@@ -28,12 +28,12 @@ export async function syncAudioLanguageAlert(opts: {
     const seasonAlert =
       episode &&
       (await db
-        .selectFrom("library_attention_alerts")
+        .selectFrom("libraryAttentionAlerts")
         .select("id")
         .where((eb) =>
           eb.and([
-            eb("media_id", "=", opts.mediaId),
-            eb("scope_type", "=", "season_pack"),
+            eb("mediaId", "=", opts.mediaId),
+            eb("scopeType", "=", "season_pack"),
             eb("season", "=", episode.season),
             eb("status", "=", "open"),
             eb("kind", "in", KINDS),
@@ -55,8 +55,8 @@ export async function syncAudioLanguageAlert(opts: {
     scopeType: opts.episodeId == null ? "movie" : "episode",
   };
   const resolveOpen = () =>
-    touch(db, "library_attention_alerts")
-      .set({ status: "resolved_auto", resolved_at: new Date() })
+    touch(db, "libraryAttentionAlerts")
+      .set({ status: "resolved_auto", resolvedAt: new Date() })
       .where(openWhere(scope))
       .execute();
   if (!opts.tracks) {
@@ -65,9 +65,9 @@ export async function syncAudioLanguageAlert(opts: {
   }
 
   const media = await db
-    .selectFrom("library_media as m")
-    .leftJoin("quality_profiles as qp", "qp.id", "m.quality_profile_id")
-    .select(["m.title", "qp.preferred_languages as preferredLanguages"])
+    .selectFrom("libraryMedia as m")
+    .leftJoin("qualityProfiles as qp", "qp.id", "m.qualityProfileId")
+    .select(["m.title", "qp.preferredLanguages"])
     .where("m.id", "=", opts.mediaId)
     .executeTakeFirst();
   const preferred = media?.preferredLanguages ?? [];
@@ -112,16 +112,16 @@ type Scope = {
   season?: number;
 };
 
-type Alert = ExpressionBuilder<DB, "library_attention_alerts">;
+type Alert = ExpressionBuilder<DB, "libraryAttentionAlerts">;
 
 /** The scope's columns. A null episode is `is null`; no season key means no season filter. */
 function scopeConditions(eb: Alert, scope: Scope): Expression<SqlBool>[] {
   return [
-    eb("media_id", "=", scope.mediaId),
+    eb("mediaId", "=", scope.mediaId),
     scope.episodeId == null
-      ? eb("episode_id", "is", null)
-      : eb("episode_id", "=", scope.episodeId),
-    eb("scope_type", "=", scope.scopeType),
+      ? eb("episodeId", "is", null)
+      : eb("episodeId", "=", scope.episodeId),
+    eb("scopeType", "=", scope.scopeType),
     ...(scope.season === undefined ? [] : [eb("season", "=", scope.season)]),
   ];
 }
@@ -134,15 +134,15 @@ const openWhere = (scope: Scope) => (eb: Alert) =>
   ]);
 
 async function upsertAlert(scope: Scope, kind: string, detail: string) {
-  const data = { detail, kind, library_status_snapshot: "downloaded" };
+  const data = { detail, kind, libraryStatusSnapshot: "downloaded" };
   const existing = await db
-    .selectFrom("library_attention_alerts")
+    .selectFrom("libraryAttentionAlerts")
     .select("id")
     .where(openWhere(scope))
     .limit(1)
     .executeTakeFirst();
   if (existing) {
-    await touch(db, "library_attention_alerts")
+    await touch(db, "libraryAttentionAlerts")
       .set(data)
       .where("id", "=", existing.id)
       .returning("id")
@@ -151,7 +151,7 @@ async function upsertAlert(scope: Scope, kind: string, detail: string) {
     // A re-import must not resurrect a dismissed alert; a season's detail carries
     // counts that change, so only its kind identifies it.
     const dismissed = await db
-      .selectFrom("library_attention_alerts")
+      .selectFrom("libraryAttentionAlerts")
       .select("id")
       .where((eb) =>
         eb.and([
@@ -167,15 +167,15 @@ async function upsertAlert(scope: Scope, kind: string, detail: string) {
       .executeTakeFirst();
     if (dismissed) return;
     await db
-      .insertInto("library_attention_alerts")
+      .insertInto("libraryAttentionAlerts")
       .values({
-        media_id: scope.mediaId,
-        episode_id: scope.episodeId,
+        mediaId: scope.mediaId,
+        episodeId: scope.episodeId,
         season: scope.season ?? null,
-        scope_type: scope.scopeType,
+        scopeType: scope.scopeType,
         ...data,
         status: "open",
-        updated_at: new Date(),
+        updatedAt: new Date(),
       })
       .execute();
   }
@@ -200,16 +200,16 @@ export async function syncSeasonAudioLanguageAlert(opts: {
 
   const [media, files] = await Promise.all([
     db
-      .selectFrom("library_media as m")
-      .leftJoin("quality_profiles as qp", "qp.id", "m.quality_profile_id")
-      .select(["m.title", "qp.preferred_languages as preferredLanguages"])
+      .selectFrom("libraryMedia as m")
+      .leftJoin("qualityProfiles as qp", "qp.id", "m.qualityProfileId")
+      .select(["m.title", "qp.preferredLanguages"])
       .where("m.id", "=", opts.mediaId)
       .executeTakeFirst(),
     db
-      .selectFrom("media_files as f")
-      .innerJoin("library_episodes as e", "e.id", "f.episode_id")
-      .select(["f.episode_id as episodeId", "f.audio_tracks as audioTracks"])
-      .where("f.media_id", "=", opts.mediaId)
+      .selectFrom("mediaFiles as f")
+      .innerJoin("libraryEpisodes as e", "e.id", "f.episodeId")
+      .select(["f.episodeId", "f.audioTracks"])
+      .where("f.mediaId", "=", opts.mediaId)
       .where("e.season", "=", episode.season)
       .execute(),
   ]);
@@ -222,11 +222,11 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   // No episodes means nothing to resolve: the
   // whole UPDATE is skipped rather than run without the episode condition.
   if (episodeIds.length > 0) {
-    await touch(db, "library_attention_alerts")
-      .set({ status: "resolved_auto", resolved_at: new Date() })
-      .where("media_id", "=", opts.mediaId)
-      .where("scope_type", "=", "episode")
-      .where("episode_id", "in", episodeIds)
+    await touch(db, "libraryAttentionAlerts")
+      .set({ status: "resolved_auto", resolvedAt: new Date() })
+      .where("mediaId", "=", opts.mediaId)
+      .where("scopeType", "=", "episode")
+      .where("episodeId", "in", episodeIds)
       .where("status", "=", "open")
       .where("kind", "in", KINDS)
       .execute();
@@ -245,8 +245,8 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   }
 
   if (flagged.length === 0) {
-    await touch(db, "library_attention_alerts")
-      .set({ status: "resolved_auto", resolved_at: new Date() })
+    await touch(db, "libraryAttentionAlerts")
+      .set({ status: "resolved_auto", resolvedAt: new Date() })
       .where(openWhere(scope))
       .execute();
     return;

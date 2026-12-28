@@ -4,24 +4,24 @@ import type { PendingReleaseItem } from "@rawkoon/shared/types";
 export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
   // One scan in the same order as before, then the media titles by id.
   const scanned = await db
-    .selectFrom("pending_releases")
+    .selectFrom("pendingReleases")
     .select([
-      "target_key as targetKey",
-      "media_id as mediaId",
-      "episode_id as episodeId",
+      "targetKey",
+      "mediaId",
+      "episodeId",
       "season",
       "score",
-      "release_title as releaseTitle",
-      "grab_after as grabAfter",
+      "releaseTitle",
+      "grabAfter",
     ])
-    .orderBy("grab_after", "asc")
+    .orderBy("grabAfter", "asc")
     .orderBy("score", "desc")
     .execute();
   const mediaById = new Map(
     (
       await db
-        .selectFrom("library_media")
-        .select(["id", "title", "poster_url as posterUrl"])
+        .selectFrom("libraryMedia")
+        .select(["id", "title", "posterUrl"])
         .where(
           "id",
           "in",
@@ -52,7 +52,7 @@ export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
   ];
   const episodes = episodeIds.length
     ? await db
-        .selectFrom("library_episodes")
+        .selectFrom("libraryEpisodes")
         .select(["id", "season", "episode"])
         .where("id", "in", episodeIds)
         .execute()
@@ -93,9 +93,9 @@ export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
 /** Pulls the hold window forward; returns how many candidates matched. */
 export async function releaseHeldTarget(targetKey: string): Promise<number> {
   const moved = await db
-    .updateTable("pending_releases")
-    .set({ grab_after: new Date() })
-    .where("target_key", "=", targetKey)
+    .updateTable("pendingReleases")
+    .set({ grabAfter: new Date() })
+    .where("targetKey", "=", targetKey)
     .executeTakeFirstOrThrow();
   return Number(moved.numUpdatedRows);
 }

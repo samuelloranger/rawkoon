@@ -6,24 +6,24 @@ import type { DB } from "@rawkoon/api/db/types";
 /** The book count is a correlated subquery; Postgres returns it as a bigint. */
 const bookLinkCount = (eb: ExpressionBuilder<DB, "authors">) =>
   eb
-    .selectFrom("book_authors")
+    .selectFrom("bookAuthors")
     .select(eb.fn.countAll().as("n"))
-    .whereRef("book_authors.author_id", "=", "authors.id")
+    .whereRef("bookAuthors.authorId", "=", "authors.id")
     .as("bookLinks");
 
 const authorSelection = (eb: ExpressionBuilder<DB, "authors">) =>
   [
     "authors.id",
-    "authors.google_author_name as googleAuthorName",
-    "authors.sort_name as sortName",
-    "authors.image_url as imageUrl",
+    "authors.googleAuthorName",
+    "authors.sortName",
+    "authors.imageUrl",
     "authors.bio",
     "authors.monitored",
-    "authors.monitor_from as monitorFrom",
-    "authors.monitor_edition_kinds as monitorEditionKinds",
-    "authors.monitor_languages as monitorLanguages",
-    "authors.book_quality_profile_id as bookQualityProfileId",
-    "authors.last_checked_at as lastCheckedAt",
+    "authors.monitorFrom",
+    "authors.monitorEditionKinds",
+    "authors.monitorLanguages",
+    "authors.bookQualityProfileId",
+    "authors.lastCheckedAt",
     bookLinkCount(eb),
   ] as const;
 
@@ -64,7 +64,7 @@ export const listAuthors = async (): Promise<AuthorRecord[]> =>
       .select(authorSelection)
       // Monitored first — the list's job is to show what is being watched.
       .orderBy("authors.monitored", "desc")
-      .orderBy("authors.sort_name", "asc")
+      .orderBy("authors.sortName", "asc")
       .execute()
   ).map(toRecord);
 
@@ -73,9 +73,9 @@ export const searchAuthorsByName = async (q: string): Promise<AuthorRecord[]> =>
     await db
       .selectFrom("authors")
       .select(authorSelection)
-      .where("authors.google_author_name", "ilike", `%${q}%`)
+      .where("authors.googleAuthorName", "ilike", `%${q}%`)
       .orderBy("authors.monitored", "desc")
-      .orderBy("authors.sort_name", "asc")
+      .orderBy("authors.sortName", "asc")
       .limit(50)
       .execute()
   ).map(toRecord);
@@ -83,11 +83,7 @@ export const searchAuthorsByName = async (q: string): Promise<AuthorRecord[]> =>
 export const findAuthorMonitorState = async (id: number) =>
   (await db
     .selectFrom("authors")
-    .select([
-      "authors.id",
-      "authors.monitored",
-      "authors.monitor_from as monitorFrom",
-    ])
+    .select(["authors.id", "authors.monitored", "authors.monitorFrom"])
     .where("authors.id", "=", id)
     .executeTakeFirst()) ?? null;
 
@@ -98,16 +94,16 @@ export const updateAuthorMonitoring = async (
   const fields = {
     ...(update.monitored !== undefined ? { monitored: update.monitored } : {}),
     ...(update.monitorFrom !== undefined
-      ? { monitor_from: update.monitorFrom }
+      ? { monitorFrom: update.monitorFrom }
       : {}),
     ...(update.monitorEditionKinds !== undefined
-      ? { monitor_edition_kinds: update.monitorEditionKinds }
+      ? { monitorEditionKinds: update.monitorEditionKinds }
       : {}),
     ...(update.monitorLanguages !== undefined
-      ? { monitor_languages: update.monitorLanguages }
+      ? { monitorLanguages: update.monitorLanguages }
       : {}),
     ...(update.bookQualityProfileId !== undefined
-      ? { book_quality_profile_id: update.bookQualityProfileId }
+      ? { bookQualityProfileId: update.bookQualityProfileId }
       : {}),
   };
   // An empty update leaves updated_at alone but still throws on a missing row.

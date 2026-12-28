@@ -107,13 +107,11 @@ export async function evaluateDelay(opts: {
 
   const key = targetKey(target);
   const existing = await db
-    .selectFrom("pending_releases")
-    .select(["release_guid", "created_at", "grab_after"])
-    .where("target_key", "=", key)
+    .selectFrom("pendingReleases")
+    .select(["releaseGuid", "createdAt", "grabAfter"])
+    .where("targetKey", "=", key)
     .execute();
-  const firstSeen = new Map(
-    existing.map((e) => [e.release_guid, e.created_at]),
-  );
+  const firstSeen = new Map(existing.map((e) => [e.releaseGuid, e.createdAt]));
   const delayMs = settings.minutes * 60_000;
 
   const stored = ranked.slice(0, MAX_PENDING_PER_TARGET).map((c) => {
@@ -128,7 +126,7 @@ export async function evaluateDelay(opts: {
 
   const earliest = Math.min(
     ...stored.map((s) => s.grabAfter.getTime()),
-    ...existing.map((e) => e.grab_after.getTime()),
+    ...existing.map((e) => e.grabAfter.getTime()),
   );
   if (existing.length === 0 && earliest <= now.getTime()) {
     return { delay: false };
@@ -137,26 +135,26 @@ export async function evaluateDelay(opts: {
   for (const s of stored) {
     const release = storableRelease(s.c.release);
     const data = {
-      release_title: s.c.release.title,
+      releaseTitle: s.c.release.title,
       indexer: s.c.release.indexer,
       release: JSON.stringify(release),
       score: s.c.score,
       source: opts.source ?? null,
-      published_at: s.published,
-      grab_after: s.grabAfter,
+      publishedAt: s.published,
+      grabAfter: s.grabAfter,
     };
     await db
-      .insertInto("pending_releases")
+      .insertInto("pendingReleases")
       .values({
-        target_key: key,
-        media_id: target.mediaId,
-        episode_id: target.episodeId,
+        targetKey: key,
+        mediaId: target.mediaId,
+        episodeId: target.episodeId,
         season: target.season,
-        release_guid: s.c.release.guid,
+        releaseGuid: s.c.release.guid,
         ...data,
       })
       .onConflict((oc) =>
-        oc.columns(["target_key", "release_guid"]).doUpdateSet(data),
+        oc.columns(["targetKey", "releaseGuid"]).doUpdateSet(data),
       )
       .execute();
   }
@@ -166,7 +164,7 @@ export async function evaluateDelay(opts: {
 /** Drop everything held for a target, e.g. once it has been grabbed. */
 export async function clearPending(target: DelayTarget): Promise<void> {
   await db
-    .deleteFrom("pending_releases")
-    .where("target_key", "=", targetKey(target))
+    .deleteFrom("pendingReleases")
+    .where("targetKey", "=", targetKey(target))
     .execute();
 }

@@ -22,11 +22,11 @@ export async function incrementDaily(
   if (seconds <= 0) return;
   const day = ymdToUtcDate(calendarDateInTz(receivedAt, loadConfig().TZ));
   await db
-    .insertInto("book_listening_daily")
-    .values({ user_id: userId, day, seconds })
+    .insertInto("bookListeningDaily")
+    .values({ userId, day, seconds })
     .onConflict((oc) =>
-      oc.columns(["user_id", "day"]).doUpdateSet((eb) => ({
-        seconds: eb("book_listening_daily.seconds", "+", seconds),
+      oc.columns(["userId", "day"]).doUpdateSet((eb) => ({
+        seconds: eb("bookListeningDaily.seconds", "+", seconds),
       })),
     )
     .execute();
@@ -58,46 +58,46 @@ export async function applyListeningCredit(input: {
 /** Each book with its audiobook edition's progress for this user, grouped in code. */
 async function loadSeriesBooks(userId: string): Promise<SeriesBookInput[]> {
   const books = await db
-    .selectFrom("library_books")
-    .select(["id", "title", "series_name"])
+    .selectFrom("libraryBooks")
+    .select(["id", "title", "seriesName"])
     .execute();
   const editions = await db
-    .selectFrom("book_editions")
-    .select(["id", "book_id"])
+    .selectFrom("bookEditions")
+    .select(["id", "bookId"])
     .where("kind", "=", "audiobook")
     .where(
-      "book_id",
+      "bookId",
       "in",
       books.map((b) => b.id),
     )
     .execute();
   const progress = await db
-    .selectFrom("book_listening_progress")
+    .selectFrom("bookListeningProgress")
     .select([
-      "edition_id",
+      "editionId",
       "finished",
-      "position_secs",
-      "total_duration_secs",
-      "updated_at",
+      "positionSecs",
+      "totalDurationSecs",
+      "updatedAt",
     ])
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .where(
-      "edition_id",
+      "editionId",
       "in",
       editions.map((e) => e.id),
     )
     .execute();
   return books.map((book) => {
-    const edition = editions.find((e) => e.book_id === book.id);
-    const row = progress.find((p) => p.edition_id === edition?.id);
+    const edition = editions.find((e) => e.bookId === book.id);
+    const row = progress.find((p) => p.editionId === edition?.id);
     return {
-      seriesName: book.series_name,
+      seriesName: book.seriesName,
       title: book.title,
       hasAudiobook: edition !== undefined,
       finished: row?.finished ?? false,
-      positionSecs: row?.position_secs ?? 0,
-      totalDurationSecs: row?.total_duration_secs ?? 0,
-      updatedAtMs: row?.updated_at.getTime() ?? null,
+      positionSecs: row?.positionSecs ?? 0,
+      totalDurationSecs: row?.totalDurationSecs ?? 0,
+      updatedAtMs: row?.updatedAt.getTime() ?? null,
     };
   });
 }
@@ -111,9 +111,9 @@ export async function getListeningStats(
 
   const [dailyRows, books] = await Promise.all([
     db
-      .selectFrom("book_listening_daily")
+      .selectFrom("bookListeningDaily")
       .select(["day", "seconds"])
-      .where("user_id", "=", userId)
+      .where("userId", "=", userId)
       .orderBy("day", "asc")
       .execute(),
     loadSeriesBooks(userId),

@@ -1,6 +1,5 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import type { BookMetadataSource } from "@rawkoon/shared/types";
 import { normalizeSourceOrder } from "@rawkoon/shared/utils";
@@ -60,9 +59,9 @@ async function rebindIdentityFromIsbn(
   if (!resolved || resolved.volumeId === book.googleVolumeId) return null;
 
   const clash = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select("id")
-    .where("google_volume_id", "=", resolved.volumeId)
+    .where("googleVolumeId", "=", resolved.volumeId)
     .where("id", "!=", book.id)
     .executeTakeFirst();
   if (clash) {
@@ -146,7 +145,7 @@ export async function refreshBookMetadata(
   },
 ): Promise<RefreshMetadataOutcome> {
   const row = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .selectAll()
     .where("id", "=", bookId)
     .executeTakeFirst();
@@ -154,25 +153,25 @@ export async function refreshBookMetadata(
   // Provenance owners, to protect a failing source's fields.
   const [externalRows, fieldRows] = await Promise.all([
     db
-      .selectFrom("book_external_ids")
-      .select(["source", "external_id as externalId"])
-      .where("book_id", "=", bookId)
+      .selectFrom("bookExternalIds")
+      .select(["source", "externalId"])
+      .where("bookId", "=", bookId)
       .execute(),
     db
-      .selectFrom("book_metadata_fields")
+      .selectFrom("bookMetadataFields")
       .select(["field", "source"])
-      .where("book_id", "=", bookId)
+      .where("bookId", "=", bookId)
       .execute(),
   ]);
   const book = {
-    ...camelRow(row),
+    ...row,
     externalIds: externalRows,
     metadataFields: fieldRows,
   };
 
   const settings = await db
-    .selectFrom("media_settings")
-    .select("book_metadata_source_order as bookMetadataSourceOrder")
+    .selectFrom("mediaSettings")
+    .select("bookMetadataSourceOrder")
     .where("id", "=", 1)
     .executeTakeFirst();
   const order = normalizeSourceOrder(settings?.bookMetadataSourceOrder);
@@ -340,7 +339,7 @@ export async function refreshBookMetadata(
     nextProvenance.set(field, source);
   }
   const provenanceRows = [...nextProvenance.entries()].map(
-    ([field, source]) => ({ book_id: book.id, field, source }),
+    ([field, source]) => ({ bookId: book.id, field, source }),
   );
 
   /** Title and language follow a rebind unless overridden; built per attempt so a lost volume-id race can drop them. */
@@ -365,8 +364,8 @@ export async function refreshBookMetadata(
     const write = reb ? { ...data, ...identityWrites(reb) } : data;
     await db.transaction().execute(async (trx) => {
       if (Object.keys(write).length > 0) {
-        await touch(trx, "library_books")
-          .set(toColumns(write))
+        await touch(trx, "libraryBooks")
+          .set(write)
           .where("id", "=", book.id)
           .returning("id")
           .executeTakeFirstOrThrow();
@@ -374,45 +373,45 @@ export async function refreshBookMetadata(
       if (reb) {
         // The previous edition's ASIN must not keep winning narrators/series.
         await trx
-          .deleteFrom("book_external_ids")
-          .where("book_id", "=", book.id)
+          .deleteFrom("bookExternalIds")
+          .where("bookId", "=", book.id)
           .where("source", "=", "audnexus")
           .execute();
         await trx
-          .insertInto("book_external_ids")
+          .insertInto("bookExternalIds")
           .values({
-            book_id: book.id,
+            bookId: book.id,
             source: "googlebooks",
-            external_id: reb.volumeId,
+            externalId: reb.volumeId,
           })
           .onConflict((oc) =>
-            oc.columns(["book_id", "source"]).doUpdateSet({
-              external_id: reb.volumeId,
-              fetched_at: new Date(),
+            oc.columns(["bookId", "source"]).doUpdateSet({
+              externalId: reb.volumeId,
+              fetchedAt: new Date(),
             }),
           )
           .execute();
       }
       for (const { source, externalId } of resolvedIds) {
         await trx
-          .insertInto("book_external_ids")
-          .values({ book_id: book.id, source, external_id: externalId })
+          .insertInto("bookExternalIds")
+          .values({ bookId: book.id, source, externalId })
           .onConflict((oc) =>
-            oc.columns(["book_id", "source"]).doUpdateSet({
-              external_id: externalId,
-              fetched_at: new Date(),
+            oc.columns(["bookId", "source"]).doUpdateSet({
+              externalId,
+              fetchedAt: new Date(),
             }),
           )
           .execute();
       }
       // Replaced wholesale so a field that no longer resolves loses its stale provenance row.
       await trx
-        .deleteFrom("book_metadata_fields")
-        .where("book_id", "=", book.id)
+        .deleteFrom("bookMetadataFields")
+        .where("bookId", "=", book.id)
         .execute();
       if (provenanceRows.length > 0) {
         await trx
-          .insertInto("book_metadata_fields")
+          .insertInto("bookMetadataFields")
           .values(provenanceRows)
           .execute();
       }
@@ -454,8 +453,8 @@ async function enrichPrimaryAuthor(
 
   const author = await db
     .selectFrom("authors")
-    .select(["id", "bio", "image_url as imageUrl"])
-    .where("google_author_name", "=", name)
+    .select(["id", "bio", "imageUrl"])
+    .where("googleAuthorName", "=", name)
     .executeTakeFirst();
   if (!author) return;
   if (author.bio && author.imageUrl) return;
@@ -478,7 +477,7 @@ async function enrichPrimaryAuthor(
   });
   if (Object.keys(patch).length === 0) return;
   await touch(db, "authors")
-    .set(toColumns(patch))
+    .set(patch)
     .where("id", "=", author.id)
     .returning("id")
     .executeTakeFirstOrThrow();

@@ -48,19 +48,19 @@ export async function completeSeriesSeasons(
   if (await activeShowGrabCover(mediaId)) return null;
   const cutoff = airedEpisodeCutoff();
   const episodes = await db
-    .selectFrom("library_episodes as e")
+    .selectFrom("libraryEpisodes as e")
     .select([
       "e.season",
       "e.status",
-      "e.air_date as airDate",
+      "e.airDate",
       (eb) =>
         eb
-          .selectFrom("media_files")
+          .selectFrom("mediaFiles")
           .select((f) => f.fn.countAll().as("n"))
-          .whereRef("media_files.episode_id", "=", "e.id")
+          .whereRef("mediaFiles.episodeId", "=", "e.id")
           .as("fileCount"),
     ])
-    .where("e.media_id", "=", mediaId)
+    .where("e.mediaId", "=", mediaId)
     .where("e.monitored", "=", true)
     .where("e.season", ">", 0)
     .execute();
@@ -86,20 +86,20 @@ async function airedWantedSeasons(mediaId: number): Promise<number[]> {
   // Seasons a show-level pack in flight already carries are left to it.
   const cover = await activeShowGrabCover(mediaId);
   const rows = await db
-    .selectFrom("library_episodes")
+    .selectFrom("libraryEpisodes")
     .select("season")
     .distinct()
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .where("monitored", "=", true)
     .where("status", "=", "wanted")
     .where("season", ">", 0)
-    .where("air_date", "<=", airedEpisodeCutoff())
+    .where("airDate", "<=", airedEpisodeCutoff())
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(
-          selectFrom("media_files")
-            .select("media_files.id")
-            .whereRef("media_files.episode_id", "=", "library_episodes.id"),
+          selectFrom("mediaFiles")
+            .select("mediaFiles.id")
+            .whereRef("mediaFiles.episodeId", "=", "libraryEpisodes.id"),
         ),
       ),
     )
@@ -135,8 +135,8 @@ async function enqueueSearch(
 
 async function searchOnAddEnabled(): Promise<boolean> {
   const row = await db
-    .selectFrom("media_settings")
-    .select("search_on_add as searchOnAdd")
+    .selectFrom("mediaSettings")
+    .select("searchOnAdd")
     .where("id", "=", 1)
     .executeTakeFirst();
   return row?.searchOnAdd ?? true;

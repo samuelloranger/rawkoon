@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import {
@@ -175,8 +174,8 @@ export async function reconcilePendingDownloads(
       if (!dh.torrentHash) {
         const torrentHash = match.hash.toLowerCase();
         await db
-          .updateTable("download_history")
-          .set({ torrent_hash: torrentHash })
+          .updateTable("downloadHistory")
+          .set({ torrentHash })
           .where("id", "=", dh.id)
           .returning("id")
           .executeTakeFirstOrThrow();
@@ -327,31 +326,31 @@ const PENDING_RECONCILE_WARN_AT = 500;
 async function runDownloadCompletionPass(): Promise<void> {
   const [pending, settingsRow] = await Promise.all([
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select([
         "id",
-        "media_id as mediaId",
-        "episode_id as episodeId",
+        "mediaId",
+        "episodeId",
         // Without bookEditionId a failed book grab never reverted its edition.
-        "book_edition_id as bookEditionId",
-        "is_upgrade as isUpgrade",
-        "torrent_hash as torrentHash",
-        "grabbed_at as grabbedAt",
-        "release_title as releaseTitle",
+        "bookEditionId",
+        "isUpgrade",
+        "torrentHash",
+        "grabbedAt",
+        "releaseTitle",
         "indexer",
       ])
       // Served by partial index ix_download_history_active_grabbed_at (filter and sort).
-      .where("completed_at", "is", null)
+      .where("completedAt", "is", null)
       .where("failed", "=", false)
-      .orderBy("grabbed_at", "asc")
+      .orderBy("grabbedAt", "asc")
       .execute(),
     db
-      .selectFrom("media_settings")
+      .selectFrom("mediaSettings")
       .selectAll()
       .where("id", "=", 1)
       .executeTakeFirst(),
   ]);
-  const settings = settingsRow ? camelRow(settingsRow) : null;
+  const settings = settingsRow ?? null;
   if (pending.length >= PENDING_RECONCILE_WARN_AT) {
     console.warn(
       `[checkDownloadCompletion] ${pending.length} pending downloads in one pass — expected a handful. Rows whose torrent no longer exists in the client stay pending indefinitely; check for orphans.`,

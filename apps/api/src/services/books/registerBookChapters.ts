@@ -66,11 +66,11 @@ const refuseChapterRegistration = async (
     // Stale chapters are worse than no chapters: a cached manifest cannot
     // infer that old offsets no longer match files on disk.
     await trx
-      .deleteFrom("book_chapters")
-      .where("edition_id", "=", editionId)
+      .deleteFrom("bookChapters")
+      .where("editionId", "=", editionId)
       .execute();
-    await touch(trx, "book_editions")
-      .set({ offline_ready: false })
+    await touch(trx, "bookEditions")
+      .set({ offlineReady: false })
       .where("id", "=", editionId)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -99,30 +99,30 @@ const writeChapters = async (
 ): Promise<void> => {
   await db.transaction().execute(async (trx) => {
     await trx
-      .deleteFrom("book_chapters")
-      .where("edition_id", "=", editionId)
+      .deleteFrom("bookChapters")
+      .where("editionId", "=", editionId)
       .execute();
     for (const row of rows) {
       await trx
-        .insertInto("book_chapters")
+        .insertInto("bookChapters")
         .values({
-          edition_id: editionId,
-          book_file_id: row.bookFileId,
+          editionId,
+          bookFileId: row.bookFileId,
           index: row.index,
           title: row.title,
-          start_secs: row.startSecs,
-          end_secs: row.endSecs,
+          startSecs: row.startSecs,
+          endSecs: row.endSecs,
         })
         .execute();
       await trx
-        .updateTable("book_files")
-        .set({ chapter_index: row.index })
+        .updateTable("bookFiles")
+        .set({ chapterIndex: row.index })
         .where("id", "=", row.bookFileId)
         .returning("id")
         .executeTakeFirstOrThrow();
     }
-    await touch(trx, "book_editions")
-      .set({ offline_ready: true })
+    await touch(trx, "bookEditions")
+      .set({ offlineReady: true })
       .where("id", "=", editionId)
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -203,10 +203,10 @@ const registerSingleFileEdition = async (
     }));
   } else {
     const edition = await db
-      .selectFrom("book_editions")
-      .innerJoin("library_books", "library_books.id", "book_editions.book_id")
-      .select("library_books.title")
-      .where("book_editions.id", "=", editionId)
+      .selectFrom("bookEditions")
+      .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
+      .select("libraryBooks.title")
+      .where("bookEditions.id", "=", editionId)
       .executeTakeFirst();
     const title = edition?.title ?? chapterTitleFromFileName(file.fileName);
     rows = [
@@ -244,9 +244,9 @@ export async function registerBookChapters(
   editionId: number,
 ): Promise<RegisterResult> {
   const files = await db
-    .selectFrom("book_files")
-    .select(["id", "file_path as filePath", "file_name as fileName"])
-    .where("edition_id", "=", editionId)
+    .selectFrom("bookFiles")
+    .select(["id", "filePath", "fileName"])
+    .where("editionId", "=", editionId)
     .execute();
 
   if (files.length === 0) {
@@ -294,33 +294,33 @@ export async function registerBookChapters(
 
   await db.transaction().execute(async (trx) => {
     await trx
-      .deleteFrom("book_chapters")
-      .where("edition_id", "=", editionId)
+      .deleteFrom("bookChapters")
+      .where("editionId", "=", editionId)
       .execute();
     for (const chapter of timeline) {
       const { bookFileId } = chapterInputs[chapter.index]!;
 
       await trx
-        .insertInto("book_chapters")
+        .insertInto("bookChapters")
         .values({
-          edition_id: editionId,
-          book_file_id: bookFileId,
+          editionId,
+          bookFileId,
           index: chapter.index,
           title: chapter.title,
-          start_secs: chapter.startSecs,
-          end_secs: chapter.endSecs,
+          startSecs: chapter.startSecs,
+          endSecs: chapter.endSecs,
         })
         .execute();
       await trx
-        .updateTable("book_files")
-        .set({ chapter_index: chapter.index })
+        .updateTable("bookFiles")
+        .set({ chapterIndex: chapter.index })
         .where("id", "=", bookFileId)
         .returning("id")
         .executeTakeFirstOrThrow();
     }
 
-    await touch(trx, "book_editions")
-      .set({ offline_ready: true })
+    await touch(trx, "bookEditions")
+      .set({ offlineReady: true })
       .where("id", "=", editionId)
       .returning("id")
       .executeTakeFirstOrThrow();

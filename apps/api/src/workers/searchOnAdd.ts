@@ -57,23 +57,23 @@ export async function searchOnAdd(
 
 async function runSearchOnAdd(mediaId: number, scope?: SearchScope) {
   const media = await db
-    .selectFrom("library_media as m")
+    .selectFrom("libraryMedia as m")
     .select([
       "m.id",
       "m.type",
       "m.status",
       "m.monitored",
       "m.title",
-      "m.search_title as searchTitle",
-      "m.original_title as originalTitle",
+      "m.searchTitle",
+      "m.originalTitle",
       "m.year",
-      "m.quality_profile_id as qualityProfileId",
-      "m.digital_release_date as digitalReleaseDate",
+      "m.qualityProfileId",
+      "m.digitalReleaseDate",
       (eb) =>
         eb
-          .selectFrom("media_files")
+          .selectFrom("mediaFiles")
           .select((f) => f.fn.countAll().as("n"))
-          .whereRef("media_files.media_id", "=", "m.id")
+          .whereRef("mediaFiles.mediaId", "=", "m.id")
           .as("fileCount"),
     ])
     .where("m.id", "=", mediaId)
@@ -184,21 +184,21 @@ async function searchShow(
 
   const cutoff = airedEpisodeCutoff();
   const episodes = await db
-    .selectFrom("library_episodes as e")
+    .selectFrom("libraryEpisodes as e")
     .select([
       "e.id",
       "e.season",
       "e.episode",
       "e.status",
-      "e.air_date as airDate",
+      "e.airDate",
       (eb) =>
         eb
-          .selectFrom("media_files")
+          .selectFrom("mediaFiles")
           .select((f) => f.fn.countAll().as("n"))
-          .whereRef("media_files.episode_id", "=", "e.id")
+          .whereRef("mediaFiles.episodeId", "=", "e.id")
           .as("fileCount"),
     ])
-    .where("e.media_id", "=", media.id)
+    .where("e.mediaId", "=", media.id)
     .where("e.monitored", "=", true)
     .where((eb) =>
       onlySeason == null

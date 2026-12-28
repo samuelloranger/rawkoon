@@ -1,5 +1,5 @@
 import { type OrderByItemBuilder, type SqlBool, sql } from "kysely";
-import { jsonArrayFrom, jsonObjectFrom } from "kysely/helpers/postgres";
+import { jsonArrayFrom, jsonObjectFrom } from "@rawkoon/api/db/nested";
 import { db } from "@rawkoon/api/db/kysely";
 import {
   type LibrarySortBy,
@@ -32,10 +32,10 @@ type Filters = Omit<LibraryListParams, "page" | "limit">;
 /** Library items (`m`) with their title in the reader's language (`t`), if there is one. */
 function matching(f: Filters) {
   let query = db
-    .selectFrom("library_media as m")
-    .leftJoin("library_media_titles as t", (join) =>
+    .selectFrom("libraryMedia as m")
+    .leftJoin("libraryMediaTitles as t", (join) =>
       join
-        .onRef("t.media_id", "=", "m.id")
+        .onRef("t.mediaId", "=", "m.id")
         .on("t.language", "=", f.titleLanguage),
     );
   if (f.type) query = query.where("m.type", "=", f.type);
@@ -43,7 +43,7 @@ function matching(f: Filters) {
   if (f.airing) {
     query = query
       .where("m.type", "=", "show")
-      .where("m.tmdb_status", "in", [...AIRING_STATE_TMDB_STATUSES[f.airing]]);
+      .where("m.tmdbStatus", "in", [...AIRING_STATE_TMDB_STATUSES[f.airing]]);
   }
   if (f.q) {
     const pattern = `%${f.q}%`;
@@ -62,9 +62,9 @@ function matching(f: Filters) {
     query = query.where((eb) =>
       eb.exists(
         eb
-          .selectFrom("media_files as f")
+          .selectFrom("mediaFiles as f")
           .select("f.id")
-          .whereRef("f.media_id", "=", "m.id")
+          .whereRef("f.mediaId", "=", "m.id")
           .where(sql<SqlBool>`${language} = any(f.language_tags)`),
       ),
     );
@@ -82,63 +82,63 @@ function withDetails(query: Matching) {
   return query
     .select([
       "m.id",
-      "m.tmdb_id as tmdbId",
+      "m.tmdbId",
       "m.type",
       "m.title",
-      "m.sort_title as sortTitle",
+      "m.sortTitle",
       "m.year",
       "m.status",
-      "m.tmdb_status as tmdbStatus",
+      "m.tmdbStatus",
       "m.monitored",
-      "m.monitor_new_seasons as monitorNewSeasons",
-      "m.poster_url as posterUrl",
+      "m.monitorNewSeasons",
+      "m.posterUrl",
       "m.overview",
       "m.overrides",
-      "m.original_title as originalTitle",
-      "m.original_language as originalLanguage",
-      "m.search_title as searchTitle",
-      "m.search_title_language as searchTitleLanguage",
-      "m.digital_release_date as digitalReleaseDate",
-      "m.quality_profile_id as qualityProfileId",
-      "m.search_attempts as searchAttempts",
-      "m.last_search_at as lastSearchAt",
-      "m.last_search_outcome as lastSearchOutcome",
-      "m.last_search_reason as lastSearchReason",
-      "m.last_grabbed_at as lastGrabbedAt",
-      "m.total_size_bytes as totalSizeBytes",
-      "m.added_at as addedAt",
-      "m.updated_at as updatedAt",
-      "m.episode_count as episodeCount",
-      "m.downloaded_episode_count as downloadedEpisodeCount",
-      "m.season_count as seasonCount",
+      "m.originalTitle",
+      "m.originalLanguage",
+      "m.searchTitle",
+      "m.searchTitleLanguage",
+      "m.digitalReleaseDate",
+      "m.qualityProfileId",
+      "m.searchAttempts",
+      "m.lastSearchAt",
+      "m.lastSearchOutcome",
+      "m.lastSearchReason",
+      "m.lastGrabbedAt",
+      "m.totalSizeBytes",
+      "m.addedAt",
+      "m.updatedAt",
+      "m.episodeCount",
+      "m.downloadedEpisodeCount",
+      "m.seasonCount",
     ])
     .select((eb) => [
       jsonObjectFrom(
         eb
-          .selectFrom("quality_profiles as p")
+          .selectFrom("qualityProfiles as p")
           .select(["p.id", "p.name"])
-          .whereRef("p.id", "=", "m.quality_profile_id"),
+          .whereRef("p.id", "=", "m.qualityProfileId"),
       ).as("qualityProfile"),
       jsonArrayFrom(
         eb
-          .selectFrom("library_media_titles as l")
+          .selectFrom("libraryMediaTitles as l")
           .select(["l.language", "l.title"])
-          .whereRef("l.media_id", "=", "m.id"),
+          .whereRef("l.mediaId", "=", "m.id"),
       ).as("titles"),
       jsonArrayFrom(
         eb
-          .selectFrom("media_files as f")
+          .selectFrom("mediaFiles as f")
           .select((f) => [
             "f.resolution",
-            "f.video_codec as videoCodec",
-            "f.hdr_format as hdrFormat",
-            "f.audio_format as audioFormat",
-            "f.duration_secs as durationSecs",
+            "f.videoCodec",
+            "f.hdrFormat",
+            "f.audioFormat",
+            "f.durationSecs",
             f.fn
-              .coalesce("f.language_tags", sql<string[]>`'{}'`)
+              .coalesce("f.languageTags", sql<string[]>`'{}'`)
               .as("languageTags"),
           ])
-          .whereRef("f.media_id", "=", "m.id")
+          .whereRef("f.mediaId", "=", "m.id")
           .orderBy("f.id"),
       ).as("files"),
     ]);
@@ -156,23 +156,23 @@ function sorted(
   const ordered = () => {
     switch (by) {
       case "added_at":
-        return query.orderBy("m.added_at", dir);
+        return query.orderBy("m.addedAt", dir);
       case "status":
         return query.orderBy("m.status", dir);
       case "digital_release_date":
-        return query.orderBy("m.digital_release_date", last);
+        return query.orderBy("m.digitalReleaseDate", last);
       case "year":
-        return query.orderBy("m.list_year", last);
+        return query.orderBy("m.listYear", last);
       case "file_size":
-        return query.orderBy("m.total_size_bytes", last);
+        return query.orderBy("m.totalSizeBytes", last);
       case "last_grabbed_at":
         // Never grabbed counts as oldest.
-        return query.orderBy("m.last_grabbed_at", (o) =>
+        return query.orderBy("m.lastGrabbedAt", (o) =>
           dir === "asc" ? o.asc().nullsFirst() : o.desc().nullsLast(),
         );
       case "title":
         if (language === DEFAULT_TITLE_LANGUAGE)
-          return query.orderBy("m.list_title", dir);
+          return query.orderBy("m.listTitle", dir);
         // A title set by hand wins over the translation.
         return query.orderBy(
           sql`case when m.overrides->>'title' is not null then m.list_title
@@ -231,7 +231,7 @@ function randomPlayable(take: number, exclude: number[]) {
     .where((eb) =>
       eb.or([
         eb("m.status", "in", ["downloaded", "upgrading"]),
-        eb("m.downloaded_episode_count", ">", 0),
+        eb("m.downloadedEpisodeCount", ">", 0),
       ]),
     )
     .orderBy(sql`random()`);

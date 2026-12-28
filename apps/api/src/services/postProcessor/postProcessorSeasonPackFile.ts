@@ -34,9 +34,9 @@ export async function upsertPackMediaFile(opts: {
   const fp = fingerprintFromStats(destStat);
   const mi = await scanMediaInfo(opts.destinationPath);
   const existingFile = await db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .select("id")
-    .where("file_path", "=", opts.destinationPath)
+    .where("filePath", "=", opts.destinationPath)
     .limit(1)
     .executeTakeFirst();
   const rtParsedPack = parseReleaseTitle(opts.releaseTitle);
@@ -88,14 +88,14 @@ export async function upsertPackMediaFile(opts: {
       };
   if (existingFile) {
     await db
-      .updateTable("media_files")
+      .updateTable("mediaFiles")
       .set(mediaFileColumns(fileData))
       .where("id", "=", existingFile.id)
       .returning("id")
       .executeTakeFirstOrThrow();
   } else {
     await db
-      .insertInto("media_files")
+      .insertInto("mediaFiles")
       .values(mediaFileColumns(fileData))
       .execute();
   }

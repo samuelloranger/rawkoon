@@ -46,8 +46,8 @@ type ShowPageRow = {
 /** One page of shows with their episodes in season order, and each episode's files. */
 async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
   const shows = await db
-    .selectFrom("library_media")
-    .select(["id", "tmdb_id as tmdbId", "title"])
+    .selectFrom("libraryMedia")
+    .select(["id", "tmdbId", "title"])
     .where("type", "=", "show")
     .$if(cursor !== undefined, (q) => q.where("id", ">", cursor!.id))
     .orderBy("id", "asc")
@@ -56,16 +56,10 @@ async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
   if (shows.length === 0) return [];
 
   const episodes = await db
-    .selectFrom("library_episodes")
-    .select([
-      "id",
-      "media_id",
-      "season",
-      "episode",
-      "tmdb_episode_id as tmdbEpisodeId",
-    ])
+    .selectFrom("libraryEpisodes")
+    .select(["id", "mediaId", "season", "episode", "tmdbEpisodeId"])
     .where(
-      "media_id",
+      "mediaId",
       "in",
       shows.map((show) => show.id),
     )
@@ -77,10 +71,10 @@ async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
     episodes.length === 0
       ? []
       : await db
-          .selectFrom("media_files")
-          .select(["episode_id", "duration_secs as durationSecs"])
+          .selectFrom("mediaFiles")
+          .select(["episodeId", "durationSecs"])
           .where(
-            "episode_id",
+            "episodeId",
             "in",
             episodes.map((episode) => episode.id),
           )
@@ -88,16 +82,16 @@ async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
           .execute();
   const filesByEpisode = new Map<number, { durationSecs: number | null }[]>();
   for (const file of files) {
-    if (file.episode_id == null) continue;
-    const list = filesByEpisode.get(file.episode_id) ?? [];
+    if (file.episodeId == null) continue;
+    const list = filesByEpisode.get(file.episodeId) ?? [];
     list.push({ durationSecs: file.durationSecs });
-    filesByEpisode.set(file.episode_id, list);
+    filesByEpisode.set(file.episodeId, list);
   }
 
   return shows.map((show) => ({
     ...show,
     episodes: episodes
-      .filter((episode) => episode.media_id === show.id)
+      .filter((episode) => episode.mediaId === show.id)
       .map((episode) => ({
         id: episode.id,
         season: episode.season,

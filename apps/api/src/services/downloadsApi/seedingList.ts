@@ -26,27 +26,27 @@ export async function loadSeedingView(
     loadSeedContext(),
     // One scan of the grabs, as before; media and editions are fetched by id below, so row order is unchanged.
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select([
         "id",
-        "torrent_hash as torrentHash",
+        "torrentHash",
         "indexer",
-        "grabbed_at as grabbedAt",
-        "media_id as mediaId",
-        "episode_id as episodeId",
-        "book_edition_id as bookEditionId",
+        "grabbedAt",
+        "mediaId",
+        "episodeId",
+        "bookEditionId",
       ])
-      .where("completed_at", "is not", null)
+      .where("completedAt", "is not", null)
       .where("failed", "=", false)
-      .where("seed_released_at", "is", null)
-      .where("torrent_hash", "is not", null)
+      .where("seedReleasedAt", "is", null)
+      .where("torrentHash", "is not", null)
       .execute(),
   ]);
   const mediaById = new Map(
     (
       await db
-        .selectFrom("library_media")
-        .select(["id", "title", "year", "poster_url as posterUrl", "type"])
+        .selectFrom("libraryMedia")
+        .select(["id", "title", "year", "posterUrl", "type"])
         .where(
           "id",
           "in",
@@ -58,14 +58,14 @@ export async function loadSeedingView(
   const editionById = new Map(
     (
       await db
-        .selectFrom("book_editions as be")
-        .innerJoin("library_books as lb", "lb.id", "be.book_id")
+        .selectFrom("bookEditions as be")
+        .innerJoin("libraryBooks as lb", "lb.id", "be.bookId")
         .select([
           "be.id",
           "be.kind",
           "lb.id as bookId",
           "lb.title as bookTitle",
-          "lb.cover_url as bookCoverUrl",
+          "lb.coverUrl as bookCoverUrl",
         ])
         .where(
           "be.id",
@@ -112,20 +112,14 @@ export async function loadSeedingView(
     ),
   ];
   const completed = await db
-    .selectFrom("download_history")
-    .select([
-      "id",
-      "media_id as mediaId",
-      "episode_id as episodeId",
-      "book_edition_id as bookEditionId",
-      "grabbed_at as grabbedAt",
-    ])
-    .where("completed_at", "is not", null)
+    .selectFrom("downloadHistory")
+    .select(["id", "mediaId", "episodeId", "bookEditionId", "grabbedAt"])
+    .where("completedAt", "is not", null)
     .where("failed", "=", false)
     .where((eb) =>
       eb.or([
-        eb("media_id", "in", mediaIds),
-        eb("book_edition_id", "in", editionIds),
+        eb("mediaId", "in", mediaIds),
+        eb("bookEditionId", "in", editionIds),
       ]),
     )
     .execute();
@@ -140,24 +134,24 @@ export async function loadSeedingView(
   startOfDay.setHours(0, 0, 0, 0);
   // Same single-table sort as before, so rows released at the same instant keep their order.
   const releasedRows = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select([
-      "torrent_hash as torrentHash",
-      "release_title as releaseTitle",
-      "seed_release_reason as seedReleaseReason",
-      "seed_released_at as seedReleasedAt",
-      "seed_released_bytes as seedReleasedBytes",
-      "media_id as mediaId",
-      "book_edition_id as bookEditionId",
+      "torrentHash",
+      "releaseTitle",
+      "seedReleaseReason",
+      "seedReleasedAt",
+      "seedReleasedBytes",
+      "mediaId",
+      "bookEditionId",
     ])
-    .where("seed_released_at", ">=", startOfDay)
-    .where("seed_release_reason", "in", RELEASE_REASONS_SHOWN)
-    .orderBy("seed_released_at", "desc")
+    .where("seedReleasedAt", ">=", startOfDay)
+    .where("seedReleaseReason", "in", RELEASE_REASONS_SHOWN)
+    .orderBy("seedReleasedAt", "desc")
     .execute();
   const mediaTitles = new Map(
     (
       await db
-        .selectFrom("library_media")
+        .selectFrom("libraryMedia")
         .select(["id", "title"])
         .where(
           "id",
@@ -170,8 +164,8 @@ export async function loadSeedingView(
   const bookTitles = new Map(
     (
       await db
-        .selectFrom("book_editions as be")
-        .innerJoin("library_books as lb", "lb.id", "be.book_id")
+        .selectFrom("bookEditions as be")
+        .innerJoin("libraryBooks as lb", "lb.id", "be.bookId")
         .select(["be.id", "lb.title"])
         .where(
           "be.id",

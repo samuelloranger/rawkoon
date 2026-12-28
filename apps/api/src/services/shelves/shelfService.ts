@@ -12,7 +12,6 @@ import type {
 import { type UpdateObject, sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
 import type { DB, Json } from "@rawkoon/api/db/types";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import {
@@ -110,17 +109,15 @@ async function summariesOf(
   now = new Date(),
 ): Promise<ShelfSummary[]> {
   if (!shelves.length) return [];
-  const found: ShelfEntryRow[] = (
-    await db
-      .selectFrom("shelf_entries")
-      .select(entryColumns)
-      .where(
-        "shelf_id",
-        "in",
-        shelves.map((s) => s.id),
-      )
-      .execute()
-  ).map((row) => camelRow(row));
+  const found: ShelfEntryRow[] = await db
+    .selectFrom("shelfEntries")
+    .select(entryColumns)
+    .where(
+      "shelfId",
+      "in",
+      shelves.map((s) => s.id),
+    )
+    .execute();
   // An excluded entry is off the shelf for everyone: it never counts or shows in a cover
   const entries = found.filter((e) => !e.excluded);
   const refs = await loadLibraryRefs(entries);
@@ -159,14 +156,12 @@ export async function listShelves(
   includeOutsideWindow: boolean,
   origin: string,
 ): Promise<ShelfSummary[]> {
-  const shelves: ShelfRow[] = (
-    await db
-      .selectFrom("shelves")
-      .select(shelfColumns)
-      .orderBy("position", "asc")
-      .orderBy("id", "asc")
-      .execute()
-  ).map((row) => camelRow(row));
+  const shelves: ShelfRow[] = await db
+    .selectFrom("shelves")
+    .select(shelfColumns)
+    .orderBy("position", "asc")
+    .orderBy("id", "asc")
+    .execute();
   // Skip shelves outside their window before mapping, not after
   const now = new Date();
   return summariesOf(
@@ -186,23 +181,20 @@ export async function getShelfDetail(
   /** The editor's view: also the entries an admin removed, flagged `excluded`. */
   withExcluded = false,
 ): Promise<ShelfDetail | null> {
-  const shelfRow = await db
+  const shelf = await db
     .selectFrom("shelves")
     .select(shelfColumns)
     .where("id", "=", id)
     .executeTakeFirst();
-  const shelf: ShelfRow | null = shelfRow ? camelRow(shelfRow) : null;
   if (!shelf) return null;
   // A shelf outside its window is for admins only, as in the list
   if (!isAdmin && !isVisibleNow(shelf.visibleFrom, shelf.visibleTo))
     return null;
-  const entries: ShelfEntryRow[] = (
-    await db
-      .selectFrom("shelf_entries")
-      .select(entryColumns)
-      .where("shelf_id", "=", id)
-      .execute()
-  ).map((row) => camelRow(row));
+  const entries: ShelfEntryRow[] = await db
+    .selectFrom("shelfEntries")
+    .select(entryColumns)
+    .where("shelfId", "=", id)
+    .execute();
   const refs = await loadLibraryRefs(entries);
   const seasons = await loadLibrarySeasons(entries);
   const views = mapShelfEntries(
@@ -304,38 +296,38 @@ export async function createShelf(
           input.description !== undefined
             ? input.description
             : (seed?.description[language] ?? null),
-        order_mode: input.orderMode ?? seed?.orderMode ?? "manual",
-        cover_style: input.coverStyle ?? "mosaic",
-        cover_tmdb_id: input.coverTmdbId ?? null,
-        cover_type: input.coverType ?? null,
-        cover_url: input.coverUrl ?? null,
-        home_row: input.homeRow ?? seed?.homeRow ?? false,
-        visible_from: input.visibleFrom ?? seed?.visibleFrom ?? null,
-        visible_to: input.visibleTo ?? seed?.visibleTo ?? null,
-        seed_key: seed?.key ?? null,
+        orderMode: input.orderMode ?? seed?.orderMode ?? "manual",
+        coverStyle: input.coverStyle ?? "mosaic",
+        coverTmdbId: input.coverTmdbId ?? null,
+        coverType: input.coverType ?? null,
+        coverUrl: input.coverUrl ?? null,
+        homeRow: input.homeRow ?? seed?.homeRow ?? false,
+        visibleFrom: input.visibleFrom ?? seed?.visibleFrom ?? null,
+        visibleTo: input.visibleTo ?? seed?.visibleTo ?? null,
+        seedKey: seed?.key ?? null,
         rules: rulesJson(seed?.rules ?? null),
-        auto_join: false,
+        autoJoin: false,
         position,
-        updated_at: new Date(),
+        updatedAt: new Date(),
       })
       .returning("id")
       .executeTakeFirstOrThrow();
 
     if (Array.isArray(seedEntries) && seedEntries.length) {
       await trx
-        .insertInto("shelf_entries")
+        .insertInto("shelfEntries")
         .values(
           seedEntries.map((entry, index) => ({
-            shelf_id: created.id,
-            tmdb_id: entry.tmdbId,
+            shelfId: created.id,
+            tmdbId: entry.tmdbId,
             type: entry.type,
             season: entry.season,
             position: index,
-            group_label: entry.groupLabel,
+            groupLabel: entry.groupLabel,
             source: "manual",
             title: entry.title,
             year: entry.year,
-            poster_path: entry.posterPath,
+            posterPath: entry.posterPath,
           })),
         )
         .onConflict((oc) => oc.doNothing())
@@ -360,10 +352,10 @@ export async function createShelf(
 export async function shelfHasCoverFile(id: number): Promise<boolean> {
   const row = await db
     .selectFrom("shelves")
-    .select("cover_file")
+    .select("coverFile")
     .where("id", "=", id)
     .executeTakeFirst();
-  return !!row?.cover_file;
+  return !!row?.coverFile;
 }
 
 export type UpdateShelfResult = "ok" | "not_found" | "auto_join_needs_rules";
@@ -375,49 +367,49 @@ export async function updateShelf(
   const data: UpdateObject<DB, "shelves"> = {};
   if (patch.name !== undefined) data.name = patch.name;
   if (patch.description !== undefined) data.description = patch.description;
-  if (patch.orderMode !== undefined) data.order_mode = patch.orderMode;
+  if (patch.orderMode !== undefined) data.orderMode = patch.orderMode;
   if (patch.coverStyle !== undefined) {
-    data.cover_style = patch.coverStyle;
+    data.coverStyle = patch.coverStyle;
     // Leaving the upload cover drops its file reference and, after the update, the file
-    if (patch.coverStyle !== "upload") data.cover_file = null;
+    if (patch.coverStyle !== "upload") data.coverFile = null;
     // A picked backdrop belongs to the backdrop style only
-    if (patch.coverStyle !== "backdrop") data.cover_url = null;
+    if (patch.coverStyle !== "backdrop") data.coverUrl = null;
   }
-  if (patch.coverTmdbId !== undefined) data.cover_tmdb_id = patch.coverTmdbId;
-  if (patch.coverUrl !== undefined) data.cover_url = patch.coverUrl;
-  if (patch.coverType !== undefined) data.cover_type = patch.coverType;
-  if (patch.homeRow !== undefined) data.home_row = patch.homeRow;
-  if (patch.visibleFrom !== undefined) data.visible_from = patch.visibleFrom;
-  if (patch.visibleTo !== undefined) data.visible_to = patch.visibleTo;
+  if (patch.coverTmdbId !== undefined) data.coverTmdbId = patch.coverTmdbId;
+  if (patch.coverUrl !== undefined) data.coverUrl = patch.coverUrl;
+  if (patch.coverType !== undefined) data.coverType = patch.coverType;
+  if (patch.homeRow !== undefined) data.homeRow = patch.homeRow;
+  if (patch.visibleFrom !== undefined) data.visibleFrom = patch.visibleFrom;
+  if (patch.visibleTo !== undefined) data.visibleTo = patch.visibleTo;
   if (patch.rules !== undefined || patch.autoJoin !== undefined) {
     const current = await db
       .selectFrom("shelves")
-      .select(["rules", "auto_join"])
+      .select(["rules", "autoJoin"])
       .where("id", "=", id)
       .executeTakeFirst();
     if (!current) return "not_found";
     const rules =
       patch.rules !== undefined ? patch.rules : rulesOf(current.rules);
     const ruled = hasRules(rules);
-    const autoJoin = patch.autoJoin ?? current.auto_join;
+    const autoJoin = patch.autoJoin ?? current.autoJoin;
     if (patch.autoJoin && !ruled) return "auto_join_needs_rules";
     if (patch.rules !== undefined) {
       data.rules = rulesJson(ruled ? patch.rules : null);
     }
     // Clearing the rules switches auto-join off: nothing is left to match
-    if (autoJoin !== current.auto_join || !ruled)
-      data.auto_join = autoJoin && ruled;
+    if (autoJoin !== current.autoJoin || !ruled)
+      data.autoJoin = autoJoin && ruled;
   }
   if (!Object.keys(data).length) return "ok";
   const previous =
-    "cover_file" in data
+    data.coverFile !== undefined
       ? (
           await db
             .selectFrom("shelves")
-            .select("cover_file")
+            .select("coverFile")
             .where("id", "=", id)
             .executeTakeFirst()
-        )?.cover_file
+        )?.coverFile
       : null;
   const result = await touch(db, "shelves")
     .set(data)
@@ -435,17 +427,17 @@ export async function setShelfCoverFile(
   const previous = (
     await db
       .selectFrom("shelves")
-      .select("cover_file")
+      .select("coverFile")
       .where("id", "=", id)
       .executeTakeFirst()
-  )?.cover_file;
+  )?.coverFile;
   const result = await touch(db, "shelves")
     .set({
-      cover_style: "upload",
-      cover_file: file,
-      cover_tmdb_id: null,
-      cover_type: null,
-      cover_url: null,
+      coverStyle: "upload",
+      coverFile: file,
+      coverTmdbId: null,
+      coverType: null,
+      coverUrl: null,
     })
     .where("id", "=", id)
     .executeTakeFirst();
@@ -456,14 +448,14 @@ export async function setShelfCoverFile(
 export async function deleteShelf(id: number): Promise<boolean> {
   const row = await db
     .selectFrom("shelves")
-    .select("cover_file")
+    .select("coverFile")
     .where("id", "=", id)
     .executeTakeFirst();
   const result = await db
     .deleteFrom("shelves")
     .where("id", "=", id)
     .executeTakeFirst();
-  await deleteShelfCover(row?.cover_file ?? null);
+  await deleteShelfCover(row?.coverFile ?? null);
   return Number(result.numDeletedRows) > 0;
 }
 

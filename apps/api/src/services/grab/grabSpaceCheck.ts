@@ -21,14 +21,14 @@ export async function checkFreeSpaceForGrab(opts: {
 
   try {
     const settings = await db
-      .selectFrom("media_settings")
+      .selectFrom("mediaSettings")
       .select([
-        "min_free_space_gb as minFreeSpaceGb",
-        "downloads_path as downloadsPath",
-        "books_library_path as booksLibraryPath",
-        "audiobooks_library_path as audiobooksLibraryPath",
-        "movies_library_path as moviesLibraryPath",
-        "shows_library_path as showsLibraryPath",
+        "minFreeSpaceGb",
+        "downloadsPath",
+        "booksLibraryPath",
+        "audiobooksLibraryPath",
+        "moviesLibraryPath",
+        "showsLibraryPath",
       ])
       .where("id", "=", 1)
       .executeTakeFirst();

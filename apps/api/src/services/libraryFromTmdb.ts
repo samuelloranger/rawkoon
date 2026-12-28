@@ -1,7 +1,6 @@
 import { sql } from "kysely";
-import { jsonObjectFrom } from "kysely/helpers/postgres";
+import { jsonObjectFrom } from "@rawkoon/api/db/nested";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 import { resolveDefaultQualityProfileId } from "@rawkoon/api/lib/defaultQualityProfile";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import {
@@ -27,19 +26,19 @@ const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
 /** The row in camelCase, with its profile (or null). */
 export async function findLibraryMediaWithProfile(id: number) {
   const row = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .selectAll()
     .select((eb) => [
       jsonObjectFrom(
         eb
-          .selectFrom("quality_profiles as p")
+          .selectFrom("qualityProfiles as p")
           .select(["p.id", "p.name"])
-          .whereRef("p.id", "=", "library_media.quality_profile_id"),
+          .whereRef("p.id", "=", "libraryMedia.qualityProfileId"),
       ).as("qualityProfile"),
     ])
     .where("id", "=", id)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 type LibraryMediaRecord = NonNullable<
@@ -64,8 +63,8 @@ async function loadPreferredSearchLanguage(
 ): Promise<string | null> {
   if (qualityProfileId == null) return null;
   const row = await db
-    .selectFrom("quality_profiles")
-    .select("preferred_search_language as preferredSearchLanguage")
+    .selectFrom("qualityProfiles")
+    .select("preferredSearchLanguage")
     .where("id", "=", qualityProfileId)
     .executeTakeFirst();
   return row?.preferredSearchLanguage ?? null;
@@ -129,11 +128,8 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
   if (!key) throw new Error("TMDB is not configured");
 
   const mediaSettings = await db
-    .selectFrom("media_settings")
-    .select([
-      "default_movie_quality_profile_id as defaultMovieQualityProfileId",
-      "default_show_quality_profile_id as defaultShowQualityProfileId",
-    ])
+    .selectFrom("mediaSettings")
+    .select(["defaultMovieQualityProfileId", "defaultShowQualityProfileId"])
     .where("id", "=", 1)
     .executeTakeFirst();
   const qualityProfileId =
@@ -179,9 +175,9 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
       : null;
 
     const existingMovie = await db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select("overrides")
-      .where("tmdb_id", "=", tmdb_id)
+      .where("tmdbId", "=", tmdb_id)
       .where("type", "=", "movie")
       .executeTakeFirst();
     const movieOv = (existingMovie?.overrides ?? {}) as Record<string, unknown>;
@@ -198,47 +194,43 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
 
     const now = new Date();
     const { id: movieId } = await db
-      .insertInto("library_media")
-      .values(
-        toColumns({
-          tmdbId: tmdb_id,
-          type: "movie",
-          title: details.title,
-          sortTitle: sortTitleFromName(details.title),
-          year,
-          status: "wanted",
-          posterUrl,
-          overview: details.overview || null,
+      .insertInto("libraryMedia")
+      .values({
+        tmdbId: tmdb_id,
+        type: "movie",
+        title: details.title,
+        sortTitle: sortTitleFromName(details.title),
+        year,
+        status: "wanted",
+        posterUrl,
+        overview: details.overview || null,
+        digitalReleaseDate: pickDigitalRelease(
+          releaseDatesData.results,
+          region,
+        ),
+        digitalReleaseCheckedAt: now,
+        ...searchFields,
+        ...(qualityProfileId != null ? { qualityProfileId } : {}),
+        updatedAt: now,
+      })
+      .onConflict((oc) =>
+        oc.columns(["tmdbId", "type"]).doUpdateSet({
+          ...(!movieLocked("title") ? { title: details.title } : {}),
+          ...(!movieLocked("sort_title")
+            ? { sortTitle: sortTitleFromName(details.title) }
+            : {}),
+          ...(!movieLocked("year") ? { year } : {}),
+          ...(!movieLocked("poster_url") ? { posterUrl } : {}),
+          ...(!movieLocked("overview")
+            ? { overview: details.overview || null }
+            : {}),
           digitalReleaseDate: pickDigitalRelease(
             releaseDatesData.results,
             region,
           ),
           digitalReleaseCheckedAt: now,
-          ...searchFields,
-          ...(qualityProfileId != null ? { qualityProfileId } : {}),
           updatedAt: now,
         }),
-      )
-      .onConflict((oc) =>
-        oc.columns(["tmdb_id", "type"]).doUpdateSet(
-          toColumns({
-            ...(!movieLocked("title") ? { title: details.title } : {}),
-            ...(!movieLocked("sort_title")
-              ? { sortTitle: sortTitleFromName(details.title) }
-              : {}),
-            ...(!movieLocked("year") ? { year } : {}),
-            ...(!movieLocked("poster_url") ? { posterUrl } : {}),
-            ...(!movieLocked("overview")
-              ? { overview: details.overview || null }
-              : {}),
-            digitalReleaseDate: pickDigitalRelease(
-              releaseDatesData.results,
-              region,
-            ),
-            digitalReleaseCheckedAt: now,
-            updated_at: now,
-          }),
-        ),
       )
       .returning("id")
       .executeTakeFirstOrThrow();
@@ -275,9 +267,9 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
     : null;
 
   const existingShow = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("overrides")
-    .where("tmdb_id", "=", tmdb_id)
+    .where("tmdbId", "=", tmdb_id)
     .where("type", "=", "show")
     .executeTakeFirst();
   const showCreated = !existingShow;
@@ -297,42 +289,38 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
 
   const showNow = new Date();
   const { id: showId } = await db
-    .insertInto("library_media")
-    .values(
-      toColumns({
-        tmdbId: tmdb_id,
-        type: "show",
-        title: details.name,
-        sortTitle: sortTitleFromName(details.name),
-        year,
-        status: "wanted",
+    .insertInto("libraryMedia")
+    .values({
+      tmdbId: tmdb_id,
+      type: "show",
+      title: details.name,
+      sortTitle: sortTitleFromName(details.name),
+      year,
+      status: "wanted",
+      tmdbStatus: details.status ?? null,
+      posterUrl,
+      overview: details.overview || null,
+      ...searchFields,
+      ...(qualityProfileId != null ? { qualityProfileId } : {}),
+      ...(opts.seasonChoice
+        ? { monitorNewSeasons: opts.seasonChoice.monitorNewSeasons }
+        : {}),
+      updatedAt: showNow,
+    })
+    .onConflict((oc) =>
+      oc.columns(["tmdbId", "type"]).doUpdateSet({
+        ...(!showLocked("title") ? { title: details.name } : {}),
+        ...(!showLocked("sort_title")
+          ? { sortTitle: sortTitleFromName(details.name) }
+          : {}),
+        ...(!showLocked("year") ? { year } : {}),
         tmdbStatus: details.status ?? null,
-        posterUrl,
-        overview: details.overview || null,
-        ...searchFields,
-        ...(qualityProfileId != null ? { qualityProfileId } : {}),
-        ...(opts.seasonChoice
-          ? { monitorNewSeasons: opts.seasonChoice.monitorNewSeasons }
+        ...(!showLocked("poster_url") ? { posterUrl } : {}),
+        ...(!showLocked("overview")
+          ? { overview: details.overview || null }
           : {}),
         updatedAt: showNow,
       }),
-    )
-    .onConflict((oc) =>
-      oc.columns(["tmdb_id", "type"]).doUpdateSet(
-        toColumns({
-          ...(!showLocked("title") ? { title: details.name } : {}),
-          ...(!showLocked("sort_title")
-            ? { sortTitle: sortTitleFromName(details.name) }
-            : {}),
-          ...(!showLocked("year") ? { year } : {}),
-          tmdbStatus: details.status ?? null,
-          ...(!showLocked("poster_url") ? { posterUrl } : {}),
-          ...(!showLocked("overview")
-            ? { overview: details.overview || null }
-            : {}),
-          updated_at: showNow,
-        }),
-      ),
     )
     .returning("id")
     .executeTakeFirstOrThrow();

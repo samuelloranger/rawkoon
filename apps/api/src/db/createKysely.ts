@@ -1,4 +1,5 @@
 import {
+  CamelCasePlugin,
   CompiledQuery,
   HandleEmptyInListsPlugin,
   Kysely,
@@ -18,10 +19,14 @@ const parsers = new Map<number, (text: string) => unknown>([
 ]);
 
 /** `in ()` is a syntax error in Postgres; an empty list matches nothing. */
+export const emptyLists = new HandleEmptyInListsPlugin({
+  strategy: replaceWithNoncontingentExpression,
+});
+
+/** Code names columns in camelCase, the database in snake_case. Stored JSON is left alone. */
 export const plugins = [
-  new HandleEmptyInListsPlugin({
-    strategy: replaceWithNoncontingentExpression,
-  }),
+  emptyLists,
+  new CamelCasePlugin({ maintainNestedObjectKeys: true }),
 ];
 
 export function createKysely(

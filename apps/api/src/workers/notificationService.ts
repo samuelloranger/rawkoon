@@ -5,7 +5,7 @@
 import { getBaseUrl } from "@rawkoon/api/config";
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, jsonb } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { JsonObject } from "@rawkoon/api/db/types";
 import { nowUtc } from "@rawkoon/api/utils";
 import { addJob, QUEUE_NAMES } from "@rawkoon/api/services/queueService";
@@ -74,7 +74,7 @@ export async function createAndQueueNotification(
       ? await db
           .selectFrom("notifications")
           .selectAll()
-          .where("user_id", "=", userId)
+          .where("userId", "=", userId)
           .where(
             sql`notification_metadata #> '{lifecycle_key}'`,
             "=",
@@ -96,7 +96,7 @@ export async function createAndQueueNotification(
     let meta: NotificationMetadata = metadata ? { ...metadata } : {};
     if (options?.lifecycleKey) {
       meta = mergeLifecycleMetadata(
-        (lifecycleRow?.notification_metadata ?? {}) as Record<string, unknown>,
+        (lifecycleRow?.notificationMetadata ?? {}) as Record<string, unknown>,
         { ...meta, lifecycle_key: options.lifecycleKey },
       );
     }
@@ -105,24 +105,22 @@ export async function createAndQueueNotification(
     }
 
     const lifecycleUpdate = lifecycleRow
-      ? camelRow(
-          await db
-            .updateTable("notifications")
-            .set({
-              title,
-              body,
-              type: notificationType,
-              url: normalizedUrl,
-              image_url: imageUrl ?? lifecycleRow.image_url,
-              notification_metadata: jsonb(meta as JsonObject),
-              read: false,
-              read_at: null,
-              created_at: nowUtc(),
-            })
-            .where("id", "=", lifecycleRow.id)
-            .returningAll()
-            .executeTakeFirstOrThrow(),
-        )
+      ? await db
+          .updateTable("notifications")
+          .set({
+            title,
+            body,
+            type: notificationType,
+            url: normalizedUrl,
+            imageUrl: imageUrl ?? lifecycleRow.imageUrl,
+            notificationMetadata: jsonb(meta as JsonObject),
+            read: false,
+            readAt: null,
+            createdAt: nowUtc(),
+          })
+          .where("id", "=", lifecycleRow.id)
+          .returningAll()
+          .executeTakeFirstOrThrow()
       : null;
 
     const grouped = lifecycleUpdate
@@ -143,23 +141,21 @@ export async function createAndQueueNotification(
     const notification =
       lifecycleUpdate ??
       grouped ??
-      camelRow(
-        await db
-          .insertInto("notifications")
-          .values({
-            user_id: userId,
-            title,
-            body,
-            type: notificationType,
-            url: normalizedUrl,
-            image_url: imageUrl,
-            notification_metadata: jsonb(meta as JsonObject),
-            read: false,
-            created_at: nowUtc(),
-          })
-          .returningAll()
-          .executeTakeFirstOrThrow(),
-      );
+      (await db
+        .insertInto("notifications")
+        .values({
+          userId,
+          title,
+          body,
+          type: notificationType,
+          url: normalizedUrl,
+          imageUrl,
+          notificationMetadata: jsonb(meta as JsonObject),
+          read: false,
+          createdAt: nowUtc(),
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow());
 
     console.log(
       `[NotificationService] Created notification ${notification.id} for user ${userId}. Enqueuing push job.`,
@@ -221,16 +217,16 @@ async function tryMergeGroupedNotification(opts: {
   const recent = await db
     .selectFrom("notifications")
     .selectAll()
-    .where("user_id", "=", opts.userId)
+    .where("userId", "=", opts.userId)
     .where("type", "=", opts.notificationType)
     .where("read", "=", false)
-    .where("created_at", ">=", since)
-    .orderBy("created_at", "desc")
+    .where("createdAt", ">=", since)
+    .orderBy("createdAt", "desc")
     .limit(1)
     .executeTakeFirst();
-  if (!recent?.notification_metadata) return null;
+  if (!recent?.notificationMetadata) return null;
 
-  const meta = recent.notification_metadata as Record<string, unknown>;
+  const meta = recent.notificationMetadata as Record<string, unknown>;
   if (meta.group_key !== opts.groupKey) return null;
 
   const merged = mergeGroupedMetadata(meta, opts.metadata, opts.groupKey);
@@ -254,22 +250,20 @@ async function tryMergeGroupedNotification(opts: {
         })
       : opts.body;
 
-  return camelRow(
-    await db
-      .updateTable("notifications")
-      .set({
-        title: mergedTitle,
-        body: mergedBody,
-        url: opts.url,
-        image_url: opts.imageUrl ?? recent.image_url,
-        notification_metadata: jsonb(merged as JsonObject),
-        created_at: nowUtc(),
-        read: false,
-      })
-      .where("id", "=", recent.id)
-      .returningAll()
-      .executeTakeFirstOrThrow(),
-  );
+  return await db
+    .updateTable("notifications")
+    .set({
+      title: mergedTitle,
+      body: mergedBody,
+      url: opts.url,
+      imageUrl: opts.imageUrl ?? recent.imageUrl,
+      notificationMetadata: jsonb(merged as JsonObject),
+      createdAt: nowUtc(),
+      read: false,
+    })
+    .where("id", "=", recent.id)
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 /**

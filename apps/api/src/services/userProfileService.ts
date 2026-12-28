@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import {
   type AppUser,
@@ -139,16 +138,14 @@ export async function updateUserProfileFields(
       .selectAll()
       .where("id", "=", userId)
       .executeTakeFirstOrThrow();
-    return camelRow(row);
+    return row;
   }
 
-  return camelRow(
-    await touch(db, "users")
-      .set(toColumns(updateData))
-      .where("id", "=", userId)
-      .returningAll()
-      .executeTakeFirstOrThrow(),
-  );
+  return await touch(db, "users")
+    .set(updateData)
+    .where("id", "=", userId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 export async function updateUserAvatarFromUpload(
@@ -167,7 +164,7 @@ export async function updateUserAvatarFromUpload(
   const avatarUrl = getAvatarUrl(filename);
   const dbUser = await findUserById(userId);
   await touch(db, "users")
-    .set({ avatar_url: avatarUrl })
+    .set({ avatarUrl })
     .where("id", "=", userId)
     .returning("id")
     .executeTakeFirstOrThrow();

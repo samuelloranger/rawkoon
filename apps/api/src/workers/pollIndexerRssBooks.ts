@@ -34,14 +34,14 @@ export async function pollIndexerRssBooks(
   rssIndexers: string[],
 ): Promise<BookRssStats> {
   const settings = await db
-    .selectFrom("app_settings")
-    .select("books_enabled")
+    .selectFrom("appSettings")
+    .select("booksEnabled")
     .where("id", "=", 1)
     .executeTakeFirst();
-  if (settings?.books_enabled !== true) return { found: 0, grabbed: 0 };
+  if (settings?.booksEnabled !== true) return { found: 0, grabbed: 0 };
 
   const wanted = await db
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .select("id")
     .where("monitored", "=", true)
     .where("status", "=", "wanted")
@@ -49,9 +49,9 @@ export async function pollIndexerRssBooks(
       eb.not(
         eb.exists(
           eb
-            .selectFrom("book_files")
-            .select("book_files.id")
-            .whereRef("book_files.edition_id", "=", "book_editions.id"),
+            .selectFrom("bookFiles")
+            .select("bookFiles.id")
+            .whereRef("bookFiles.editionId", "=", "bookEditions.id"),
         ),
       ),
     )

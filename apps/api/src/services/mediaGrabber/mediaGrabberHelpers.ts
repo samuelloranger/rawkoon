@@ -40,14 +40,8 @@ export function mapAssignedFormats(
 export async function loadSearchMedia(mediaId: number) {
   return (
     (await db
-      .selectFrom("library_media")
-      .select([
-        "title",
-        "year",
-        "type",
-        "search_title as searchTitle",
-        "original_title as originalTitle",
-      ])
+      .selectFrom("libraryMedia")
+      .select(["title", "year", "type", "searchTitle", "originalTitle"])
       .where("id", "=", mediaId)
       .executeTakeFirst()) ?? null
   );
@@ -95,12 +89,12 @@ export async function checkBlocklist(
   torrentHash?: string | null,
 ): Promise<string | null> {
   const entry = await db
-    .selectFrom("grab_blocklist")
+    .selectFrom("grabBlocklist")
     .select("reason")
     .where((eb) =>
       eb.or([
-        eb("release_title", "=", releaseTitle),
-        ...(torrentHash ? [eb("torrent_hash", "=", torrentHash)] : []),
+        eb("releaseTitle", "=", releaseTitle),
+        ...(torrentHash ? [eb("torrentHash", "=", torrentHash)] : []),
       ]),
     )
     .limit(1)

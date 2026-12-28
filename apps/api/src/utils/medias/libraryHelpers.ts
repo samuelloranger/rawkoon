@@ -94,14 +94,14 @@ export async function upsertLibraryShowEpisodesFromTmdb(opts: {
   // A season the show lacks starts as monitorNewSeasons says; more episodes of a known season follow it.
   const [media, known] = await Promise.all([
     db
-      .selectFrom("library_media")
-      .select("monitor_new_seasons as monitorNewSeasons")
+      .selectFrom("libraryMedia")
+      .select("monitorNewSeasons")
       .where("id", "=", mediaId)
       .executeTakeFirst(),
     db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .select(["season", "monitored"])
-      .where("media_id", "=", mediaId)
+      .where("mediaId", "=", mediaId)
       .execute(),
   ]);
   const monitorNewSeasons = media?.monitorNewSeasons ?? true;
@@ -132,22 +132,22 @@ export async function upsertLibraryShowEpisodesFromTmdb(opts: {
     await Promise.all(
       seasonData.episodes.map((ep) =>
         db
-          .insertInto("library_episodes")
+          .insertInto("libraryEpisodes")
           .values({
-            media_id: mediaId,
+            mediaId,
             season: s.season_number,
             episode: ep.episode_number,
             title: ep.name || null,
-            air_date: ep.air_date ? new Date(ep.air_date) : null,
-            tmdb_episode_id: ep.id,
+            airDate: ep.air_date ? new Date(ep.air_date) : null,
+            tmdbEpisodeId: ep.id,
             monitored:
               seasonMonitored.get(s.season_number) ?? monitorNewSeasons,
           })
           .onConflict((oc) =>
-            oc.columns(["media_id", "season", "episode"]).doUpdateSet({
+            oc.columns(["mediaId", "season", "episode"]).doUpdateSet({
               title: ep.name || null,
-              air_date: ep.air_date ? new Date(ep.air_date) : null,
-              tmdb_episode_id: ep.id,
+              airDate: ep.air_date ? new Date(ep.air_date) : null,
+              tmdbEpisodeId: ep.id,
             }),
           )
           .execute(),

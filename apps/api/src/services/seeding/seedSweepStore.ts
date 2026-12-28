@@ -1,31 +1,30 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import type { SeedReleaseReason } from "@rawkoon/shared/types";
 
 /** Settings and overrides are read whole: the callers need most of their columns. */
 export async function selectSeedSettings() {
   const row = await db
-    .selectFrom("media_settings")
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 export async function selectSeedOverrides() {
-  const rows = await db.selectFrom("indexer_seed_rule").selectAll().execute();
-  return rows.map((row) => camelRow(row));
+  const rows = await db.selectFrom("indexerSeedRule").selectAll().execute();
+  return rows;
 }
 
 export async function selectSweepEnabled(): Promise<boolean> {
   return (
     (
       await db
-        .selectFrom("media_settings")
-        .select("seed_sweep_enabled")
+        .selectFrom("mediaSettings")
+        .select("seedSweepEnabled")
         .where("id", "=", 1)
         .executeTakeFirst()
-    )?.seed_sweep_enabled ?? false
+    )?.seedSweepEnabled ?? false
   );
 }
 
@@ -33,23 +32,23 @@ export async function selectSweepEnabled(): Promise<boolean> {
 export function selectSweepCandidates(hash: string | undefined) {
   return (
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select([
         "id",
-        "torrent_hash as torrentHash",
+        "torrentHash",
         "indexer",
-        "post_process_error as postProcessError",
-        "post_process_destination_path as postProcessDestinationPath",
-        "post_process_skip_reason as postProcessSkipReason",
+        "postProcessError",
+        "postProcessDestinationPath",
+        "postProcessSkipReason",
       ])
-      .where("completed_at", "is not", null)
+      .where("completedAt", "is not", null)
       .where("failed", "=", false)
-      .where("seed_released_at", "is", null)
+      .where("seedReleasedAt", "is", null)
       // ilike, not lower() =: the old insensitive equals compiled to ILIKE, wildcards included.
       .where((eb) =>
         hash
-          ? eb("torrent_hash", "ilike", hash)
-          : eb("torrent_hash", "is not", null),
+          ? eb("torrentHash", "ilike", hash)
+          : eb("torrentHash", "is not", null),
       )
       .execute()
   );
@@ -57,13 +56,13 @@ export function selectSweepCandidates(hash: string | undefined) {
 
 export async function selectPendingTorrentHashes(): Promise<string[]> {
   const rows = await db
-    .selectFrom("download_history")
-    .select("torrent_hash")
-    .where("completed_at", "is", null)
+    .selectFrom("downloadHistory")
+    .select("torrentHash")
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
-    .where("torrent_hash", "is not", null)
+    .where("torrentHash", "is not", null)
     .execute();
-  return rows.flatMap((r) => (r.torrent_hash ? [r.torrent_hash] : []));
+  return rows.flatMap((r) => (r.torrentHash ? [r.torrentHash] : []));
 }
 
 export async function stampReleasedRows(
@@ -72,11 +71,11 @@ export async function stampReleasedRows(
   bytes: bigint | null,
 ): Promise<void> {
   await db
-    .updateTable("download_history")
+    .updateTable("downloadHistory")
     .set({
-      seed_released_at: new Date(),
-      seed_release_reason: reason,
-      seed_released_bytes: bytes,
+      seedReleasedAt: new Date(),
+      seedReleaseReason: reason,
+      seedReleasedBytes: bytes,
     })
     .where("id", "in", rowIds)
     .execute();
@@ -84,12 +83,12 @@ export async function stampReleasedRows(
 
 export async function markRowsAbandoned(ids: number[]): Promise<void> {
   await db
-    .updateTable("download_history")
+    .updateTable("downloadHistory")
     .set({
       failed: true,
-      fail_reason: "Removed from library",
-      seed_released_at: new Date(),
-      seed_release_reason: "manual",
+      failReason: "Removed from library",
+      seedReleasedAt: new Date(),
+      seedReleaseReason: "manual",
     })
     .where("id", "in", ids)
     .execute();
@@ -101,21 +100,21 @@ export async function selectProtectedTorrentHashes(
   excludeIds: number[],
 ): Promise<string[]> {
   const rows = await db
-    .selectFrom("download_history")
-    .select("torrent_hash")
+    .selectFrom("downloadHistory")
+    .select("torrentHash")
     .where((eb) =>
       eb.and([
-        eb.or(hashes.map((h) => eb("torrent_hash", "ilike", h))),
+        eb.or(hashes.map((h) => eb("torrentHash", "ilike", h))),
         eb.or([
           eb.and([
             eb("id", "not in", excludeIds),
             eb("failed", "=", false),
-            eb("seed_released_at", "is", null),
+            eb("seedReleasedAt", "is", null),
           ]),
-          eb("seed_release_reason", "=", "adopted"),
+          eb("seedReleaseReason", "=", "adopted"),
         ]),
       ]),
     )
     .execute();
-  return rows.flatMap((r) => (r.torrent_hash ? [r.torrent_hash] : []));
+  return rows.flatMap((r) => (r.torrentHash ? [r.torrentHash] : []));
 }

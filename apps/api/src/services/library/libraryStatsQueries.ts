@@ -16,11 +16,8 @@ async function readDiskUsage(): Promise<{
   disk_free_bytes: number | null;
 }> {
   const settings = await db
-    .selectFrom("media_settings")
-    .select([
-      "movies_library_path as moviesLibraryPath",
-      "shows_library_path as showsLibraryPath",
-    ])
+    .selectFrom("mediaSettings")
+    .select(["moviesLibraryPath", "showsLibraryPath"])
     .where("id", "=", 1)
     .executeTakeFirst();
   const path =
@@ -82,28 +79,25 @@ export async function getLibraryStatsWithDisk(): Promise<
 > {
   const [typeStatusRows, tmdbStatusRows, files, disk] = await Promise.all([
     db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select([
         "type",
         "status",
-        "tmdb_status as tmdbStatus",
+        "tmdbStatus",
         (eb) => eb.fn.countAll().as("count"),
       ])
-      .groupBy(["type", "status", "tmdb_status"])
+      .groupBy(["type", "status", "tmdbStatus"])
       .execute()
       .then((rows) => rows.map((r) => ({ ...r, count: Number(r.count) }))),
     db
-      .selectFrom("library_media")
-      .select([
-        "tmdb_status as tmdbStatus",
-        (eb) => eb.fn.countAll().as("count"),
-      ])
+      .selectFrom("libraryMedia")
+      .select(["tmdbStatus", (eb) => eb.fn.countAll().as("count")])
       .where("type", "=", "show")
-      .groupBy("tmdb_status")
+      .groupBy("tmdbStatus")
       .execute(),
     // ::bigint — SUM(bigint) yields NUMERIC, which would leak into
     // buildLibraryStatsResponse's bigint arithmetic and corrupt the storage total.
-    sql<{ resolution: number | null; size_bytes: bigint }>`
+    sql<{ resolution: number | null; sizeBytes: bigint }>`
       SELECT resolution, SUM(size_bytes)::bigint AS size_bytes
       FROM media_files
       GROUP BY resolution
@@ -121,7 +115,7 @@ export async function getLibraryStatsWithDisk(): Promise<
     })),
     files: files.map((f) => ({
       resolution: f.resolution,
-      size_bytes: f.size_bytes,
+      size_bytes: f.sizeBytes,
     })),
   });
 

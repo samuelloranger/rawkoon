@@ -3,7 +3,7 @@ import { syncLibraryShowEpisodes } from "@rawkoon/api/services/libraryTmdbRefres
 
 export async function syncShowEpisodes(): Promise<void> {
   const shows = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("id")
     .where("type", "=", "show")
     .execute();

@@ -1,6 +1,6 @@
 import { stat as statFile } from "node:fs/promises";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { JsonArray } from "@rawkoon/api/db/types";
 import { touch } from "@rawkoon/api/db/touch";
 import {
@@ -71,18 +71,18 @@ async function rescanLibraryItemInner(
   mediaId: number,
 ): Promise<RescanResult | null> {
   const mediaRow = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .selectAll()
     .where("id", "=", mediaId)
     .executeTakeFirst();
   if (!mediaRow) return null;
-  const media = camelRow(mediaRow);
+  const media = mediaRow;
   const completedDhs = await db
-    .selectFrom("download_history")
-    .select(["id", "torrent_hash as torrentHash", "episode_id as episodeId"])
-    .where("media_id", "=", mediaId)
+    .selectFrom("downloadHistory")
+    .select(["id", "torrentHash", "episodeId"])
+    .where("mediaId", "=", mediaId)
     .where("failed", "=", false)
-    .where("completed_at", "is not", null)
+    .where("completedAt", "is not", null)
     .execute();
 
   // ── Step 0: Reconcile pending rows against the active download client ──
@@ -91,29 +91,29 @@ async function rescanLibraryItemInner(
   // rescan can re-evaluate from "wanted". Missing torrents are treated as
   // failed to unstick the UI.
   const pendingDhs = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select([
       "id",
-      "media_id as mediaId",
-      "episode_id as episodeId",
-      "torrent_hash as torrentHash",
-      "release_title as releaseTitle",
+      "mediaId",
+      "episodeId",
+      "torrentHash",
+      "releaseTitle",
       "indexer",
     ])
-    .where("media_id", "=", mediaId)
-    .where("completed_at", "is", null)
+    .where("mediaId", "=", mediaId)
+    .where("completedAt", "is", null)
     .where("failed", "=", false)
     .execute();
   const pendingReconciled = await reconcilePendingDownloads(pendingDhs, {
     treatMissingAsFailed: true,
   });
 
-  const mediaSettingsRow = await db
-    .selectFrom("media_settings")
-    .selectAll()
-    .where("id", "=", 1)
-    .executeTakeFirst();
-  const mediaSettings = mediaSettingsRow ? camelRow(mediaSettingsRow) : null;
+  const mediaSettings =
+    (await db
+      .selectFrom("mediaSettings")
+      .selectAll()
+      .where("id", "=", 1)
+      .executeTakeFirst()) ?? null;
 
   let imported = 0;
   let renamed = 0;
@@ -121,23 +121,21 @@ async function rescanLibraryItemInner(
   // ── Step 1: Process existing MediaFile records ────────────────────────────────
   // Update MediaInfo for valid files; delete records for files gone from disk.
   // Skip MediaInfo when size+mtime fingerprint matches the last scan.
-  const allFiles = (
-    await db
-      .selectFrom("media_files")
-      .selectAll()
-      .where("media_id", "=", mediaId)
-      .execute()
-  ).map(camelRow);
+  const allFiles = await db
+    .selectFrom("mediaFiles")
+    .selectAll()
+    .where("mediaId", "=", mediaId)
+    .execute();
   const trackedPaths = new Set(allFiles.map((f) => f.filePath));
   // A file mid re-encode may be briefly absent (renamed aside during a cross-device swap); leave it to the pipeline.
   const transcoding = new Set(
     (
       await db
-        .selectFrom("transcode_jobs")
-        .select("media_file_id as mediaFileId")
+        .selectFrom("transcodeJobs")
+        .select("mediaFileId")
         .where("status", "=", "running")
         .where(
-          "media_file_id",
+          "mediaFileId",
           "in",
           allFiles.map((f) => f.id),
         )
@@ -208,8 +206,8 @@ async function rescanLibraryItemInner(
       ) {
         toUpdateOps.push(() =>
           db
-            .updateTable("media_files")
-            .set(toColumns({ ...fingerprintDbFields(fp), ...audioGaps }))
+            .updateTable("mediaFiles")
+            .set({ ...fingerprintDbFields(fp), ...audioGaps })
             .where("id", "=", file.id)
             .returning("id")
             .executeTakeFirstOrThrow(),
@@ -236,34 +234,32 @@ async function rescanLibraryItemInner(
     });
     toUpdateOps.push(() =>
       db
-        .updateTable("media_files")
-        .set(
-          toColumns({
-            ...fingerprintDbFields(fp),
-            durationSecs: mi.durationSecs,
-            releaseGroup: file.releaseGroup ?? mi.releaseGroup,
-            videoCodec: mi.videoCodec,
-            videoProfile: mi.videoProfile,
-            width: mi.width,
-            height: mi.height,
-            frameRate: mi.frameRate,
-            bitDepth: mi.bitDepth,
-            videoBitrate: mi.videoBitrate,
-            hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-            resolution: mi.resolution ?? fnData.resolution,
-            source: mi.source ?? fnData.source,
-            audioTracks: jsonb(mi.audioTracks as JsonArray),
-            subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
-            // The file changed, so its tags follow the fresh tracks (as the
-            // reindex job does); the format is only filled where missing.
-            ...missingAudioFields({
-              audioTracks: mi.audioTracks,
-              languageTags: [],
-              audioFormat: file.audioFormat,
-            }),
-            scannedAt: new Date(),
+        .updateTable("mediaFiles")
+        .set({
+          ...fingerprintDbFields(fp),
+          durationSecs: mi.durationSecs,
+          releaseGroup: file.releaseGroup ?? mi.releaseGroup,
+          videoCodec: mi.videoCodec,
+          videoProfile: mi.videoProfile,
+          width: mi.width,
+          height: mi.height,
+          frameRate: mi.frameRate,
+          bitDepth: mi.bitDepth,
+          videoBitrate: mi.videoBitrate,
+          hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+          resolution: mi.resolution ?? fnData.resolution,
+          source: mi.source ?? fnData.source,
+          audioTracks: jsonb(mi.audioTracks as JsonArray),
+          subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
+          // The file changed, so its tags follow the fresh tracks (as the
+          // reindex job does); the format is only filled where missing.
+          ...missingAudioFields({
+            audioTracks: mi.audioTracks,
+            languageTags: [],
+            audioFormat: file.audioFormat,
           }),
-        )
+          scannedAt: new Date(),
+        })
         .where("id", "=", file.id)
         .returning("id")
         .executeTakeFirstOrThrow(),
@@ -274,7 +270,7 @@ async function rescanLibraryItemInner(
   const deleted = toDeleteIds.length;
   if (toDeleteIds.length > 0) {
     await db
-      .deleteFrom("media_files")
+      .deleteFrom("mediaFiles")
       .where("id", "in", toDeleteIds)
       .executeTakeFirstOrThrow();
   }
@@ -379,17 +375,17 @@ async function rescanLibraryItemInner(
   // downloaded/upgrading.
   if (requeued === 0 && media.type === "show") {
     const result = await db
-      .updateTable("library_episodes")
-      .set({ status: "wanted", search_attempts: 0, downloaded_at: null })
-      .where("media_id", "=", mediaId)
+      .updateTable("libraryEpisodes")
+      .set({ status: "wanted", searchAttempts: 0, downloadedAt: null })
+      .where("mediaId", "=", mediaId)
       .where("status", "not in", ["wanted", "skipped"])
       .where((eb) =>
         eb.not(
           eb.exists(
             eb
-              .selectFrom("media_files as f")
+              .selectFrom("mediaFiles as f")
               .select("f.id")
-              .whereRef("f.episode_id", "=", "library_episodes.id"),
+              .whereRef("f.episodeId", "=", "libraryEpisodes.id"),
           ),
         ),
       )
@@ -399,9 +395,9 @@ async function rescanLibraryItemInner(
 
   if (imported === 0 && requeued === 0) {
     const { n } = await db
-      .selectFrom("media_files")
+      .selectFrom("mediaFiles")
       .select((eb) => eb.fn.countAll().as("n"))
-      .where("media_id", "=", mediaId)
+      .where("mediaId", "=", mediaId)
       .executeTakeFirstOrThrow();
     const remainingFiles = Number(n);
     if (
@@ -409,8 +405,8 @@ async function rescanLibraryItemInner(
       media.status !== "wanted" &&
       media.status !== "skipped"
     ) {
-      await touch(db, "library_media")
-        .set({ status: "wanted", search_attempts: 0 })
+      await touch(db, "libraryMedia")
+        .set({ status: "wanted", searchAttempts: 0 })
         .where("id", "=", mediaId)
         .returning("id")
         .executeTakeFirstOrThrow();

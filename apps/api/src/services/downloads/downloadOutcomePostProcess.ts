@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import {
   type OutcomeEffects,
@@ -25,7 +24,7 @@ async function revertRejectedImport(
 ): Promise<void> {
   if (isUpgrade) return;
   if (dh.bookEditionId != null) {
-    await touch(db, "book_editions")
+    await touch(db, "bookEditions")
       .set({ status: "wanted" })
       .where("id", "=", dh.bookEditionId)
       .where("status", "=", "downloaded")
@@ -34,7 +33,7 @@ async function revertRejectedImport(
   }
   if (dh.episodeId != null) {
     await db
-      .updateTable("library_episodes")
+      .updateTable("libraryEpisodes")
       .set({ status: "wanted" })
       .where("id", "=", dh.episodeId)
       .where("status", "=", "downloaded")
@@ -43,7 +42,7 @@ async function revertRejectedImport(
   }
   // Movie or season pack: undo the status the completion transition writes.
   if (dh.mediaId != null) {
-    await touch(db, "library_media")
+    await touch(db, "libraryMedia")
       .set({ status: "wanted" })
       .where("id", "=", dh.mediaId)
       .where("status", "=", "downloaded")
@@ -80,31 +79,31 @@ async function loadMediaPostProcessRow(
   id: number,
 ): Promise<MediaPostProcessRow | null> {
   const row = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
   if (!row) return null;
   const media =
-    row.media_id == null
+    row.mediaId == null
       ? undefined
       : await db
-          .selectFrom("library_media")
+          .selectFrom("libraryMedia")
           .selectAll()
-          .where("id", "=", row.media_id)
+          .where("id", "=", row.mediaId)
           .executeTakeFirst();
   const episode =
-    row.episode_id == null
+    row.episodeId == null
       ? undefined
       : await db
-          .selectFrom("library_episodes")
+          .selectFrom("libraryEpisodes")
           .selectAll()
-          .where("id", "=", row.episode_id)
+          .where("id", "=", row.episodeId)
           .executeTakeFirst();
   return {
-    ...camelRow(row),
-    media: media ? camelRow(media) : null,
-    episode: episode ? camelRow(episode) : null,
+    ...row,
+    media: media ?? null,
+    episode: episode ?? null,
   };
 }
 
@@ -153,23 +152,23 @@ export async function finishPostProcess(
       const [active, blockSettings] = await Promise.all([
         resolveActiveAdapter(),
         db
-          .selectFrom("media_settings")
-          .select("blocked_extensions")
+          .selectFrom("mediaSettings")
+          .select("blockedExtensions")
           .where("id", "=", 1)
           .executeTakeFirst(),
       ]);
       const bad = active
         ? await findBlockedFileInTorrent(
             dh.torrentHash,
-            blockSettings?.blocked_extensions ?? [],
+            blockSettings?.blockedExtensions ?? [],
             active.adapter,
           )
         : null;
       if (bad) {
         const reason = `blocked file type: ${bad}`;
         await db
-          .updateTable("download_history")
-          .set({ post_process_error: reason })
+          .updateTable("downloadHistory")
+          .set({ postProcessError: reason })
           .where("id", "=", downloadHistoryId)
           .returning("id")
           .executeTakeFirstOrThrow();
@@ -193,8 +192,8 @@ export async function finishPostProcess(
 
     if (!result.success) {
       await db
-        .updateTable("download_history")
-        .set({ post_process_error: result.reason })
+        .updateTable("downloadHistory")
+        .set({ postProcessError: result.reason })
         .where("id", "=", downloadHistoryId)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -228,11 +227,11 @@ export async function finishPostProcess(
     // clear it on a real import so a later genuine grab resets the state.
     const skipReason = result.skipped ? (result.skipReason ?? null) : null;
     await db
-      .updateTable("download_history")
+      .updateTable("downloadHistory")
       .set({
-        post_process_destination_path: result.destinationPath,
-        post_process_error: result.partialError ?? null,
-        post_process_skip_reason: skipReason,
+        postProcessDestinationPath: result.destinationPath,
+        postProcessError: result.partialError ?? null,
+        postProcessSkipReason: skipReason,
       })
       .where("id", "=", downloadHistoryId)
       .returning("id")
@@ -323,8 +322,8 @@ export async function finishPostProcess(
     );
     try {
       await db
-        .updateTable("download_history")
-        .set({ post_process_error: msg })
+        .updateTable("downloadHistory")
+        .set({ postProcessError: msg })
         .where("id", "=", downloadHistoryId)
         .returning("id")
         .executeTakeFirstOrThrow();

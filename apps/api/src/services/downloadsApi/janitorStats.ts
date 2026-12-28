@@ -5,9 +5,9 @@ const WINDOW_DAYS = 30;
 export async function loadJanitorStats() {
   const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000);
   const groups = await db
-    .selectFrom("grab_blocklist")
+    .selectFrom("grabBlocklist")
     .select((eb) => ["kind", eb.fn.countAll().as("count")])
-    .where("blocked_at", ">=", since)
+    .where("blockedAt", ">=", since)
     .where("kind", "is not", null)
     .groupBy("kind")
     .execute();

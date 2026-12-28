@@ -17,16 +17,16 @@ export async function renameAudiobookChaptersFromEbook(
 ): Promise<boolean> {
   try {
     const audiobook = await db
-      .selectFrom("book_editions")
+      .selectFrom("bookEditions")
       .select("id")
-      .where("book_id", "=", bookId)
+      .where("bookId", "=", bookId)
       .where("kind", "=", "audiobook")
       .executeTakeFirst();
     if (!audiobook) return false;
     const chapters = await db
-      .selectFrom("book_chapters")
-      .select(["id", "title", "start_secs as startSecs", "end_secs as endSecs"])
-      .where("edition_id", "=", audiobook.id)
+      .selectFrom("bookChapters")
+      .select(["id", "title", "startSecs", "endSecs"])
+      .where("editionId", "=", audiobook.id)
       .orderBy("index", "asc")
       .execute();
     if (!hasPlaceholderTitles(chapters.map((c) => c.title))) return false;
@@ -41,7 +41,7 @@ export async function renameAudiobookChaptersFromEbook(
     await db.transaction().execute(async (trx) => {
       for (const [i, c] of chapters.entries()) {
         await trx
-          .updateTable("book_chapters")
+          .updateTable("bookChapters")
           .set({ title: names[i]! })
           .where("id", "=", c.id)
           .returning("id")

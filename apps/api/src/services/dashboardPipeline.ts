@@ -44,9 +44,9 @@ export const defaultPipelineSources: PipelineSources = {
   countDelayedTargets: async () =>
     (
       await db
-        .selectFrom("pending_releases")
-        .select("target_key")
-        .groupBy("target_key")
+        .selectFrom("pendingReleases")
+        .select("targetKey")
+        .groupBy("targetKey")
         .execute()
     ).length,
   countOpenAlerts: countOpenLibraryAttention,
@@ -57,10 +57,10 @@ export const defaultPipelineSources: PipelineSources = {
   // Same rule as the iOS Needs-attention card: a wanted title whose last search ended in no match or an error.
   countWantedMisses: async (excludeMediaIds) => {
     const { n } = await db
-      .selectFrom("library_media")
+      .selectFrom("libraryMedia")
       .select((eb) => eb.fn.countAll().as("n"))
       .where("status", "=", "wanted")
-      .where("last_search_outcome", "in", ["no_match", "error"])
+      .where("lastSearchOutcome", "in", ["no_match", "error"])
       .where("id", "not in", excludeMediaIds)
       .executeTakeFirstOrThrow();
     return Number(n);
@@ -72,7 +72,7 @@ export const defaultPipelineSources: PipelineSources = {
     const [running, queued] = await Promise.all(
       ["running", "queued"].map(async (status) => {
         const { n } = await db
-          .selectFrom("transcode_jobs")
+          .selectFrom("transcodeJobs")
           .select((eb) => eb.fn.countAll().as("n"))
           .where("status", "=", status)
           .executeTakeFirstOrThrow();

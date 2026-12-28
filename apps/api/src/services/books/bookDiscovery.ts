@@ -79,13 +79,13 @@ export async function loadRequestsByVolumeId(
 ): Promise<Map<string, { id: number; status: MediaRequestStatus }>> {
   if (volumeIds.length === 0) return new Map();
   const rows = await db
-    .selectFrom("media_requests")
-    .select(["id", "status", "google_volume_id as googleVolumeId"])
-    .where("google_volume_id", "in", volumeIds)
+    .selectFrom("mediaRequests")
+    .select(["id", "status", "googleVolumeId"])
+    .where("googleVolumeId", "in", volumeIds)
     .where((eb) =>
       eb.or([
         eb("status", "in", ["pending", "denied"]),
-        eb("library_book_id", "is not", null),
+        eb("libraryBookId", "is not", null),
       ]),
     )
     .execute();
@@ -105,7 +105,7 @@ async function membershipFlags(items: EnrichedBook[]): Promise<Set<string>> {
     .filter((v): v is string => v != null);
   if (isbns.length === 0) return new Set();
   const rows = await db
-    .selectFrom("library_books")
+    .selectFrom("libraryBooks")
     .select("isbn13")
     .where("isbn13", "in", isbns)
     .execute();

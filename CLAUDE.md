@@ -50,7 +50,9 @@ bun run db:types                       # regenerate src/db/types.ts from the mig
 
 The `db:*` scripts read the **root** `.env`, so a missing root `.env` is the usual cause of "DATABASE_URL is not set". In production `entrypoint.sh` waits for the database, dumps it when migrations are pending, then runs `src/db/migrate.ts`. Each migration is one transaction; a failed one stops the start and is retried on the next. A database with tables but no record is taken as `0_init`. Applied migrations are recorded in `_prisma_migrations`, a name kept so older images still start.
 
-Query rules: `touch(db, table)` for updates on tables with `updated_at`, `jsonb()` for written JSON, `chunks()` for bulk inserts, the same `trx` for everything in a transaction, and `isUniqueViolation` & co. (`db/errors.ts`) caught outside it. API tests fake the database with `fakeTables` (`test/mocks/kysely.ts`).
+Names: code uses camelCase tables and columns (`db.selectFrom("libraryMedia").select("tmdbId")`); `CamelCasePlugin` converts them, so never rename by hand. Raw `sql` text keeps the database's snake_case, and its rows come back in camelCase. Stored JSON is left alone. For nested rows use `jsonArrayFrom` / `jsonObjectFrom` from `db/nested.ts`, built from `eb`. Type rows from the query or with `Selectable<Table>`, not by hand.
+
+Query rules: `touch(db, table)` for updates on tables with `updatedAt`, `jsonb()` for written JSON, `chunks()` for bulk inserts, `equals(value)` as the operator when the value may be null, the same `trx` for everything in a transaction, and `isUniqueViolation` & co. (`db/errors.ts`) caught outside it. API tests fake the database with `fakeTables` (`test/mocks/kysely.ts`).
 
 ## Conventions and gotchas
 

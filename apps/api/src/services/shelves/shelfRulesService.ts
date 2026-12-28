@@ -31,16 +31,16 @@ const previewTitle = (
     id: row.id,
     title: row.title,
     year: row.year,
-    posterUrl: row.poster_url,
+    posterUrl: row.posterUrl,
     overrides: row.overrides,
   });
   return {
-    tmdb_id: row.tmdb_id,
+    tmdb_id: row.tmdbId,
     type: shelfTypeOf(row.type),
     title: art.title ?? row.title,
     year: art.year,
     poster_url: art.posterUrl,
-    in_shelf: inShelf.has(titleKey(row.type, row.tmdb_id)),
+    in_shelf: inShelf.has(titleKey(row.type, row.tmdbId)),
     reason,
   };
 };
@@ -60,15 +60,15 @@ export async function previewRules(
     findRuleTitles(rules, "matches", PREVIEW_MATCH_LIMIT + 1),
     findRuleTitles(rules, "excluded", PREVIEW_EXCLUDED_LIMIT + 1),
     db
-      .selectFrom("shelf_entries")
-      .select(["tmdb_id", "type"])
-      .where("shelf_id", "=", shelfId)
+      .selectFrom("shelfEntries")
+      .select(["tmdbId", "type"])
+      .where("shelfId", "=", shelfId)
       .where("season", "is", null)
       .where("excluded", "=", false)
       .execute(),
     hasRules(rules) ? loadRuleNames(rules) : Promise.resolve(() => ""),
   ]);
-  const inShelf = new Set(held.map((e) => titleKey(e.type, e.tmdb_id)));
+  const inShelf = new Set(held.map((e) => titleKey(e.type, e.tmdbId)));
   return {
     matches: matchRows
       .slice(0, PREVIEW_MATCH_LIMIT)
@@ -101,32 +101,30 @@ export async function addRuleMatches(
     // Same lock keys as a manual add (season 0 = whole title), taken in a fixed
     // order: a concurrent add or seed of one title waits here instead of duplicating it
     const keys = matches
-      .map((m) => `shelf-entry:${shelfId}:${m.type}:${m.tmdb_id}:0`)
+      .map((m) => `shelf-entry:${shelfId}:${m.type}:${m.tmdbId}:0`)
       .sort();
     for (const lock of keys) {
       await sql`SELECT pg_advisory_xact_lock(hashtext(${lock}))`.execute(trx);
     }
     const existing = await trx
-      .selectFrom("shelf_entries")
-      .select(["tmdb_id", "type"])
-      .where("shelf_id", "=", shelfId)
+      .selectFrom("shelfEntries")
+      .select(["tmdbId", "type"])
+      .where("shelfId", "=", shelfId)
       .execute();
-    const known = new Set(existing.map((e) => titleKey(e.type, e.tmdb_id)));
-    const fresh = matches.filter(
-      (m) => !known.has(titleKey(m.type, m.tmdb_id)),
-    );
+    const known = new Set(existing.map((e) => titleKey(e.type, e.tmdbId)));
+    const fresh = matches.filter((m) => !known.has(titleKey(m.type, m.tmdbId)));
     if (!fresh.length) return 0;
     const last = await trx
-      .selectFrom("shelf_entries")
+      .selectFrom("shelfEntries")
       .select("position")
-      .where("shelf_id", "=", shelfId)
+      .where("shelfId", "=", shelfId)
       .orderBy("position", "desc")
       .limit(1)
       .executeTakeFirst();
     const start = (last?.position ?? -1) + 1;
     const entries = fresh.map((row, index) => ({
-      shelf_id: shelfId,
-      tmdb_id: row.tmdb_id,
+      shelfId,
+      tmdbId: row.tmdbId,
       type: row.type,
       season: null,
       position: start + index,
@@ -137,7 +135,7 @@ export async function addRuleMatches(
     let added = 0;
     for (const part of chunks(entries)) {
       const created = await trx
-        .insertInto("shelf_entries")
+        .insertInto("shelfEntries")
         .values(part)
         .executeTakeFirst();
       added += Number(created.numInsertedOrUpdatedRows ?? 0);
@@ -171,7 +169,7 @@ export async function autoJoinShelves(): Promise<{
   const shelves = await db
     .selectFrom("shelves")
     .select(["id", "rules"])
-    .where("auto_join", "=", true)
+    .where("autoJoin", "=", true)
     .execute();
   let added = 0;
   let joined = 0;
@@ -195,33 +193,30 @@ export async function attachRuleReasons(
     return views.map((v) => (v.source === "rule" ? { ...v, reason: [] } : v));
   }
   const rows = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select([
-      "tmdb_id",
+      "tmdbId",
       "type",
-      "genre_ids",
-      "keyword_ids",
-      "company_ids",
-      "network_ids",
-      "tmdb_collection_id",
+      "genreIds",
+      "keywordIds",
+      "companyIds",
+      "networkIds",
+      "tmdbCollectionId",
       "certification",
-      "vote_count",
-      "vote_average",
+      "voteCount",
+      "voteAverage",
     ])
-    .where("tmdb_id", "in", [...new Set(ruled.map((v) => v.tmdb_id))])
+    .where("tmdbId", "in", [...new Set(ruled.map((v) => v.tmdb_id))])
     .execute();
   const facts = new Map<string, ReasonFacts>(
     rows.map((row) => [
-      titleKey(row.type, row.tmdb_id),
+      titleKey(row.type, row.tmdbId),
       {
-        genre_ids: row.genre_ids ?? [],
-        keyword_ids: row.keyword_ids ?? [],
-        company_ids: row.company_ids ?? [],
-        network_ids: row.network_ids ?? [],
-        tmdb_collection_id: row.tmdb_collection_id ?? null,
-        certification: row.certification ?? null,
-        vote_count: row.vote_count ?? null,
-        vote_average: row.vote_average ?? null,
+        ...row,
+        genreIds: row.genreIds ?? [],
+        keywordIds: row.keywordIds ?? [],
+        companyIds: row.companyIds ?? [],
+        networkIds: row.networkIds ?? [],
       },
     ]),
   );

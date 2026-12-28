@@ -12,54 +12,54 @@ export async function loadSeasonsInUse(mediaId: number): Promise<SeasonsInUse> {
   const windowMs = await importWindowMs();
   const [eps, grabs] = await Promise.all([
     db
-      .selectFrom("library_episodes")
+      .selectFrom("libraryEpisodes")
       .select((eb) => [
         "season",
         "status",
         eb
           .exists(
             eb
-              .selectFrom("media_files")
+              .selectFrom("mediaFiles")
               .select("id")
-              .whereRef("media_files.episode_id", "=", "library_episodes.id"),
+              .whereRef("mediaFiles.episodeId", "=", "libraryEpisodes.id"),
           )
-          .as("has_files"),
+          .as("hasFiles"),
       ])
-      .where("media_id", "=", mediaId)
+      .where("mediaId", "=", mediaId)
       .where("season", ">", 0)
       .execute(),
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .leftJoin(
-        "library_episodes",
-        "library_episodes.id",
-        "download_history.episode_id",
+        "libraryEpisodes",
+        "libraryEpisodes.id",
+        "downloadHistory.episodeId",
       )
       .select([
-        "download_history.season",
-        "download_history.episode_id",
-        "download_history.release_title",
-        "library_episodes.season as episode_season",
+        "downloadHistory.season",
+        "downloadHistory.episodeId",
+        "downloadHistory.releaseTitle",
+        "libraryEpisodes.season as episodeSeason",
       ])
       .where((eb) => inFlightGrab(eb, windowMs))
-      .where("download_history.media_id", "=", mediaId)
+      .where("downloadHistory.mediaId", "=", mediaId)
       .execute(),
   ]);
   const seasons = eps
     .filter(
       (e) =>
-        e.has_files ||
+        e.hasFiles ||
         ["downloaded", "downloading", "upgrading"].includes(e.status),
     )
     .map((e) => e.season);
   let all = false;
   for (const g of grabs) {
-    const s = g.season ?? g.episode_season;
+    const s = g.season ?? g.episodeSeason;
     if (s != null) {
       seasons.push(s);
       continue;
     }
-    const span = parseReleaseSeasonSpan(g.release_title);
+    const span = parseReleaseSeasonSpan(g.releaseTitle);
     if (!span) all = true;
     else for (let n = span.from; n <= span.to; n++) seasons.push(n);
   }

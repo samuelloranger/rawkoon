@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, mock } from "bun:test";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow } from "../../../test/mocks/rows";
 import { fakeTables } from "../../../test/mocks/kysely";
 
 const createCall = mock<

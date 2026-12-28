@@ -19,16 +19,10 @@ export async function libraryEntriesForTmdbItems(
 ): Promise<Map<string, LibraryEntry>> {
   if (items.length === 0) return new Map();
   const entries = await db
-    .selectFrom("library_media")
-    .select([
-      "tmdb_id as tmdbId",
-      "type",
-      "id",
-      "status",
-      "tmdb_status as tmdbStatus",
-    ])
+    .selectFrom("libraryMedia")
+    .select(["tmdbId", "type", "id", "status", "tmdbStatus"])
     .where(
-      "tmdb_id",
+      "tmdbId",
       "in",
       items.map((i) => i.tmdb_id),
     )
@@ -48,14 +42,8 @@ export async function loadAllLibraryTmdbIds(): Promise<{
   showTmdbIds: number[];
 }> {
   const libraryAllEntries = await db
-    .selectFrom("library_media")
-    .select([
-      "tmdb_id as tmdbId",
-      "id",
-      "type",
-      "status",
-      "tmdb_status as tmdbStatus",
-    ])
+    .selectFrom("libraryMedia")
+    .select(["tmdbId", "id", "type", "status", "tmdbStatus"])
     .execute();
 
   return {
@@ -81,17 +69,17 @@ export async function fetchModalLibraryEpisodes(
 ) {
   if (mediaType !== "tv") return null;
   const show = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("id")
-    .where("tmdb_id", "=", tmdbId)
+    .where("tmdbId", "=", tmdbId)
     .where("type", "=", "show")
     .limit(1)
     .executeTakeFirst();
   if (!show) return { in_library: false, downloaded: [] };
   const episodes = await db
-    .selectFrom("library_episodes")
+    .selectFrom("libraryEpisodes")
     .select(["season", "episode"])
-    .where("media_id", "=", show.id)
+    .where("mediaId", "=", show.id)
     .where("status", "=", "downloaded")
     .execute();
   return {

@@ -14,7 +14,7 @@ describe("fakeTables", () => {
     const at = new Date();
     await db
       .insertInto("users")
-      .values({ id: "a", email: "a@x.test", updated_at: at })
+      .values({ id: "a", email: "a@x.test", updatedAt: at })
       .execute();
     expect(last().values).toEqual({
       id: "a",
@@ -24,9 +24,9 @@ describe("fakeTables", () => {
 
     await db
       .updateTable("users")
-      .set({ locale: "fr", updated_at: at })
+      .set({ locale: "fr", updatedAt: at })
       .where("id", "=", "a")
-      .where("avatar_url", "is", null)
+      .where("avatarUrl", "is", null)
       .execute();
     expect(last().values).toEqual({ locale: "fr", updated_at: at });
     expect(last().where).toEqual({ id: "a", "avatar_url is": null });
@@ -34,8 +34,8 @@ describe("fakeTables", () => {
 
   it("counts the returned rows as changed rows", async () => {
     const result = await db
-      .deleteFrom("ba_sessions")
-      .where("user_id", "in", ["a", "b"])
+      .deleteFrom("baSessions")
+      .where("userId", "in", ["a", "b"])
       .where("id", "!=", "c")
       .executeTakeFirstOrThrow();
     expect(result.numDeletedRows).toBe(2n);
@@ -48,9 +48,9 @@ describe("fakeTables", () => {
       .selectFrom("users")
       .select((eb) =>
         eb
-          .selectFrom("ba_sessions")
+          .selectFrom("baSessions")
           .select((s) => s.fn.countAll().as("n"))
-          .where("user_id", "=", "x")
+          .where("userId", "=", "x")
           .as("n"),
       )
       .execute();

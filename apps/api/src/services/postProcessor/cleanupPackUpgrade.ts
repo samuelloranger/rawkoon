@@ -27,20 +27,20 @@ export async function cleanupPackUpgrade(opts: {
   destinationPath: string;
 }): Promise<void> {
   const oldFiles = await db
-    .selectFrom("media_files")
-    .select(["id", "file_path as filePath"])
-    .where("media_id", "=", opts.mediaId)
-    .where("episode_id", "=", opts.episodeId)
-    .where("file_path", "<>", opts.destinationPath)
+    .selectFrom("mediaFiles")
+    .select(["id", "filePath"])
+    .where("mediaId", "=", opts.mediaId)
+    .where("episodeId", "=", opts.episodeId)
+    .where("filePath", "<>", opts.destinationPath)
     .execute();
   const removed: number[] = [];
   const destination = resolve(remapPath(opts.destinationPath));
   for (const old of oldFiles) {
     const diskPath = resolve(remapPath(old.filePath));
     const owners = await db
-      .selectFrom("media_files")
-      .select(["media_id as mediaId", "episode_id as episodeId"])
-      .where("file_path", "in", pathAliases(old.filePath, diskPath))
+      .selectFrom("mediaFiles")
+      .select(["mediaId", "episodeId"])
+      .where("filePath", "in", pathAliases(old.filePath, diskPath))
       .execute();
     const shared = owners.some(
       (owner) =>
@@ -63,6 +63,6 @@ export async function cleanupPackUpgrade(opts: {
     removed.push(old.id);
   }
   if (removed.length) {
-    await db.deleteFrom("media_files").where("id", "in", removed).execute();
+    await db.deleteFrom("mediaFiles").where("id", "in", removed).execute();
   }
 }

@@ -24,10 +24,10 @@ import { validatePassword } from "@rawkoon/shared/utils";
 const findPendingInvitation = (token: string) =>
   db
     .selectFrom("invitations")
-    .select(["id", "email", "is_admin", "locale"])
+    .select(["id", "email", "isAdmin", "locale"])
     .where("token", "in", opaqueTokenCandidates(token))
     .where("status", "=", "pending")
-    .where("expires_at", ">", new Date())
+    .where("expiresAt", ">", new Date())
     .executeTakeFirst();
 
 export const publicAuthRoutes = new Hono<Env>()
@@ -85,13 +85,13 @@ export const publicAuthRoutes = new Hono<Env>()
           passwordHash,
           firstName: first_name,
           lastName: last_name,
-          isAdmin: invitation.is_admin,
+          isAdmin: invitation.isAdmin,
           locale: invitation.locale,
         });
 
         await trx
           .updateTable("invitations")
-          .set({ status: "accepted", accepted_at: new Date() })
+          .set({ status: "accepted", acceptedAt: new Date() })
           .where("id", "=", invitation.id)
           .returning("id")
           .executeTakeFirstOrThrow();

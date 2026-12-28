@@ -31,7 +31,7 @@ export async function cleanupOldNotifications(): Promise<number> {
   try {
     const result = await db
       .deleteFrom("notifications")
-      .where("created_at", "<", daysAgo(NOTIFICATION_RETENTION_DAYS))
+      .where("createdAt", "<", daysAgo(NOTIFICATION_RETENTION_DAYS))
       .executeTakeFirstOrThrow();
 
     const deletedCount = Number(result.numDeletedRows);
@@ -52,8 +52,8 @@ export async function cleanupOldActivityLogs(): Promise<number> {
 
   try {
     const result = await db
-      .deleteFrom("activity_logs")
-      .where("created_at", "<", daysAgo(ACTIVITY_LOG_RETENTION_DAYS))
+      .deleteFrom("activityLogs")
+      .where("createdAt", "<", daysAgo(ACTIVITY_LOG_RETENTION_DAYS))
       .executeTakeFirstOrThrow();
     const deletedCount = Number(result.numDeletedRows);
 
@@ -75,13 +75,13 @@ export async function cleanupQbittorrentRequestLogs(): Promise<number> {
     // Two statements rather than one OR: each is a plain range delete the
     // planner can serve from ix_qbittorrent_request_logs_ok_created_at.
     const successes = await db
-      .deleteFrom("qbittorrent_request_logs")
+      .deleteFrom("qbittorrentRequestLogs")
       .where("ok", "=", true)
-      .where("created_at", "<", daysAgo(QBITTORRENT_LOG_SUCCESS_RETENTION_DAYS))
+      .where("createdAt", "<", daysAgo(QBITTORRENT_LOG_SUCCESS_RETENTION_DAYS))
       .executeTakeFirstOrThrow();
     const rest = await db
-      .deleteFrom("qbittorrent_request_logs")
-      .where("created_at", "<", daysAgo(QBITTORRENT_LOG_FAILURE_RETENTION_DAYS))
+      .deleteFrom("qbittorrentRequestLogs")
+      .where("createdAt", "<", daysAgo(QBITTORRENT_LOG_FAILURE_RETENTION_DAYS))
       .executeTakeFirstOrThrow();
 
     const successCount = Number(successes.numDeletedRows);

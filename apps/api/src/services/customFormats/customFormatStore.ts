@@ -1,29 +1,25 @@
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
-import { camelRow, jsonb } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { Json } from "@rawkoon/api/db/types";
 
 export const listCustomFormats = async () =>
-  (
-    await db
-      .selectFrom("custom_formats")
-      .selectAll()
-      .orderBy("name", "asc")
-      .execute()
-  ).map((row) => camelRow(row));
+  await db
+    .selectFrom("customFormats")
+    .selectAll()
+    .orderBy("name", "asc")
+    .execute();
 
 export const createCustomFormat = async (name: string, conditions: Json) =>
-  camelRow(
-    await db
-      .insertInto("custom_formats")
-      .values({
-        name,
-        conditions: jsonb(conditions),
-        updated_at: new Date(),
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow(),
-  );
+  await db
+    .insertInto("customFormats")
+    .values({
+      name,
+      conditions: jsonb(conditions),
+      updatedAt: new Date(),
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
 
 export type UpdateCustomFormatResult =
   | { status: "not_found" }
@@ -35,17 +31,17 @@ export async function updateCustomFormat(
   conditions: Json,
 ): Promise<UpdateCustomFormatResult> {
   const existing = await db
-    .selectFrom("custom_formats")
+    .selectFrom("customFormats")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst();
   if (!existing) return { status: "not_found" };
-  const row = await touch(db, "custom_formats")
+  const row = await touch(db, "customFormats")
     .set({ name, conditions: jsonb(conditions) })
     .where("id", "=", id)
     .returningAll()
     .executeTakeFirstOrThrow();
-  return { status: "updated", row: camelRow(row) };
+  return { status: "updated", row: row };
 }
 
 export type DeleteCustomFormatResult =
@@ -55,19 +51,19 @@ export async function deleteCustomFormat(
   id: number,
 ): Promise<DeleteCustomFormatResult> {
   const existing = await db
-    .selectFrom("custom_formats")
+    .selectFrom("customFormats")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst();
   if (!existing) return { status: "not_found" };
   const { n } = await db
-    .selectFrom("quality_profile_custom_formats")
+    .selectFrom("qualityProfileCustomFormats")
     .select((eb) => eb.fn.countAll().as("n"))
-    .where("custom_format_id", "=", id)
+    .where("customFormatId", "=", id)
     .executeTakeFirstOrThrow();
   if (Number(n) > 0) return { status: "in_use" };
   await db
-    .deleteFrom("custom_formats")
+    .deleteFrom("customFormats")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();

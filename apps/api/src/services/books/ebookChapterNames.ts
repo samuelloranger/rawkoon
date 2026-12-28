@@ -245,17 +245,17 @@ export async function ebookChapterNames(
 ): Promise<string[] | null> {
   try {
     const audiobook = await db
-      .selectFrom("book_editions")
-      .select("book_id as bookId")
+      .selectFrom("bookEditions")
+      .select("bookId")
       .where("id", "=", audiobookEditionId)
       .executeTakeFirst();
     if (!audiobook) return null;
     const files = await db
-      .selectFrom("book_files")
-      .innerJoin("book_editions", "book_editions.id", "book_files.edition_id")
-      .select(["book_files.file_path as filePath", "book_files.format"])
-      .where("book_editions.book_id", "=", audiobook.bookId)
-      .where("book_editions.kind", "=", "ebook")
+      .selectFrom("bookFiles")
+      .innerJoin("bookEditions", "bookEditions.id", "bookFiles.editionId")
+      .select(["bookFiles.filePath", "bookFiles.format"])
+      .where("bookEditions.bookId", "=", audiobook.bookId)
+      .where("bookEditions.kind", "=", "ebook")
       .execute();
     const epub = files.find((f) => f.format.toLowerCase() === "epub");
     if (!epub) return null;

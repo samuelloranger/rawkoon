@@ -6,14 +6,14 @@ export type NameOf = (kind: NameKind, id: number) => string;
 
 /** The facts a reason is read from; a subset of the rows rules are evaluated on. */
 export interface ReasonFacts {
-  genre_ids: number[];
-  keyword_ids: number[];
-  company_ids: number[];
-  network_ids: number[];
-  tmdb_collection_id: number | null;
+  genreIds: number[];
+  keywordIds: number[];
+  companyIds: number[];
+  networkIds: number[];
+  tmdbCollectionId: number | null;
   certification: string | null;
-  vote_count: number | null;
-  vote_average: number | null;
+  voteCount: number | null;
+  voteAverage: number | null;
 }
 
 const hit = (have: number[], wanted?: number[]) =>
@@ -26,21 +26,21 @@ export function matchReasons(
   nameOf: NameOf,
 ): string[] {
   const parts: string[] = [];
-  for (const id of hit(facts.genre_ids, rules.genres_any)) {
+  for (const id of hit(facts.genreIds, rules.genres_any)) {
     parts.push(nameOf("genre", id));
   }
-  for (const id of hit(facts.keyword_ids, rules.keywords_any)) {
+  for (const id of hit(facts.keywordIds, rules.keywords_any)) {
     parts.push(`keyword: ${nameOf("keyword", id)}`);
   }
-  for (const id of hit(facts.company_ids, rules.companies_any)) {
+  for (const id of hit(facts.companyIds, rules.companies_any)) {
     parts.push(`company: ${nameOf("company", id)}`);
   }
-  for (const id of hit(facts.network_ids, rules.networks_any)) {
+  for (const id of hit(facts.networkIds, rules.networks_any)) {
     parts.push(`network: ${nameOf("network", id)}`);
   }
   if (
     rules.tmdb_collection != null &&
-    facts.tmdb_collection_id === rules.tmdb_collection
+    facts.tmdbCollectionId === rules.tmdb_collection
   ) {
     parts.push(`collection: ${nameOf("collection", rules.tmdb_collection)}`);
   }
@@ -67,10 +67,10 @@ export function excludedReasons(
   nameOf: NameOf,
 ): string[] {
   return [
-    ...hit(facts.genre_ids, rules.genres_none).map(
+    ...hit(facts.genreIds, rules.genres_none).map(
       (id) => `excluded: ${nameOf("genre", id)}`,
     ),
-    ...hit(facts.keyword_ids, rules.keywords_none).map(
+    ...hit(facts.keywordIds, rules.keywords_none).map(
       (id) => `excluded: keyword: ${nameOf("keyword", id)}`,
     ),
   ];

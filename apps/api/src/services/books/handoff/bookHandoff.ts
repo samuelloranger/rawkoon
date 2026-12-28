@@ -65,16 +65,16 @@ interface Sources {
 /** The ebook edition's files, or null when the edition does not exist. */
 async function loadEbookFiles(bookId: number) {
   const edition = await db
-    .selectFrom("book_editions")
+    .selectFrom("bookEditions")
     .select("id")
-    .where("book_id", "=", bookId)
+    .where("bookId", "=", bookId)
     .where("kind", "=", "ebook")
     .executeTakeFirst();
   if (!edition) return null;
   const files = await db
-    .selectFrom("book_files")
-    .select(["id", "file_path as filePath", "format"])
-    .where("edition_id", "=", edition.id)
+    .selectFrom("bookFiles")
+    .select(["id", "filePath", "format"])
+    .where("editionId", "=", edition.id)
     .execute();
   return { files };
 }
@@ -82,23 +82,23 @@ async function loadEbookFiles(bookId: number) {
 /** The audiobook edition with its chapters in order, or null when it does not exist. */
 async function loadAudiobookChapters(bookId: number) {
   const edition = await db
-    .selectFrom("book_editions")
-    .select(["id", "duration_secs as durationSecs"])
-    .where("book_id", "=", bookId)
+    .selectFrom("bookEditions")
+    .select(["id", "durationSecs"])
+    .where("bookId", "=", bookId)
     .where("kind", "=", "audiobook")
     .executeTakeFirst();
   if (!edition) return null;
   const chapters = await db
-    .selectFrom("book_chapters")
-    .innerJoin("book_files", "book_files.id", "book_chapters.book_file_id")
+    .selectFrom("bookChapters")
+    .innerJoin("bookFiles", "bookFiles.id", "bookChapters.bookFileId")
     .select([
-      "book_chapters.start_secs as startSecs",
-      "book_chapters.end_secs as endSecs",
-      "book_files.id as fileId",
-      "book_files.file_path as filePath",
+      "bookChapters.startSecs",
+      "bookChapters.endSecs",
+      "bookFiles.id as fileId",
+      "bookFiles.filePath",
     ])
-    .where("book_chapters.edition_id", "=", edition.id)
-    .orderBy("book_chapters.index", "asc")
+    .where("bookChapters.editionId", "=", edition.id)
+    .orderBy("bookChapters.index", "asc")
     .execute();
   return {
     id: edition.id,

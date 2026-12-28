@@ -2,7 +2,6 @@ import { stat } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 import { listVideoFilesUnder } from "@rawkoon/api/utils/medias/fileIdentifier";
 import {
   fingerprintDbFields,
@@ -49,16 +48,12 @@ export async function buildLibraryInodeKeySet(
   }
 
   const keys = new Set<string>();
-  const select = [
-    "id",
-    "file_path as filePath",
-    "file_ino as fileIno",
-  ] as const;
+  const select = ["id", "filePath", "fileIno"] as const;
   const tables = [
     {
       page: (cursor?: { id: number }) =>
         db
-          .selectFrom("media_files")
+          .selectFrom("mediaFiles")
           .select(select)
           .$if(cursor != null, (q) => q.where("id", ">", cursor!.id))
           .orderBy("id", "asc")
@@ -66,8 +61,8 @@ export async function buildLibraryInodeKeySet(
           .execute(),
       backfill: async (id: number, fp: FileFingerprint) => {
         await db
-          .updateTable("media_files")
-          .set(toColumns(fingerprintDbFields(fp)))
+          .updateTable("mediaFiles")
+          .set(fingerprintDbFields(fp))
           .where("id", "=", id)
           .returning("id")
           .executeTakeFirstOrThrow();
@@ -76,7 +71,7 @@ export async function buildLibraryInodeKeySet(
     {
       page: (cursor?: { id: number }) =>
         db
-          .selectFrom("book_files")
+          .selectFrom("bookFiles")
           .select(select)
           .$if(cursor != null, (q) => q.where("id", ">", cursor!.id))
           .orderBy("id", "asc")
@@ -85,8 +80,8 @@ export async function buildLibraryInodeKeySet(
       // Identity only: size/mtime drive the book rescan's changed-file check, so they must not move here.
       backfill: async (id: number, fp: FileFingerprint) => {
         await db
-          .updateTable("book_files")
-          .set({ file_dev: fp.dev, file_ino: fp.ino })
+          .updateTable("bookFiles")
+          .set({ fileDev: fp.dev, fileIno: fp.ino })
           .where("id", "=", id)
           .returning("id")
           .executeTakeFirstOrThrow();
@@ -344,12 +339,11 @@ export async function scanDownloads(
     return { entries: cache.entries, file_operation: cache.file_operation };
   }
 
-  const settingsRow = await db
-    .selectFrom("media_settings")
+  const settings = await db
+    .selectFrom("mediaSettings")
     .selectAll()
     .where("id", "=", 1)
     .executeTakeFirst();
-  const settings = settingsRow ? camelRow(settingsRow) : null;
   if (!settings)
     throw new Error("Media settings missing (expected singleton id = 1)");
 

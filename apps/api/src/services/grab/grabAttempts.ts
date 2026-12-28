@@ -30,10 +30,10 @@ export async function recordMovieMiss(
 ): Promise<void> {
   const next = m.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-  await touch(db, "library_media")
+  await touch(db, "libraryMedia")
     .set({
-      search_attempts: next,
-      last_miss_at: new Date(),
+      searchAttempts: next,
+      lastMissAt: new Date(),
       ...(reachedCap ? { status: "skipped" } : {}),
     })
     .where("id", "=", m.id)
@@ -56,10 +56,10 @@ export async function recordEpisodeMiss(
   const next = ep.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
   await db
-    .updateTable("library_episodes")
+    .updateTable("libraryEpisodes")
     .set({
-      search_attempts: next,
-      last_miss_at: new Date(),
+      searchAttempts: next,
+      lastMissAt: new Date(),
       ...(reachedCap ? { status: "skipped" } : {}),
     })
     .where("id", "=", ep.id)
@@ -87,10 +87,10 @@ export async function recordSeasonPackMiss(
     const next = ep.searchAttempts + 1;
     const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
     await db
-      .updateTable("library_episodes")
+      .updateTable("libraryEpisodes")
       .set({
-        search_attempts: next,
-        last_miss_at: new Date(),
+        searchAttempts: next,
+        lastMissAt: new Date(),
         ...(reachedCap ? { status: "skipped" } : {}),
       })
       .where("id", "=", ep.id)

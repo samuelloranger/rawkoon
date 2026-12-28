@@ -19,30 +19,7 @@ import {
   pushEpisodePackOrIndividuals,
 } from "@rawkoon/api/services/libraryAttention/libraryAttentionCandidatesSeason";
 
-type DhRow = {
-  id: number;
-  mediaId: number | null;
-  episodeId: number | null;
-  releaseTitle: string;
-  grabbedAt: Date;
-  failReason: string | null;
-  postProcessError: string | null;
-  failed: boolean;
-  completedAt: Date | null;
-  media: {
-    id: number;
-    title: string;
-    type: string;
-    status: string;
-  } | null;
-  episode: {
-    id: number;
-    season: number;
-    episode: number;
-    status: string;
-    media: { id: number; title: string; type: string; status: string };
-  } | null;
-};
+type DhRow = ReturnType<typeof toDhRow>;
 
 function dhScopeFromRow(dh: DhRow): {
   scope_type: LibraryAttentionScopeType;
@@ -116,138 +93,131 @@ function dhScopeFromRow(dh: DhRow): {
 /** Download rows with their media and episode (and the episode's show). */
 function downloadRows() {
   return db
-    .selectFrom("download_history as dh")
-    .leftJoin("library_media as m", "m.id", "dh.media_id")
-    .leftJoin("library_episodes as e", "e.id", "dh.episode_id")
-    .leftJoin("library_media as em", "em.id", "e.media_id")
+    .selectFrom("downloadHistory as dh")
+    .leftJoin("libraryMedia as m", "m.id", "dh.mediaId")
+    .leftJoin("libraryEpisodes as e", "e.id", "dh.episodeId")
+    .leftJoin("libraryMedia as em", "em.id", "e.mediaId")
     .select([
       "dh.id",
-      "dh.media_id",
-      "dh.episode_id",
-      "dh.release_title",
-      "dh.grabbed_at",
-      "dh.fail_reason",
-      "dh.post_process_error",
+      "dh.mediaId",
+      "dh.episodeId",
+      "dh.releaseTitle",
+      "dh.grabbedAt",
+      "dh.failReason",
+      "dh.postProcessError",
       "dh.failed",
-      "dh.completed_at",
-      "m.id as m_id",
-      "m.title as m_title",
-      "m.type as m_type",
-      "m.status as m_status",
-      "e.id as e_id",
-      "e.season as e_season",
-      "e.episode as e_episode",
-      "e.status as e_status",
-      "em.id as em_id",
-      "em.title as em_title",
-      "em.type as em_type",
-      "em.status as em_status",
+      "dh.completedAt",
+      "m.id as mId",
+      "m.title as mTitle",
+      "m.type as mType",
+      "m.status as mStatus",
+      "e.id as eId",
+      "e.season as eSeason",
+      "e.episode as eEpisode",
+      "e.status as eStatus",
+      "em.id as emId",
+      "em.title as emTitle",
+      "em.type as emType",
+      "em.status as emStatus",
     ]);
 }
 
-type DownloadRow = {
-  id: number;
-  media_id: number | null;
-  episode_id: number | null;
-  release_title: string;
-  grabbed_at: Date;
-  fail_reason: string | null;
-  post_process_error: string | null;
-  failed: boolean;
-  completed_at: Date | null;
-  m_id: number | null;
-  m_title: string | null;
-  m_type: string | null;
-  m_status: string | null;
-  e_id: number | null;
-  e_season: number | null;
-  e_episode: number | null;
-  e_status: string | null;
-  em_id: number | null;
-  em_title: string | null;
-  em_type: string | null;
-  em_status: string | null;
-};
+type DownloadRow = Awaited<
+  ReturnType<ReturnType<typeof downloadRows>["execute"]>
+>[number];
 
-function toDhRow(r: DownloadRow): DhRow {
+function toDhRow({
+  mId,
+  mTitle,
+  mType,
+  mStatus,
+  eId,
+  eSeason,
+  eEpisode,
+  eStatus,
+  emId,
+  emTitle,
+  emType,
+  emStatus,
+  ...row
+}: DownloadRow) {
   return {
-    id: r.id,
-    mediaId: r.media_id,
-    episodeId: r.episode_id,
-    releaseTitle: r.release_title,
-    grabbedAt: r.grabbed_at,
-    failReason: r.fail_reason,
-    postProcessError: r.post_process_error,
-    failed: r.failed,
-    completedAt: r.completed_at,
+    ...row,
     media:
-      r.m_id == null
+      mId == null
         ? null
-        : {
-            id: r.m_id,
-            title: r.m_title!,
-            type: r.m_type!,
-            status: r.m_status!,
-          },
+        : { id: mId, title: mTitle!, type: mType!, status: mStatus! },
     episode:
-      r.e_id == null || r.em_id == null
+      eId == null || emId == null
         ? null
         : {
-            id: r.e_id,
-            season: r.e_season!,
-            episode: r.e_episode!,
-            status: r.e_status!,
+            id: eId,
+            season: eSeason!,
+            episode: eEpisode!,
+            status: eStatus!,
             media: {
-              id: r.em_id,
-              title: r.em_title!,
-              type: r.em_type!,
-              status: r.em_status!,
+              id: emId,
+              title: emTitle!,
+              type: emType!,
+              status: emStatus!,
             },
           },
   };
 }
 
+const movieRows = () =>
+  db
+    .selectFrom("libraryMedia")
+    .select(["id", "title", "searchAttempts", "status"])
+    .where("type", "=", "movie");
+
+/** A monitored movie nothing has been found for. */
+const movieCandidate = (
+  m: Awaited<ReturnType<ReturnType<typeof movieRows>["execute"]>>[number],
+  kind: AttentionCandidate["kind"],
+): AttentionCandidate => ({
+  media_id: m.id,
+  media_title: m.title,
+  media_type: "movie",
+  scope_type: "movie",
+  episode_id: null,
+  season: null,
+  episode_number: null,
+  kind,
+  detail: null,
+  search_attempts: m.searchAttempts,
+  library_status: m.status,
+  download_history_id: null,
+  grabbed_at: null,
+});
+
 /** Episodes of monitored shows with their media, as the episode sources need. */
 function episodeRows() {
   return db
-    .selectFrom("library_episodes as e")
-    .innerJoin("library_media as m", "m.id", "e.media_id")
+    .selectFrom("libraryEpisodes as e")
+    .innerJoin("libraryMedia as m", "m.id", "e.mediaId")
     .select([
       "e.id",
-      "e.media_id",
+      "e.mediaId",
       "e.season",
       "e.episode",
-      "e.search_attempts",
+      "e.searchAttempts",
       "e.status",
-      "m.id as m_id",
-      "m.title as m_title",
-      "m.type as m_type",
-      "m.status as m_status",
+      "m.id as mId",
+      "m.title as mTitle",
+      "m.type as mType",
+      "m.status as mStatus",
     ]);
 }
 
-type EpisodeRow = {
-  id: number;
-  media_id: number;
-  season: number;
-  episode: number;
-  search_attempts: number;
-  status: string;
-  m_id: number;
-  m_title: string;
-  m_type: string;
-  m_status: string;
-};
+type EpisodeRow = Awaited<
+  ReturnType<ReturnType<typeof episodeRows>["execute"]>
+>[number];
 
-function toEpisodeRow(r: EpisodeRow) {
+function toEpisodeRow({ mId, mTitle, mType, mStatus, ...row }: EpisodeRow) {
   return {
-    id: r.id,
-    mediaId: r.media_id,
-    season: r.season,
-    episode: r.episode,
-    searchAttempts: r.search_attempts,
-    status: r.status,
-    media: { id: r.m_id, title: r.m_title, type: r.m_type, status: r.m_status },
+    ...row,
+    media: { id: mId, title: mTitle, type: mType, status: mStatus },
   };
 }
 
@@ -272,45 +242,36 @@ export async function buildAttentionCandidates(): Promise<
   ] = await Promise.all([
     downloadRows()
       .where("dh.failed", "=", true)
-      .where("dh.grabbed_at", ">=", issueCutoff)
+      .where("dh.grabbedAt", ">=", issueCutoff)
       // A row stopped on purpose by a replace is not a failure.
       .where((eb) =>
         eb.or([
-          eb("dh.fail_reason", "is", null),
-          eb("dh.fail_reason", "<>", REPLACED_FAIL_REASON),
+          eb("dh.failReason", "is", null),
+          eb("dh.failReason", "<>", REPLACED_FAIL_REASON),
         ]),
       )
-      .orderBy("dh.grabbed_at", "desc")
+      .orderBy("dh.grabbedAt", "desc")
       .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
       .execute()
       .then((rows) => rows.map(toDhRow)),
     downloadRows()
       .where("dh.failed", "=", false)
-      .where("dh.post_process_error", "is not", null)
-      .where((eb) => eb.not(eb("dh.post_process_error", "=", "")))
-      .where("dh.grabbed_at", ">=", issueCutoff)
-      .orderBy("dh.grabbed_at", "desc")
+      .where("dh.postProcessError", "is not", null)
+      .where((eb) => eb.not(eb("dh.postProcessError", "=", "")))
+      .where("dh.grabbedAt", ">=", issueCutoff)
+      .orderBy("dh.grabbedAt", "desc")
       .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
       .execute()
       .then((rows) => rows.map(toDhRow)),
     downloadRows()
-      .where("dh.completed_at", "is", null)
+      .where("dh.completedAt", "is", null)
       .where("dh.failed", "=", false)
-      .where("dh.grabbed_at", "<", staleCutoff)
-      .orderBy("dh.grabbed_at", "asc")
+      .where("dh.grabbedAt", "<", staleCutoff)
+      .orderBy("dh.grabbedAt", "asc")
       .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
       .execute()
       .then((rows) => rows.map(toDhRow)),
-    db
-      .selectFrom("library_media")
-      .select([
-        "id",
-        "title",
-        "type",
-        "search_attempts as searchAttempts",
-        "status",
-      ])
-      .where("type", "=", "movie")
+    movieRows()
       .where("status", "=", "skipped")
       .where("monitored", "=", true)
       .limit(LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE)
@@ -322,25 +283,16 @@ export async function buildAttentionCandidates(): Promise<
       .limit(LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE)
       .execute()
       .then((rows) => rows.map(toEpisodeRow)),
-    db
-      .selectFrom("library_media")
-      .select([
-        "id",
-        "title",
-        "type",
-        "search_attempts as searchAttempts",
-        "status",
-      ])
-      .where("type", "=", "movie")
+    movieRows()
       .where("status", "=", "wanted")
       .where("monitored", "=", true)
-      .where("search_attempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS)
+      .where("searchAttempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS)
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("media_files")
-              .select("media_files.id")
-              .whereRef("media_files.media_id", "=", "library_media.id"),
+            selectFrom("mediaFiles")
+              .select("mediaFiles.id")
+              .whereRef("mediaFiles.mediaId", "=", "libraryMedia.id"),
           ),
         ),
       )
@@ -349,15 +301,15 @@ export async function buildAttentionCandidates(): Promise<
     episodeRows()
       .where("e.status", "=", "wanted")
       .where("e.monitored", "=", true)
-      .where("e.search_attempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS)
+      .where("e.searchAttempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS)
       .where("m.type", "=", "show")
       .where("m.monitored", "=", true)
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
-            selectFrom("media_files")
-              .select("media_files.id")
-              .whereRef("media_files.episode_id", "=", "e.id"),
+            selectFrom("mediaFiles")
+              .select("mediaFiles.id")
+              .whereRef("mediaFiles.episodeId", "=", "e.id"),
           ),
         ),
       )
@@ -370,7 +322,7 @@ export async function buildAttentionCandidates(): Promise<
   const out: AttentionCandidate[] = [];
 
   for (const dh of failedRows) {
-    const meta = dhScopeFromRow(dh as DhRow);
+    const meta = dhScopeFromRow(dh);
     if (!meta) continue;
     out.push({
       ...meta,
@@ -383,7 +335,7 @@ export async function buildAttentionCandidates(): Promise<
   }
 
   for (const dh of postProcessRows) {
-    const meta = dhScopeFromRow(dh as DhRow);
+    const meta = dhScopeFromRow(dh);
     if (!meta) continue;
     out.push({
       ...meta,
@@ -396,7 +348,7 @@ export async function buildAttentionCandidates(): Promise<
   }
 
   for (const dh of stuckRows) {
-    const meta = dhScopeFromRow(dh as DhRow);
+    const meta = dhScopeFromRow(dh);
     if (!meta) continue;
     out.push({
       ...meta,
@@ -408,69 +360,19 @@ export async function buildAttentionCandidates(): Promise<
     });
   }
 
-  for (const m of skippedMovies) {
-    if (m.type === "movie") {
-      out.push({
-        media_id: m.id,
-        media_title: m.title,
-        media_type: "movie",
-        scope_type: "movie",
-        episode_id: null,
-        season: null,
-        episode_number: null,
-        kind: "grab_skipped",
-        detail: null,
-        search_attempts: m.searchAttempts,
-        library_status: m.status,
-        download_history_id: null,
-        grabbed_at: null,
-      });
-    }
-  }
+  out.push(...skippedMovies.map((m) => movieCandidate(m, "grab_skipped")));
 
   await pushEpisodePackOrIndividuals(
-    skippedEpisodes.map((ep) => ({
-      id: ep.id,
-      mediaId: ep.mediaId,
-      season: ep.season,
-      episode: ep.episode,
-      searchAttempts: ep.searchAttempts,
-      status: ep.status,
-      media: ep.media,
-    })),
+    skippedEpisodes,
     "grab_skipped",
     packCache,
     out,
   );
 
-  for (const m of stalledMovies) {
-    out.push({
-      media_id: m.id,
-      media_title: m.title,
-      media_type: "movie",
-      scope_type: "movie",
-      episode_id: null,
-      season: null,
-      episode_number: null,
-      kind: "auto_grab_stalled",
-      detail: null,
-      search_attempts: m.searchAttempts,
-      library_status: m.status,
-      download_history_id: null,
-      grabbed_at: null,
-    });
-  }
+  out.push(...stalledMovies.map((m) => movieCandidate(m, "auto_grab_stalled")));
 
   await pushEpisodePackOrIndividuals(
-    stalledEpisodes.map((ep) => ({
-      id: ep.id,
-      mediaId: ep.mediaId,
-      season: ep.season,
-      episode: ep.episode,
-      searchAttempts: ep.searchAttempts,
-      status: ep.status,
-      media: ep.media,
-    })),
+    stalledEpisodes,
     "auto_grab_stalled",
     packCache,
     out,

@@ -23,12 +23,8 @@ export async function syncJellyfinUsers(
 
   const linked = await db
     .selectFrom("users")
-    .select([
-      "id",
-      "jellyfin_user_id as jellyfinUserId",
-      "avatar_url as avatarUrl",
-    ])
-    .where("jellyfin_user_id", "is not", null)
+    .select(["id", "jellyfinUserId", "avatarUrl"])
+    .where("jellyfinUserId", "is not", null)
     .execute();
   if (linked.length === 0) return nothing;
 

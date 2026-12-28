@@ -122,11 +122,11 @@ export async function searchAndGrab(opts: {
     const tmdbId = completeSeasons
       ? ((
           await db
-            .selectFrom("library_media")
-            .select("tmdb_id")
+            .selectFrom("libraryMedia")
+            .select("tmdbId")
             .where("id", "=", mediaId)
             .executeTakeFirst()
-        )?.tmdb_id ?? null)
+        )?.tmdbId ?? null)
       : null;
     const { releases } = completeSeasons
       ? await tieredSearch(adapter, {
@@ -158,7 +158,7 @@ export async function searchAndGrab(opts: {
     let expectedEpisode: number | null = null;
     if (episodeId != null) {
       const ep = await db
-        .selectFrom("library_episodes")
+        .selectFrom("libraryEpisodes")
         .select(["season", "episode"])
         .where("id", "=", episodeId)
         .executeTakeFirst();

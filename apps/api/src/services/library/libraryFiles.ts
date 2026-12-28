@@ -2,7 +2,6 @@ import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/typ
 import type { ParsedQualityFields } from "@rawkoon/shared/types";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
@@ -24,7 +23,7 @@ export type LiveDownload = {
 
 async function mediaExists(id: number): Promise<boolean> {
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst();
@@ -35,13 +34,13 @@ async function mediaExists(id: number): Promise<boolean> {
 export async function listEpisodesForMedia(id: number) {
   if (!(await mediaExists(id))) return null;
   const rows = await db
-    .selectFrom("library_episodes")
+    .selectFrom("libraryEpisodes")
     .selectAll()
-    .where("media_id", "=", id)
+    .where("mediaId", "=", id)
     .orderBy("season", "asc")
     .orderBy("episode", "asc")
     .execute();
-  return rows.map(camelRow);
+  return rows;
 }
 
 /** Grab history plus best-effort live client numbers; null when the item is missing. */
@@ -50,15 +49,13 @@ export async function getDownloadHistoryWithLive(id: number) {
 
   // Newest-first cap: a long-running upgrade loop can accumulate hundreds
   // of grabs for one title, and the detail panel only renders recent ones.
-  const items = (
-    await db
-      .selectFrom("download_history")
-      .selectAll()
-      .where("media_id", "=", id)
-      .orderBy("grabbed_at", "desc")
-      .limit(MEDIA_HISTORY_LIMIT)
-      .execute()
-  ).map(camelRow);
+  const items = await db
+    .selectFrom("downloadHistory")
+    .selectAll()
+    .where("mediaId", "=", id)
+    .orderBy("grabbedAt", "desc")
+    .limit(MEDIA_HISTORY_LIMIT)
+    .execute();
 
   // Adopted torrents are marked released even while still downloading.
   const pollableHashes = items
@@ -141,13 +138,13 @@ export function parsedQualityFromStored(
 function resolveAlertsAndDeleteHistory(ids: number[]) {
   return db.transaction().execute(async (trx) => {
     const now = new Date();
-    await touch(trx, "library_attention_alerts")
-      .set({ status: "resolved_auto", resolved_at: now })
+    await touch(trx, "libraryAttentionAlerts")
+      .set({ status: "resolved_auto", resolvedAt: now })
       .where("status", "=", "open")
-      .where("download_history_id", "in", ids)
+      .where("downloadHistoryId", "in", ids)
       .executeTakeFirstOrThrow();
     await trx
-      .deleteFrom("download_history")
+      .deleteFrom("downloadHistory")
       .where("id", "in", ids)
       .executeTakeFirstOrThrow();
   });
@@ -160,16 +157,16 @@ export async function clearFailedDownloads(
   if (!(await mediaExists(mediaId))) return null;
 
   const staleRows = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select("id")
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .where((eb) =>
       eb.or([
         eb("failed", "=", true),
         eb.and([
-          eb("post_process_error", "is not", null),
-          eb("post_process_error", "<>", ""),
-          eb("post_process_destination_path", "is", null),
+          eb("postProcessError", "is not", null),
+          eb("postProcessError", "<>", ""),
+          eb("postProcessDestinationPath", "is", null),
         ]),
       ]),
     )
@@ -194,15 +191,10 @@ export async function removeDownloadHistoryEntry(
   const { isRemovableDownloadHistoryEntry } = await import("@rawkoon/shared");
 
   const dh = await db
-    .selectFrom("download_history")
-    .select([
-      "id",
-      "failed",
-      "post_process_error as postProcessError",
-      "post_process_destination_path as postProcessDestinationPath",
-    ])
+    .selectFrom("downloadHistory")
+    .select(["id", "failed", "postProcessError", "postProcessDestinationPath"])
     .where("id", "=", dhId)
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .limit(1)
     .executeTakeFirst();
   if (!dh) return "not_found";
@@ -228,16 +220,16 @@ export async function performDownloadAction(
   deleteFiles: boolean | undefined,
 ): Promise<DownloadActionResult> {
   const dh = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select([
       "id",
-      "media_id as mediaId",
-      "torrent_hash as torrentHash",
-      "episode_id as episodeId",
-      "post_process_destination_path as postProcessDestinationPath",
+      "mediaId",
+      "torrentHash",
+      "episodeId",
+      "postProcessDestinationPath",
     ])
     .where("id", "=", dhId)
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .limit(1)
     .executeTakeFirst();
   if (!dh) return "not_found";
@@ -257,9 +249,9 @@ export async function performDownloadAction(
         // The library's hardlinks survive a data delete; a shared torrent's data must not.
         // A regrab row with the same hash still points at this data.
         const { n } = await db
-          .selectFrom("download_history")
+          .selectFrom("downloadHistory")
           .select((eb) => eb.fn.countAll().as("n"))
-          .where("torrent_hash", "=", dh.torrentHash)
+          .where("torrentHash", "=", dh.torrentHash)
           .where("id", "!=", dh.id)
           .executeTakeFirstOrThrow();
         const sharedWithRow = Number(n) > 0;
@@ -278,13 +270,13 @@ export async function performDownloadAction(
       episodeId: dh.episodeId,
     });
     await db.transaction().execute(async (trx) => {
-      await touch(trx, "library_attention_alerts")
-        .set({ status: "resolved_auto", resolved_at: new Date() })
+      await touch(trx, "libraryAttentionAlerts")
+        .set({ status: "resolved_auto", resolvedAt: new Date() })
         .where("status", "=", "open")
-        .where("download_history_id", "=", dhId)
+        .where("downloadHistoryId", "=", dhId)
         .executeTakeFirstOrThrow();
       await trx
-        .deleteFrom("download_history")
+        .deleteFrom("downloadHistory")
         .where("id", "=", dhId)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -310,8 +302,8 @@ export async function checkPostProcessRetryable(
   dhId: number,
 ): Promise<PostProcessRetryCheck> {
   const dh = await db
-    .selectFrom("download_history")
-    .select(["id", "completed_at as completedAt", "failed"])
+    .selectFrom("downloadHistory")
+    .select(["id", "completedAt", "failed"])
     .where("id", "=", dhId)
     .executeTakeFirst();
   if (!dh) return "not_found";
@@ -323,32 +315,32 @@ export async function checkPostProcessRetryable(
 /** Media files with their episode, sorted episodes-by-number then loose files by name. */
 export async function listMediaFiles(id: number) {
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select("type")
     .where("id", "=", id)
     .executeTakeFirst();
   if (!media) return null;
 
   const rows = await db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .selectAll()
-    .where("media_id", "=", id)
+    .where("mediaId", "=", id)
     .execute();
   const episodeIds = rows.flatMap((f) =>
-    f.episode_id == null ? [] : [f.episode_id],
+    f.episodeId == null ? [] : [f.episodeId],
   );
   const episodes = new Map(
     (
       await db
-        .selectFrom("library_episodes")
+        .selectFrom("libraryEpisodes")
         .select(["id", "season", "episode", "title"])
         .where("id", "in", episodeIds)
         .execute()
     ).map(({ id, ...episode }) => [id, episode]),
   );
   const files = rows.map((f) => ({
-    ...camelRow(f),
-    episode: f.episode_id == null ? null : (episodes.get(f.episode_id) ?? null),
+    ...f,
+    episode: f.episodeId == null ? null : (episodes.get(f.episodeId) ?? null),
   }));
 
   files.sort((a, b) => {
@@ -371,32 +363,30 @@ export async function updateMediaFileReleaseGroup(
   releaseGroup: string | null | undefined,
 ) {
   const file = await db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .selectAll()
     .where("id", "=", fileId)
     .executeTakeFirst();
   if (!file) return null;
-  if (releaseGroup === undefined) return camelRow(file);
+  if (releaseGroup === undefined) return file;
 
-  return camelRow(
-    await db
-      .updateTable("media_files")
-      .set({ release_group: releaseGroup })
-      .where("id", "=", fileId)
-      .returningAll()
-      .executeTakeFirstOrThrow(),
-  );
+  return await db
+    .updateTable("mediaFiles")
+    .set({ releaseGroup })
+    .where("id", "=", fileId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 async function resetMediaToWantedIfNoFiles(mediaId: number) {
   const { n } = await db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .select((eb) => eb.fn.countAll().as("n"))
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .executeTakeFirstOrThrow();
   if (Number(n) === 0) {
-    await touch(db, "library_media")
-      .set({ status: "wanted", search_attempts: 0 })
+    await touch(db, "libraryMedia")
+      .set({ status: "wanted", searchAttempts: 0 })
       .where("id", "=", mediaId)
       .where("status", "not in", ["wanted", "skipped"])
       .executeTakeFirstOrThrow();
@@ -409,18 +399,18 @@ export async function deleteMediaFile(
   deleteFromDisk: boolean,
 ): Promise<boolean> {
   const row = await db
-    .selectFrom("media_files")
+    .selectFrom("mediaFiles")
     .selectAll()
     .where("id", "=", fileId)
     .executeTakeFirst();
   if (!row) return false;
-  const file = camelRow(row);
+  const file = row;
 
   // Delete the DB row first: a stale row pointing at a deleted file is
   // worse than a leftover file on disk. If the fs removal below fails we
   // only log it.
   await db
-    .deleteFrom("media_files")
+    .deleteFrom("mediaFiles")
     .where("id", "=", fileId)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -453,20 +443,18 @@ export async function deleteEpisodeFiles(
   deleteFromDisk: boolean,
 ): Promise<boolean> {
   const ep = await db
-    .selectFrom("library_episodes")
+    .selectFrom("libraryEpisodes")
     .select("id")
     .where("id", "=", episodeId)
-    .where("media_id", "=", mediaId)
+    .where("mediaId", "=", mediaId)
     .limit(1)
     .executeTakeFirst();
   if (!ep) return false;
-  const files = (
-    await db
-      .selectFrom("media_files")
-      .selectAll()
-      .where("episode_id", "=", episodeId)
-      .execute()
-  ).map(camelRow);
+  const files = await db
+    .selectFrom("mediaFiles")
+    .selectAll()
+    .where("episodeId", "=", episodeId)
+    .execute();
 
   if (deleteFromDisk && files.length > 0) {
     const { rm } = await import("node:fs/promises");
@@ -482,14 +470,14 @@ export async function deleteEpisodeFiles(
 
   if (files.length > 0) {
     await db
-      .deleteFrom("media_files")
-      .where("episode_id", "=", episodeId)
+      .deleteFrom("mediaFiles")
+      .where("episodeId", "=", episodeId)
       .executeTakeFirstOrThrow();
   }
 
   await db
-    .updateTable("library_episodes")
-    .set({ status: "wanted", search_attempts: 0, downloaded_at: null })
+    .updateTable("libraryEpisodes")
+    .set({ status: "wanted", searchAttempts: 0, downloadedAt: null })
     .where("id", "=", episodeId)
     .returning("id")
     .executeTakeFirstOrThrow();

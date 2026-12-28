@@ -22,7 +22,7 @@ export interface OrphanDeps {
 export async function loadOwnedRowIds(ids: number[]): Promise<Set<number>> {
   if (ids.length === 0) return new Set();
   const rows = await db
-    .selectFrom("download_history")
+    .selectFrom("downloadHistory")
     .select("id")
     .where("id", "in", ids)
     .where("failed", "=", false)
@@ -32,14 +32,14 @@ export async function loadOwnedRowIds(ids: number[]): Promise<Set<number>> {
 
 export async function loadOwnedHashes(): Promise<Set<string>> {
   const rows = await db
-    .selectFrom("download_history")
-    .select("torrent_hash")
+    .selectFrom("downloadHistory")
+    .select("torrentHash")
     .distinct()
     .where("failed", "=", false)
-    .where("torrent_hash", "is not", null)
+    .where("torrentHash", "is not", null)
     .execute();
   return new Set(
-    rows.flatMap((r) => (r.torrent_hash ? [r.torrent_hash.toLowerCase()] : [])),
+    rows.flatMap((r) => (r.torrentHash ? [r.torrentHash.toLowerCase()] : [])),
   );
 }
 

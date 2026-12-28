@@ -112,19 +112,19 @@ async function runRepairMigration(): Promise<void> {
 async function repairedUserSignsIn(ctx: Context): Promise<string> {
   const email = "journey-repaired@e2e.test";
   const userId = await addUser(ctx, email);
-  await touch(db, "ba_accounts")
-    .set({ account_id: email })
-    .where("user_id", "=", userId)
-    .where("provider_id", "=", "credential")
+  await touch(db, "baAccounts")
+    .set({ accountId: email })
+    .where("userId", "=", userId)
+    .where("providerId", "=", "credential")
     .execute();
   await db
-    .insertInto("ba_accounts")
+    .insertInto("baAccounts")
     .values({
       id: crypto.randomUUID(),
-      user_id: userId,
-      provider_id: "sso",
-      account_id: "sso-subject",
-      updated_at: new Date(),
+      userId,
+      providerId: "sso",
+      accountId: "sso-subject",
+      updatedAt: new Date(),
     })
     .execute();
   const before = await signInStatus(email);
@@ -135,13 +135,13 @@ async function repairedUserSignsIn(ctx: Context): Promise<string> {
   const after = await signInStatus(email);
   expectThat(after === 200, `repaired sign-in returned ${after}`);
   const sso = await db
-    .selectFrom("ba_accounts")
-    .select("account_id")
-    .where("user_id", "=", userId)
-    .where("provider_id", "=", "sso")
+    .selectFrom("baAccounts")
+    .select("accountId")
+    .where("userId", "=", userId)
+    .where("providerId", "=", "sso")
     .limit(1)
     .executeTakeFirst();
-  expectThat(sso?.account_id === "sso-subject", "migration changed an SSO row");
+  expectThat(sso?.accountId === "sso-subject", "migration changed an SSO row");
   return "account keyed by email signs in after the migration";
 }
 
@@ -150,23 +150,23 @@ async function staleRowIsDropped(ctx: Context): Promise<string> {
   const oldPassword = "OldPassword123!";
   const userId = await addUser(ctx, email);
   await db
-    .insertInto("ba_accounts")
+    .insertInto("baAccounts")
     .values({
       id: crypto.randomUUID(),
-      user_id: userId,
-      provider_id: "credential",
-      account_id: email,
+      userId,
+      providerId: "credential",
+      accountId: email,
       password: await hashPassword(oldPassword),
-      updated_at: new Date(),
+      updatedAt: new Date(),
     })
     .execute();
 
   await runRepairMigration();
 
   const { n } = await db
-    .selectFrom("ba_accounts")
+    .selectFrom("baAccounts")
     .select((eb) => eb.fn.countAll().as("n"))
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .executeTakeFirstOrThrow();
   const rows = Number(n);
   expectThat(rows === 1, `${rows} credential rows left`);

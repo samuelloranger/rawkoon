@@ -1,3 +1,4 @@
+import { equals } from "@rawkoon/api/db/rows";
 import type {
   ShelfEntryView,
   ShelfMediaType,
@@ -6,7 +7,6 @@ import type {
 import { type ExpressionBuilder, sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
 import type { DB } from "@rawkoon/api/db/types";
-import { camelRow } from "@rawkoon/api/db/rows";
 import {
   libraryArtwork,
   loadLibraryRefs,
@@ -38,11 +38,6 @@ export type AddEntryResult =
         | "invalid_season";
     };
 
-/** A null season is the whole title: `IS NULL`, never `= NULL`. */
-const sameSeason =
-  (season: number | null) => (eb: ExpressionBuilder<DB, "shelf_entries">) =>
-    season == null ? eb("season", "is", null) : eb("season", "=", season);
-
 export async function addShelfEntry(
   shelfId: number,
   input: AddEntryInput,
@@ -51,32 +46,28 @@ export async function addShelfEntry(
     return { ok: false, reason: "invalid_season" };
   }
   const season = input.season ?? null;
-  const shelfRow = await db
+  const shelf = await db
     .selectFrom("shelves")
     .select(shelfColumns)
     .where("id", "=", shelfId)
     .executeTakeFirst();
-  const shelf: ShelfRow | null = shelfRow ? camelRow(shelfRow) : null;
   if (!shelf) return { ok: false, reason: "shelf_not_found" };
 
   // An existing entry is returned as-is, so the add is idempotent; a title a
   // rule excluded comes back when added by hand.
-  const existingRow = await db
-    .selectFrom("shelf_entries")
+  const existing = await db
+    .selectFrom("shelfEntries")
     .select(entryColumns)
-    .where("shelf_id", "=", shelfId)
-    .where("tmdb_id", "=", input.tmdbId)
+    .where("shelfId", "=", shelfId)
+    .where("tmdbId", "=", input.tmdbId)
     .where("type", "=", input.type)
-    .where(sameSeason(season))
+    .where("season", equals(season), season)
     .limit(1)
     .executeTakeFirst();
-  const existing: ShelfEntryRow | null = existingRow
-    ? camelRow(existingRow)
-    : null;
   if (existing) {
     if (existing.excluded) {
       await db
-        .updateTable("shelf_entries")
+        .updateTable("shelfEntries")
         .set({ excluded: false, source: "manual" })
         .where("id", "=", existing.id)
         .returning("id")
@@ -123,20 +114,19 @@ export async function addShelfEntry(
   const lock = `shelf-entry:${shelfId}:${input.type}:${input.tmdbId}:${season ?? 0}`;
   const created = await db.transaction().execute(async (trx) => {
     await sql`SELECT pg_advisory_xact_lock(hashtext(${lock}))`.execute(trx);
-    const racedRow = await trx
-      .selectFrom("shelf_entries")
+    const raced = await trx
+      .selectFrom("shelfEntries")
       .select(entryColumns)
-      .where("shelf_id", "=", shelfId)
-      .where("tmdb_id", "=", input.tmdbId)
+      .where("shelfId", "=", shelfId)
+      .where("tmdbId", "=", input.tmdbId)
       .where("type", "=", input.type)
-      .where(sameSeason(season))
+      .where("season", equals(season), season)
       .limit(1)
       .executeTakeFirst();
-    const raced: ShelfEntryRow | null = racedRow ? camelRow(racedRow) : null;
     if (raced) {
       if (raced.excluded) {
         await trx
-          .updateTable("shelf_entries")
+          .updateTable("shelfEntries")
           .set({ excluded: false, source: "manual" })
           .where("id", "=", raced.id)
           .returning("id")
@@ -146,38 +136,38 @@ export async function addShelfEntry(
       return raced;
     }
     const last = await trx
-      .selectFrom("shelf_entries")
+      .selectFrom("shelfEntries")
       .select("position")
-      .where("shelf_id", "=", shelfId)
+      .where("shelfId", "=", shelfId)
       .orderBy("position", "desc")
       .limit(1)
       .executeTakeFirst();
     // An explicit position inserts there, pushing the titles at or after it down
     if (input.position != null) {
       await trx
-        .updateTable("shelf_entries")
+        .updateTable("shelfEntries")
         .set((eb) => ({ position: eb("position", "+", 1) }))
-        .where("shelf_id", "=", shelfId)
+        .where("shelfId", "=", shelfId)
         .where("position", ">=", input.position)
         .execute();
     }
     const row = await trx
-      .insertInto("shelf_entries")
+      .insertInto("shelfEntries")
       .values({
-        shelf_id: shelfId,
-        tmdb_id: input.tmdbId,
+        shelfId,
+        tmdbId: input.tmdbId,
         type: input.type,
         season,
         position: input.position ?? (last?.position ?? -1) + 1,
-        group_label: input.groupLabel ?? null,
+        groupLabel: input.groupLabel ?? null,
         source: "manual",
         title,
         year,
-        poster_path: posterPath,
+        posterPath,
       })
       .returning(entryColumns)
       .executeTakeFirstOrThrow();
-    return camelRow(row);
+    return row;
   });
   const createdRefs = await loadLibraryRefs([created]);
   const createdSeasons = await loadLibrarySeasons([created]);
@@ -199,9 +189,9 @@ export async function reorderShelfEntries(
 ): Promise<boolean> {
   if (!moves.length) return true;
   const owned = await db
-    .selectFrom("shelf_entries")
+    .selectFrom("shelfEntries")
     .select("id")
-    .where("shelf_id", "=", shelfId)
+    .where("shelfId", "=", shelfId)
     .where(
       "id",
       "in",
@@ -212,8 +202,8 @@ export async function reorderShelfEntries(
   await db.transaction().execute(async (trx) => {
     for (const move of moves) {
       await trx
-        .updateTable("shelf_entries")
-        .set({ position: move.position, group_label: move.groupLabel })
+        .updateTable("shelfEntries")
+        .set({ position: move.position, groupLabel: move.groupLabel })
         .where("id", "=", move.id)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -228,16 +218,16 @@ export async function removeShelfEntry(
   entryId: number,
 ): Promise<"deleted" | "excluded" | "not_found"> {
   const entry = await db
-    .selectFrom("shelf_entries")
+    .selectFrom("shelfEntries")
     .select(["id", "source"])
     .where("id", "=", entryId)
-    .where("shelf_id", "=", shelfId)
+    .where("shelfId", "=", shelfId)
     .limit(1)
     .executeTakeFirst();
   if (!entry) return "not_found";
   if (entry.source === "rule") {
     await db
-      .updateTable("shelf_entries")
+      .updateTable("shelfEntries")
       .set({ excluded: true })
       .where("id", "=", entry.id)
       .returning("id")
@@ -245,7 +235,7 @@ export async function removeShelfEntry(
     return "excluded";
   }
   await db
-    .deleteFrom("shelf_entries")
+    .deleteFrom("shelfEntries")
     .where("id", "=", entry.id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -259,18 +249,18 @@ export async function shelvesForTitle(
 ): Promise<ShelfMembership[]> {
   const shelves = await db
     .selectFrom("shelves")
-    .select(["id", "name", "order_mode"])
+    .select(["id", "name", "orderMode"])
     .orderBy("position", "asc")
     .orderBy("id", "asc")
     .execute();
   const entries = await db
-    .selectFrom("shelf_entries")
-    .select(["id", "shelf_id", "excluded"])
-    .where("tmdb_id", "=", tmdbId)
+    .selectFrom("shelfEntries")
+    .select(["id", "shelfId", "excluded"])
+    .where("tmdbId", "=", tmdbId)
     .where("type", "=", type)
     .where("season", "is", null)
     .execute();
-  const byShelf = new Map(entries.map((entry) => [entry.shelf_id, entry]));
+  const byShelf = new Map(entries.map((entry) => [entry.shelfId, entry]));
   return shelves.map((shelf) => {
     const entry = byShelf.get(shelf.id);
     const holds = !!entry && !entry.excluded;
@@ -279,7 +269,7 @@ export async function shelvesForTitle(
       name: shelf.name,
       holds,
       entry_id: holds ? (entry?.id ?? null) : null,
-      order_mode: orderModeOf(shelf.order_mode),
+      order_mode: orderModeOf(shelf.orderMode),
     };
   });
 }

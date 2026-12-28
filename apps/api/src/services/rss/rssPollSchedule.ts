@@ -17,11 +17,11 @@ type SchedulerQueue = Pick<Queue, "upsertJobScheduler">;
 
 async function readStoredInterval(): Promise<number | undefined> {
   const row = await db
-    .selectFrom("media_settings")
-    .select("rss_poll_interval_minutes")
+    .selectFrom("mediaSettings")
+    .select("rssPollIntervalMinutes")
     .where("id", "=", 1)
     .executeTakeFirst();
-  return row?.rss_poll_interval_minutes;
+  return row?.rssPollIntervalMinutes;
 }
 
 /** The stored interval, or the default when the row is missing or holds an interval no longer offered. */

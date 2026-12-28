@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import { activeShowGrabCovers } from "@rawkoon/api/services/activeShowGrab";
 import { MAX_LIBRARY_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
@@ -24,48 +23,48 @@ export async function checkEpisodeReleases(): Promise<void> {
   );
 
   const rows = await db
-    .selectFrom("library_episodes as e")
-    .innerJoin("library_media as m", "m.id", "e.media_id")
+    .selectFrom("libraryEpisodes as e")
+    .innerJoin("libraryMedia as m", "m.id", "e.mediaId")
     .selectAll("e")
     .select([
-      "m.id as mm_id",
-      "m.title as mm_title",
-      "m.search_title as mm_search_title",
-      "m.original_title as mm_original_title",
-      "m.quality_profile_id as mm_quality_profile_id",
+      "m.id as mmId",
+      "m.title as mmTitle",
+      "m.searchTitle as mmSearchTitle",
+      "m.originalTitle as mmOriginalTitle",
+      "m.qualityProfileId as mmQualityProfileId",
     ])
     .where("e.status", "=", "wanted")
     .where("e.monitored", "=", true)
-    .where("e.air_date", "<=", cutoff)
+    .where("e.airDate", "<=", cutoff)
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(
-          selectFrom("media_files")
-            .select("media_files.id")
-            .whereRef("media_files.episode_id", "=", "e.id"),
+          selectFrom("mediaFiles")
+            .select("mediaFiles.id")
+            .whereRef("mediaFiles.episodeId", "=", "e.id"),
         ),
       ),
     )
     .where("m.type", "=", "show")
     .where("m.monitored", "=", true)
-    .where("e.search_attempts", "<", MAX_LIBRARY_GRAB_ATTEMPTS)
+    .where("e.searchAttempts", "<", MAX_LIBRARY_GRAB_ATTEMPTS)
     .execute();
   const candidates = rows.map(
     ({
-      mm_id,
-      mm_title,
-      mm_search_title,
-      mm_original_title,
-      mm_quality_profile_id,
+      mmId,
+      mmTitle,
+      mmSearchTitle,
+      mmOriginalTitle,
+      mmQualityProfileId,
       ...episode
     }) => ({
-      ...camelRow(episode),
+      ...episode,
       media: {
-        id: mm_id,
-        title: mm_title,
-        searchTitle: mm_search_title,
-        originalTitle: mm_original_title,
-        qualityProfileId: mm_quality_profile_id,
+        id: mmId,
+        title: mmTitle,
+        searchTitle: mmSearchTitle,
+        originalTitle: mmOriginalTitle,
+        qualityProfileId: mmQualityProfileId,
       },
     }),
   );
@@ -94,26 +93,23 @@ export async function checkEpisodeReleases(): Promise<void> {
   if (seasonGroups.size > 0) {
     // One groupBy for every season in play, not one count per season.
     const monitoredCounts = await db
-      .selectFrom("library_episodes")
-      .select(["media_id", "season", (eb) => eb.fn.countAll().as("count")])
+      .selectFrom("libraryEpisodes")
+      .select(["mediaId", "season", (eb) => eb.fn.countAll().as("count")])
       .where((eb) =>
         eb.or(
           [...seasonGroups.values()].map((g) =>
             eb.and([
-              eb("media_id", "=", g[0].mediaId),
+              eb("mediaId", "=", g[0].mediaId),
               eb("season", "=", g[0].season),
             ]),
           ),
         ),
       )
       .where("monitored", "=", true)
-      .groupBy(["media_id", "season"])
+      .groupBy(["mediaId", "season"])
       .execute();
     const totalBySeason = new Map(
-      monitoredCounts.map((r) => [
-        `${r.media_id}:${r.season}`,
-        Number(r.count),
-      ]),
+      monitoredCounts.map((r) => [`${r.mediaId}:${r.season}`, Number(r.count)]),
     );
 
     for (const [key, groupEps] of seasonGroups) {

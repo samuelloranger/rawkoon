@@ -1,16 +1,16 @@
 import { db } from "@rawkoon/api/db/kysely";
 import type { JsonObject } from "@rawkoon/api/db/types";
-import { camelRow, jsonb } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 
 export async function listChannels(userId: string) {
   const rows = await db
-    .selectFrom("notification_channels")
+    .selectFrom("notificationChannels")
     .selectAll()
-    .where("user_id", "=", userId)
-    .orderBy("created_at", "asc")
+    .where("userId", "=", userId)
+    .orderBy("createdAt", "asc")
     .execute();
-  return rows.map(camelRow);
+  return rows;
 }
 
 export async function createChannel(data: {
@@ -20,28 +20,28 @@ export async function createChannel(data: {
   config: object;
 }) {
   const row = await db
-    .insertInto("notification_channels")
+    .insertInto("notificationChannels")
     .values({
-      user_id: data.userId,
+      userId: data.userId,
       type: data.type,
       label: data.label,
       config: jsonb(data.config as JsonObject),
       enabled: true,
-      updated_at: new Date(),
+      updatedAt: new Date(),
     })
     .returningAll()
     .executeTakeFirstOrThrow();
-  return camelRow(row);
+  return row;
 }
 
 export async function findChannel(id: number, userId: string) {
   const row = await db
-    .selectFrom("notification_channels")
+    .selectFrom("notificationChannels")
     .selectAll()
     .where("id", "=", id)
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 export async function updateChannel(
@@ -55,14 +55,14 @@ export async function updateChannel(
     patch.config === undefined
   ) {
     const row = await db
-      .selectFrom("notification_channels")
+      .selectFrom("notificationChannels")
       .selectAll()
       .where("id", "=", id)
-      .where("user_id", "=", userId)
+      .where("userId", "=", userId)
       .executeTakeFirst();
-    return row ? camelRow(row) : null;
+    return row ?? null;
   }
-  const result = await touch(db, "notification_channels")
+  const result = await touch(db, "notificationChannels")
     .set({
       ...(patch.label !== undefined ? { label: patch.label } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
@@ -71,22 +71,22 @@ export async function updateChannel(
         : {}),
     })
     .where("id", "=", id)
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .executeTakeFirstOrThrow();
   if (Number(result.numUpdatedRows) === 0) return null;
   const row = await db
-    .selectFrom("notification_channels")
+    .selectFrom("notificationChannels")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
-  return row ? camelRow(row) : null;
+  return row ?? null;
 }
 
 export async function deleteChannel(id: number, userId: string) {
   const result = await db
-    .deleteFrom("notification_channels")
+    .deleteFrom("notificationChannels")
     .where("id", "=", id)
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .executeTakeFirstOrThrow();
   return Number(result.numDeletedRows) > 0;
 }

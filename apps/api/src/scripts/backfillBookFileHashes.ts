@@ -26,8 +26,8 @@ async function main(): Promise<void> {
   }
 
   let query = db
-    .selectFrom("book_files")
-    .select(["id", "file_path", "size_bytes"])
+    .selectFrom("bookFiles")
+    .select(["id", "filePath", "sizeBytes"])
     .orderBy("id", "asc");
   if (!force) query = query.where("sha256", "is", null);
   if (limit !== undefined) query = query.limit(limit);
@@ -46,31 +46,31 @@ async function main(): Promise<void> {
     // writing a digest that describes something the row does not.
     let onDisk: Awaited<ReturnType<typeof stat>>;
     try {
-      onDisk = await stat(file.file_path);
+      onDisk = await stat(file.filePath);
     } catch {
       missing++;
-      console.warn(`[backfill-hashes] missing on disk: ${file.file_path}`);
+      console.warn(`[backfill-hashes] missing on disk: ${file.filePath}`);
       continue;
     }
 
-    if (file.size_bytes !== null && BigInt(onDisk.size) !== file.size_bytes) {
+    if (file.sizeBytes !== null && BigInt(onDisk.size) !== file.sizeBytes) {
       changed++;
       console.warn(
-        `[backfill-hashes] size mismatch, skipping: ${file.file_path} ` +
-          `(db ${file.size_bytes}, disk ${onDisk.size})`,
+        `[backfill-hashes] size mismatch, skipping: ${file.filePath} ` +
+          `(db ${file.sizeBytes}, disk ${onDisk.size})`,
       );
       continue;
     }
 
-    const sha256 = await sha256File(file.file_path);
+    const sha256 = await sha256File(file.filePath);
     if (sha256 === null) {
       unreadable++;
-      console.warn(`[backfill-hashes] unreadable: ${file.file_path}`);
+      console.warn(`[backfill-hashes] unreadable: ${file.filePath}`);
       continue;
     }
 
     await db
-      .updateTable("book_files")
+      .updateTable("bookFiles")
       .set({ sha256 })
       .where("id", "=", file.id)
       .returning("id")

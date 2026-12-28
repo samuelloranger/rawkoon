@@ -11,24 +11,24 @@ export type DownloadHistoryListQuery = {
 
 /** The list's filters, applied to a query on download_history. */
 function withFilters<O>(
-  query: SelectQueryBuilder<DB, "download_history", O>,
+  query: SelectQueryBuilder<DB, "downloadHistory", O>,
   status: DownloadHistoryListQuery["status"],
   since: Date | undefined,
 ) {
   let filtered = query;
   if (status === "completed") {
     filtered = filtered
-      .where("completed_at", "is not", null)
+      .where("completedAt", "is not", null)
       .where("failed", "=", false);
   } else if (status === "failed") {
     filtered = filtered.where("failed", "=", true);
   } else if (status === "active") {
     filtered = filtered
-      .where("completed_at", "is", null)
+      .where("completedAt", "is", null)
       .where("failed", "=", false);
   }
   if (since) {
-    filtered = filtered.where("grabbed_at", ">=", since);
+    filtered = filtered.where("grabbedAt", ">=", since);
   }
   return filtered;
 }
@@ -43,40 +43,38 @@ export async function listDownloadHistory(query: DownloadHistoryListQuery) {
   const [rows, total] = await Promise.all([
     withFilters(
       db
-        .selectFrom("download_history")
+        .selectFrom("downloadHistory")
         .select([
           "id",
-          "release_title as releaseTitle",
+          "releaseTitle",
           "indexer",
-          "torrent_hash as torrentHash",
-          "grabbed_at as grabbedAt",
-          "completed_at as completedAt",
+          "torrentHash",
+          "grabbedAt",
+          "completedAt",
           "failed",
-          "fail_reason as failReason",
-          "episode_id as episodeId",
-          "post_process_error as postProcessError",
-          "post_process_destination_path as postProcessDestinationPath",
-          "ai_picked as aiPicked",
-          "media_id as mediaId",
+          "failReason",
+          "episodeId",
+          "postProcessError",
+          "postProcessDestinationPath",
+          "aiPicked",
+          "mediaId",
         ]),
       status,
       since,
     )
-      .orderBy("grabbed_at", "desc")
+      .orderBy("grabbedAt", "desc")
       .offset((page - 1) * limit)
       .limit(limit)
       .execute(),
     withFilters(
-      db
-        .selectFrom("download_history")
-        .select((eb) => eb.fn.countAll().as("n")),
+      db.selectFrom("downloadHistory").select((eb) => eb.fn.countAll().as("n")),
       status,
       since,
     ).executeTakeFirstOrThrow(),
   ]);
   const mediaIds = rows.flatMap((h) => (h.mediaId == null ? [] : [h.mediaId]));
   const media = await db
-    .selectFrom("library_media")
+    .selectFrom("libraryMedia")
     .select(["id", "title", "type"])
     .where("id", "in", mediaIds)
     .execute();
@@ -115,31 +113,31 @@ export async function getDownloadHistoryStats() {
 
   const [total, completed, failed, byIndexer, recentGrabs] = await Promise.all([
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select((eb) => eb.fn.countAll().as("n"))
       .executeTakeFirstOrThrow(),
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select((eb) => eb.fn.countAll().as("n"))
-      .where("completed_at", "is not", null)
+      .where("completedAt", "is not", null)
       .where("failed", "=", false)
       .executeTakeFirstOrThrow(),
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select((eb) => eb.fn.countAll().as("n"))
       .where("failed", "=", true)
       .executeTakeFirstOrThrow(),
     db
-      .selectFrom("download_history")
+      .selectFrom("downloadHistory")
       .select((eb) => ["indexer", eb.fn.countAll().as("count")])
       .groupBy("indexer")
       .orderBy("count", "desc")
       .limit(5)
       .execute(),
     db
-      .selectFrom("download_history")
-      .select("grabbed_at as grabbedAt")
-      .where("grabbed_at", ">=", fourteenDaysAgo)
+      .selectFrom("downloadHistory")
+      .select("grabbedAt")
+      .where("grabbedAt", ">=", fourteenDaysAgo)
       .execute(),
   ]);
   const totalGrabs = Number(total.n);

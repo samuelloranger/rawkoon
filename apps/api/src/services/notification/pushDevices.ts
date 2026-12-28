@@ -1,14 +1,13 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 
 export async function listWebPushDevices(userId: string) {
   const rows = await db
-    .selectFrom("user_subscriptions")
+    .selectFrom("userSubscriptions")
     .selectAll()
-    .where("user_id", "=", userId)
-    .orderBy("created_at", "desc")
+    .where("userId", "=", userId)
+    .orderBy("createdAt", "desc")
     .execute();
-  return rows.map(camelRow);
+  return rows;
 }
 
 export async function deleteWebPushDevice(
@@ -16,15 +15,15 @@ export async function deleteWebPushDevice(
   id: number,
 ): Promise<"not_found" | "ok"> {
   const device = await db
-    .selectFrom("user_subscriptions")
+    .selectFrom("userSubscriptions")
     .select("id")
     .where("id", "=", id)
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .limit(1)
     .executeTakeFirst();
   if (!device) return "not_found";
   await db
-    .deleteFrom("user_subscriptions")
+    .deleteFrom("userSubscriptions")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();
@@ -48,9 +47,9 @@ export async function saveWebPushSubscription(
 ): Promise<boolean> {
   const endpoint = subscription.endpoint;
   const existing = await db
-    .selectFrom("user_subscriptions")
+    .selectFrom("userSubscriptions")
     .select("id")
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .where("endpoint", "=", endpoint)
     .limit(1)
     .executeTakeFirst();
@@ -60,11 +59,11 @@ export async function saveWebPushSubscription(
 
   if (existing) {
     await db
-      .updateTable("user_subscriptions")
+      .updateTable("userSubscriptions")
       .set({
-        subscription_info: subscriptionInfo,
-        updated_at: now,
-        ...toColumns(device),
+        subscriptionInfo,
+        updatedAt: now,
+        ...device,
       })
       .where("id", "=", existing.id)
       .returning("id")
@@ -73,14 +72,14 @@ export async function saveWebPushSubscription(
   }
 
   await db
-    .insertInto("user_subscriptions")
+    .insertInto("userSubscriptions")
     .values({
-      user_id: userId,
-      subscription_info: subscriptionInfo,
+      userId,
+      subscriptionInfo,
       endpoint,
-      ...toColumns(device),
-      created_at: now,
-      updated_at: now,
+      ...device,
+      createdAt: now,
+      updatedAt: now,
     })
     .execute();
   return true;
@@ -91,8 +90,8 @@ export async function removeWebPushSubscription(
   endpoint: string,
 ) {
   const result = await db
-    .deleteFrom("user_subscriptions")
-    .where("user_id", "=", userId)
+    .deleteFrom("userSubscriptions")
+    .where("userId", "=", userId)
     .where("endpoint", "=", endpoint)
     .executeTakeFirstOrThrow();
   return { count: Number(result.numDeletedRows) };
@@ -110,7 +109,7 @@ export async function registerApnsDevice(
   userId: string,
   device: ApnsRegistration,
 ): Promise<void> {
-  const data = toColumns({ userId, ...device });
+  const data = { userId, ...device };
   const updatedAt = new Date();
   // An APNs token identifies an app installation, not an account, so it
   // must belong to exactly one user. Without the delete, signing out and
@@ -119,17 +118,17 @@ export async function registerApnsDevice(
   // somebody else.
   await db.transaction().execute(async (trx) => {
     await trx
-      .deleteFrom("apns_devices")
-      .where("device_token", "=", device.deviceToken)
-      .where("user_id", "!=", userId)
+      .deleteFrom("apnsDevices")
+      .where("deviceToken", "=", device.deviceToken)
+      .where("userId", "!=", userId)
       .execute();
     await trx
-      .insertInto("apns_devices")
-      .values({ ...data, updated_at: updatedAt })
+      .insertInto("apnsDevices")
+      .values({ ...data, updatedAt })
       .onConflict((oc) =>
         oc
-          .columns(["user_id", "device_token"])
-          .doUpdateSet({ ...data, updated_at: updatedAt }),
+          .columns(["userId", "deviceToken"])
+          .doUpdateSet({ ...data, updatedAt }),
       )
       .execute();
   });
@@ -140,21 +139,21 @@ export async function unregisterApnsDevice(
   deviceToken: string,
 ) {
   const result = await db
-    .deleteFrom("apns_devices")
-    .where("user_id", "=", userId)
-    .where("device_token", "=", deviceToken)
+    .deleteFrom("apnsDevices")
+    .where("userId", "=", userId)
+    .where("deviceToken", "=", deviceToken)
     .executeTakeFirstOrThrow();
   return { count: Number(result.numDeletedRows) };
 }
 
 export async function listApnsDevices(userId: string) {
   const rows = await db
-    .selectFrom("apns_devices")
+    .selectFrom("apnsDevices")
     .selectAll()
-    .where("user_id", "=", userId)
-    .orderBy("updated_at", "desc")
+    .where("userId", "=", userId)
+    .orderBy("updatedAt", "desc")
     .execute();
-  return rows.map(camelRow);
+  return rows;
 }
 
 export async function deleteApnsDevice(
@@ -162,15 +161,15 @@ export async function deleteApnsDevice(
   id: number,
 ): Promise<"not_found" | "ok"> {
   const device = await db
-    .selectFrom("apns_devices")
+    .selectFrom("apnsDevices")
     .select("id")
     .where("id", "=", id)
-    .where("user_id", "=", userId)
+    .where("userId", "=", userId)
     .limit(1)
     .executeTakeFirst();
   if (!device) return "not_found";
   await db
-    .deleteFrom("apns_devices")
+    .deleteFrom("apnsDevices")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();

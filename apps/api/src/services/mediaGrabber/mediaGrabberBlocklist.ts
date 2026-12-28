@@ -19,13 +19,13 @@ export async function dropBlocklistedTitles(
     candidateTitles.length === 0
       ? []
       : await db
-          .selectFrom("grab_blocklist")
-          .select("release_title")
+          .selectFrom("grabBlocklist")
+          .select("releaseTitle")
           .where((eb) =>
             eb.or(
               candidateTitles.map((title) =>
                 eb(
-                  sql`lower(${sql.ref("release_title")})`,
+                  sql`lower(${sql.ref("releaseTitle")})`,
                   "=",
                   sql`lower(${title})`,
                 ),
@@ -34,7 +34,7 @@ export async function dropBlocklistedTitles(
           )
           .execute();
   const blocklistTitles = new Set(
-    found.map((r) => r.release_title.toLowerCase()),
+    found.map((r) => r.releaseTitle.toLowerCase()),
   );
 
   return rows.filter(

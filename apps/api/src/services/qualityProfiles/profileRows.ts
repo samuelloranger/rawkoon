@@ -1,6 +1,5 @@
 import type { Kysely } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import type { DB } from "@rawkoon/api/db/types";
 
 /** Quality profiles with their assigned custom formats, sorted by name. */
@@ -9,39 +8,39 @@ export async function profilesWithFormats(
 ) {
   const { client = db, id } = options;
   const profiles = await client
-    .selectFrom("quality_profiles")
+    .selectFrom("qualityProfiles")
     .selectAll()
     .$if(id !== undefined, (q) => q.where("id", "in", [id!].flat()))
     .orderBy("name")
     .execute();
   const links = await client
-    .selectFrom("quality_profile_custom_formats")
+    .selectFrom("qualityProfileCustomFormats")
     .selectAll()
     .where(
-      "quality_profile_id",
+      "qualityProfileId",
       "in",
       profiles.map((p) => p.id),
     )
     .orderBy("id")
     .execute();
   const formats = await client
-    .selectFrom("custom_formats")
+    .selectFrom("customFormats")
     .selectAll()
     .where(
       "id",
       "in",
-      links.map((l) => l.custom_format_id),
+      links.map((l) => l.customFormatId),
     )
     .execute();
-  const formatById = new Map(formats.map((f) => [f.id, camelRow(f)]));
+  const formatById = new Map(formats.map((f) => [f.id, f]));
 
   return profiles.map((profile) => ({
-    ...camelRow(profile),
+    ...profile,
     customFormats: links
-      .filter((link) => link.quality_profile_id === profile.id)
+      .filter((link) => link.qualityProfileId === profile.id)
       .flatMap((link) => {
-        const customFormat = formatById.get(link.custom_format_id);
-        return customFormat ? [{ ...camelRow(link), customFormat }] : [];
+        const customFormat = formatById.get(link.customFormatId);
+        return customFormat ? [{ ...link, customFormat }] : [];
       }),
   }));
 }

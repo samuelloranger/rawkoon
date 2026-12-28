@@ -1,7 +1,7 @@
 import type { Job } from "bullmq";
 import { stat } from "node:fs/promises";
 import { db } from "@rawkoon/api/db/kysely";
-import { jsonb, toColumns } from "@rawkoon/api/db/rows";
+import { jsonb } from "@rawkoon/api/db/rows";
 import type { Json } from "@rawkoon/api/db/types";
 import {
   fingerprintDbFields,
@@ -47,8 +47,8 @@ export async function processLibraryRemuxFileJob(
   }
 
   const file = await db
-    .selectFrom("media_files")
-    .select(["id", "file_path as filePath"])
+    .selectFrom("mediaFiles")
+    .select(["id", "filePath"])
     .where("id", "=", file_id)
     .executeTakeFirst();
   if (!file) return { status: "error", message: "File not found in database" };
@@ -156,16 +156,14 @@ export async function processLibraryRemuxFileJob(
       /* keep prior fingerprint */
     }
     await db
-      .updateTable("media_files")
-      .set(
-        toColumns({
-          ...fpFields,
-          audioTracks: jsonb(mi.audioTracks as Json),
-          subtitleTracks: jsonb(mi.subtitleTracks as Json),
-          languageTags: tags,
-          scannedAt: new Date(),
-        }),
-      )
+      .updateTable("mediaFiles")
+      .set({
+        ...fpFields,
+        audioTracks: jsonb(mi.audioTracks as Json),
+        subtitleTracks: jsonb(mi.subtitleTracks as Json),
+        languageTags: tags,
+        scannedAt: new Date(),
+      })
       .where("id", "=", file.id)
       .returning("id")
       .executeTakeFirstOrThrow();

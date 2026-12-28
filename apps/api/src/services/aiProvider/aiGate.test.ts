@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow } from "../../../test/mocks/rows";
 import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 type FakeMediaProfile = {

@@ -26,27 +26,27 @@ export interface LibrarySettings {
 
 export async function readLibrarySettings(): Promise<LibrarySettings> {
   const row = await db
-    .selectFrom("media_settings")
+    .selectFrom("mediaSettings")
     .select([
-      "movies_library_path",
-      "shows_library_path",
-      "books_library_path",
-      "audiobooks_library_path",
-      "downloads_path",
-      "file_operation",
-      "min_free_space_gb",
+      "moviesLibraryPath",
+      "showsLibraryPath",
+      "booksLibraryPath",
+      "audiobooksLibraryPath",
+      "downloadsPath",
+      "fileOperation",
+      "minFreeSpaceGb",
     ])
     .where("id", "=", 1)
     .executeTakeFirst();
   return {
-    moviesLibraryPath: row?.movies_library_path ?? null,
-    showsLibraryPath: row?.shows_library_path ?? null,
-    booksLibraryPath: row?.books_library_path ?? null,
-    audiobooksLibraryPath: row?.audiobooks_library_path ?? null,
-    downloadsPath: row?.downloads_path ?? null,
-    fileOperation: row?.file_operation ?? "hardlink",
+    moviesLibraryPath: row?.moviesLibraryPath ?? null,
+    showsLibraryPath: row?.showsLibraryPath ?? null,
+    booksLibraryPath: row?.booksLibraryPath ?? null,
+    audiobooksLibraryPath: row?.audiobooksLibraryPath ?? null,
+    downloadsPath: row?.downloadsPath ?? null,
+    fileOperation: row?.fileOperation ?? "hardlink",
     // 0 (row absent) disables the free-space guard, like grabSpaceCheck.
-    minFreeSpaceGb: row?.min_free_space_gb ?? 0,
+    minFreeSpaceGb: row?.minFreeSpaceGb ?? 0,
   };
 }
 

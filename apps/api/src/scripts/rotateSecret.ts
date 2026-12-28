@@ -131,8 +131,8 @@ async function main() {
   }
 
   const providers = await db
-    .selectFrom("oidc_providers")
-    .select(["id", "slug", "client_secret as clientSecret"])
+    .selectFrom("oidcProviders")
+    .select(["id", "slug", "clientSecret"])
     .execute();
   const providerUpdates: { id: string; clientSecret: string }[] = [];
   for (const p of providers) {
@@ -172,15 +172,15 @@ async function main() {
         // A key rotation is not an edit: keep the stored timestamp.
         .set({
           config: jsonb(u.config as Json),
-          updated_at: sql`"integrations"."updated_at"`,
+          updatedAt: sql`"integrations"."updated_at"`,
         })
         .where("id", "=", u.id)
         .returning("id")
         .executeTakeFirstOrThrow();
     }
     for (const u of providerUpdates) {
-      await touch(trx, "oidc_providers")
-        .set({ client_secret: u.clientSecret })
+      await touch(trx, "oidcProviders")
+        .set({ clientSecret: u.clientSecret })
         .where("id", "=", u.id)
         .returning("id")
         .executeTakeFirstOrThrow();

@@ -14,7 +14,7 @@ import { createCredentialUser } from "@rawkoon/api/services/account/credentialUs
 import { revokeJellyfinSessions } from "@rawkoon/api/services/jellyfin/jellyfinSessions";
 
 export const listUsers = () =>
-  selectUsers().orderBy("created_at", "desc").execute();
+  selectUsers().orderBy("createdAt", "desc").execute();
 
 export type NewUserInput = {
   email: string;
@@ -39,8 +39,8 @@ export async function findUsersLinkedToJellyfin(jellyfinUserIds: string[]) {
   if (jellyfinUserIds.length === 0) return [];
   return db
     .selectFrom("users")
-    .select(["id", "jellyfin_user_id as jellyfinUserId"])
-    .where("jellyfin_user_id", "in", jellyfinUserIds)
+    .select(["id", "jellyfinUserId"])
+    .where("jellyfinUserId", "in", jellyfinUserIds)
     .execute();
 }
 
@@ -71,7 +71,7 @@ export async function setJellyfinLink(
   try {
     await db.transaction().execute(async (trx) => {
       await touch(trx, "users")
-        .set({ jellyfin_user_id: jellyfinUserId })
+        .set({ jellyfinUserId })
         .where("id", "=", userId)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -107,7 +107,7 @@ export async function setUserRole(
       const otherAdmin = await trx
         .selectFrom("users")
         .select("id")
-        .where("is_admin", "=", true)
+        .where("isAdmin", "=", true)
         .where("id", "!=", userId)
         .limit(1)
         .executeTakeFirst();
@@ -115,7 +115,7 @@ export async function setUserRole(
     }
 
     const updated = await touch(trx, "users")
-      .set({ is_admin: isAdmin })
+      .set({ isAdmin })
       .where("id", "=", userId)
       .returning(userColumns)
       .executeTakeFirstOrThrow();

@@ -40,12 +40,12 @@ export function noteAiSpend(
 /** Uncached; also feeds the stats page so both agree on what "today" is. */
 export async function fetchTodayTokens(now = Date.now()): Promise<Tokens> {
   const sums = await db
-    .selectFrom("ai_calls")
+    .selectFrom("aiCalls")
     .select((eb) => [
-      eb.fn.sum<number>("input_tokens").as("input"),
-      eb.fn.sum<number>("output_tokens").as("output"),
+      eb.fn.sum<number>("inputTokens").as("input"),
+      eb.fn.sum<number>("outputTokens").as("output"),
     ])
-    .where("created_at", ">=", new Date(startOfUtcDay(now)))
+    .where("createdAt", ">=", new Date(startOfUtcDay(now)))
     .executeTakeFirstOrThrow();
   // SUM of integers is bigint in Postgres; the stats page takes plain numbers.
   return {

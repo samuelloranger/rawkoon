@@ -1,19 +1,11 @@
+import type { Selectable } from "kysely";
+import type { LibraryHealthIgnores } from "@rawkoon/api/db/types";
 import type { LibraryHealthIgnore, LibraryHealthIssue } from "@rawkoon/shared";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 import { libraryHealthIssueKey } from "@rawkoon/api/services/libraryIntegrity/libraryHealthIgnoreFilter";
 import { formatIso } from "@rawkoon/api/utils";
 
-type IgnoreRow = {
-  id: number;
-  issueKey: string;
-  kind: string;
-  title: string | null;
-  detail: string;
-  createdAt: Date;
-};
-
-function toIgnore(row: IgnoreRow): LibraryHealthIgnore {
+function toIgnore(row: Selectable<LibraryHealthIgnores>): LibraryHealthIgnore {
   return {
     id: row.id,
     issue_key: row.issueKey,
@@ -26,21 +18,21 @@ function toIgnore(row: IgnoreRow): LibraryHealthIgnore {
 
 export async function listIgnoredIssueKeys(): Promise<Set<string>> {
   const rows = await db
-    .selectFrom("library_health_ignores")
-    .select("issue_key")
+    .selectFrom("libraryHealthIgnores")
+    .select("issueKey")
     .execute();
-  return new Set(rows.map((row) => row.issue_key));
+  return new Set(rows.map((row) => row.issueKey));
 }
 
 export async function listLibraryHealthIgnores(): Promise<
   LibraryHealthIgnore[]
 > {
   const rows = await db
-    .selectFrom("library_health_ignores")
+    .selectFrom("libraryHealthIgnores")
     .selectAll()
-    .orderBy("created_at", "desc")
+    .orderBy("createdAt", "desc")
     .execute();
-  return rows.map((row) => toIgnore(camelRow(row)));
+  return rows.map((row) => toIgnore(row));
 }
 
 /** Ignores an issue from the latest run; the key must name one of its issues. */
@@ -50,11 +42,11 @@ export async function ignoreLibraryHealthIssue(
   { kind: "ok"; ignore: LibraryHealthIgnore } | { kind: "not_found" }
 > {
   const latest = await db
-    .selectFrom("library_health_log")
+    .selectFrom("libraryHealthLog")
     .select((eb) =>
       eb.ref("issues").$castTo<LibraryHealthIssue[]>().as("issues"),
     )
-    .orderBy("started_at", "desc")
+    .orderBy("startedAt", "desc")
     .limit(1)
     .executeTakeFirst();
   const issues = Array.isArray(latest?.issues) ? latest.issues : [];
@@ -65,27 +57,27 @@ export async function ignoreLibraryHealthIssue(
 
   // The no-op update returns the existing row when the issue is already ignored.
   const row = await db
-    .insertInto("library_health_ignores")
+    .insertInto("libraryHealthIgnores")
     .values({
-      issue_key: issueKey,
+      issueKey,
       kind: issue.kind,
       title: issue.title ?? null,
       detail: issue.detail,
     })
     .onConflict((oc) =>
-      oc.column("issue_key").doUpdateSet({
-        issue_key: (eb) => eb.ref("excluded.issue_key"),
+      oc.column("issueKey").doUpdateSet({
+        issueKey: (eb) => eb.ref("excluded.issueKey"),
       }),
     )
     .returningAll()
     .executeTakeFirstOrThrow();
-  return { kind: "ok", ignore: toIgnore(camelRow(row)) };
+  return { kind: "ok", ignore: toIgnore(row) };
 }
 
 /** Counts the issue again; false when there was no such ignore. */
 export async function restoreLibraryHealthIssue(id: number): Promise<boolean> {
   const { numDeletedRows } = await db
-    .deleteFrom("library_health_ignores")
+    .deleteFrom("libraryHealthIgnores")
     .where("id", "=", id)
     .executeTakeFirstOrThrow();
   return Number(numDeletedRows) > 0;

@@ -187,17 +187,17 @@ export async function getGrabReadiness(
   const [probes, settings, profiles] = await Promise.all([
     getProbes(),
     db
-      .selectFrom("media_settings")
+      .selectFrom("mediaSettings")
       .select([
-        "default_movie_quality_profile_id as defaultMovieQualityProfileId",
-        "default_show_quality_profile_id as defaultShowQualityProfileId",
-        "search_on_add as searchOnAdd",
+        "defaultMovieQualityProfileId",
+        "defaultShowQualityProfileId",
+        "searchOnAdd",
       ])
       .where("id", "=", 1)
       .executeTakeFirst(),
     db
-      .selectFrom("quality_profiles")
-      .select(["id", "name", "cutoff_resolution as cutoffResolution"])
+      .selectFrom("qualityProfiles")
+      .select(["id", "name", "cutoffResolution"])
       .orderBy("name", "asc")
       .execute(),
   ]);

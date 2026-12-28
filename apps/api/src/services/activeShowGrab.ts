@@ -16,11 +16,11 @@ export type SeasonCover = (season: number) => boolean;
 export async function importWindowMs(): Promise<number> {
   try {
     const row = await db
-      .selectFrom("media_settings")
-      .select("post_processing_enabled")
+      .selectFrom("mediaSettings")
+      .select("postProcessingEnabled")
       .where("id", "=", 1)
       .executeTakeFirst();
-    return row?.post_processing_enabled === false ? 0 : IMPORT_WINDOW_MS;
+    return row?.postProcessingEnabled === false ? 0 : IMPORT_WINDOW_MS;
   } catch {
     return IMPORT_WINDOW_MS;
   }
@@ -34,24 +34,24 @@ export async function importWindowMs(): Promise<number> {
  * callers join library_episodes.
  */
 export function inFlightGrab(
-  eb: ExpressionBuilder<DB, "download_history">,
+  eb: ExpressionBuilder<DB, "downloadHistory">,
   windowMs: number,
 ): Expression<SqlBool> {
   return eb.and([
-    eb("download_history.failed", "=", false),
+    eb("downloadHistory.failed", "=", false),
     eb.or([
-      eb("download_history.completed_at", "is", null),
+      eb("downloadHistory.completedAt", "is", null),
       ...(windowMs > 0
         ? [
             eb.and([
               eb(
-                "download_history.completed_at",
+                "downloadHistory.completedAt",
                 ">=",
                 new Date(Date.now() - windowMs),
               ),
-              eb("download_history.post_process_destination_path", "is", null),
-              eb("download_history.post_process_skip_reason", "is", null),
-              eb("download_history.post_process_error", "is", null),
+              eb("downloadHistory.postProcessDestinationPath", "is", null),
+              eb("downloadHistory.postProcessSkipReason", "is", null),
+              eb("downloadHistory.postProcessError", "is", null),
             ]),
           ]
         : []),
@@ -73,20 +73,17 @@ export async function activeShowGrabCovers(
   if (mediaIds.length === 0) return new Map();
   const windowMs = await importWindowMs();
   const rows = await db
-    .selectFrom("download_history")
-    .select(["media_id", "release_title"])
+    .selectFrom("downloadHistory")
+    .select(["mediaId", "releaseTitle"])
     .where((eb) => inFlightGrab(eb, windowMs))
-    .where("episode_id", "is", null)
+    .where("episodeId", "is", null)
     .where("season", "is", null)
-    .where("media_id", "in", mediaIds)
+    .where("mediaId", "in", mediaIds)
     .execute();
   const titles = new Map<number, string[]>();
   for (const r of rows) {
-    if (r.media_id == null) continue;
-    titles.set(r.media_id, [
-      ...(titles.get(r.media_id) ?? []),
-      r.release_title,
-    ]);
+    if (r.mediaId == null) continue;
+    titles.set(r.mediaId, [...(titles.get(r.mediaId) ?? []), r.releaseTitle]);
   }
   return new Map([...titles].map(([id, t]) => [id, coverOf(t)]));
 }

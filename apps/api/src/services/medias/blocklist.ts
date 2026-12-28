@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
 
 /** Newest blocklist entries returned to the admin blocklist screen. */
 const BLOCKLIST_LIMIT = 500;
@@ -10,14 +9,14 @@ export async function listBlocklistEntries(
   source: BlocklistSource | undefined,
 ) {
   const rows = await db
-    .selectFrom("grab_blocklist")
+    .selectFrom("grabBlocklist")
     .selectAll()
     .$if(source === "auto", (q) => q.where("kind", "is not", null))
     .$if(source === "manual", (q) => q.where("kind", "is", null))
-    .orderBy("blocked_at", "desc")
+    .orderBy("blockedAt", "desc")
     .limit(BLOCKLIST_LIMIT)
     .execute();
-  return rows.map((row) => camelRow(row));
+  return rows;
 }
 
 export async function createBlocklistEntry(input: {
@@ -29,30 +28,30 @@ export async function createBlocklistEntry(input: {
   reason?: string;
 }) {
   const row = await db
-    .insertInto("grab_blocklist")
+    .insertInto("grabBlocklist")
     .values({
-      release_title: input.releaseTitle,
-      torrent_hash: input.torrentHash ?? null,
+      releaseTitle: input.releaseTitle,
+      torrentHash: input.torrentHash ?? null,
       indexer: input.indexer ?? null,
-      media_id: input.mediaId ?? null,
-      episode_id: input.episodeId ?? null,
+      mediaId: input.mediaId ?? null,
+      episodeId: input.episodeId ?? null,
       reason: input.reason ?? null,
     })
     .returningAll()
     .executeTakeFirstOrThrow();
-  return camelRow(row);
+  return row;
 }
 
 /** Returns false when no entry has that id. */
 export async function deleteBlocklistEntry(id: number): Promise<boolean> {
   const existing = await db
-    .selectFrom("grab_blocklist")
+    .selectFrom("grabBlocklist")
     .select("id")
     .where("id", "=", id)
     .executeTakeFirst();
   if (!existing) return false;
   await db
-    .deleteFrom("grab_blocklist")
+    .deleteFrom("grabBlocklist")
     .where("id", "=", id)
     .returning("id")
     .executeTakeFirstOrThrow();
