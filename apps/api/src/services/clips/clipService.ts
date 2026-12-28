@@ -33,7 +33,12 @@ export async function loadClipSettings(): Promise<ClipSettings> {
     .insertInto("clip_settings")
     .values({ id: 1, updated_at: new Date() })
     .onConflict((oc) =>
-      oc.column("id").doUpdateSet({ id: 1, updated_at: new Date() }),
+      oc
+        .column("id")
+        .doUpdateSet({
+          id: 1,
+          updated_at: (eb) => eb.ref("clip_settings.updated_at"),
+        }),
     )
     .returning(["enabled", "paused"])
     .executeTakeFirstOrThrow();

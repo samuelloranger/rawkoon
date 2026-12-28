@@ -44,7 +44,12 @@ export async function loadQueueSettings(): Promise<TranscodeQueueSettings> {
     .insertInto("transcode_settings")
     .values({ id: 1, updated_at: new Date() })
     .onConflict((oc) =>
-      oc.column("id").doUpdateSet({ id: 1, updated_at: new Date() }),
+      oc
+        .column("id")
+        .doUpdateSet({
+          id: 1,
+          updated_at: (eb) => eb.ref("transcode_settings.updated_at"),
+        }),
     )
     .returningAll()
     .executeTakeFirstOrThrow();
