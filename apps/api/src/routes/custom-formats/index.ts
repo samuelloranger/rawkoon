@@ -1,7 +1,8 @@
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
+import type { Json } from "@rawkoon/api/db/types";
+import type { FormatCondition } from "@rawkoon/api/utils/medias/customFormatTypes";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { CustomFormat, Prisma } from "@prisma/client";
 import {
   badRequest,
   conflict,
@@ -21,7 +22,12 @@ import {
 } from "@rawkoon/api/services/customFormats/customFormatStore";
 import { validateFormatConditions } from "@rawkoon/api/utils/medias/customFormatValidation";
 
-function mapCustomFormat(f: CustomFormat) {
+type CustomFormatRow = Awaited<ReturnType<typeof listCustomFormats>>[number];
+
+const conditionsJson = (conditions: FormatCondition[]): Json =>
+  conditions.map((condition) => ({ ...condition }));
+
+function mapCustomFormat(f: CustomFormatRow) {
   return {
     id: f.id,
     name: f.name,
@@ -55,7 +61,7 @@ export const customFormatsRoutes = new Hono<Env>()
     try {
       const row = await createCustomFormat(
         body.name.trim(),
-        v.conditions as unknown as Prisma.InputJsonValue,
+        conditionsJson(v.conditions),
       );
       return ok({ custom_format: mapCustomFormat(row) }, 201);
     } catch (e: unknown) {
@@ -75,7 +81,7 @@ export const customFormatsRoutes = new Hono<Env>()
       const result = await updateCustomFormat(
         id,
         body.name.trim(),
-        v.conditions as unknown as Prisma.InputJsonValue,
+        conditionsJson(v.conditions),
       );
       if (result.status === "not_found") {
         return notFound("Custom format not found");

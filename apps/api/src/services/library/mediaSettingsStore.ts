@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
 import {
   DEFAULT_RELEASE_CHECK_CRON,
   type RssPollIntervalMinutes,
@@ -42,8 +44,24 @@ export type MediaSettingsUpdate = {
 };
 
 export async function loadOrCreateMediaSettings() {
-  const row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
-  return row ?? prisma.mediaSettings.create({ data: { id: 1 } });
+  const row = await loadMediaSettingsRow();
+  if (row) return row;
+  return camelRow(
+    await db
+      .insertInto("media_settings")
+      .values({ id: 1, updated_at: new Date() })
+      .returningAll()
+      .executeTakeFirstOrThrow(),
+  );
+}
+
+async function loadMediaSettingsRow() {
+  const row = await db
+    .selectFrom("media_settings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  return row ? camelRow(row) : null;
 }
 
 /** Persists the update, rescheduling cron/RSS jobs first so a rejected schedule is never stored. */
@@ -51,19 +69,26 @@ export async function saveMediaSettings(
   update: MediaSettingsUpdate,
   rssPollInterval: RssPollIntervalMinutes | undefined,
 ) {
-  let row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  let row = await loadMediaSettingsRow();
   const previousCron = row?.releaseCheckCron ?? DEFAULT_RELEASE_CHECK_CRON;
   const existing = row;
   const persist = async () => {
     if (!existing) {
-      row = await prisma.mediaSettings.create({
-        data: { id: 1, ...update },
-      });
-    } else if (Object.keys(update).length > 0) {
-      row = await prisma.mediaSettings.update({
-        where: { id: 1 },
-        data: update,
-      });
+      row = camelRow(
+        await db
+          .insertInto("media_settings")
+          .values({ id: 1, ...toColumns(update), updated_at: new Date() })
+          .returningAll()
+          .executeTakeFirstOrThrow(),
+      );
+    } else if (Object.values(update).some((value) => value !== undefined)) {
+      row = camelRow(
+        await touch(db, "media_settings")
+          .set(toColumns(update))
+          .where("id", "=", 1)
+          .returningAll()
+          .executeTakeFirstOrThrow(),
+      );
     }
   };
   let save = persist;

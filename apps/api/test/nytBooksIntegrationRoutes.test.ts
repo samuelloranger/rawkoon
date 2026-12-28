@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { Hono } from "hono";
 import type { Env } from "@rawkoon/api/honoEnv";
+import { fakeTables } from "./mocks/kysely";
 
 // Same two behaviours as the Google Books integration carry the weight: an
 // empty api_key must KEEP the stored key (the form never receives the secret
@@ -14,16 +15,21 @@ const state: {
 
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
+    // The auth plugin loads OIDC providers at import time; without this it logs
+    // a caught TypeError that looks like a test failure but is not one.
     oidcProvider: { findMany: () => Promise.resolve([]) },
-    integration: {
-      upsert: (args: {
-        update: { enabled: boolean; config: Record<string, unknown> };
-      }) => {
-        state.upserts.push(args.update);
-        return Promise.resolve({ type: "nyt", enabled: args.update.enabled });
-      },
-    },
   },
+}));
+// The upsert's parameters follow the insert's column order, then the update's.
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "insert integrations": (q) => {
+      const [type, enabled, config] = q.parameters;
+      const parsed = JSON.parse(String(config));
+      state.upserts.push({ enabled: enabled === true, config: parsed });
+      return { type, enabled, config: parsed };
+    },
+  }).db,
 }));
 
 const realCache = await import("@rawkoon/api/services/integrationConfigCache");

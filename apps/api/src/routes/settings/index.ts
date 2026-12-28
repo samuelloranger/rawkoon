@@ -12,9 +12,9 @@ import {
 } from "@rawkoon/api/services/settings/appSettings";
 import { normalizeTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
 
-import type { AppSettings } from "@prisma/client";
+type AppSettingsRow = Awaited<ReturnType<typeof upsertAppSettings>>;
 
-function mapSettings(row: AppSettings) {
+function mapSettings(row: AppSettingsRow) {
   return {
     country_code: normalizeTmdbRegion(row.countryCode),
     upcoming_window_months: row.upcomingWindowMonths,

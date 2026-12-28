@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type { AiCallStatus, AiFeature, AiTrigger } from "@rawkoon/shared/types";
 
 export type AiCallContext = {
@@ -58,27 +58,27 @@ export function sanitizeAiError(error: unknown, apiKey?: string): string {
 /** Fire-and-forget: the grab path must never wait on, or fail because of, the ledger. */
 export function recordAiCall(record: AiCallRecord): void {
   try {
-    void prisma.aiCall
-      .create({
-        data: {
-          feature: record.ctx.feature,
-          model: record.model,
-          structured: record.structured,
-          status: record.status,
-          trigger: record.ctx.trigger ?? null,
-          classicTitle: record.ctx.classicTitle ?? null,
-          agreedWithClassic: record.agreedWithClassic ?? null,
-          error: record.error ?? null,
-          inputTokens: record.usage?.inputTokens ?? null,
-          outputTokens: record.usage?.outputTokens ?? null,
-          totalTokens: record.usage?.totalTokens ?? null,
-          durationMs: Math.round(record.durationMs),
-          mediaId: record.ctx.mediaId ?? null,
-          bookEditionId: record.ctx.bookEditionId ?? null,
-          pickedTitle: record.pickedTitle ?? null,
-          reasoning: record.reasoning ?? null,
-        },
+    void db
+      .insertInto("ai_calls")
+      .values({
+        feature: record.ctx.feature,
+        model: record.model,
+        structured: record.structured,
+        status: record.status,
+        trigger: record.ctx.trigger ?? null,
+        classic_title: record.ctx.classicTitle ?? null,
+        agreed_with_classic: record.agreedWithClassic ?? null,
+        error: record.error ?? null,
+        input_tokens: record.usage?.inputTokens ?? null,
+        output_tokens: record.usage?.outputTokens ?? null,
+        total_tokens: record.usage?.totalTokens ?? null,
+        duration_ms: Math.round(record.durationMs),
+        media_id: record.ctx.mediaId ?? null,
+        book_edition_id: record.ctx.bookEditionId ?? null,
+        picked_title: record.pickedTitle ?? null,
+        reasoning: record.reasoning ?? null,
       })
+      .execute()
       .catch(warn);
   } catch (error) {
     warn(error);

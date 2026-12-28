@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { fakeTables } from "./mocks/kysely";
 
 // POST /api/library must answer without waiting for the search: it only queues one.
 const realQueue = { ...(await import("@rawkoon/api/services/queueService")) };
@@ -59,6 +61,33 @@ const aired = (season: number, over: Record<string, unknown> = {}) => ({
 });
 let episodeRows: Record<string, unknown>[] = [];
 
+// media_settings reads and writes moved to Kysely; the other Prisma tables stay here.
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": async () =>
+      searchOnAddSetting === null
+        ? null
+        : {
+            id: 1,
+            search_on_add: searchOnAddSetting,
+            file_operation: "hardlink",
+            movie_template: "",
+            episode_template: "",
+            min_seed_ratio: 1,
+            post_processing_enabled: false,
+            movies_library_path: null,
+            shows_library_path: null,
+            downloads_path: null,
+            updated_at: new Date(),
+          },
+    "update media_settings": (q) => {
+      // updated_at is set by the write itself; the assertions cover the settings only.
+      const { updated_at: _updatedAt, ...changes } = q.values;
+      settingsUpdates.push(camelRow(changes));
+      return { id: 1, updated_at: new Date(), ...q.values };
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: { findMany: async () => [] },

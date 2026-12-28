@@ -24,6 +24,7 @@ mock.module("@rawkoon/api/db", () => ({
 }));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
+    "select integrations": (q) => integrationFindFirst(q),
     // Lists have no condition on one id.
     "select users": (q) =>
       "id" in q.where || "jellyfin_user_id" in q.where
