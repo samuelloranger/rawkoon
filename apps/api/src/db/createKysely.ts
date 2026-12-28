@@ -1,4 +1,5 @@
 import {
+  CompiledQuery,
   HandleEmptyInListsPlugin,
   Kysely,
   type KyselyConfig,
@@ -42,7 +43,13 @@ export function createKysely(
     console.error("[db] idle connection lost:", error),
   );
   return new Kysely<DB>({
-    dialect: new PostgresDialect({ pool }),
+    dialect: new PostgresDialect({
+      pool,
+      // Column defaults such as now() must write UTC whatever the server's time zone is.
+      onCreateConnection: async (connection) => {
+        await connection.executeQuery(CompiledQuery.raw("SET TIME ZONE 'UTC'"));
+      },
+    }),
     plugins,
     ...options,
   });
