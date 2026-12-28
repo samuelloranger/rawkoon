@@ -2,34 +2,51 @@ import { db } from "@rawkoon/api/db/kysely";
 import type { PendingReleaseItem } from "@rawkoon/shared/types";
 
 export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
-  const rows = (
-    await db
-      .selectFrom("pending_releases as pr")
-      .innerJoin("library_media as m", "m.id", "pr.media_id")
-      .select([
-        "pr.target_key as targetKey",
-        "pr.media_id as mediaId",
-        "pr.episode_id as episodeId",
-        "pr.season",
-        "pr.score",
-        "pr.release_title as releaseTitle",
-        "pr.grab_after as grabAfter",
-        "m.title as mediaTitle",
-        "m.poster_url as mediaPosterUrl",
-      ])
-      .orderBy("pr.grab_after", "asc")
-      .orderBy("pr.score", "desc")
-      .execute()
-  ).map((r) => ({
-    targetKey: r.targetKey,
-    mediaId: r.mediaId,
-    episodeId: r.episodeId,
-    season: r.season,
-    score: r.score,
-    releaseTitle: r.releaseTitle,
-    grabAfter: r.grabAfter,
-    media: { title: r.mediaTitle, posterUrl: r.mediaPosterUrl },
-  }));
+  // One scan in the same order as before, then the media titles by id.
+  const scanned = await db
+    .selectFrom("pending_releases")
+    .select([
+      "target_key as targetKey",
+      "media_id as mediaId",
+      "episode_id as episodeId",
+      "season",
+      "score",
+      "release_title as releaseTitle",
+      "grab_after as grabAfter",
+    ])
+    .orderBy("grab_after", "asc")
+    .orderBy("score", "desc")
+    .execute();
+  const mediaById = new Map(
+    (
+      await db
+        .selectFrom("library_media")
+        .select(["id", "title", "poster_url as posterUrl"])
+        .where(
+          "id",
+          "in",
+          scanned.map((r) => r.mediaId),
+        )
+        .execute()
+    ).map((m) => [m.id, m]),
+  );
+  const rows = scanned.flatMap((r) => {
+    const media = mediaById.get(r.mediaId);
+    return media
+      ? [
+          {
+            targetKey: r.targetKey,
+            mediaId: r.mediaId,
+            episodeId: r.episodeId,
+            season: r.season,
+            score: r.score,
+            releaseTitle: r.releaseTitle,
+            grabAfter: r.grabAfter,
+            media: { title: media.title, posterUrl: media.posterUrl },
+          },
+        ]
+      : [];
+  });
   const episodeIds = [
     ...new Set(rows.flatMap((r) => (r.episodeId == null ? [] : [r.episodeId]))),
   ];
