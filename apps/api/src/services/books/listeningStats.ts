@@ -1,5 +1,5 @@
 import { loadConfig } from "@rawkoon/api/config";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   buildSeriesStats,
   calendarDateInTz,
@@ -21,11 +21,15 @@ export async function incrementDaily(
 ): Promise<void> {
   if (seconds <= 0) return;
   const day = ymdToUtcDate(calendarDateInTz(receivedAt, loadConfig().TZ));
-  await prisma.bookListeningDaily.upsert({
-    where: { userId_day: { userId, day } },
-    create: { userId, day, seconds },
-    update: { seconds: { increment: seconds } },
-  });
+  await db
+    .insertInto("book_listening_daily")
+    .values({ user_id: userId, day, seconds })
+    .onConflict((oc) =>
+      oc.columns(["user_id", "day"]).doUpdateSet((eb) => ({
+        seconds: eb("book_listening_daily.seconds", "+", seconds),
+      })),
+    )
+    .execute();
 }
 
 export async function applyListeningCredit(input: {
@@ -51,6 +55,53 @@ export async function applyListeningCredit(input: {
   }
 }
 
+/** Each book with its audiobook edition's progress for this user, grouped in code. */
+async function loadSeriesBooks(userId: string): Promise<SeriesBookInput[]> {
+  const books = await db
+    .selectFrom("library_books")
+    .select(["id", "title", "series_name"])
+    .execute();
+  const editions = await db
+    .selectFrom("book_editions")
+    .select(["id", "book_id"])
+    .where("kind", "=", "audiobook")
+    .where(
+      "book_id",
+      "in",
+      books.map((b) => b.id),
+    )
+    .execute();
+  const progress = await db
+    .selectFrom("book_listening_progress")
+    .select([
+      "edition_id",
+      "finished",
+      "position_secs",
+      "total_duration_secs",
+      "updated_at",
+    ])
+    .where("user_id", "=", userId)
+    .where(
+      "edition_id",
+      "in",
+      editions.map((e) => e.id),
+    )
+    .execute();
+  return books.map((book) => {
+    const edition = editions.find((e) => e.book_id === book.id);
+    const row = progress.find((p) => p.edition_id === edition?.id);
+    return {
+      seriesName: book.series_name,
+      title: book.title,
+      hasAudiobook: edition !== undefined,
+      finished: row?.finished ?? false,
+      positionSecs: row?.position_secs ?? 0,
+      totalDurationSecs: row?.total_duration_secs ?? 0,
+      updatedAtMs: row?.updated_at.getTime() ?? null,
+    };
+  });
+}
+
 export async function getListeningStats(
   userId: string,
   now = new Date(),
@@ -59,30 +110,13 @@ export async function getListeningStats(
   const todayYmd = calendarDateInTz(now, timezone);
 
   const [dailyRows, books] = await Promise.all([
-    prisma.bookListeningDaily.findMany({
-      where: { userId },
-      orderBy: { day: "asc" },
-    }),
-    prisma.libraryBook.findMany({
-      select: {
-        title: true,
-        seriesName: true,
-        editions: {
-          where: { kind: "audiobook" },
-          select: {
-            progress: {
-              where: { userId },
-              select: {
-                finished: true,
-                positionSecs: true,
-                totalDurationSecs: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-      },
-    }),
+    db
+      .selectFrom("book_listening_daily")
+      .select(["day", "seconds"])
+      .where("user_id", "=", userId)
+      .orderBy("day", "asc")
+      .execute(),
+    loadSeriesBooks(userId),
   ]);
 
   const dailyMap = new Map<string, number>();
@@ -108,19 +142,6 @@ export async function getListeningStats(
   );
   const streak_days = streakDays(daysWithSeconds, todayYmd);
 
-  const seriesBooks: SeriesBookInput[] = books.map((book) => {
-    const progress = book.editions[0]?.progress[0];
-    return {
-      seriesName: book.seriesName,
-      title: book.title,
-      hasAudiobook: book.editions.length > 0,
-      finished: progress?.finished ?? false,
-      positionSecs: progress?.positionSecs ?? 0,
-      totalDurationSecs: progress?.totalDurationSecs ?? 0,
-      updatedAtMs: progress?.updatedAt.getTime() ?? null,
-    };
-  });
-
   return {
     timezone,
     today_secs,
@@ -128,6 +149,6 @@ export async function getListeningStats(
     streak_days,
     since,
     week,
-    series: buildSeriesStats(seriesBooks),
+    series: buildSeriesStats(books),
   };
 }

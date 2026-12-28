@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { MAX_CRON_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
 import {
   describeBookRelease,
@@ -33,28 +34,38 @@ import type { BookFormat } from "@rawkoon/shared/types";
  */
 
 async function booksEnabled(): Promise<boolean> {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
-  return settings?.booksEnabled === true;
+  const settings = await db
+    .selectFrom("app_settings")
+    .select("books_enabled")
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  return settings?.books_enabled === true;
 }
 
 /** Pass 1: search every monitored wanted edition. */
 export async function searchWantedBookEditions(): Promise<void> {
-  const editions = await prisma.bookEdition.findMany({
-    where: {
-      monitored: true,
-      status: "wanted",
-      files: { none: {} },
-      searchAttempts: { lt: MAX_CRON_GRAB_ATTEMPTS },
-    },
-    select: {
-      id: true,
-      searchAttempts: true,
-      book: { select: { title: true } },
-    },
-  });
+  const editions = await db
+    .selectFrom("book_editions")
+    .innerJoin("library_books", "library_books.id", "book_editions.book_id")
+    .select([
+      "book_editions.id",
+      "book_editions.search_attempts as searchAttempts",
+      "library_books.title as bookTitle",
+    ])
+    .where("book_editions.monitored", "=", true)
+    .where("book_editions.status", "=", "wanted")
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("book_files")
+            .select("book_files.id")
+            .whereRef("book_files.edition_id", "=", "book_editions.id"),
+        ),
+      ),
+    )
+    .where("book_editions.search_attempts", "<", MAX_CRON_GRAB_ATTEMPTS)
+    .execute();
 
   for (const edition of editions) {
     try {
@@ -66,13 +77,14 @@ export async function searchWantedBookEditions(): Promise<void> {
       // permanently unavailable title would be searched forever.
       const next = edition.searchAttempts + 1;
       const reachedCap = next >= MAX_CRON_GRAB_ATTEMPTS;
-      await prisma.bookEdition.update({
-        where: { id: edition.id },
-        data: {
-          searchAttempts: next,
+      await touch(db, "book_editions")
+        .set({
+          search_attempts: next,
           ...(reachedCap ? { status: "skipped" } : {}),
-        },
-      });
+        })
+        .where("id", "=", edition.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
 
       if (reachedCap) {
         await notifyAdminsBookSearchSkipped(
@@ -106,16 +118,44 @@ const upgradeCooldownKey = (editionId: number) =>
  * having one — otherwise every downloaded book would be re-searched forever.
  */
 export async function searchBookUpgrades(): Promise<void> {
-  const editions = await prisma.bookEdition.findMany({
-    where: { monitored: true, status: "downloaded" },
-    select: {
-      id: true,
-      files: { select: { format: true, audioBitrate: true } },
-      bookQualityProfile: {
-        select: { allowedFormats: true, cutoffFormat: true },
-      },
-    },
-  });
+  const editionRows = await db
+    .selectFrom("book_editions")
+    .select(["id", "book_quality_profile_id"])
+    .where("monitored", "=", true)
+    .where("status", "=", "downloaded")
+    .execute();
+  const files = await db
+    .selectFrom("book_files")
+    .select(["edition_id", "format", "audio_bitrate as audioBitrate"])
+    .where(
+      "edition_id",
+      "in",
+      editionRows.map((e) => e.id),
+    )
+    .execute();
+  const profileRows = await db
+    .selectFrom("book_quality_profiles")
+    .select([
+      "id",
+      "allowed_formats as allowedFormats",
+      "cutoff_format as cutoffFormat",
+    ])
+    .where(
+      "id",
+      "in",
+      editionRows.flatMap((e) =>
+        e.book_quality_profile_id == null ? [] : [e.book_quality_profile_id],
+      ),
+    )
+    .execute();
+  const editions = editionRows.map((e) => ({
+    id: e.id,
+    files: files
+      .filter((f) => f.edition_id === e.id)
+      .map((f) => ({ format: f.format, audioBitrate: f.audioBitrate })),
+    bookQualityProfile:
+      profileRows.find((p) => p.id === e.book_quality_profile_id) ?? null,
+  }));
 
   for (const edition of editions) {
     const profile = edition.bookQualityProfile;

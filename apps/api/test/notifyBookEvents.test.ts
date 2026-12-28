@@ -13,29 +13,22 @@ const state: {
   }>;
 } = { locale: "en", notifications: [] };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: {
-      findUnique: async () => ({
-        kind: "audiobook",
-        book: {
-          id: 9,
-          title: "The Example",
-          publishedYear: 2024,
-          authors: ["A. Writer"],
-          coverUrl: null,
-        },
-      }),
-    },
-  },
-}));
-mock.module("@rawkoon/api/db/kysely", () => ({
-  db: fakeTables({
-    "select users": () => [
-      { id: "admin-1", locale: state.locale, notification_preferences: null },
-    ],
-  }).db,
-}));
+const { db } = fakeTables({
+  "select users": () => [
+    { id: "admin-1", locale: state.locale, notification_preferences: null },
+  ],
+  "select book_editions": () => ({
+    kind: "audiobook",
+    bookId: 9,
+    title: "The Example",
+    publishedYear: 2024,
+    authors: ["A. Writer"],
+    coverUrl: null,
+  }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+
+mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 
 mock.module("@rawkoon/api/workers/notificationService", () => ({
   getAllUsers: () => Promise.resolve([]),

@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
-const upserts: Array<{
-  where: unknown;
-  create: { seconds: number };
-  update: { seconds: { increment: number } };
-}> = [];
+const upserts: FakeQuery[] = [];
 
 type MockLibraryBook = {
   title: string;
@@ -22,24 +19,35 @@ type MockLibraryBook = {
 const dailyFindManyRows: Array<{ day: Date; seconds: number }> = [];
 const libraryBooks: MockLibraryBook[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    oidcProvider: { findMany: () => Promise.resolve([]) },
-    bookListeningDaily: {
-      upsert: (args: (typeof upserts)[number]) => {
-        if (args.create.seconds === 999) {
-          return Promise.reject(new Error("disk full"));
-        }
-        upserts.push(args);
-        return Promise.resolve({});
-      },
-      findMany: () => Promise.resolve(dailyFindManyRows),
-    },
-    libraryBook: {
-      findMany: () => Promise.resolve(libraryBooks),
-    },
+const { db } = fakeTables({
+  "insert book_listening_daily": (q) => {
+    if (q.values.seconds === 999) throw new Error("disk full");
+    upserts.push(q);
+    return {};
   },
-}));
+  "select book_listening_daily": () => dailyFindManyRows,
+  "select library_books": () =>
+    libraryBooks.map((b, i) => ({
+      id: i + 1,
+      title: b.title,
+      series_name: b.seriesName,
+    })),
+  "select book_editions": () =>
+    libraryBooks.flatMap((b, i) =>
+      b.editions.length > 0 ? [{ id: 100 + i, book_id: i + 1 }] : [],
+    ),
+  "select book_listening_progress": () =>
+    libraryBooks.flatMap((b, i) =>
+      (b.editions[0]?.progress ?? []).map((p) => ({
+        edition_id: 100 + i,
+        finished: p.finished,
+        position_secs: p.positionSecs,
+        total_duration_secs: p.totalDurationSecs,
+        updated_at: p.updatedAt,
+      })),
+    ),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 mock.module("@rawkoon/api/config", () => ({
   loadConfig: () => ({ TZ: "America/Toronto" }),
@@ -79,8 +87,10 @@ describe("applyListeningCredit", () => {
       receivedAt: new Date("2026-09-06T18:00:00.000Z"),
     });
     expect(upserts).toHaveLength(1);
-    expect(upserts[0].create.seconds).toBe(12);
-    expect(upserts[0].update.seconds.increment).toBe(12);
+    expect(upserts[0]!.values).toMatchObject({ user_id: "u1", seconds: 12 });
+    expect(upserts[0]!.sql).toMatch(
+      /do update set "seconds" = "book_listening_daily"\."seconds" \+ \$\d+/,
+    );
   });
 
   test("increment throw is swallowed", async () => {

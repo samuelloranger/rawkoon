@@ -3,7 +3,8 @@ import { mkdir, stat } from "node:fs/promises";
 import { fingerprintFromStats } from "@rawkoon/api/utils/medias/fileFingerprint";
 import { basename, extname, join } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { registerBookChapters } from "@rawkoon/api/services/books/registerBookChapters";
 import { renameAudiobookChaptersFromEbook } from "@rawkoon/api/services/books/renameChaptersFromEbook";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -178,25 +179,27 @@ async function recordKeeper(
 
   // Idempotent: re-importing the same destination replaces its row rather
   // than accumulating duplicates, since a retried post-process is normal.
-  await prisma.bookFile.deleteMany({ where: { filePath: dst } });
-  await prisma.bookFile.create({
-    data: {
-      editionId,
-      filePath: dst,
-      fileName: basename(dst),
-      sizeBytes: st?.size ?? 0n,
+  await db.deleteFrom("book_files").where("file_path", "=", dst).execute();
+  await db
+    .insertInto("book_files")
+    .values({
+      edition_id: editionId,
+      file_path: dst,
+      file_name: basename(dst),
+      size_bytes: st?.size ?? 0n,
       sha256: await sha256File(dst),
       format: keeper.format,
-      durationSecs: probe.durationSecs,
-      audioBitrate: probe.audioBitrate ?? parsedRelease.audioBitrate,
-      audioCodec: probe.audioCodec,
-      isRetail: parsedRelease.isRetail,
-      releaseGroup: parsedRelease.releaseGroup,
-      languageTags,
-      ...fileIno,
-      fileMtimeMs: st?.mtimeMs ?? null,
-    },
-  });
+      duration_secs: probe.durationSecs,
+      audio_bitrate: probe.audioBitrate ?? parsedRelease.audioBitrate,
+      audio_codec: probe.audioCodec,
+      is_retail: parsedRelease.isRetail,
+      release_group: parsedRelease.releaseGroup,
+      language_tags: languageTags,
+      file_dev: fileIno.fileDev,
+      file_ino: fileIno.fileIno,
+      file_mtime_ms: st?.mtimeMs ?? null,
+    })
+    .execute();
 }
 
 /** Mark the edition downloaded and tell clients; runs once files are in place. */
@@ -208,13 +211,14 @@ async function finalizeEdition(
   // Narrators come from container tags, never from the metadata provider.
   const narrators = await collectNarrators(editionId);
 
-  await prisma.bookEdition.update({
-    where: { id: editionId },
-    data: {
+  await touch(db, "book_editions")
+    .set({
       status: "downloaded",
       ...(narrators.length > 0 ? { narrators } : {}),
-    },
-  });
+    })
+    .where("id", "=", editionId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 
   // Without a registered timeline the edition is not offline-ready, so every
   // manifest request 400s until someone rescans it by hand.

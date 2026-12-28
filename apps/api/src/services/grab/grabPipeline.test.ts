@@ -31,6 +31,25 @@ const s = {
 };
 
 const { db } = fakeTables({
+  "select book_editions": () => ({
+    id: 3,
+    kind: "ebook",
+    book_id: 1,
+    book_quality_profile_id: null,
+  }),
+  "select library_books": () => ({
+    title: "T",
+    authors: [],
+    language: "en",
+    overrides: null,
+    series_name: null,
+    series_position: null,
+  }),
+  "select download_history": () => s.activeBookGrab,
+  "update book_editions": (q) => {
+    s.dhUpdates.push({ where: "edition", data: q.values });
+    return { bookId: 1 };
+  },
   "select library_media": () => ({ type: "movie" }),
   "update library_media": () => {
     if (s.mediaStatusError) throw s.mediaStatusError;
@@ -49,30 +68,10 @@ const { db } = fakeTables({
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
-// The book path and targetHasFileOnDisk still read through Prisma.
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     mediaFile: { findMany: async () => [] },
-    bookEdition: {
-      findUnique: async () => ({
-        kind: "ebook",
-        book: {
-          title: "T",
-          authors: [],
-          language: "en",
-          seriesName: null,
-          seriesPosition: null,
-        },
-        bookQualityProfile: null,
-      }),
-      update: async (a: Call) => {
-        s.dhUpdates.push({ where: "edition", data: a.data });
-        return { bookId: 1 };
-      },
-    },
-    downloadHistory: {
-      findFirst: async () => s.activeBookGrab,
-    },
+    downloadHistory: {},
   },
 }));
 

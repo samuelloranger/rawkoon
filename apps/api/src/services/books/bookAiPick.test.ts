@@ -7,21 +7,19 @@ const createCall = mock<
 >(async () => ({}));
 let integration: { enabled: boolean; config: unknown } | null = null;
 let blocklisted: string[] = [];
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    grabBlocklist: {
-      findMany: async () =>
-        blocklisted.map((releaseTitle) => ({ releaseTitle })),
-    },
+const { db } = fakeTables({
+  "insert ai_calls": async (q) => {
+    await createCall({ data: camelRow(q.values) });
   },
-}));
-mock.module("@rawkoon/api/db/kysely", () => ({
-  db: fakeTables({
-    "insert ai_calls": async (q) => {
-      await createCall({ data: camelRow(q.values) });
-    },
-    "select integrations": async () => integration,
-  }).db,
+  "select integrations": async () => integration,
+  "select grab_blocklist": (q) =>
+    blocklisted
+      .filter((t) => (q.where["release_title in"] as string[]).includes(t))
+      .map((release_title) => ({ release_title })),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+mock.module("@rawkoon/api/db", () => ({
+  prisma: {},
 }));
 
 const { pickBookCandidate } = await import(

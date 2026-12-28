@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { gateAiCall } from "@rawkoon/api/services/aiProvider/aiGate";
 import { loadEnabledAiProviderConfig } from "@rawkoon/api/services/aiProvider/client";
 import type { AiGateResult } from "@rawkoon/api/services/aiProvider/aiGate";
@@ -62,31 +62,61 @@ interface Sources {
   durationSecs: number;
 }
 
+/** The ebook edition's files, or null when the edition does not exist. */
+async function loadEbookFiles(bookId: number) {
+  const edition = await db
+    .selectFrom("book_editions")
+    .select("id")
+    .where("book_id", "=", bookId)
+    .where("kind", "=", "ebook")
+    .executeTakeFirst();
+  if (!edition) return null;
+  const files = await db
+    .selectFrom("book_files")
+    .select(["id", "file_path as filePath", "format"])
+    .where("edition_id", "=", edition.id)
+    .execute();
+  return { files };
+}
+
+/** The audiobook edition with its chapters in order, or null when it does not exist. */
+async function loadAudiobookChapters(bookId: number) {
+  const edition = await db
+    .selectFrom("book_editions")
+    .select(["id", "duration_secs as durationSecs"])
+    .where("book_id", "=", bookId)
+    .where("kind", "=", "audiobook")
+    .executeTakeFirst();
+  if (!edition) return null;
+  const chapters = await db
+    .selectFrom("book_chapters")
+    .innerJoin("book_files", "book_files.id", "book_chapters.book_file_id")
+    .select([
+      "book_chapters.start_secs as startSecs",
+      "book_chapters.end_secs as endSecs",
+      "book_files.id as fileId",
+      "book_files.file_path as filePath",
+    ])
+    .where("book_chapters.edition_id", "=", edition.id)
+    .orderBy("book_chapters.index", "asc")
+    .execute();
+  return {
+    id: edition.id,
+    durationSecs: edition.durationSecs,
+    chapters: chapters.map((c) => ({
+      startSecs: c.startSecs,
+      endSecs: c.endSecs,
+      bookFile: { id: c.fileId, filePath: c.filePath },
+    })),
+  };
+}
+
 async function resolveSources(
   bookId: number,
 ): Promise<Sources | { ok: false; code: HandoffErrorCode }> {
   const [ebook, audiobook] = await Promise.all([
-    prisma.bookEdition.findUnique({
-      where: { bookId_kind: { bookId, kind: "ebook" } },
-      select: {
-        files: { select: { id: true, filePath: true, format: true } },
-      },
-    }),
-    prisma.bookEdition.findUnique({
-      where: { bookId_kind: { bookId, kind: "audiobook" } },
-      select: {
-        id: true,
-        durationSecs: true,
-        chapters: {
-          orderBy: { index: "asc" },
-          select: {
-            startSecs: true,
-            endSecs: true,
-            bookFile: { select: { id: true, filePath: true } },
-          },
-        },
-      },
-    }),
+    loadEbookFiles(bookId),
+    loadAudiobookChapters(bookId),
   ]);
   if (!ebook) return { ok: false, code: "no_ebook_edition" };
   if (!audiobook) return { ok: false, code: "no_audiobook_edition" };

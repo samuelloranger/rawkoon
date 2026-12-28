@@ -7,18 +7,16 @@ import { cors } from "hono/cors";
 import { parseByteRange } from "@rawkoon/shared/utils";
 import { loadConfig } from "@rawkoon/api/config";
 import { signGrant } from "@rawkoon/api/services/books/downloadGrant";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const TEST_SECRET = loadConfig().SECRET_KEY;
 
 let fixturePath = "";
 let fixtureSize = 0;
 
-const findUnique = mock(async (args: { where: { id: number } }) => {
-  if (args.where.id !== 1) return null;
-  return {
-    filePath: fixturePath,
-    sizeBytes: BigInt(fixtureSize),
-  };
+const bookFileDb = fakeTables({
+  "select book_files": (query) =>
+    query.where.id === 1 ? { filePath: fixturePath } : null,
 });
 
 mock.module("@rawkoon/api/db", () => ({
@@ -26,11 +24,9 @@ mock.module("@rawkoon/api/db", () => ({
     oidcProvider: {
       findMany: async () => [],
     },
-    bookFile: {
-      findUnique,
-    },
   },
 }));
+mock.module("@rawkoon/api/db/kysely", () => ({ db: bookFileDb.db }));
 
 const { bookContentRoutes, clampClientTimestamp, rangeStream, sliceForRange } =
   await import("./bookPlaybackRoutes");
@@ -62,7 +58,6 @@ const grantFor = (fileId: number) =>
   );
 
 beforeEach(async () => {
-  findUnique.mockClear();
   const bytes = new Uint8Array(4096);
   for (let index = 0; index < bytes.length; index += 1) {
     bytes[index] = index % 251;
