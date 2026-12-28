@@ -1,7 +1,6 @@
-import type { Prisma } from "@prisma/client";
-
 import { prisma } from "@rawkoon/api/db";
-import { bookInclude } from "@rawkoon/api/routes/books/bookHelpers";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
 import { deleteLibraryBookWithRequests } from "@rawkoon/api/services/mediaRequests";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
 import {
@@ -21,47 +20,126 @@ type ListQuery = {
   sort_dir?: string;
 };
 
+/** The books a list query matches. An edition filter needs one edition to match both kind and status. */
+function matchingBooks(
+  q: string | undefined,
+  kind: BookEditionKind | undefined,
+  status: string | undefined,
+) {
+  let query = db.selectFrom("library_books");
+  if (q) query = query.where("library_books.title", "ilike", `%${q}%`);
+  if (kind || status)
+    query = query.where((eb) => {
+      let edition = eb
+        .selectFrom("book_editions")
+        .select("book_editions.id")
+        .whereRef("book_editions.book_id", "=", "library_books.id");
+      if (kind) edition = edition.where("book_editions.kind", "=", kind);
+      if (status) edition = edition.where("book_editions.status", "=", status);
+      return eb.exists(edition);
+    });
+  return query;
+}
+
+/**
+ * Adds what the book include returned: editions in kind order with their
+ * profile name and file formats, and the metadata provenance fields.
+ */
+export async function withBookRelations<B extends { id: number }>(books: B[]) {
+  if (books.length === 0) return [];
+  const ids = books.map((b) => b.id);
+
+  const editionRows = await db
+    .selectFrom("book_editions")
+    .selectAll()
+    .where("book_id", "in", ids)
+    .orderBy("kind", "asc")
+    .execute();
+  const editionIds = editionRows.map((e) => e.id);
+  const profileIds = [
+    ...new Set(
+      editionRows
+        .map((e) => e.book_quality_profile_id)
+        .filter((id): id is number => id !== null),
+    ),
+  ];
+  const [profiles, files, metadata] = await Promise.all([
+    profileIds.length === 0
+      ? []
+      : db
+          .selectFrom("book_quality_profiles")
+          .select(["id", "name"])
+          .where("id", "in", profileIds)
+          .execute(),
+    editionIds.length === 0
+      ? []
+      : db
+          .selectFrom("book_files")
+          .select(["id", "format", "edition_id"])
+          .where("edition_id", "in", editionIds)
+          .execute(),
+    db
+      .selectFrom("book_metadata_fields")
+      .select(["book_id", "field", "source"])
+      .where("book_id", "in", ids)
+      .execute(),
+  ]);
+
+  const profileById = new Map(profiles.map((p) => [p.id, p]));
+  const filesByEdition = Map.groupBy(files, (f) => f.edition_id);
+  const editionsByBook = Map.groupBy(editionRows, (e) => e.book_id);
+  const metadataByBook = Map.groupBy(metadata, (m) => m.book_id);
+
+  return books.map((book) => ({
+    ...book,
+    editions: (editionsByBook.get(book.id) ?? []).map((e) => ({
+      ...camelRow(e),
+      bookQualityProfile:
+        e.book_quality_profile_id === null
+          ? null
+          : (profileById.get(e.book_quality_profile_id) ?? null),
+      files: (filesByEdition.get(e.id) ?? []).map(({ id, format }) => ({
+        id,
+        format,
+      })),
+    })),
+    metadataFields: (metadataByBook.get(book.id) ?? []).map(
+      ({ field, source }) => ({ field, source }),
+    ),
+  }));
+}
+
 export async function listBooksPage(userId: string, query: ListQuery) {
   const { q, kind, status, page, limit, sort_by, sort_dir } = query;
 
-  const where: Prisma.LibraryBookWhereInput = {
-    ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}),
-    ...(kind || status
-      ? {
-          editions: {
-            some: {
-              ...(kind ? { kind } : {}),
-              ...(status ? { status } : {}),
-            },
-          },
-        }
-      : {}),
-  };
-
   const dir = sort_dir === "asc" ? "asc" : "desc";
-  const orderBy: Prisma.LibraryBookOrderByWithRelationInput =
+  const orderColumn =
     sort_by === "title"
-      ? { listTitle: dir }
+      ? "library_books.list_title"
       : sort_by === "year"
-        ? { listYear: dir }
-        : { addedAt: dir };
+        ? "library_books.list_year"
+        : "library_books.added_at";
 
   const take = Math.min(200, Math.max(1, limit ?? 50));
   const skip = Math.max(0, ((page ?? 1) - 1) * take);
 
-  const [total, rows] = await Promise.all([
-    prisma.libraryBook.count({ where }),
-    prisma.libraryBook.findMany({
-      where,
-      orderBy,
-      include: bookInclude,
-      skip,
-      take: take + 1,
-    }),
+  const [counted, rows] = await Promise.all([
+    matchingBooks(q, kind, status)
+      .select((eb) => eb.fn.countAll().as("total"))
+      .executeTakeFirstOrThrow(),
+    matchingBooks(q, kind, status)
+      .selectAll()
+      .orderBy(orderColumn, dir)
+      .offset(skip)
+      .limit(take + 1)
+      .execute(),
   ]);
+  const total = Number(counted.total);
 
   const hasMore = rows.length > take;
-  const listed = hasMore ? rows.slice(0, take) : rows;
+  const listed = await withBookRelations(
+    (hasMore ? rows.slice(0, take) : rows).map(camelRow),
+  );
   const readAt = await loadReadAtByBookId(
     prisma,
     userId,
@@ -70,14 +148,23 @@ export async function listBooksPage(userId: string, query: ListQuery) {
   return { listed, total, hasMore, readAt };
 }
 
-export const findLibraryBooksByVolumeIds = (volumeIds: string[]) =>
-  prisma.libraryBook.findMany({
-    where: { googleVolumeId: { in: volumeIds } },
-    select: { id: true, googleVolumeId: true },
-  });
+export const findLibraryBooksByVolumeIds = async (volumeIds: string[]) =>
+  await db
+    .selectFrom("library_books")
+    .select(["id", "google_volume_id as googleVolumeId"])
+    .where("google_volume_id", "in", volumeIds)
+    .execute();
 
-export const findBookDetail = (id: number) =>
-  prisma.libraryBook.findUnique({ where: { id }, include: bookInclude });
+export const findBookDetail = async (id: number) => {
+  const row = await db
+    .selectFrom("library_books")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!row) return null;
+  const [book] = await withBookRelations([camelRow(row)]);
+  return book ?? null;
+};
 
 export async function findBookDetailWithReadAt(userId: string, id: number) {
   const book = await findBookDetail(id);
@@ -107,16 +194,28 @@ export async function removeBook(
   /** The acting user, recorded in the activity log. */
   userId?: string | null,
 ): Promise<boolean> {
-  const existing = await prisma.libraryBook.findUnique({
-    where: { id },
-    select: { id: true, title: true, publishedYear: true },
-  });
+  const existing = await db
+    .selectFrom("library_books")
+    .select(["id", "title", "published_year as publishedYear"])
+    .where("id", "=", id)
+    .executeTakeFirst();
   if (!existing) return false;
   // A grab still downloading can never import once its edition is gone.
-  const pending = await prisma.downloadHistory.findMany({
-    where: { bookEdition: { bookId: id }, completedAt: null, failed: false },
-    select: { id: true, torrentHash: true },
-  });
+  const pending = await db
+    .selectFrom("download_history")
+    .innerJoin(
+      "book_editions",
+      "book_editions.id",
+      "download_history.book_edition_id",
+    )
+    .select([
+      "download_history.id",
+      "download_history.torrent_hash as torrentHash",
+    ])
+    .where("book_editions.book_id", "=", id)
+    .where("download_history.completed_at", "is", null)
+    .where("download_history.failed", "=", false)
+    .execute();
   const { abandonPendingDownloads } = await import(
     "@rawkoon/api/services/seeding/seedSweep"
   );

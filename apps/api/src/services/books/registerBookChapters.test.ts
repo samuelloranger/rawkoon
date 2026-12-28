@@ -1,4 +1,14 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
+import { camelRow } from "@rawkoon/api/db/rows";
+import { fakeTables, type FakeQuery } from "../../../test/mocks/kysely";
 
 type MockBookFile = { id: number; filePath: string; fileName: string };
 type CreatedChapterData = {
@@ -23,7 +33,7 @@ let findManyResult: MockBookFile[] = [
     fileName: "01 - Chapter 1.mp3",
   },
 ];
-const findMany = mock(async () => findManyResult);
+const findMany = mock(async (_q: FakeQuery) => findManyResult);
 let probeResults = new Map<string, number | null>([
   ["/library/Book/01 - Chapter 1.mp3", 60],
 ]);
@@ -60,38 +70,33 @@ const spawn = mock((argv: string[]) => {
 });
 const originalSpawn = Bun.spawn;
 let editionBookTitle: string | null = null;
-const findUniqueEdition = mock(async () =>
-  editionBookTitle === null ? null : { book: { title: editionBookTitle } },
+const findUniqueEdition = mock(async (_q: FakeQuery) =>
+  editionBookTitle === null ? null : { title: editionBookTitle },
 );
-const updateEdition = mock(async () => ({}));
-const deleteChapters = mock(async () => ({ count: 0 }));
-const createChapter = mock(async () => ({}));
-const updateBookFile = mock(async () => ({}));
-const transaction = mock(
-  async (
-    fn: (tx: {
-      bookChapter: {
-        deleteMany: typeof deleteChapters;
-        create: typeof createChapter;
-      };
-      bookFile: { update: typeof updateBookFile };
-      bookEdition: { update: typeof updateEdition };
-    }) => Promise<void>,
-  ) =>
-    await fn({
-      bookChapter: { deleteMany: deleteChapters, create: createChapter },
-      bookFile: { update: updateBookFile },
-      bookEdition: { update: updateEdition },
-    }),
-);
+const updateEdition = mock((_args: unknown) => ({}));
+const deleteChapters = mock((_args: unknown) => ({}));
+const createChapter = mock((_args: unknown) => ({}));
+const updateBookFile = mock((_args: unknown) => ({}));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookFile: { findMany },
-    bookEdition: { update: updateEdition, findUnique: findUniqueEdition },
-    $transaction: transaction,
+// Each write is recorded in the shape the assertions below read; updated_at is left out.
+const { db } = fakeTables({
+  "select book_files": findMany,
+  "select book_editions": findUniqueEdition,
+  "delete book_chapters": (q) =>
+    deleteChapters({ where: { editionId: q.where.edition_id } }),
+  "insert book_chapters": (q) => createChapter({ data: camelRow(q.values) }),
+  "update book_files": (q) => {
+    updateBookFile({ where: { id: q.where.id }, data: camelRow(q.values) });
+    return { id: q.where.id };
   },
-}));
+  "update book_editions": (q) => {
+    const { updated_at: _updatedAt, ...data } = q.values;
+    updateEdition({ where: { id: q.where.id }, data: camelRow(data) });
+    return { id: q.where.id };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
+const transaction = spyOn(db, "transaction");
 
 const { registerBookChapters } = await import("./registerBookChapters");
 
@@ -191,7 +196,6 @@ describe("registerBookChapters", () => {
       totalDurationSecs: 300,
       offlineReady: true,
     });
-
     const created = chapterCreateCalls().map((arg) => arg.data);
     expect(created).toEqual([
       {
@@ -248,7 +252,6 @@ describe("registerBookChapters", () => {
       totalDurationSecs: 3600,
       offlineReady: true,
     });
-
     const created = chapterCreateCalls().map((arg) => arg.data);
     expect(created).toEqual([
       {
@@ -394,7 +397,6 @@ describe("registerBookChapters", () => {
       totalDurationSecs: 240,
       offlineReady: true,
     });
-
     const created = chapterCreateCalls().map((arg) => arg.data);
     expect(created).toEqual([
       {
