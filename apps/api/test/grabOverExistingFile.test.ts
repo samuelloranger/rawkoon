@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbModule } from "./mocks/prisma";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
+import { fakeTables } from "./mocks/kysely";
 
 const dir = mkdtempSync(join(tmpdir(), "grab-existing-"));
 const onDisk = join(dir, "Movie (2024).mkv");
@@ -15,6 +16,10 @@ const historyCreate = mock(async (..._: unknown[]) => ({ id: 7 }));
 const mediaUpdate = mock(async (..._: unknown[]) => ({}));
 const mediaFileFindMany = mock(async (..._: unknown[]) => files);
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select media_files": async () => mediaFileFindMany() })
+    .db,
+}));
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
@@ -26,7 +31,6 @@ mock.module("@rawkoon/api/db", () =>
         update: mediaUpdate,
       },
       libraryEpisode: { update: async () => ({}) },
-      mediaFile: { findMany: mediaFileFindMany },
       downloadHistory: {
         findFirst: async () => null,
         create: historyCreate,
