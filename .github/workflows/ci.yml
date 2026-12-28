@@ -124,6 +124,8 @@ jobs:
           BETTER_AUTH_SECRET: ci-e2e-throwaway-secret-0123456789abcdef
         run: |
           cd apps/api
-          bunx prisma generate
-          bunx prisma migrate deploy
+          bun src/db/migrate.ts
+          # The committed types must describe the migrated database.
+          bun run db:types:generate --verify
+          bun test src/db/migrate.test.ts test/createKyselyTimeZone.test.ts
           bun run e2e:endpoints

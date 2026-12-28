@@ -47,21 +47,20 @@ describe("assertClipsRootSafe", () => {
     await expect(assertClipsRootSafe()).resolves.toBeUndefined();
   });
 
-  it("covers every media-settings column whose name contains Path", async () => {
+  it("covers every media-settings column whose name contains path", async () => {
     const schema = await readFile(
-      join(import.meta.dir, "../../../prisma/schema.prisma"),
+      join(import.meta.dir, "../../db/types.ts"),
       "utf8",
     );
     const block =
-      /model MediaSettings \{([\s\S]*?)\n\}/.exec(schema)?.[1] ?? "";
-    const columns = [...block.matchAll(/^\s+(\w*Path\w*)\s/gm)].map(
+      /interface MediaSettings \{([\s\S]*?)\n\}/.exec(schema)?.[1] ?? "";
+    const columns = [...block.matchAll(/^\s+(\w*path\w*):/gm)].map(
       (m) => m[1] as string,
     );
     expect(columns.length).toBeGreaterThanOrEqual(5);
     for (const column of columns) {
       for (const overlap of [root, join(root, "sub"), join(base, "data")]) {
-        const snake = column.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-        settingsRow = { id: 1, [snake]: overlap };
+        settingsRow = { id: 1, [column]: overlap };
         await refuses();
       }
     }

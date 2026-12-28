@@ -10,7 +10,7 @@ import { request } from "./httpClient";
 const PASSWORD = "Password123!";
 const REPAIR_MIGRATION = join(
   import.meta.dir,
-  "../prisma/migrations/20261223030000_credential_account_id/migration.sql",
+  "../migrations/20261223030000_credential_account_id/migration.sql",
 );
 
 // The sweep only sees status codes, so an account that is created but can never sign in passes it.

@@ -1,6 +1,5 @@
-import { readdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import type { CheckOutcome } from "./status";
 
 /** A `_prisma_migrations` row; timestamps arrive as Date (or string) over the wire. */
@@ -53,33 +52,16 @@ export function compareMigrations(
   return {
     status: "warn",
     summary: `Migrations need attention: ${parts.join("; ")}.`,
-    fix: "Run `prisma migrate deploy` — the container entrypoint does this on startup.",
+    fix: "Restart the container: it applies pending migrations on startup, and its log names one that fails.",
   };
 }
 
-// Resolved from this module's own path, not the process cwd, so it is correct
-// both in dev (repo checkout) and inside the container image (WORKDIR apps/api).
-// Three levels up: URL resolution drops the file name first, so this is
-// doctor/ -> services/ -> src/ -> apps/api.
-const MIGRATIONS_DIR = fileURLToPath(
-  new URL("../../../prisma/migrations", import.meta.url),
-);
-
-/** Migration directory names shipped with the image, alphabetical. */
-export async function readMigrationDirs(): Promise<string[]> {
-  const entries = await readdir(MIGRATIONS_DIR, { withFileTypes: true });
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-}
-
-/** Applied migration rows as Prisma recorded them. */
+/** Applied migration rows, in the table Prisma introduced and `db/migrate.ts` keeps. */
 export async function readAppliedMigrationRows(): Promise<
   AppliedMigrationRow[]
 > {
-  const rows = await prisma.$queryRaw<AppliedMigrationRow[]>`
+  const { rows } = await sql<AppliedMigrationRow>`
     SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations
-  `;
-  return rows ?? [];
+  `.execute(db);
+  return rows;
 }

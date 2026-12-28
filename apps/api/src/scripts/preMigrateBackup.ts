@@ -1,5 +1,5 @@
 /**
- * Dump the database before `prisma migrate deploy` applies pending migrations.
+ * Dump the database before `src/db/migrate.ts` applies pending migrations.
  * Run by entrypoint.sh; a non-zero exit means "do not migrate".
  *
  * Env: DATABASE_URL (required), DB_BACKUP_BEFORE_MIGRATE (default true),
@@ -167,7 +167,7 @@ function main(): void {
     return;
   }
 
-  const migrationsDir = resolve(import.meta.dir, "../../prisma/migrations");
+  const migrationsDir = resolve(import.meta.dir, "../../migrations");
   const onDisk = readdirSync(migrationsDir, { withFileTypes: true })
     .filter(
       (d) =>

@@ -30,7 +30,7 @@ RUN cd apps/web && bun run build
 
 # Runtime dependencies: only the API workspace, without devDependencies.
 # --omit=peer drops optional peers such as better-auth's vitest, which would pull
-# the whole Vite toolchain into the image. The client is generated here, at build.
+# the whole Vite toolchain into the image.
 FROM oven/bun:1.4.5 AS prod-deps
 WORKDIR /app
 COPY bun.lock package.json bunfig.toml tsconfig.json ./
@@ -38,13 +38,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/shared/package.json ./apps/shared/
 COPY apps/web/package.json ./apps/web/
 RUN bun install --frozen-lockfile --production --omit=peer --ignore-scripts --filter '@rawkoon/api'
-COPY apps/api/prisma ./apps/api/prisma
-COPY apps/api/prisma.config.ts ./apps/api/
-RUN cd apps/api && DATABASE_URL=postgresql://build@localhost/build bunx prisma generate
-# Drop sourcemaps and the non-Postgres query-compiler wasm that Prisma ships for every provider.
-RUN find /app/node_modules /app/apps/*/node_modules -name '*.map' -delete 2>/dev/null; \
-    find /app/node_modules/.bun -path '*@prisma/client/runtime/*' \( -name 'query_compiler_*_bg.mysql.*' -o -name 'query_compiler_*_bg.sqlite.*' -o -name 'query_compiler_*_bg.sqlserver.*' -o -name 'query_compiler_*_bg.cockroachdb.*' \) -delete; \
-    true
+RUN find /app/node_modules /app/apps/*/node_modules -name '*.map' -delete 2>/dev/null; true
 
 # Final production stage (using a slim Bun image)
 FROM oven/bun:1.4.5-slim
@@ -61,14 +55,14 @@ WORKDIR /app
 # Set locale for UTF-8 support
 ENV LANG=C.UTF-8
 
-# Prisma runtime requires OpenSSL; curl for outbound HTTP; mediainfo for file
+# curl for outbound HTTP; mediainfo for file
 # scanning (video and audiobook containers alike). Epub OPF reading needs no
 # binary: the zip container is parsed in-process by utils/books/zipReader.
 # Keep ffmpeg installed: audiobook chapter probing/splitting and library re-encoding shell out to it.
 # VA-API drivers let re-encoding use an Intel/AMD GPU when /dev/dri is passed through.
 RUN sed -i 's/^Components: main$/Components: main non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources \
     && apt-get update -y \
-    && apt-get install -y --no-install-recommends ca-certificates openssl curl mediainfo mkvtoolnix ffmpeg intel-media-va-driver-non-free mesa-va-drivers \
+    && apt-get install -y --no-install-recommends ca-certificates curl mediainfo mkvtoolnix ffmpeg intel-media-va-driver-non-free mesa-va-drivers \
     && rm -rf /var/lib/apt/lists/*
 
 # pg_dump/psql 18 from PGDG: Debian only ships 17, and pg_dump refuses a server newer than itself.
