@@ -115,6 +115,7 @@ What changes silently:
 8. An error aborts the transaction: catch unique violations outside it.
 9. `in` with an empty list is safe: it matches nothing, as before.
 10. An `update` that changed nothing still set `updated_at`; `touch` does too.
+11. `createMany` split large inserts. Postgres refuses more than 65,535 values in one statement: insert with `chunks()`.
 
 ## Phase 5: migrations
 
