@@ -1,12 +1,14 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../../test/mocks/kysely";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
+const { db } = fakeKysely();
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { hasRules, rulesWhere } = await import("./shelfRules");
 
 const where = (rules: Parameters<typeof rulesWhere>[0], mode?: "excluded") => {
-  const query = rulesWhere(rules, mode);
-  return { sql: query.text, values: query.values };
+  const query = rulesWhere(rules, mode).compile(db);
+  return { sql: query.sql, values: [...query.parameters] };
 };
 
 describe("rules to SQL", () => {

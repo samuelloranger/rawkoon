@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { camelRow, toColumns } from "@rawkoon/api/db/rows";
+import { fakeTables } from "../../../test/mocks/kysely";
+import { answerSelect } from "../../../test/helpers/shelfTestStore";
 
 type Row = {
   id: number;
@@ -16,31 +19,18 @@ const failures = new Map<number, number>();
 let key: string | null = "k";
 let autoJoinCalls = 0;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findMany: async (args: {
-        where: { factsFetchedAt: null | { lt: Date } };
-        take: number;
-      }) => {
-        const lt = args.where.factsFetchedAt;
-        return rows
-          .filter((r) =>
-            lt === null
-              ? r.factsFetchedAt === null
-              : r.factsFetchedAt !== null && r.factsFetchedAt < lt.lt,
-          )
-          .slice(0, args.take);
-      },
-      update: async (args: { where: { id: number }; data: Partial<Row> }) => {
-        Object.assign(
-          rows.find((r) => r.id === args.where.id) as Row,
-          args.data,
-        );
-      },
-    },
+const { db } = fakeTables({
+  "select library_media": (q) => answerSelect(rows.map(toColumns), q),
+  "update library_media": (q) => {
+    const hits = answerSelect(rows.map(toColumns), q).map((row) => row.id);
+    const set = camelRow(q.values);
+    for (const row of rows.filter((r) => hits.includes(r.id))) {
+      Object.assign(row, set);
+    }
+    return hits.map((id) => ({ id }));
   },
-}));
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => ({
   getLibraryTmdbApiKey: async () => key,
   tmdbApiFetch: async (path: string) => {
