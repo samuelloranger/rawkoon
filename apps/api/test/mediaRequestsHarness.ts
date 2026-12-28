@@ -51,7 +51,8 @@ function countKyselyEpisodes(where: FakeQuery["where"]): number {
     (e) =>
       (where["season >"] == null || e.season > (where["season >"] as number)) &&
       (where.monitored == null || e.monitored === where.monitored) &&
-      (e.airDate != null && e.airDate <= (where["air_date <="] as Date)) &&
+      e.airDate != null &&
+      e.airDate <= (where["air_date <="] as Date) &&
       (notIn == null || !notIn.includes(e.status)),
   ).length;
 }

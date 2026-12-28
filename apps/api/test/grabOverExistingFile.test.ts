@@ -17,8 +17,7 @@ const mediaUpdate = mock(async (..._: unknown[]) => ({}));
 const mediaFileFindMany = mock(async (..._: unknown[]) => files);
 
 mock.module("@rawkoon/api/db/kysely", () => ({
-  db: fakeTables({ "select media_files": async () => mediaFileFindMany() })
-    .db,
+  db: fakeTables({ "select media_files": async () => mediaFileFindMany() }).db,
 }));
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
