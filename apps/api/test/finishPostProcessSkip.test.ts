@@ -30,7 +30,11 @@ mock.module("@rawkoon/api/db/kysely", () => ({
         is_upgrade: false,
       };
     },
-    "select library_media": () => ({ id: 42, type: "movie", title: "Some Movie" }),
+    "select library_media": () => ({
+      id: 42,
+      type: "movie",
+      title: "Some Movie",
+    }),
     "update download_history": (q) => {
       state.dhUpdates.push(q.values);
       return { id: 1 };

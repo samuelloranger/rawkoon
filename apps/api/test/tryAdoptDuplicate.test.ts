@@ -51,15 +51,24 @@ mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select media_settings": () => ({ post_processing_enabled: true }),
     "update download_history": (q) => {
-      state.dhUpdates.push({ where: { id: q.where.id as number }, data: q.values });
+      state.dhUpdates.push({
+        where: { id: q.where.id as number },
+        data: q.values,
+      });
       return { id: 1 };
     },
     "update library_episodes": (q) => {
-      state.episodeUpdates.push({ where: { id: q.where.id as number }, data: q.values });
+      state.episodeUpdates.push({
+        where: { id: q.where.id as number },
+        data: q.values,
+      });
       return { id: 1 };
     },
     "update library_media": (q) => {
-      state.mediaUpdates.push({ where: { id: q.where.id as number }, data: q.values });
+      state.mediaUpdates.push({
+        where: { id: q.where.id as number },
+        data: q.values,
+      });
       return { id: 10 };
     },
   }).db,

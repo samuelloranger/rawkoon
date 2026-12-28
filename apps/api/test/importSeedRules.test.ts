@@ -87,7 +87,7 @@ describe("loadImportSeedRules", () => {
   it("matches the hash without regard to case", async () => {
     sharedIndexers = ["Pub"];
     await loadImportSeedRules({ ...base, hash: "AA", indexer: "Pub" });
-    expect(lastQuery.current?.sql).toContain('lower("torrent_hash") = lower($');
+    expect(lastQuery.current?.sql).toContain('"torrent_hash" ilike $');
     expect(lastQuery.current?.parameters).toContain("AA");
   });
 
