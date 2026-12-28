@@ -3,6 +3,7 @@ import { fakeTables } from "./mocks/kysely";
 
 let rows: Array<{ media_id: number | null; release_title: string }> = [];
 let lastWhere: Record<string, unknown> = {};
+let lastSql = "";
 let postProcessing = true;
 const { db } = fakeTables({
   "select media_settings": () => ({
@@ -10,6 +11,7 @@ const { db } = fakeTables({
   }),
   "select download_history": (q) => {
     lastWhere = q.where;
+    lastSql = q.sql;
     return rows;
   },
 });
@@ -34,6 +36,10 @@ describe("activeShowGrabCover", () => {
     });
     // Completed, but no destination, skip reason or error yet: still importing.
     expect(lastWhere["completed_at >="]).toBeInstanceOf(Date);
+    // A failed row never counts, and the import checks bind to the grace window only.
+    expect(lastSql.replaceAll('"download_history".', "")).toMatch(
+      /"failed" = \$\d+ and \("completed_at" is null or \("completed_at" >= \$\d+ and "post_process_destination_path" is null and "post_process_skip_reason" is null and "post_process_error" is null\)\)/,
+    );
   });
 
   it("is null without a row, whole-show for a label, ranged for a span", async () => {

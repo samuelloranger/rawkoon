@@ -223,11 +223,13 @@ export async function processPendingReleases(
   const due = await db
     .selectFrom("pending_releases")
     .select("target_key as targetKey")
-    .distinct()
     .where("grab_after", "<=", now)
     .$if(Boolean(onlyTargetKey), (q) =>
       q.where("target_key", "=", onlyTargetKey!),
     )
+    .groupBy("target_key")
+    // Oldest target first.
+    .orderBy((eb) => eb.fn.min("id"))
     .execute();
 
   let grabbed = 0;
