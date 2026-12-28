@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   getQbittorrentIntegrationConfig,
   invalidateQbittorrentIntegrationConfigCache,
@@ -113,7 +114,8 @@ const printRows = (label: string, rows: LogRow[]) => {
 };
 
 const fetchRecentLogs = async (since: Date) =>
-  prisma.$queryRaw<LogRow[]>`
+  (
+    await sql<LogRow>`
     SELECT
       "created_at" AS "createdAt",
       "request_path" AS "requestPath",
@@ -130,7 +132,8 @@ const fetchRecentLogs = async (since: Date) =>
     WHERE "endpoint" = '/api/v2/sync/maindata'
       AND "created_at" >= ${since}
     ORDER BY "created_at" ASC
-  `;
+  `.execute(db)
+  ).rows;
 
 const runClientMode = async (
   iterations: number,
@@ -228,4 +231,4 @@ if (!enabled || !config) {
   printRows("Generated maindata request logs", rows);
 }
 
-await prisma.$disconnect();
+await db.destroy();

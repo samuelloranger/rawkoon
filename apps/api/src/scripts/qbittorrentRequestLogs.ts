@@ -1,5 +1,5 @@
-import { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { type RawBuilder, sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 
 type Options = {
   minutes: number;
@@ -81,17 +81,17 @@ const percentile = (values: number[], p: number) => {
 
 const options = parseArgs();
 const since = new Date(Date.now() - options.minutes * 60_000);
-const filters: Prisma.Sql[] = [Prisma.sql`"created_at" >= ${since}`];
+const filters: RawBuilder<unknown>[] = [sql`"created_at" >= ${since}`];
 
 if (options.endpoint) {
-  filters.push(Prisma.sql`"endpoint" = ${options.endpoint}`);
+  filters.push(sql`"endpoint" = ${options.endpoint}`);
 }
 
 if (options.errorsOnly) {
-  filters.push(Prisma.sql`"ok" = false`);
+  filters.push(sql`"ok" = false`);
 }
 
-const rows = await prisma.$queryRaw<QbittorrentRequestLogRow[]>(Prisma.sql`
+const { rows } = await sql<QbittorrentRequestLogRow>`
   SELECT
     "id",
     "method",
@@ -109,10 +109,10 @@ const rows = await prisma.$queryRaw<QbittorrentRequestLogRow[]>(Prisma.sql`
     "error_message" AS "errorMessage",
     "created_at" AS "createdAt"
   FROM "qbittorrent_request_logs"
-  WHERE ${Prisma.join(filters, " AND ")}
+  WHERE ${sql.join(filters, sql` AND `)}
   ORDER BY "created_at" DESC
   LIMIT ${options.limit}
-`);
+`.execute(db);
 
 const byEndpoint = new Map<
   string,
@@ -203,4 +203,4 @@ if (rows.length > 0) {
   }
 }
 
-await prisma.$disconnect();
+await db.destroy();

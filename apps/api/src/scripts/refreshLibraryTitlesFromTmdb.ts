@@ -11,7 +11,8 @@
  *   cd apps/api && bun --env-file=../../.env src/scripts/refreshLibraryTitlesFromTmdb.ts --limit=5
  */
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
 import { normalizeTmdbConfig } from "@rawkoon/api/utils/integrations/normalizers";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
@@ -82,21 +83,22 @@ async function main() {
   }
   const region = await getGlobalTmdbRegion();
 
-  const rows = await prisma.libraryMedia.findMany({
-    orderBy: { id: "asc" },
-    ...(limit != null ? { take: limit } : {}),
-    select: {
-      id: true,
-      tmdbId: true,
-      type: true,
-      title: true,
-      sortTitle: true,
-      overview: true,
-      year: true,
-      posterUrl: true,
-      digitalReleaseDate: true,
-    },
-  });
+  let query = db
+    .selectFrom("library_media")
+    .orderBy("id", "asc")
+    .select([
+      "id",
+      "tmdb_id as tmdbId",
+      "type",
+      "title",
+      "sort_title as sortTitle",
+      "overview",
+      "year",
+      "poster_url as posterUrl",
+      "digital_release_date as digitalReleaseDate",
+    ]);
+  if (limit != null) query = query.limit(limit);
+  const rows = await query.execute();
 
   console.log(
     dryRun
@@ -188,17 +190,18 @@ async function main() {
         });
 
         if (!dryRun) {
-          await prisma.libraryMedia.update({
-            where: { id: row.id },
-            data: {
+          await touch(db, "library_media")
+            .set({
               title: details.title,
-              sortTitle,
+              sort_title: sortTitle,
               overview,
               year,
-              posterUrl,
-              digitalReleaseDate,
-            },
-          });
+              poster_url: posterUrl,
+              digital_release_date: digitalReleaseDate,
+            })
+            .where("id", "=", row.id)
+            .returning("id")
+            .executeTakeFirstOrThrow();
         }
       } else if (row.type === "show") {
         const details = await tmdbFetch<{
@@ -260,16 +263,17 @@ async function main() {
         });
 
         if (!dryRun) {
-          await prisma.libraryMedia.update({
-            where: { id: row.id },
-            data: {
+          await touch(db, "library_media")
+            .set({
               title: details.name,
-              sortTitle,
+              sort_title: sortTitle,
               overview,
               year,
-              posterUrl,
-            },
-          });
+              poster_url: posterUrl,
+            })
+            .where("id", "=", row.id)
+            .returning("id")
+            .executeTakeFirstOrThrow();
         }
       } else {
         unchanged += 1;
@@ -318,7 +322,7 @@ async function main() {
     `Summary: ${changes.length} item(s) ${dryRun ? "would change" : "updated"}, ${unchanged} unchanged, ${errors} error(s).`,
   );
 
-  await prisma.$disconnect();
+  await db.destroy();
 }
 
 main().catch((e) => {

@@ -8,7 +8,7 @@
  * Uses the library's TMDB key, or `TMDB_API_KEY` when set.
  */
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { fetchShelfTitle } from "@rawkoon/api/services/shelves/shelfTmdb";
 import mcuTimeline from "@rawkoon/api/services/shelves/timelines/mcu.json";
 import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
@@ -100,4 +100,4 @@ async function main() {
 }
 
 await main();
-await prisma.$disconnect();
+await db.destroy();

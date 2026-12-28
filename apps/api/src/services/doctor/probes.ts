@@ -7,7 +7,7 @@ import {
   statfs,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { describeError } from "@rawkoon/api/utils/describeError";
 import { linkedInodeKey } from "@rawkoon/api/services/downloads/downloadsScanner";
 import type { DownloadEntry } from "./orphanedDownloads";
@@ -25,16 +25,28 @@ export interface LibrarySettings {
 }
 
 export async function readLibrarySettings(): Promise<LibrarySettings> {
-  const row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const row = await db
+    .selectFrom("media_settings")
+    .select([
+      "movies_library_path",
+      "shows_library_path",
+      "books_library_path",
+      "audiobooks_library_path",
+      "downloads_path",
+      "file_operation",
+      "min_free_space_gb",
+    ])
+    .where("id", "=", 1)
+    .executeTakeFirst();
   return {
-    moviesLibraryPath: row?.moviesLibraryPath ?? null,
-    showsLibraryPath: row?.showsLibraryPath ?? null,
-    booksLibraryPath: row?.booksLibraryPath ?? null,
-    audiobooksLibraryPath: row?.audiobooksLibraryPath ?? null,
-    downloadsPath: row?.downloadsPath ?? null,
-    fileOperation: row?.fileOperation ?? "hardlink",
+    moviesLibraryPath: row?.movies_library_path ?? null,
+    showsLibraryPath: row?.shows_library_path ?? null,
+    booksLibraryPath: row?.books_library_path ?? null,
+    audiobooksLibraryPath: row?.audiobooks_library_path ?? null,
+    downloadsPath: row?.downloads_path ?? null,
+    fileOperation: row?.file_operation ?? "hardlink",
     // 0 (row absent) disables the free-space guard, like grabSpaceCheck.
-    minFreeSpaceGb: row?.minFreeSpaceGb ?? 0,
+    minFreeSpaceGb: row?.min_free_space_gb ?? 0,
   };
 }
 

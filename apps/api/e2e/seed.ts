@@ -1,5 +1,7 @@
 import type { LibraryHealthIssue } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
 import { libraryHealthIssueKey } from "@rawkoon/api/services/libraryIntegrity/libraryHealthIgnoreFilter";
 import { hashPassword } from "@rawkoon/api/utils/password";
 import { assertE2eDatabase } from "./boot";
@@ -19,16 +21,14 @@ function extractSessionCookie(setCookie: string | null): string {
 }
 
 async function truncateAll(): Promise<void> {
-  const rows = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
-    `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
+  const { rows } = await sql<{
+    tablename: string;
+  }>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`.execute(
+    db,
   );
   if (rows.length === 0) return;
-  const list = rows
-    .map((r: { tablename: string }) => `"${r.tablename}"`)
-    .join(", ");
-  await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`,
-  );
+  const list = sql.join(rows.map((r) => sql.id(r.tablename)));
+  await sql`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`.execute(db);
 }
 
 async function createUser(
@@ -37,32 +37,36 @@ async function createUser(
   isAdmin: boolean,
 ): Promise<string> {
   const pwdHash = await hashPassword(password);
-  const user = await prisma.user.create({
-    data: {
+  const userId = crypto.randomUUID();
+  await db
+    .insertInto("users")
+    .values({
+      id: userId,
       email,
       name: email,
-      emailVerified: true,
-      passwordHash: pwdHash,
-      firstName: "E2E",
-      lastName: isAdmin ? "Admin" : "User",
-      isAdmin,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  });
-  await prisma.baAccount.create({
-    data: {
+      email_verified: true,
+      password_hash: pwdHash,
+      first_name: "E2E",
+      last_name: isAdmin ? "Admin" : "User",
+      is_admin: isAdmin,
+      created_at: new Date(),
+      updated_at: new Date(),
+    })
+    .execute();
+  await db
+    .insertInto("ba_accounts")
+    .values({
       id: crypto.randomUUID(),
       // better-auth keys the credential account by the user id, not the email.
-      accountId: user.id,
-      providerId: "credential",
-      userId: user.id,
+      account_id: userId,
+      provider_id: "credential",
+      user_id: userId,
       password: pwdHash,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  });
-  return user.id;
+      created_at: new Date(),
+      updated_at: new Date(),
+    })
+    .execute();
+  return userId;
 }
 
 // Cookies are minted through the dispatch client (the better-auth sign-in route
@@ -86,58 +90,90 @@ async function signIn(email: string, password: string): Promise<string> {
 // upserts under concurrency, so we control the rows directly). One movie, one show
 // + episode, one author + book + ebook edition — enough for :id-bearing fixtures.
 async function seedLibrary(ctx: Context): Promise<void> {
-  const movie = await prisma.libraryMedia.create({
-    data: { tmdbId: 990_000_001, type: "movie", title: "E2E Movie" },
-  });
-  const show = await prisma.libraryMedia.create({
-    data: { tmdbId: 990_000_002, type: "show", title: "E2E Show" },
-  });
-  const episode = await prisma.libraryEpisode.create({
-    data: { mediaId: show.id, season: 1, episode: 1 },
-  });
+  const movie = await db
+    .insertInto("library_media")
+    .values({
+      tmdb_id: 990_000_001,
+      type: "movie",
+      title: "E2E Movie",
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const show = await db
+    .insertInto("library_media")
+    .values({
+      tmdb_id: 990_000_002,
+      type: "show",
+      title: "E2E Show",
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const episode = await db
+    .insertInto("library_episodes")
+    .values({ media_id: show.id, season: 1, episode: 1 })
+    .returning("id")
+    .executeTakeFirstOrThrow();
   // French titles whose A-Z order is the reverse of the English one, so a
   // localized-sort assertion can actually fail.
-  await prisma.libraryMediaTitle.createMany({
-    data: [
+  await db
+    .insertInto("library_media_titles")
+    .values([
       {
-        mediaId: movie.id,
+        media_id: movie.id,
         language: "en",
         title: "E2E Movie",
-        sortTitle: "E2E Movie",
+        sort_title: "E2E Movie",
+        updated_at: new Date(),
       },
       {
-        mediaId: movie.id,
+        media_id: movie.id,
         language: "fr",
         title: "Zoulou E2E",
-        sortTitle: "Zoulou E2E",
+        sort_title: "Zoulou E2E",
+        updated_at: new Date(),
       },
       {
-        mediaId: show.id,
+        media_id: show.id,
         language: "en",
         title: "E2E Show",
-        sortTitle: "E2E Show",
+        sort_title: "E2E Show",
+        updated_at: new Date(),
       },
       {
-        mediaId: show.id,
+        media_id: show.id,
         language: "fr",
         title: "Le Amaranthe E2E",
-        sortTitle: "Amaranthe E2E",
+        sort_title: "Amaranthe E2E",
+        updated_at: new Date(),
       },
-    ],
-  });
-  const author = await prisma.author.create({
-    data: { googleAuthorName: "E2E Author", sortName: "E2E Author" },
-  });
-  const book = await prisma.libraryBook.create({
-    data: {
-      googleVolumeId: "e2e-vol-1",
+    ])
+    .execute();
+  const author = await db
+    .insertInto("authors")
+    .values({
+      google_author_name: "E2E Author",
+      sort_name: "E2E Author",
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const book = await db
+    .insertInto("library_books")
+    .values({
+      google_volume_id: "e2e-vol-1",
       title: "E2E Book",
       authors: ["E2E Author"],
-    },
-  });
-  const edition = await prisma.bookEdition.create({
-    data: { bookId: book.id, kind: "ebook" },
-  });
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const edition = await db
+    .insertInto("book_editions")
+    .values({ book_id: book.id, kind: "ebook", updated_at: new Date() })
+    .returning("id")
+    .executeTakeFirstOrThrow();
   // A finished health run with one issue, so the ignore routes have something to ignore.
   const healthIssue: LibraryHealthIssue = {
     kind: "episode_duration_mismatch",
@@ -146,16 +182,17 @@ async function seedLibrary(ctx: Context): Promise<void> {
     title: "E2E Show",
     detail: "E2E episode runtime differs from TMDB",
   };
-  await prisma.libraryHealthLog.create({
-    data: {
+  await db
+    .insertInto("library_health_log")
+    .values({
       status: "success",
       trigger: "manual",
-      completedAt: new Date(),
-      durationMs: 1,
-      summary: { total_issues: 1, episode_duration_mismatches: 1 },
-      issues: [healthIssue] as unknown as object,
-    },
-  });
+      completed_at: new Date(),
+      duration_ms: 1,
+      summary: jsonb({ total_issues: 1, episode_duration_mismatches: 1 }),
+      issues: jsonb([healthIssue]),
+    })
+    .execute();
   ctx.set("libraryMediaId", String(movie.id));
   ctx.set("libraryShowId", String(show.id));
   ctx.set("libraryEpisodeId", String(episode.id));
@@ -165,73 +202,70 @@ async function seedLibrary(ctx: Context): Promise<void> {
   ctx.set("editionId", String(edition.id));
 }
 
+async function insertIntegration(
+  type: string,
+  config: Record<string, string>,
+): Promise<string> {
+  await db
+    .insertInto("integrations")
+    .values({
+      type,
+      enabled: true,
+      config: jsonb(config),
+      created_at: new Date(),
+      updated_at: new Date(),
+    })
+    .execute();
+  return type;
+}
+
 async function seedExtras(ctx: Context, adminId: string): Promise<void> {
   // Integrations point at sentinel hosts the fetch shim recognises.
-  const dc = await prisma.integration.create({
-    data: {
-      type: "qbittorrent",
-      enabled: true,
-      config: {
-        website_url: "http://mock-qbittorrent.local",
-        username: "u",
-        password: "p",
-      },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
+  const dc = await insertIntegration("qbittorrent", {
+    website_url: "http://mock-qbittorrent.local",
+    username: "u",
+    password: "p",
   });
-  const indexer = await prisma.integration.create({
-    data: {
-      type: "prowlarr",
-      enabled: true,
-      config: { website_url: "http://mock-prowlarr.local", api_key: "k" },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
+  const indexer = await insertIntegration("prowlarr", {
+    website_url: "http://mock-prowlarr.local",
+    api_key: "k",
   });
-  await prisma.integration.create({
-    data: {
-      type: "tmdb",
-      enabled: true,
-      config: { api_key: "mock-tmdb-key" },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
+  await insertIntegration("tmdb", { api_key: "mock-tmdb-key" });
+  await insertIntegration("jellyfin", {
+    website_url: "http://mock-jellyfin.local",
+    api_key: "k",
   });
-  await prisma.integration.create({
-    data: {
-      type: "jellyfin",
-      enabled: true,
-      config: { website_url: "http://mock-jellyfin.local", api_key: "k" },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  });
-  const qp = await prisma.qualityProfile.create({
-    data: {
+  const qp = await db
+    .insertInto("quality_profiles")
+    .values({
       name: "E2E Profile",
-      preferredSources: ["bluray", "web"],
-      preferredCodecs: ["h265"],
-      updatedAt: new Date(),
-    },
-  });
-  const cf = await prisma.customFormat.create({
-    data: {
+      preferred_sources: ["bluray", "web"],
+      preferred_codecs: ["h265"],
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const cf = await db
+    .insertInto("custom_formats")
+    .values({
       name: "E2E Format",
-      conditions: [{ type: "release_title", pattern: "REMUX" }],
-      updatedAt: new Date(),
-    },
-  });
-  const req = await prisma.mediaRequest.create({
-    data: {
+      conditions: jsonb([{ type: "release_title", pattern: "REMUX" }]),
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const req = await db
+    .insertInto("media_requests")
+    .values({
       type: "movie",
       title: "E2E Requested Movie",
-      tmdbId: 999000001,
-      requestedById: adminId,
-    },
-  });
-  ctx.set("integrationDownloadClientType", dc.type);
-  ctx.set("integrationIndexerType", indexer.type);
+      tmdb_id: 999000001,
+      requested_by_id: adminId,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  ctx.set("integrationDownloadClientType", dc);
+  ctx.set("integrationIndexerType", indexer);
   ctx.set("qualityProfileId", String(qp.id));
   ctx.set("customFormatId", String(cf.id));
   ctx.set("requestId", String(req.id));
