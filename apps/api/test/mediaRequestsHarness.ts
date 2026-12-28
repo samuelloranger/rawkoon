@@ -1,4 +1,5 @@
 import { beforeEach, mock, afterAll } from "bun:test";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 
 export type Req = {
   id: number;
@@ -39,6 +40,19 @@ function countEpisodes(where: EpisodeWhere): number {
       (where.airDate == null ||
         (e.airDate != null && e.airDate <= where.airDate.lte)) &&
       (where.status == null || !where.status.notIn.includes(e.status)),
+  ).length;
+}
+
+/** Counts episodes for showAvailability's Kysely query, which filters on `air_date <=`. */
+function countKyselyEpisodes(where: FakeQuery["where"]): number {
+  const mediaId = where.media_id as number;
+  const notIn = where["status not in"] as string[] | undefined;
+  return (state.episodesByMediaId[mediaId] ?? []).filter(
+    (e) =>
+      (where["season >"] == null || e.season > (where["season >"] as number)) &&
+      (where.monitored == null || e.monitored === where.monitored) &&
+      (e.airDate != null && e.airDate <= (where["air_date <="] as Date)) &&
+      (notIn == null || !notIn.includes(e.status)),
   ).length;
 }
 
@@ -91,6 +105,14 @@ export const state: {
 };
 
 function installMediaRequestDbMock() {
+  mock.module("@rawkoon/api/db/kysely", () => ({
+    db: fakeTables({
+      "select library_episodes": (q) =>
+        q.where["air_date <="] === undefined
+          ? undefined
+          : { n: countKyselyEpisodes(q.where) },
+    }).db,
+  }));
   mock.module("@rawkoon/api/db", () => ({
     prisma: {
       libraryMedia: {
