@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 let isAdmin = false;
 const now = new Date("2026-01-01T00:00:00Z");
@@ -13,47 +14,42 @@ mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   },
   ensureAdmin: () => null,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: async () => ({ id: 1, type: "movie" }) },
-    downloadHistory: {
-      findMany: async () => [
-        {
-          id: 1,
-          releaseTitle: "Some.Release.1080p",
-          indexer: "tracker",
-          torrentHash: null,
-          grabbedAt: now,
-          completedAt: now,
-          failed: true,
-          failReason: "boom",
-          episodeId: null,
-          postProcessError: "bad",
-          postProcessDestinationPath: "/lib/x",
-          aiPicked: false,
-          seedReleasedAt: now,
-          seedReleasedBytes: null,
-          qualityParsed: null,
-        },
-      ],
-    },
-    mediaFile: {
-      findMany: async () => [
-        {
-          id: 1,
-          fileName: "a.mkv",
-          filePath: "/lib/a.mkv",
-          sizeBytes: 1n,
-          scannedAt: now,
-          audioTracks: [],
-          subtitleTracks: [],
-          episode: null,
-        },
-      ],
-    },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": async () => ({ id: 1, type: "movie" }),
+    "select download_history": async () => [
+      {
+        id: 1,
+        release_title: "Some.Release.1080p",
+        indexer: "tracker",
+        torrent_hash: null,
+        grabbed_at: now,
+        completed_at: now,
+        failed: true,
+        fail_reason: "boom",
+        episode_id: null,
+        post_process_error: "bad",
+        post_process_destination_path: "/lib/x",
+        ai_picked: false,
+        seed_released_at: now,
+        seed_released_bytes: null,
+        quality_parsed: null,
+      },
+    ],
+    "select media_files": async () => [
+      {
+        id: 1,
+        file_name: "a.mkv",
+        file_path: "/lib/a.mkv",
+        size_bytes: 1n,
+        scanned_at: now,
+        audio_tracks: [],
+        subtitle_tracks: [],
+        episode_id: null,
+      },
+    ],
+  }).db,
 }));
-
 const { libraryFilesRoutes } = await import("./libraryFilesRoutes");
 
 describe("library files/downloads redaction", () => {
