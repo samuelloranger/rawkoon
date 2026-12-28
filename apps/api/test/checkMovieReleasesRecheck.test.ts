@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 // A future digital date is re-checked once its last TMDB check is stale, so a
 // date moved earlier is not missed; a recent check costs no TMDB call.
@@ -30,22 +31,26 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
     return refreshedTo;
   },
 }));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": () => [
+      {
+        id: 1,
+        title: "Some Movie",
+        searchTitle: null,
+        originalTitle: null,
+        year: 2026,
+        qualityProfileId: null,
+        searchAttempts: 0,
+        digitalReleaseDate: future,
+        digitalReleaseCheckedAt: checkedAt,
+      },
+    ],
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     libraryMedia: {
-      findMany: async () => [
-        {
-          id: 1,
-          title: "Some Movie",
-          searchTitle: null,
-          originalTitle: null,
-          year: 2026,
-          qualityProfileId: null,
-          searchAttempts: 0,
-          digitalReleaseDate: future,
-          digitalReleaseCheckedAt: checkedAt,
-        },
-      ],
       update: async () => ({}),
     },
   },

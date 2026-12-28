@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { camelRow, toColumns } from "@rawkoon/api/db/rows";
-import { fakeTables } from "./mocks/kysely";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // POST /api/library must answer without waiting for the search: it only queues one.
 const realQueue = { ...(await import("@rawkoon/api/services/queueService")) };
@@ -70,6 +70,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
         : {
             id: 1,
             search_on_add: searchOnAddSetting,
+            searchOnAdd: searchOnAddSetting,
             file_operation: "hardlink",
             movie_template: "",
             episode_template: "",
@@ -86,8 +87,43 @@ mock.module("@rawkoon/api/db/kysely", () => ({
       settingsUpdates.push(camelRow(changes));
       return { id: 1, updated_at: new Date(), ...q.values };
     },
+    "select library_episodes": (q: FakeQuery) => {
+      const rows = episodeRows
+        .map((r) => ({
+          season: r.season as number,
+          status: r.status as string,
+          monitored: (r.monitored as boolean | undefined) ?? true,
+          airDate: r.airDate as Date | null,
+          fileCount: (r._count as { files?: number } | undefined)?.files ?? 0,
+        }))
+        .filter(
+          (r) => q.where.status === undefined || r.status === q.where.status,
+        )
+        .filter(
+          (r) =>
+            q.where.monitored === undefined ||
+            r.monitored === q.where.monitored,
+        )
+        .filter(
+          (r) =>
+            q.where["season >"] === undefined ||
+            r.season > (q.where["season >"] as number),
+        )
+        .filter((r) => {
+          const cutoff = q.where["air_date <="];
+          if (cutoff === undefined) return true;
+          const cutoffDate =
+            cutoff instanceof Date ? cutoff : new Date(String(cutoff));
+          return r.airDate != null && r.airDate <= cutoffDate;
+        })
+        .filter((r) => !q.sql.includes("not exists") || r.fileCount === 0);
+      return q.sql.includes('select distinct "season"')
+        ? rows.map((r) => ({ season: r.season }))
+        : rows;
+    },
   }).db,
 }));
+
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: { findMany: async () => [] },

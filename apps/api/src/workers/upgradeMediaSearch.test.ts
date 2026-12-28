@@ -1,21 +1,18 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../test/mocks/kysely";
 
-const findUniqueMedia = mock(async () => null as unknown);
-const findUniqueEpisode = mock(async () => null as unknown);
-const updateMedia = mock(async () => ({}));
-const updateEpisode = mock(async () => ({}));
+const findUniqueMedia = mock(async (_q: FakeQuery) => null as unknown);
+const findUniqueEpisode = mock(async (_q: FakeQuery) => null as unknown);
+const updateMedia = mock(async (_q: FakeQuery) => ({ id: 0 }));
+const updateEpisode = mock(async (_q: FakeQuery) => ({ id: 0 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: findUniqueMedia,
-      update: updateMedia,
-    },
-    libraryEpisode: {
-      findUnique: findUniqueEpisode,
-      update: updateEpisode,
-    },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": findUniqueMedia,
+    "select library_episodes": findUniqueEpisode,
+    "update library_media": updateMedia,
+    "update library_episodes": updateEpisode,
+  }).db,
 }));
 
 const searchAndGrabWithTitleFallbackMock = mock(async () => ({
@@ -70,10 +67,9 @@ describe("upgradeMediaSearch", () => {
 
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateEpisode).toHaveBeenCalledTimes(1);
-    expect(updateEpisode).toHaveBeenCalledWith({
-      where: { id: 42 },
-      data: { status: "downloaded" },
-    });
+    const [episodeUpdate] = updateEpisode.mock.calls.map(([q]) => q);
+    expect(episodeUpdate?.where).toEqual({ id: 42 });
+    expect(episodeUpdate?.values).toMatchObject({ status: "downloaded" });
     expect(updateMedia).not.toHaveBeenCalled();
   });
 
@@ -95,10 +91,9 @@ describe("upgradeMediaSearch", () => {
 
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateMedia).toHaveBeenCalledTimes(1);
-    expect(updateMedia).toHaveBeenCalledWith({
-      where: { id: 7 },
-      data: { status: "downloaded" },
-    });
+    const [mediaUpdate] = updateMedia.mock.calls.map(([q]) => q);
+    expect(mediaUpdate?.where).toEqual({ id: 7 });
+    expect(mediaUpdate?.values).toMatchObject({ status: "downloaded" });
     expect(updateEpisode).not.toHaveBeenCalled();
   });
 

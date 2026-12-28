@@ -1,39 +1,33 @@
 import { describe, it, expect, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // A show that is still airing on TMDB can be fully downloaded; the health page
 // must flag it like any other downloaded title that has no files.
 
 const seenWheres: unknown[] = [];
-const emptyPage = () => Promise.resolve([]);
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select app_settings": () => ({ booksEnabled: false }),
+    "select library_media": (q: FakeQuery) => {
+      // Only the "downloaded without files" collector pages by status.
+      if (q.where.status !== "downloaded" || q.where["id >"] !== undefined) {
+        return [];
+      }
+      seenWheres.push(q.where);
+      return {
+        id: 1,
+        tmdbId: 10,
+        type: "show",
+        title: "Airing show",
+        fileCount: 0,
+      };
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
-    appSettings: { findUnique: () => Promise.resolve({ booksEnabled: false }) },
     integration: { findFirst: () => Promise.resolve(null) },
-    libraryMedia: {
-      findMany: (args: {
-        cursor?: unknown;
-        where?: unknown;
-        select?: { _count?: unknown };
-      }) => {
-        // Only the "downloaded without files" collector selects a file count.
-        if (!args.select?._count || args.cursor) return emptyPage();
-        seenWheres.push(args.where);
-        return Promise.resolve([
-          {
-            id: 1,
-            tmdbId: 10,
-            type: "show",
-            title: "Airing show",
-            _count: { files: 0 },
-          },
-        ]);
-      },
-    },
-    libraryEpisode: { findMany: emptyPage },
-    mediaFile: { findMany: emptyPage },
-    bookEdition: { findMany: emptyPage },
-    bookFile: { findMany: emptyPage },
   },
 }));
 

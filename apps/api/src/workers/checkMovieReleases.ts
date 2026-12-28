@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import { refreshLibraryMovieDigitalDate } from "@rawkoon/api/services/libraryTmdbRefresh";
 import { MAX_LIBRARY_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
@@ -30,27 +30,34 @@ export async function checkMovieReleases(): Promise<void> {
   // the app's display timezone (TZ env var → NY fallback), not UTC.
   const todayCutoff = toUtcMidnightDate(localDateYmd(APP_DISPLAY_TIMEZONE));
 
-  const movies = await prisma.libraryMedia.findMany({
-    where: {
-      type: "movie",
-      status: "wanted",
-      monitored: true,
-      files: { none: {} },
-      searchAttempts: { lt: MAX_LIBRARY_GRAB_ATTEMPTS },
-    },
-    select: {
-      id: true,
-      title: true,
-      searchTitle: true,
-      originalTitle: true,
-      year: true,
-      qualityProfileId: true,
-      searchAttempts: true,
-      lastMissAt: true,
-      digitalReleaseDate: true,
-      digitalReleaseCheckedAt: true,
-    },
-  });
+  const movies = await db
+    .selectFrom("library_media")
+    .select([
+      "id",
+      "title",
+      "search_title as searchTitle",
+      "original_title as originalTitle",
+      "year",
+      "quality_profile_id as qualityProfileId",
+      "search_attempts as searchAttempts",
+      "last_miss_at as lastMissAt",
+      "digital_release_date as digitalReleaseDate",
+      "digital_release_checked_at as digitalReleaseCheckedAt",
+    ])
+    .where("type", "=", "movie")
+    .where("status", "=", "wanted")
+    .where("monitored", "=", true)
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom("media_files")
+            .select("media_files.id")
+            .whereRef("media_files.media_id", "=", "library_media.id"),
+        ),
+      ),
+    )
+    .where("search_attempts", "<", MAX_LIBRARY_GRAB_ATTEMPTS)
+    .execute();
 
   for (const m of movies) {
     try {

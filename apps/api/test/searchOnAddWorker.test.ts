@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { fakeTables } from "./mocks/kysely";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
 const realSearch = {
@@ -18,7 +18,7 @@ type Ep = {
   episode: number;
   status: string;
   airDate: Date | null;
-  _count: { files: number };
+  fileCount: number;
 };
 
 let media: Record<string, unknown> | null;
@@ -81,6 +81,20 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => refreshedDate,
 }));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": () => media,
+    // Season filters only; the callers judge air date and files themselves.
+    "select library_episodes": (q: FakeQuery) =>
+      episodes
+        .filter((e) =>
+          q.where.season !== undefined
+            ? e.season === q.where.season
+            : e.season > (q.where["season >"] as number),
+        )
+        .map((e) => ({ ...e })),
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {
     downloadHistory: {
@@ -88,19 +102,14 @@ mock.module("@rawkoon/api/db", () => ({
         activeShowGrab ? [{ mediaId: 1, releaseTitle: activeTitle }] : [],
     },
     libraryMedia: {
-      findUnique: async () => media,
-      update: async (a: unknown) => {
-        writes.push(a);
+      update: async (a: { data: Record<string, unknown> }) => {
+        // The stored search outcome is the one write a search-on-add may make.
+        if ("lastSearchAt" in a.data) outcomes.push(a.data);
+        else writes.push(a);
         return {};
       },
     },
     libraryEpisode: {
-      findMany: async (a: { where: { season: number | { gt: number } } }) =>
-        episodes.filter((e) =>
-          typeof a.where.season === "number"
-            ? e.season === a.where.season
-            : e.season > a.where.season.gt,
-        ),
       update: async (a: unknown) => {
         writes.push(a);
         return {};
@@ -152,7 +161,7 @@ const ep = (season: number, episode: number, over: Partial<Ep> = {}): Ep => ({
   episode,
   status: "wanted",
   airDate: past,
-  _count: { files: 0 },
+  fileCount: 0,
   ...over,
 });
 
@@ -177,7 +186,7 @@ describe("searchOnAdd worker: movies", () => {
       type: "movie",
       status: "wanted",
       digitalReleaseDate: past,
-      _count: { files: 0 },
+      fileCount: 0,
     };
     await searchOnAdd(1);
     expect(searches).toEqual([{ suffix: " 2020" }]);
@@ -191,7 +200,7 @@ describe("searchOnAdd worker: movies", () => {
       type: "movie",
       status: "wanted",
       digitalReleaseDate: null,
-      _count: { files: 0 },
+      fileCount: 0,
     };
     await searchOnAdd(1);
     expect(outcomes).toMatchObject([{ lastSearchOutcome: "not_released" }]);
@@ -203,7 +212,7 @@ describe("searchOnAdd worker: movies", () => {
       type: "movie",
       status: "wanted",
       digitalReleaseDate: null,
-      _count: { files: 0 },
+      fileCount: 0,
     };
     await searchOnAdd(1);
     expect(searches).toHaveLength(0);
@@ -215,7 +224,7 @@ describe("searchOnAdd worker: movies", () => {
       type: "movie",
       status: "wanted",
       digitalReleaseDate: null,
-      _count: { files: 0 },
+      fileCount: 0,
     };
     refreshedDate = past;
     await searchOnAdd(1);
@@ -228,7 +237,7 @@ describe("searchOnAdd worker: movies", () => {
       type: "movie",
       status: "wanted",
       digitalReleaseDate: past,
-      _count: { files: 0 },
+      fileCount: 0,
     };
     searchError = new Error("connect ECONNREFUSED http://indexer.internal");
     await expect(searchOnAdd(1, undefined, false)).rejects.toThrow();
@@ -245,7 +254,7 @@ describe("searchOnAdd worker: movies", () => {
       type: "movie",
       status: "wanted",
       digitalReleaseDate: past,
-      _count: { files: 1 },
+      fileCount: 1,
     };
     await searchOnAdd(1);
     expect(searches).toHaveLength(0);
@@ -258,7 +267,7 @@ describe("searchOnAdd worker: movies", () => {
       type: "movie",
       status: "wanted",
       digitalReleaseDate: past,
-      _count: { files: 0 },
+      fileCount: 0,
     };
     await searchOnAdd(1);
     expect(searches).toHaveLength(0);
@@ -273,7 +282,7 @@ describe("searchOnAdd worker: movies", () => {
 
 describe("searchOnAdd worker: shows", () => {
   beforeEach(() => {
-    media = { ...base, type: "show", status: "wanted", _count: { files: 0 } };
+    media = { ...base, type: "show", status: "wanted", fileCount: 0 };
   });
 
   it("looks for a pack in every fully aired season and skips unaired ones", async () => {
@@ -349,7 +358,7 @@ describe("searchOnAdd worker: shows", () => {
   it("ignores specials and episodes that already have files", async () => {
     episodes = [
       ep(0, 1),
-      ep(1, 1, { status: "downloaded", _count: { files: 1 } }),
+      ep(1, 1, { status: "downloaded", fileCount: 1 }),
       ep(1, 2),
     ];
     await searchOnAdd(1);
@@ -359,7 +368,7 @@ describe("searchOnAdd worker: shows", () => {
 
 describe("searchOnAdd worker: complete-series first", () => {
   beforeEach(() => {
-    media = { ...base, type: "show", status: "wanted", _count: { files: 0 } };
+    media = { ...base, type: "show", status: "wanted", fileCount: 0 };
     episodes = [ep(1, 1), ep(1, 2), ep(2, 1), ep(2, 2)];
   });
 
@@ -413,7 +422,7 @@ describe("searchOnAdd worker: complete-series first", () => {
       () =>
         (episodes[0] = ep(1, 1, {
           status: "downloaded",
-          _count: { files: 1 },
+          fileCount: 1,
         })),
     ],
     [
@@ -444,7 +453,7 @@ describe("searchOnAdd worker: complete-series first", () => {
 
 describe("searchOnAdd worker: scope of an active show-level pack", () => {
   beforeEach(() => {
-    media = { ...base, type: "show", status: "wanted", _count: { files: 0 } };
+    media = { ...base, type: "show", status: "wanted", fileCount: 0 };
     episodes = [ep(1, 1), ep(2, 1), ep(3, 1)];
     activeShowGrab = true;
   });

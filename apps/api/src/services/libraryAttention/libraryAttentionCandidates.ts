@@ -1,5 +1,5 @@
 import { REPLACED_FAIL_REASON } from "@rawkoon/api/services/replacedDownload";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   LIBRARY_ATTENTION_ISSUE_LOOKBACK_DAYS,
   LIBRARY_ATTENTION_MAX_ITEMS,
@@ -113,25 +113,143 @@ function dhScopeFromRow(dh: DhRow): {
   return null;
 }
 
-const dhInclude = {
-  media: {
-    select: {
-      id: true,
-      title: true,
-      type: true,
-      status: true,
-    },
-  },
-  episode: {
-    select: {
-      id: true,
-      season: true,
-      episode: true,
-      status: true,
-      media: { select: { id: true, title: true, type: true, status: true } },
-    },
-  },
-} as const;
+/** Download rows with their media and episode (and the episode's show), as Prisma's include did. */
+function downloadRows() {
+  return db
+    .selectFrom("download_history as dh")
+    .leftJoin("library_media as m", "m.id", "dh.media_id")
+    .leftJoin("library_episodes as e", "e.id", "dh.episode_id")
+    .leftJoin("library_media as em", "em.id", "e.media_id")
+    .select([
+      "dh.id",
+      "dh.media_id",
+      "dh.episode_id",
+      "dh.release_title",
+      "dh.grabbed_at",
+      "dh.fail_reason",
+      "dh.post_process_error",
+      "dh.failed",
+      "dh.completed_at",
+      "m.id as m_id",
+      "m.title as m_title",
+      "m.type as m_type",
+      "m.status as m_status",
+      "e.id as e_id",
+      "e.season as e_season",
+      "e.episode as e_episode",
+      "e.status as e_status",
+      "em.id as em_id",
+      "em.title as em_title",
+      "em.type as em_type",
+      "em.status as em_status",
+    ]);
+}
+
+type DownloadRow = {
+  id: number;
+  media_id: number | null;
+  episode_id: number | null;
+  release_title: string;
+  grabbed_at: Date;
+  fail_reason: string | null;
+  post_process_error: string | null;
+  failed: boolean;
+  completed_at: Date | null;
+  m_id: number | null;
+  m_title: string | null;
+  m_type: string | null;
+  m_status: string | null;
+  e_id: number | null;
+  e_season: number | null;
+  e_episode: number | null;
+  e_status: string | null;
+  em_id: number | null;
+  em_title: string | null;
+  em_type: string | null;
+  em_status: string | null;
+};
+
+function toDhRow(r: DownloadRow): DhRow {
+  return {
+    id: r.id,
+    mediaId: r.media_id,
+    episodeId: r.episode_id,
+    releaseTitle: r.release_title,
+    grabbedAt: r.grabbed_at,
+    failReason: r.fail_reason,
+    postProcessError: r.post_process_error,
+    failed: r.failed,
+    completedAt: r.completed_at,
+    media:
+      r.m_id == null
+        ? null
+        : {
+            id: r.m_id,
+            title: r.m_title!,
+            type: r.m_type!,
+            status: r.m_status!,
+          },
+    episode:
+      r.e_id == null || r.em_id == null
+        ? null
+        : {
+            id: r.e_id,
+            season: r.e_season!,
+            episode: r.e_episode!,
+            status: r.e_status!,
+            media: {
+              id: r.em_id,
+              title: r.em_title!,
+              type: r.em_type!,
+              status: r.em_status!,
+            },
+          },
+  };
+}
+
+/** Episodes of monitored shows with their media, as the episode sources need. */
+function episodeRows() {
+  return db
+    .selectFrom("library_episodes as e")
+    .innerJoin("library_media as m", "m.id", "e.media_id")
+    .select([
+      "e.id",
+      "e.media_id",
+      "e.season",
+      "e.episode",
+      "e.search_attempts",
+      "e.status",
+      "m.id as m_id",
+      "m.title as m_title",
+      "m.type as m_type",
+      "m.status as m_status",
+    ]);
+}
+
+type EpisodeRow = {
+  id: number;
+  media_id: number;
+  season: number;
+  episode: number;
+  search_attempts: number;
+  status: string;
+  m_id: number;
+  m_title: string;
+  m_type: string;
+  m_status: string;
+};
+
+function toEpisodeRow(r: EpisodeRow) {
+  return {
+    id: r.id,
+    mediaId: r.media_id,
+    season: r.season,
+    episode: r.episode,
+    searchAttempts: r.search_attempts,
+    status: r.status,
+    media: { id: r.m_id, title: r.m_title, type: r.m_type, status: r.m_status },
+  };
+}
 
 export async function buildAttentionCandidates(): Promise<
   AttentionCandidate[]
@@ -152,93 +270,100 @@ export async function buildAttentionCandidates(): Promise<
     stalledMovies,
     stalledEpisodes,
   ] = await Promise.all([
-    prisma.downloadHistory.findMany({
-      where: {
-        failed: true,
-        grabbedAt: { gte: issueCutoff },
-        // A row stopped on purpose by a replace is not a failure.
-        OR: [
-          { failReason: null },
-          { failReason: { not: REPLACED_FAIL_REASON } },
-        ],
-      },
-      orderBy: { grabbedAt: "desc" },
-      take: LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE,
-      include: dhInclude,
-    }),
-    prisma.downloadHistory.findMany({
-      where: {
-        failed: false,
-        postProcessError: { not: null },
-        NOT: { postProcessError: "" },
-        grabbedAt: { gte: issueCutoff },
-      },
-      orderBy: { grabbedAt: "desc" },
-      take: LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE,
-      include: dhInclude,
-    }),
-    prisma.downloadHistory.findMany({
-      where: {
-        completedAt: null,
-        failed: false,
-        grabbedAt: { lt: staleCutoff },
-      },
-      orderBy: { grabbedAt: "asc" },
-      take: LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE,
-      include: dhInclude,
-    }),
-    prisma.libraryMedia.findMany({
-      where: { type: "movie", status: "skipped", monitored: true },
-      select: {
-        id: true,
-        title: true,
-        type: true,
-        searchAttempts: true,
-        status: true,
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE,
-    }),
-    prisma.libraryEpisode.findMany({
-      where: {
-        status: "skipped",
-        monitored: true,
-        media: { monitored: true },
-      },
-      include: {
-        media: { select: { id: true, title: true, type: true, status: true } },
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE,
-    }),
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        status: "wanted",
-        monitored: true,
-        searchAttempts: { gte: LIBRARY_ATTENTION_WARN_ATTEMPTS },
-        files: { none: {} },
-      },
-      select: {
-        id: true,
-        title: true,
-        type: true,
-        searchAttempts: true,
-        status: true,
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE,
-    }),
-    prisma.libraryEpisode.findMany({
-      where: {
-        status: "wanted",
-        monitored: true,
-        searchAttempts: { gte: LIBRARY_ATTENTION_WARN_ATTEMPTS },
-        files: { none: {} },
-        media: { type: "show", monitored: true },
-      },
-      include: {
-        media: { select: { id: true, title: true, type: true, status: true } },
-      },
-      take: LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE,
-    }),
+    downloadRows()
+      .where("dh.failed", "=", true)
+      .where("dh.grabbed_at", ">=", issueCutoff)
+      // A row stopped on purpose by a replace is not a failure.
+      .where((eb) =>
+        eb.or([
+          eb("dh.fail_reason", "is", null),
+          eb("dh.fail_reason", "<>", REPLACED_FAIL_REASON),
+        ]),
+      )
+      .orderBy("dh.grabbed_at", "desc")
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
+      .execute()
+      .then((rows) => rows.map(toDhRow)),
+    downloadRows()
+      .where("dh.failed", "=", false)
+      .where("dh.post_process_error", "is not", null)
+      .where((eb) => eb.not(eb("dh.post_process_error", "=", "")))
+      .where("dh.grabbed_at", ">=", issueCutoff)
+      .orderBy("dh.grabbed_at", "desc")
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
+      .execute()
+      .then((rows) => rows.map(toDhRow)),
+    downloadRows()
+      .where("dh.completed_at", "is", null)
+      .where("dh.failed", "=", false)
+      .where("dh.grabbed_at", "<", staleCutoff)
+      .orderBy("dh.grabbed_at", "asc")
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
+      .execute()
+      .then((rows) => rows.map(toDhRow)),
+    db
+      .selectFrom("library_media")
+      .select([
+        "id",
+        "title",
+        "type",
+        "search_attempts as searchAttempts",
+        "status",
+      ])
+      .where("type", "=", "movie")
+      .where("status", "=", "skipped")
+      .where("monitored", "=", true)
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE)
+      .execute(),
+    episodeRows()
+      .where("e.status", "=", "skipped")
+      .where("e.monitored", "=", true)
+      .where("m.monitored", "=", true)
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE)
+      .execute()
+      .then((rows) => rows.map(toEpisodeRow)),
+    db
+      .selectFrom("library_media")
+      .select([
+        "id",
+        "title",
+        "type",
+        "search_attempts as searchAttempts",
+        "status",
+      ])
+      .where("type", "=", "movie")
+      .where("status", "=", "wanted")
+      .where("monitored", "=", true)
+      .where("search_attempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("media_files")
+              .select("media_files.id")
+              .whereRef("media_files.media_id", "=", "library_media.id"),
+          ),
+        ),
+      )
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_MOVIE_TAKE)
+      .execute(),
+    episodeRows()
+      .where("e.status", "=", "wanted")
+      .where("e.monitored", "=", true)
+      .where("e.search_attempts", ">=", LIBRARY_ATTENTION_WARN_ATTEMPTS)
+      .where("m.type", "=", "show")
+      .where("m.monitored", "=", true)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom("media_files")
+              .select("media_files.id")
+              .whereRef("media_files.episode_id", "=", "e.id"),
+          ),
+        ),
+      )
+      .limit(LIBRARY_ATTENTION_PER_SOURCE_EPISODE_TAKE)
+      .execute()
+      .then((rows) => rows.map(toEpisodeRow)),
   ]);
 
   const packCache = new Map<string, boolean>();

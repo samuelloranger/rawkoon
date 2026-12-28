@@ -1,6 +1,39 @@
 import { describe, expect, it, beforeEach, mock } from "bun:test";
 import { prismaMock, clearPrismaMocks } from "../../../test/mocks/prisma";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
+// Reads are routed by the WHERE they carry: the candidate sources differ by
+// status, the validation read is the only one with `id in`.
+let skippedMovies: object[] = [];
+let stalledMovies: object[] = [];
+let failedDownloads: object[] = [];
+/** Successive results of the open-alert reads: the existing set, then the re-fetch. */
+let openAlertReads: object[][] = [];
+let validationMedia: object[] = [];
+const inserts: Record<string, unknown>[] = [];
+const updates: FakeQuery[] = [];
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": (q: FakeQuery) => {
+      if (q.where["id in"]) return validationMedia;
+      return q.where.status === "skipped" ? skippedMovies : stalledMovies;
+    },
+    "select download_history": (q: FakeQuery) =>
+      q.where.failed === true ? failedDownloads : [],
+    "select library_episodes": () => [],
+    "select library_attention_alerts": (q: FakeQuery) =>
+      "media_id" in q.where ? [] : (openAlertReads.shift() ?? []),
+    "insert library_attention_alerts": (q: FakeQuery) => {
+      inserts.push(q.values);
+      return [];
+    },
+    "update library_attention_alerts": (q: FakeQuery) => {
+      updates.push(q);
+      return { id: 0 };
+    },
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () => ({ prisma: prismaMock }));
 
 const importTypes = async () =>
@@ -45,10 +78,17 @@ describe("inferSeasonFromReleaseTitle", () => {
 describe("syncLibraryAttentionAlerts state machine", () => {
   beforeEach(() => {
     clearPrismaMocks();
+    skippedMovies = [];
+    stalledMovies = [];
+    failedDownloads = [];
+    openAlertReads = [];
+    validationMedia = [];
+    inserts.length = 0;
+    updates.length = 0;
   });
 
   it("creates a new alert when none exists for the candidate", async () => {
-    prismaMock.libraryMedia.findMany.mockImplementationOnce(async () => [
+    skippedMovies = [
       {
         id: 7,
         title: "Skipped Movie",
@@ -56,34 +96,30 @@ describe("syncLibraryAttentionAlerts state machine", () => {
         searchAttempts: 3,
         status: "skipped",
       },
-    ]);
+    ];
 
     const { syncLibraryAttentionAlerts } = await importSync();
     const r = await syncLibraryAttentionAlerts();
 
-    expect(prismaMock.libraryAttentionAlert.create).toHaveBeenCalledTimes(1);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]).toMatchObject({ media_id: 7, kind: "grab_skipped" });
     expect(r.created).toBe(1);
     expect(r.updated).toBe(0);
   });
 
   it("updates an existing open alert instead of creating a duplicate", async () => {
-    // buildAttentionCandidates calls libraryMedia.findMany twice in parallel:
-    // #1 for skippedMovies, #2 for stalledMovies
-    prismaMock.libraryMedia.findMany
-      .mockImplementationOnce(async () => [
-        {
-          id: 7,
-          title: "Skipped Movie",
-          type: "movie",
-          searchAttempts: 3,
-          status: "skipped",
-        },
-      ])
-      // stalledMovies — none
-      .mockImplementationOnce(async () => []);
-    // Pre-fetched open alerts — alert 42 matches the candidate key
-    prismaMock.libraryAttentionAlert.findMany.mockImplementationOnce(
-      async () => [
+    skippedMovies = [
+      {
+        id: 7,
+        title: "Skipped Movie",
+        type: "movie",
+        searchAttempts: 3,
+        status: "skipped",
+      },
+    ];
+    // Existing open alerts: alert 42 matches the candidate key. The re-fetch is empty.
+    openAlertReads = [
+      [
         {
           id: 42,
           kind: "grab_skipped",
@@ -94,24 +130,26 @@ describe("syncLibraryAttentionAlerts state machine", () => {
           downloadHistoryId: null,
         },
       ],
-    );
+      [],
+    ];
     // buildValidationContext — media still skipped, so alert stays open
-    prismaMock.libraryMedia.findMany.mockImplementationOnce(async () => [
+    validationMedia = [
       {
         id: 7,
         status: "skipped",
         type: "movie",
         monitored: true,
         searchAttempts: 3,
-        _count: { files: 0 },
+        fileCount: 0,
       },
-    ]);
+    ];
 
     const { syncLibraryAttentionAlerts } = await importSync();
     const r = await syncLibraryAttentionAlerts();
 
-    expect(prismaMock.libraryAttentionAlert.create).not.toHaveBeenCalled();
-    expect(prismaMock.libraryAttentionAlert.update).toHaveBeenCalledTimes(1);
+    expect(inserts).toHaveLength(0);
+    expect(updates).toHaveLength(1);
+    expect(updates[0]?.where).toEqual({ id: 42 });
     expect(r.created).toBe(0);
     expect(r.updated).toBe(1);
     expect(r.resolved).toBe(0);
@@ -127,81 +165,82 @@ describe("syncLibraryAttentionAlerts state machine", () => {
       season: null,
       downloadHistoryId: null,
     };
-    // First findMany: initial existingOpenAlerts fetch
-    prismaMock.libraryAttentionAlert.findMany.mockImplementationOnce(
-      async () => [openAlert],
-    );
-    // Second findMany: re-fetch after upsert loop (currentOpenAlerts)
-    prismaMock.libraryAttentionAlert.findMany.mockImplementationOnce(
-      async () => [openAlert],
-    );
-    // buildValidationContext: media status is now "wanted" — not "skipped" → alert invalid
+    // Existing set, then the re-fetch after the upsert loop (currentOpenAlerts).
+    openAlertReads = [[openAlert], [openAlert]];
+    // Validation: media status is now "wanted", not "skipped", so the alert is invalid.
+    validationMedia = [
+      {
+        id: 7,
+        status: "wanted",
+        type: "movie",
+        monitored: true,
+        searchAttempts: 3,
+        fileCount: 0,
+      },
+    ];
 
     const { syncLibraryAttentionAlerts } = await importSync();
     const r = await syncLibraryAttentionAlerts();
 
-    expect(prismaMock.libraryAttentionAlert.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: { in: [99] } },
-        data: expect.objectContaining({ status: "resolved_auto" }),
-      }),
-    );
+    const resolve = updates.find((q) => q.where["id in"] !== undefined);
+    expect(resolve?.where).toEqual({ "id in": [99] });
+    expect(resolve?.values).toMatchObject({ status: "resolved_auto" });
     expect(r.resolved).toBe(1);
   });
 
   it("skips show-level DH whose release title has no parseable season", async () => {
-    prismaMock.downloadHistory.findMany.mockImplementationOnce(async () => [
+    failedDownloads = [
       {
         id: 1,
-        mediaId: 5,
-        episodeId: null,
-        releaseTitle: "Some Pack Without Season",
-        grabbedAt: new Date(),
-        failReason: "x",
-        postProcessError: null,
+        media_id: 5,
+        episode_id: null,
+        release_title: "Some Pack Without Season",
+        grabbed_at: new Date(),
+        fail_reason: "x",
+        post_process_error: null,
         failed: true,
-        completedAt: null,
-        media: { id: 5, title: "Show", type: "show", status: "wanted" },
-        episode: null,
+        completed_at: null,
+        m_id: 5,
+        m_title: "Show",
+        m_type: "show",
+        m_status: "wanted",
+        e_id: null,
+        e_season: null,
+        e_episode: null,
+        e_status: null,
+        em_id: null,
+        em_title: null,
+        em_type: null,
+        em_status: null,
       },
-    ]);
+    ];
 
     const { syncLibraryAttentionAlerts } = await importSync();
     const r = await syncLibraryAttentionAlerts();
 
-    expect(prismaMock.libraryAttentionAlert.create).not.toHaveBeenCalled();
+    expect(inserts).toHaveLength(0);
     expect(r.created).toBe(0);
   });
 
   it("includes capped (>= MAX_CRON_GRAB_ATTEMPTS) items as auto_grab_stalled", async () => {
-    prismaMock.libraryMedia.findMany
-      .mockImplementationOnce(async () => [])
-      .mockImplementationOnce(async (args: unknown) => {
-        const a = args as {
-          where: { searchAttempts?: { gte?: number; lt?: number } };
-        };
-        const lt = a.where.searchAttempts?.lt;
-        const gte = a.where.searchAttempts?.gte ?? 0;
-        return [
-          {
-            id: 9,
-            title: "Stuck Movie",
-            type: "movie",
-            searchAttempts: lt == null ? 30 : Math.min(30, lt - 1),
-            status: "wanted",
-          },
-        ].filter((m) => m.searchAttempts >= gte);
-      });
+    stalledMovies = [
+      {
+        id: 9,
+        title: "Stuck Movie",
+        type: "movie",
+        searchAttempts: 30,
+        status: "wanted",
+      },
+    ];
 
     const { syncLibraryAttentionAlerts } = await importSync();
     const r = await syncLibraryAttentionAlerts();
 
-    expect(prismaMock.libraryAttentionAlert.create).toHaveBeenCalledTimes(1);
-    const args = prismaMock.libraryAttentionAlert.create.mock.calls[0]?.[0] as {
-      data: { kind: string; mediaId: number };
-    };
-    expect(args.data.kind).toBe("auto_grab_stalled");
-    expect(args.data.mediaId).toBe(9);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]).toMatchObject({
+      kind: "auto_grab_stalled",
+      media_id: 9,
+    });
     expect(r.created).toBe(1);
   });
 });

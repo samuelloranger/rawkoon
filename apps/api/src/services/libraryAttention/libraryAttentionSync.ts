@@ -1,6 +1,8 @@
+import type { ExpressionBuilder } from "kysely";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
-import { prisma } from "@rawkoon/api/db";
-import { Prisma } from "@prisma/client";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
+import type { DB } from "@rawkoon/api/db/types";
 import { buildAttentionCandidates } from "@rawkoon/api/services/libraryAttention/libraryAttentionCandidates";
 import type { AttentionCandidate } from "@rawkoon/api/services/libraryAttention/libraryAttentionTypes";
 import {
@@ -8,16 +10,40 @@ import {
   buildValidationContext,
 } from "@rawkoon/api/services/libraryAttention/libraryAttentionSyncValidation";
 
+type Alias = "library_attention_alerts";
+
+/** `col = value`, or `col is null` for a null value, as Prisma's `where` did. */
+const sameOrNull = (
+  eb: ExpressionBuilder<DB, Alias>,
+  column: "episode_id" | "season",
+  value: number | null,
+) => (value == null ? eb(column, "is", null) : eb(column, "=", value));
+
 function matchOpenAlertWhere(c: AttentionCandidate) {
-  return {
-    status: "open" as const,
-    mediaId: c.media_id,
-    kind: c.kind,
-    scopeType: c.scope_type,
-    episodeId: c.episode_id ?? null,
-    season: c.season ?? null,
-  };
+  return (eb: ExpressionBuilder<DB, Alias>) =>
+    eb.and([
+      eb("status", "=", "open"),
+      eb("media_id", "=", c.media_id),
+      eb("kind", "=", c.kind),
+      eb("scope_type", "=", c.scope_type),
+      sameOrNull(eb, "episode_id", c.episode_id ?? null),
+      sameOrNull(eb, "season", c.season ?? null),
+    ]);
 }
+
+const openAlertRows = () =>
+  db
+    .selectFrom("library_attention_alerts")
+    .select([
+      "id",
+      "kind",
+      "scope_type as scopeType",
+      "media_id as mediaId",
+      "episode_id as episodeId",
+      "season",
+      "download_history_id as downloadHistoryId",
+    ])
+    .where("status", "=", "open");
 
 export async function syncLibraryAttentionAlerts(): Promise<{
   created: number;
@@ -26,18 +52,7 @@ export async function syncLibraryAttentionAlerts(): Promise<{
 }> {
   const [candidates, existingOpenAlerts] = await Promise.all([
     buildAttentionCandidates(),
-    prisma.libraryAttentionAlert.findMany({
-      where: { status: "open" },
-      select: {
-        id: true,
-        kind: true,
-        scopeType: true,
-        mediaId: true,
-        episodeId: true,
-        season: true,
-        downloadHistoryId: true,
-      },
-    }),
+    openAlertRows().execute(),
   ]);
 
   // Map for O(1) upsert lookups — eliminates N findFirst queries
@@ -66,31 +81,34 @@ export async function syncLibraryAttentionAlerts(): Promise<{
 
     const data = {
       detail: c.detail,
-      downloadHistoryId: c.download_history_id,
-      searchAttempts: c.search_attempts,
-      grabbedAt: c.grabbed_at,
-      libraryStatusSnapshot: c.library_status,
+      download_history_id: c.download_history_id,
+      search_attempts: c.search_attempts,
+      grabbed_at: c.grabbed_at,
+      library_status_snapshot: c.library_status,
     };
 
     if (existing) {
-      await prisma.libraryAttentionAlert.update({
-        where: { id: existing.id },
-        data,
-      });
+      await touch(db, "library_attention_alerts")
+        .set(data)
+        .where("id", "=", existing.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       updated++;
     } else {
       try {
-        await prisma.libraryAttentionAlert.create({
-          data: {
-            mediaId: c.media_id,
-            episodeId: c.episode_id,
+        await db
+          .insertInto("library_attention_alerts")
+          .values({
+            media_id: c.media_id,
+            episode_id: c.episode_id,
             season: c.season,
-            scopeType: c.scope_type,
+            scope_type: c.scope_type,
             kind: c.kind,
             status: "open",
             ...data,
-          },
-        });
+            updated_at: new Date(),
+          })
+          .execute();
         created++;
         try {
           const { notifyAdminsLibraryAttentionAlert } = await import(
@@ -114,15 +132,18 @@ export async function syncLibraryAttentionAlerts(): Promise<{
           throw e;
         }
         // Race condition: fell back to find + update
-        const where = matchOpenAlertWhere(c);
-        const existing2 = await prisma.libraryAttentionAlert.findFirst({
-          where,
-        });
+        const existing2 = await db
+          .selectFrom("library_attention_alerts")
+          .select("id")
+          .where(matchOpenAlertWhere(c))
+          .limit(1)
+          .executeTakeFirst();
         if (existing2) {
-          await prisma.libraryAttentionAlert.update({
-            where: { id: existing2.id },
-            data,
-          });
+          await touch(db, "library_attention_alerts")
+            .set(data)
+            .where("id", "=", existing2.id)
+            .returning("id")
+            .executeTakeFirstOrThrow();
           updated++;
         }
       }
@@ -130,18 +151,7 @@ export async function syncLibraryAttentionAlerts(): Promise<{
   }
 
   // Re-fetch open alerts so downloadHistoryId reflects any updates made in the upsert loop above
-  const currentOpenAlerts = await prisma.libraryAttentionAlert.findMany({
-    where: { status: "open" },
-    select: {
-      id: true,
-      kind: true,
-      scopeType: true,
-      mediaId: true,
-      episodeId: true,
-      season: true,
-      downloadHistoryId: true,
-    },
-  });
+  const currentOpenAlerts = await openAlertRows().execute();
 
   // Pre-fetch all referenced data in parallel, then check validity with no DB queries
   const ctx = await buildValidationContext(currentOpenAlerts);
@@ -150,10 +160,10 @@ export async function syncLibraryAttentionAlerts(): Promise<{
     .map((row) => row.id);
 
   if (toResolve.length > 0) {
-    await prisma.libraryAttentionAlert.updateMany({
-      where: { id: { in: toResolve } },
-      data: { status: "resolved_auto", resolvedAt: new Date() },
-    });
+    await touch(db, "library_attention_alerts")
+      .set({ status: "resolved_auto", resolved_at: new Date() })
+      .where("id", "in", toResolve)
+      .execute();
   }
 
   return { created, updated, resolved: toResolve.length };
