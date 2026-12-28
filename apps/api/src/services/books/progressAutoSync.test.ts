@@ -163,6 +163,17 @@ describe("scheduleProgressSync", () => {
   });
 });
 
+/** The `do update set` list of an upsert, as column to bound value. */
+function conflictSet(q: FakeQuery): Record<string, unknown> {
+  const set = q.sql.split(" do update set ")[1] ?? "";
+  return Object.fromEntries(
+    [...set.matchAll(/"(\w+)" = \$(\d+)/g)].map(([, column, n]) => [
+      column!,
+      q.parameters[Number(n) - 1],
+    ]),
+  );
+}
+
 describe("listen to read", () => {
   test("writes the ebook position at the source moment", async () => {
     const out = await runProgressSync(listenJob, deps());
@@ -181,6 +192,23 @@ describe("listen to read", () => {
       device_id: AUTO_SYNC_DEVICE_ID,
     });
     expect(JSON.parse(arg.values.locator as string).href).toBe("c2.xhtml");
+    // The row exists after a prior sync: the same fields go through the conflict update.
+    expect(arg.sql).toContain(
+      'on conflict ("user_id", "edition_id") do update set',
+    );
+    expect(conflictSet(arg)).toMatchObject({
+      file_id: 77,
+      spine_index: 2,
+      spine_path: "c2.xhtml",
+      spine_count: 12,
+      scroll_fraction: 0.4,
+      finished: false,
+      updated_at: T1,
+      device_id: AUTO_SYNC_DEVICE_ID,
+    });
+    expect(JSON.parse(conflictSet(arg).locator as string).href).toBe(
+      "c2.xhtml",
+    );
     expect(setLast).toHaveBeenCalledTimes(1);
   });
 
@@ -255,6 +283,16 @@ describe("read to listen", () => {
     const arg = listeningUpsert.mock.calls[0]![0] as FakeQuery;
     expect(arg.values).toMatchObject({ user_id: "u", edition_id: 1 });
     expect(arg.values).toMatchObject({
+      position_secs: 1234,
+      total_duration_secs: 3600,
+      finished: false,
+      updated_at: T1,
+      device_id: AUTO_SYNC_DEVICE_ID,
+    });
+    expect(arg.sql).toContain(
+      'on conflict ("user_id", "edition_id") do update set',
+    );
+    expect(conflictSet(arg)).toMatchObject({
       position_secs: 1234,
       total_duration_secs: 3600,
       finished: false,

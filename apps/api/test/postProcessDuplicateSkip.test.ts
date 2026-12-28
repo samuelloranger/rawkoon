@@ -65,6 +65,10 @@ const { db } = fakeTables({
     state.dhUpdates.push(camelRow(q.values));
     return { id: Number(q.where.id) };
   },
+  "insert book_files": (q) => {
+    state.bookFileCreates.push(q.values);
+    return { id: 1 };
+  },
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 

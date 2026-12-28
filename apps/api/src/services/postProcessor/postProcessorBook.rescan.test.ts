@@ -40,6 +40,23 @@ const payload = {
   sha256: null,
 };
 
+// Every payload field as its column, the whole row the old Prisma payload carried.
+const fileColumns = {
+  edition_id: 61,
+  file_path: "/library/Book/01 - Chapter 1.mp3",
+  file_name: "01 - Chapter 1.mp3",
+  size_bytes: 111n,
+  format: "mp3",
+  duration_secs: 615,
+  audio_bitrate: 192,
+  audio_codec: "mp3",
+  language_tags: ["fr"],
+  file_dev: "2049",
+  file_ino: "830001",
+  file_mtime_ms: 1234567n,
+  sha256: null,
+};
+
 describe("upsertBookFile", () => {
   beforeEach(() => {
     findFirst.mockClear();
@@ -56,13 +73,8 @@ describe("upsertBookFile", () => {
     expect(findFirst).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
     expect(update.mock.calls[0]![0]!.where).toEqual({ id: 42 });
-    expect(update.mock.calls[0]![0]!.values).toMatchObject({
-      edition_id: payload.editionId,
-      file_path: payload.filePath,
-      file_name: payload.fileName,
-      size_bytes: payload.sizeBytes,
-      language_tags: payload.languageTags,
-      file_mtime_ms: payload.fileMtimeMs,
+    expect(update.mock.calls[0]![0]!.values).toEqual({
+      ...fileColumns,
       scanned_at: expect.any(Date),
       is_retail: false,
     });
@@ -94,11 +106,8 @@ describe("upsertBookFile", () => {
 
     expect(findFirst).toHaveBeenCalledTimes(1);
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create.mock.calls[0]![0]!.values).toMatchObject({
-      edition_id: payload.editionId,
-      file_path: payload.filePath,
-      file_dev: payload.fileDev,
-      file_ino: payload.fileIno,
+    expect(create.mock.calls[0]![0]!.values).toEqual({
+      ...fileColumns,
       is_retail: false,
     });
     expect(update).not.toHaveBeenCalled();
