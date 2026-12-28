@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { link, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const base = await mkdtemp(join(tmpdir(), "clipsroute-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -21,23 +22,22 @@ mock.module("@rawkoon/api/services/queueService", () => ({
     resume: async () => {},
   },
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    clipSettings: {
-      upsert: async () => ({ enabled, paused: false }),
-      findUnique: async () => ({ enabled, paused: false }),
-    },
-    previewClip: {
-      findFirst: async ({ where }: { where: Record<string, unknown> }) => {
-        lastWhere = where;
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select clip_settings": () => ({ enabled, paused: false }),
+    "insert clip_settings": () => ({ enabled, paused: false }),
+    "select preview_clips": (q) => {
+      if (q.sql.includes("count(")) return { count: running };
+      // The TV lookup is the only clip query that joins the media item.
+      if (q.sql.includes("library_media")) {
+        lastWhere = q.where;
         return row;
-      },
-      findUnique: async () => clip,
-      count: async () => running,
-      update: async () => clip,
+      }
+      return clip;
     },
-    mediaFile: { findUnique: async () => null },
-  },
+    "update preview_clips": () => (clip ? { id: 3 } : null),
+    "select media_files": () => null,
+  }).db,
 }));
 // mock.module is process-wide, so keep every export the app imports.
 mock.module("@rawkoon/api/middleware/hono/auth", () => {
@@ -153,11 +153,12 @@ describe("GET /file", () => {
     await get("tmdbId=1399&type=show");
     expect(lastWhere).toMatchObject({
       kind: "season",
-      seasonNumber: 1,
-      media: { tmdbId: 1399, type: "show" },
+      season_number: 1,
+      tmdb_id: 1399,
+      type: "show",
     });
     await get("tmdbId=1399&type=show&season=3");
-    expect(lastWhere).toMatchObject({ seasonNumber: 3 });
+    expect(lastWhere).toMatchObject({ season_number: 3 });
   });
 
   it("rejects bad input, and never takes a path from the client", async () => {

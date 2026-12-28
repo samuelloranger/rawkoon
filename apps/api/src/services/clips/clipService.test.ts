@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { link, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const base = await mkdtemp(join(tmpdir(), "clipsvc-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -39,83 +40,104 @@ mock.module("@rawkoon/api/services/queueService", () => ({
     resume: async () => {},
   },
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    clipSettings: {
-      upsert: async () => ({ enabled, paused: false }),
-      findUnique: async () => ({ enabled, paused: false }),
+const toRow = (c: Clip) => ({
+  id: c.id,
+  kind: c.kind,
+  media_id: c.mediaId,
+  season_number: c.seasonNumber,
+  status: c.status,
+  source_media_file_id: c.sourceMediaFileId,
+  source_key: c.sourceKey,
+  updated_at: c.updatedAt,
+});
+const camelOf = (key: string) =>
+  key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+const CLIP_COLUMNS = [
+  "kind",
+  "media_id",
+  "season_number",
+  "source_media_file_id",
+  "source_key",
+  "updated_at",
+];
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select clip_settings": () => ({ enabled, paused: false }),
+    "insert clip_settings": () => ({ enabled, paused: false }),
+    "select media_settings": () => null,
+    // The raw guard query has no table name the fake can read, so its name is empty.
+    " ": () => null,
+    "select media_files": (q) => {
+      if (q.sql.includes("starts_with")) return null;
+      if ("type" in q.where)
+        return movieFiles.map((f) => ({
+          id: f.id,
+          media_id: f.mediaId,
+          file_path: f.filePath,
+        }));
+      if ("season >=" in q.where)
+        return seasonFiles.map((f) => ({
+          id: f.id,
+          file_path: f.filePath,
+          media_id: f.episode.mediaId,
+          season: f.episode.season,
+        }));
+      const ids = (q.where["id in"] ?? []) as number[];
+      return [...movieFiles, ...seasonFiles]
+        .filter((f) => ids.includes(f.id))
+        .map((f) => ({ id: f.id, file_path: f.filePath }));
     },
-    mediaSettings: { findUnique: async () => null },
-    $queryRaw: async () => [],
-    mediaFile: {
-      findFirst: async () => null,
-      findMany: async ({ where }: { where: Record<string, any> }) => {
-        if (where.id) {
-          const ids: number[] = where.id.in;
-          return [...movieFiles, ...seasonFiles].filter((f) =>
-            ids.includes(f.id),
-          );
-        }
-        return where.episodeId === null ? movieFiles : seasonFiles;
-      },
-    },
-    libraryEpisode: { findMany: async () => seasonsInLibrary },
-    previewClip: {
-      count: async () => runningCount,
-      findMany: async ({
-        where,
-        select,
-      }: {
-        where?: Record<string, any>;
-        select?: unknown;
-      } = {}) => {
-        const rows = where?.status
-          ? clips.filter((c) => c.status === where.status)
+    "select library_episodes": () =>
+      seasonsInLibrary.map((e) => ({ media_id: e.mediaId, season: e.season })),
+    "select preview_clips": (q) => {
+      if (q.sql.includes("count(")) return { count: runningCount };
+      const rows =
+        "status" in q.where
+          ? clips.filter((c) => c.status === q.where.status)
           : clips;
-        return select ? rows.map((c) => ({ id: c.id })) : rows;
-      },
-      createMany: async ({
-        data,
-      }: {
-        data: Omit<Clip, "id" | "status" | "updatedAt">[];
-      }) => {
-        for (const d of data) {
-          clips.push({
-            ...d,
-            id: nextId++,
-            status: "queued",
-            updatedAt: new Date(),
-          });
-        }
-      },
-      update: async ({
-        where,
-        data,
-      }: {
-        where: { id: number };
-        data: Partial<Clip>;
-      }) => Object.assign(clips.find((c) => c.id === where.id) as Clip, data),
-      updateMany: async ({
-        where,
-        data,
-      }: {
-        where?: { status?: string; updatedAt?: { lt: Date } };
-        data: Partial<Clip>;
-      }) => {
-        const rows = clips.filter(
-          (c) =>
-            (where?.status === undefined || c.status === where.status) &&
-            (where?.updatedAt === undefined ||
-              c.updatedAt < where.updatedAt.lt),
-        );
-        for (const r of rows) Object.assign(r, data);
-        return { count: rows.length };
-      },
-      deleteMany: async ({ where }: { where?: { id: number } } = {}) => {
-        clips = where ? clips.filter((c) => c.id !== where.id) : [];
-      },
+      return rows.map(toRow);
     },
-  },
+    "insert preview_clips": (q) => {
+      // Each row contributes one value per column, in order.
+      for (let i = 0; i < q.parameters.length; i += CLIP_COLUMNS.length) {
+        const row = Object.fromEntries(
+          CLIP_COLUMNS.map((c, j) => [c, q.parameters[i + j]]),
+        );
+        clips.push({
+          id: nextId++,
+          kind: row.kind as string,
+          mediaId: row.media_id as number,
+          seasonNumber: row.season_number as number,
+          sourceMediaFileId: row.source_media_file_id as number | null,
+          sourceKey: row.source_key as string | null,
+          status: "queued",
+          updatedAt: new Date(),
+        });
+      }
+      return null;
+    },
+    "update preview_clips": (q) => {
+      const rows = clips.filter(
+        (c) =>
+          ("id" in q.where ? c.id === q.where.id : true) &&
+          ("status" in q.where ? c.status === q.where.status : true) &&
+          ("updated_at <" in q.where
+            ? c.updatedAt < (q.where["updated_at <"] as Date)
+            : true),
+      );
+      for (const r of rows) {
+        Object.assign(r, { updatedAt: new Date() });
+        for (const [key, value] of Object.entries(q.values))
+          Object.assign(r, { [camelOf(key)]: value });
+      }
+      return rows.map((r) => ({ id: r.id }));
+    },
+    "delete preview_clips": (q) => {
+      clips = "id" in q.where ? clips.filter((c) => c.id !== q.where.id) : [];
+      return null;
+    },
+  }).db,
 }));
 
 const svc = await import("@rawkoon/api/services/clips/clipService");

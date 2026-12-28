@@ -21,6 +21,9 @@ mock.module("@rawkoon/api/db/kysely", () => ({
         ? { id: u.id, email: "x@example.test", isAdmin: u.isAdmin }
         : null;
     },
+    "insert clip_settings": () => ({ enabled: true, paused: false }),
+    "select clip_settings": () => ({ enabled: true, paused: false }),
+    "select preview_clips": () => null,
   }).db,
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({
@@ -34,16 +37,6 @@ mock.module("@rawkoon/api/lib/auth", () => ({
     },
   },
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    clipSettings: {
-      upsert: async () => ({ enabled: true, paused: false }),
-      findUnique: async () => ({ enabled: true, paused: false }),
-    },
-    previewClip: { findFirst: async () => null },
-  },
-}));
-
 const { clipsRoutes } = await import("./index");
 afterAll(() => rm(base, { recursive: true, force: true }));
 
