@@ -245,7 +245,7 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
               region,
             ),
             digitalReleaseCheckedAt: now,
-            updatedAt: now,
+            updated_at: now,
           }),
         ),
       )
@@ -339,7 +339,7 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
           ...(!showLocked("overview")
             ? { overview: details.overview || null }
             : {}),
-          updatedAt: showNow,
+          updated_at: showNow,
         }),
       ),
     )
