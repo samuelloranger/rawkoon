@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { fakeKysely } from "../../test/mocks/kysely";
-import { camelRow, jsonb, toColumns } from "./rows";
+import { camelRow, chunks, jsonb, toColumns } from "./rows";
 
 describe("row names", () => {
   it("converts both ways and keeps values, including undefined", () => {
@@ -19,6 +19,13 @@ describe("row names", () => {
     expect(camelRow({ config: { api_key: "x" } })).toEqual({
       config: { api_key: "x" },
     });
+  });
+});
+
+describe("chunks", () => {
+  it("splits rows in order and keeps the short tail", () => {
+    expect([...chunks([1, 2, 3, 4, 5], 2)]).toEqual([[1, 2], [3, 4], [5]]);
+    expect([...chunks([])]).toEqual([]);
   });
 });
 
