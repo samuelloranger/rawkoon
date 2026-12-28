@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import { sql } from "kysely";
 import { jsonObjectFrom } from "kysely/helpers/postgres";
 import { db } from "@rawkoon/api/db/kysely";
@@ -25,15 +24,7 @@ import { toStringOrNull } from "@rawkoon/api/utils/medias/mappers";
 
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
 
-export const libraryMediaInclude = {
-  qualityProfile: { select: { id: true, name: true } },
-} as const;
-
-export type LibraryMediaWithProfile = Prisma.LibraryMediaGetPayload<{
-  include: typeof libraryMediaInclude;
-}>;
-
-/** Kysely sibling of `libraryMediaInclude`: the row in camelCase, with its profile (or null). */
+/** The row in camelCase, with its profile (or null). */
 export async function findLibraryMediaWithProfile(id: number) {
   const row = await db
     .selectFrom("library_media")

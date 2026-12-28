@@ -9,8 +9,8 @@ export type LibraryStatusValue =
   "wanted" | "downloading" | "downloaded" | "skipped";
 
 /**
- * The item as `libraryMediaInclude` loads it (routes/library/libraryHelpers),
- * from Kysely: the row in camelCase, its profile, titles and files.
+ * The item in camelCase with its profile, titles and files. No episodes on purpose:
+ * their counts and sizes come from the trigger-maintained columns of library_media.
  */
 export async function findLibraryMediaInclude(id: number) {
   const row = await db

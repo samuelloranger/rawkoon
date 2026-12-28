@@ -1,4 +1,3 @@
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/kysely";
 import { camelRow } from "@rawkoon/api/db/rows";
 import { deleteLibraryBookWithRequests } from "@rawkoon/api/services/mediaRequests";
@@ -141,7 +140,7 @@ export async function listBooksPage(userId: string, query: ListQuery) {
     (hasMore ? rows.slice(0, take) : rows).map(camelRow),
   );
   const readAt = await loadReadAtByBookId(
-    prisma,
+    db,
     userId,
     listed.map((b) => b.id),
   );
@@ -169,12 +168,12 @@ export const findBookDetail = async (id: number) => {
 export async function findBookDetailWithReadAt(userId: string, id: number) {
   const book = await findBookDetail(id);
   if (!book) return null;
-  const readAt = await loadReadAtByBookId(prisma, userId, [book.id]);
+  const readAt = await loadReadAtByBookId(db, userId, [book.id]);
   return { book, readAt: readAt.get(book.id) ?? null };
 }
 
 export async function markBookRead(userId: string, id: number, read: boolean) {
-  const result = await setBookRead(prisma, { userId, bookId: id, read });
+  const result = await setBookRead(db, { userId, bookId: id, read });
   if (!result.ok) return null;
   const book = await findBookDetail(id);
   if (!book) return null;
@@ -185,7 +184,7 @@ export async function resetProgressForBook(
   userId: string,
   id: number,
 ): Promise<boolean> {
-  const result = await resetBookProgress(prisma, { userId, bookId: id });
+  const result = await resetBookProgress(db, { userId, bookId: id });
   return result.ok;
 }
 

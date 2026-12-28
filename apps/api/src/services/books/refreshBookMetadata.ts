@@ -420,7 +420,7 @@ export async function refreshBookMetadata(
     return write;
   };
 
-  // googleVolumeId is unique and the clash check is advisory, so a lost race raises P2002; retry without the identity change.
+  // googleVolumeId is unique and the clash check is advisory, so a lost race is a unique violation; retry without the identity change.
   let written: Record<string, unknown>;
   try {
     written = await runWrites(rebound);

@@ -1,6 +1,5 @@
 import { sql } from "kysely";
 import type { JsonObject } from "@rawkoon/api/db/types";
-import { prisma } from "@rawkoon/api/db";
 import { db } from "@rawkoon/api/db/kysely";
 import { jsonb } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
@@ -20,7 +19,7 @@ export const loadReadAtForBook = async (
   userId: string,
   bookId: number,
 ): Promise<Date | null> =>
-  (await loadReadAtByBookId(prisma, userId, [bookId])).get(bookId) ?? null;
+  (await loadReadAtByBookId(db, userId, [bookId])).get(bookId) ?? null;
 
 export async function applyBookOverrides(
   id: number,

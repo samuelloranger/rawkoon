@@ -20,11 +20,6 @@ import {
 } from "@rawkoon/api/constants/libraryGrab";
 import type { AssignedCustomFormat } from "@rawkoon/api/utils/medias/customFormatTypes";
 
-/** Prisma include that pulls a profile's assigned custom formats. */
-export const qualityProfileFormatsInclude = {
-  customFormats: { include: { customFormat: true } },
-} as const;
-
 export function mapAssignedFormats(
   p: ProfileWithFormats,
 ): AssignedCustomFormat[] {

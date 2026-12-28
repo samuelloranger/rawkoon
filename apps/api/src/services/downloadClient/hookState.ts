@@ -16,7 +16,7 @@ export async function hasPendingDownloadForHash(
 
 export async function stampHookSeen(): Promise<void> {
   // upsert, not update: nothing seeds media_settings row 1, so `update`
-  // throws P2025 on a fresh install. See indexerManager/factory.ts:18.
+  // fails on a fresh install. See indexerManager/factory.ts:18.
   const downloadHookLastSeenAt = new Date();
   await db
     .insertInto("media_settings")

@@ -45,7 +45,7 @@ const readStoredToken = async (): Promise<string | null> => {
 
 const persistToken = async (plaintext: string): Promise<void> => {
   // upsert, not update: nothing seeds media_settings row 1 — no migration
-  // inserts it — so on a fresh install an `update` throws P2025 before the user
+  // inserts it — so on a fresh install an `update` finds no row before the user
   // has ever saved settings. Matches indexerManager/factory.ts:18.
   const downloadHookToken = encrypt(plaintext);
   const now = new Date();
