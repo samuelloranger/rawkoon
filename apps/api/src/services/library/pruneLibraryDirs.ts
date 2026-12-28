@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { pruneEmptyParentDirs } from "@rawkoon/api/utils/medias/pruneEmptyDirs";
 
 /**
@@ -12,10 +12,14 @@ export async function pruneLibraryDirsAfterDelete(
   const paths = [...filePaths];
   if (paths.length === 0) return;
   try {
-    const settings = await prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-      select: { moviesLibraryPath: true, showsLibraryPath: true },
-    });
+    const settings = await db
+      .selectFrom("media_settings")
+      .select([
+        "movies_library_path as moviesLibraryPath",
+        "shows_library_path as showsLibraryPath",
+      ])
+      .where("id", "=", 1)
+      .executeTakeFirst();
     const roots = [settings?.moviesLibraryPath, settings?.showsLibraryPath];
     // Sequential: sibling files share parents, and each climb must see the
     // previous one's removals.

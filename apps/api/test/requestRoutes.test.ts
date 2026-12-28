@@ -163,6 +163,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
       libraryRows
         .filter((m) => where.tmdb_id === m.tmdbId)
         .map((m) => ({ id: m.tmdbId, tmdb_id: m.tmdbId })),
+    "select media_settings": async () => ({ requestersChooseSeasons }),
   }).db,
 }));
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));

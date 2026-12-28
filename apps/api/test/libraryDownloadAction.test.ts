@@ -36,7 +36,16 @@ let sameHashRows = 0;
 let torrentList: Array<Record<string, unknown>> = [];
 
 mock.module("@rawkoon/api/db/kysely", () => ({
-  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+  db: fakeTables({
+    "select users": async () => injectedDbUser,
+    // The count of other rows sharing the hash, or the row itself.
+    "select download_history": (q) =>
+      "torrent_hash" in q.where ? { n: sameHashRows } : dhRow,
+    "delete download_history": (q) => {
+      deleted.push(q.where.id as number);
+      return { id: q.where.id };
+    },
+  }).db,
 }));
 mock.module("@rawkoon/api/db", () => ({
   prisma: {

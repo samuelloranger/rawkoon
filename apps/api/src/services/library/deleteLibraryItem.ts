@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { deleteLibraryMediaWithRequests } from "@rawkoon/api/services/mediaRequests";
 import { pruneLibraryDirsAfterDelete } from "@rawkoon/api/services/library/pruneLibraryDirs";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
@@ -13,30 +13,36 @@ export async function deleteLibraryItem(
     userId?: string | null;
   },
 ): Promise<{ released: number } | null> {
-  const existing = await prisma.libraryMedia.findUnique({
-    where: { id },
-    include: {
-      files: { select: { filePath: true } },
-      downloadHistories: {
-        select: {
-          id: true,
-          torrentHash: true,
-          completedAt: true,
-          failed: true,
-          seedReleasedAt: true,
-          postProcessDestinationPath: true,
-        },
-      },
-    },
-  });
+  const existing = await db
+    .selectFrom("library_media")
+    .select(["id", "tmdb_id as tmdbId", "type", "title", "year"])
+    .where("id", "=", id)
+    .executeTakeFirst();
   if (!existing) return null;
+  const files = await db
+    .selectFrom("media_files")
+    .select("file_path as filePath")
+    .where("media_id", "=", id)
+    .execute();
+  const downloadHistories = await db
+    .selectFrom("download_history")
+    .select([
+      "id",
+      "torrent_hash as torrentHash",
+      "completed_at as completedAt",
+      "failed",
+      "seed_released_at as seedReleasedAt",
+      "post_process_destination_path as postProcessDestinationPath",
+    ])
+    .where("media_id", "=", id)
+    .execute();
 
   let filesRemoved = 0;
   if (opts.deleteFiles) {
     const { rm, stat } = await import("node:fs/promises");
     const paths = new Set<string>();
-    for (const f of existing.files) paths.add(f.filePath);
-    for (const dh of existing.downloadHistories) {
+    for (const f of files) paths.add(f.filePath);
+    for (const dh of downloadHistories) {
       if (dh.postProcessDestinationPath)
         paths.add(dh.postProcessDestinationPath);
     }
@@ -65,7 +71,7 @@ export async function deleteLibraryItem(
   let released = 0;
   try {
     // Torrents are touched only after the title is gone, so a failed delete leaves both intact.
-    const pending = existing.downloadHistories.filter(
+    const pending = downloadHistories.filter(
       (dh) => dh.completedAt == null && !dh.failed,
     );
     const { abandonPendingDownloads, protectedHashes, releaseTorrentNow } =
@@ -74,7 +80,7 @@ export async function deleteLibraryItem(
 
     if (opts.releaseTorrents) {
       const held = new Set(
-        existing.downloadHistories
+        downloadHistories
           .filter(
             (dh) =>
               dh.completedAt != null &&
@@ -87,7 +93,7 @@ export async function deleteLibraryItem(
       // Never release (and stamp) a torrent another title still owns.
       const shared = await protectedHashes(
         [...held],
-        existing.downloadHistories.map((dh) => dh.id),
+        downloadHistories.map((dh) => dh.id),
       );
       for (const hash of held) {
         if (shared.has(hash)) continue;

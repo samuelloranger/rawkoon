@@ -1,46 +1,44 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
-const groupBy = mock(async (args: { by: string[] }) =>
-  args.by.includes("status")
-    ? [
-        { type: "movie", status: "downloaded", tmdbStatus: null, _count: 4 },
-        { type: "movie", status: "wanted", tmdbStatus: null, _count: 2 },
-        { type: "show", status: "downloaded", tmdbStatus: "Ended", _count: 3 },
-        {
-          type: "show",
-          status: "downloaded",
-          tmdbStatus: "Returning Series",
-          _count: 5,
-        },
-        {
-          type: "show",
-          status: "downloaded",
-          tmdbStatus: "In Production",
-          _count: 1,
-        },
-        {
-          type: "show",
-          status: "downloaded",
-          tmdbStatus: "Returning Series",
-          _count: 0,
-        },
-        {
-          type: "show",
-          status: "wanted",
-          tmdbStatus: "Returning Series",
-          _count: 6,
-        },
-      ]
-    : [{ tmdbStatus: "Returning Series", _count: 11 }],
-);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { groupBy },
-    mediaSettings: { findUnique: async () => null },
-    $queryRaw: async () => [],
+const byTypeStatus = [
+  { type: "movie", status: "downloaded", tmdbStatus: null, count: 4 },
+  { type: "movie", status: "wanted", tmdbStatus: null, count: 2 },
+  { type: "show", status: "downloaded", tmdbStatus: "Ended", count: 3 },
+  {
+    type: "show",
+    status: "downloaded",
+    tmdbStatus: "Returning Series",
+    count: 5,
   },
-}));
+  {
+    type: "show",
+    status: "downloaded",
+    tmdbStatus: "In Production",
+    count: 1,
+  },
+  {
+    type: "show",
+    status: "downloaded",
+    tmdbStatus: "Returning Series",
+    count: 0,
+  },
+  {
+    type: "show",
+    status: "wanted",
+    tmdbStatus: "Returning Series",
+    count: 6,
+  },
+];
+
+const { db } = fakeTables({
+  // The first query groups every row; the second counts only shows.
+  "select library_media": (q) =>
+    q.where.type === "show"
+      ? [{ tmdbStatus: "Returning Series", count: 11 }]
+      : byTypeStatus,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { getLibraryStatsWithDisk } = await import("./libraryStatsQueries");
 

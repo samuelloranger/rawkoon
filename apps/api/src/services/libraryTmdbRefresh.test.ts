@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../test/mocks/kysely";
 
 type MediaRow = {
   id: number;
@@ -11,18 +12,20 @@ type MediaRow = {
 let mediaRow: MediaRow;
 let pendingShowLevelGrabs = 0;
 
-const findUnique = mock(async () => mediaRow);
-const update = mock(async (_args: unknown): Promise<unknown> => ({}));
-const executeRaw = mock(async () => 1);
-const dhCount = mock(async (_args: unknown) => pendingShowLevelGrabs);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique, update },
-    downloadHistory: { count: dhCount },
-    $executeRaw: executeRaw,
+const writes: FakeQuery[] = [];
+const grabCounts: FakeQuery[] = [];
+const { db } = fakeTables({
+  "select library_media": () => mediaRow,
+  "select download_history": (q) => {
+    grabCounts.push(q);
+    return { n: pendingShowLevelGrabs };
   },
-}));
+  "update library_media": (q) => {
+    writes.push(q);
+    return { id: 675 };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const recheckRequestAvailable = mock(async (_mediaId: number) => {});
 mock.module("@rawkoon/api/services/mediaRequestNotifications", () => ({
@@ -43,24 +46,18 @@ const { syncLibraryShowEpisodes } = await import(
 );
 
 function tmdbStatusWritten(): string | undefined {
-  const args = update.mock.calls.at(-1)?.[0] as
-    | { data: { tmdbStatus?: string } }
-    | undefined;
-  return args?.data.tmdbStatus;
+  return writes.at(-1)?.values.tmdb_status as string | undefined;
 }
 
 function statusWritten(): string | undefined {
-  const args = update.mock.calls.at(-1)?.[0] as
-    | { data: { status?: string } }
-    | undefined;
-  return args?.data.status;
+  return writes.at(-1)?.values.status as string | undefined;
 }
 
 describe("syncLibraryShowEpisodes status reconciliation", () => {
   beforeEach(() => {
-    update.mockClear();
+    writes.length = 0;
+    grabCounts.length = 0;
     recheckRequestAvailable.mockClear();
-    dhCount.mockClear();
     pendingShowLevelGrabs = 0;
     mediaRow = {
       id: 675,
@@ -108,16 +105,10 @@ describe("syncLibraryShowEpisodes status reconciliation", () => {
   it("does not count episode-level grabs as a show-level grab", async () => {
     mediaRow.status = "downloading";
     await syncLibraryShowEpisodes(675);
-    const arg = dhCount.mock.calls.at(-1)?.[0] as {
-      where: {
-        episodeId: number | null;
-        failed: boolean;
-        completedAt: Date | null;
-      };
-    };
-    expect(arg.where.episodeId).toBeNull();
-    expect(arg.where.failed).toBe(false);
-    expect(arg.where.completedAt).toBeNull();
+    const where = grabCounts.at(-1)?.where;
+    expect(where?.["episode_id is"]).toBeNull();
+    expect(where?.failed).toBe(false);
+    expect(where?.["completed_at is"]).toBeNull();
   });
 
   it("re-checks the show's request after the refresh", async () => {

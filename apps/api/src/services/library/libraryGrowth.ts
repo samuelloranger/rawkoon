@@ -1,5 +1,6 @@
 import { loadConfig } from "@rawkoon/api/config";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import { calendarDateInTz } from "@rawkoon/api/services/books/listeningStatsMath";
 import {
@@ -22,8 +23,8 @@ type RawRow = { t: Date; bytes: bigint; kind: GrowthKind };
  * with all their files' bytes; books carry their edition files' bytes.
  * ::bigint casts keep SUM from coming back as a Decimal.
  */
-function queryLanded(lower: Date): Promise<RawRow[]> {
-  return prisma.$queryRaw<RawRow[]>`
+async function queryLanded(lower: Date): Promise<RawRow[]> {
+  const { rows } = await sql<RawRow>`
     SELECT e.downloaded_at AS t, SUM(f.size_bytes)::bigint AS bytes, 'episode' AS kind
       FROM library_episodes e
       JOIN media_files f ON f.episode_id = e.id
@@ -54,12 +55,13 @@ function queryLanded(lower: Date): Promise<RawRow[]> {
     SELECT h.completed_at AS t, 0::bigint AS bytes, 'upgrade' AS kind
       FROM download_history h
      WHERE NOT h.failed AND h.completed_at >= ${lower} AND h.is_upgrade
-  `;
+  `.execute(db);
+  return rows;
 }
 
 /** Earliest landing of any kind, over all history. */
 async function queryFirstLanding(): Promise<Date | null> {
-  const rows = await prisma.$queryRaw<{ first: Date | null }[]>`
+  const { rows } = await sql<{ first: Date | null }>`
     SELECT LEAST(
       (SELECT MIN(e.downloaded_at) FROM library_episodes e
         WHERE EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.id)),
@@ -77,7 +79,7 @@ async function queryFirstLanding(): Promise<Date | null> {
         WHERE NOT failed AND completed_at IS NOT NULL
           AND (book_edition_id IS NOT NULL OR is_upgrade))
     ) AS first
-  `;
+  `.execute(db);
   return rows[0]?.first ?? null;
 }
 

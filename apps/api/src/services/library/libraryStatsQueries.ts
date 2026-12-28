@@ -1,6 +1,7 @@
 import { statfs } from "node:fs/promises";
 
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 import type { AiringState } from "@rawkoon/shared/types";
 import { buildLibraryStatsResponse } from "@rawkoon/api/routes/library/libraryStats";
@@ -14,7 +15,14 @@ async function readDiskUsage(): Promise<{
   disk_total_bytes: number | null;
   disk_free_bytes: number | null;
 }> {
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settings = await db
+    .selectFrom("media_settings")
+    .select([
+      "movies_library_path as moviesLibraryPath",
+      "shows_library_path as showsLibraryPath",
+    ])
+    .where("id", "=", 1)
+    .executeTakeFirst();
   const path =
     settings?.moviesLibraryPath?.trim() || settings?.showsLibraryPath?.trim();
   if (!path) return { disk_total_bytes: null, disk_free_bytes: null };
@@ -35,7 +43,7 @@ function foldAiringStates(
     type: string;
     status: string;
     tmdbStatus: string | null;
-    _count: number;
+    count: number;
   }[],
 ): {
   type: string;
@@ -56,13 +64,13 @@ function foldAiringStates(
     const airing_state = airingStateOf(r);
     const key = `${r.type}\u0000${r.status}\u0000${airing_state}`;
     const entry = folded.get(key);
-    if (entry) entry.count += r._count;
+    if (entry) entry.count += r.count;
     else
       folded.set(key, {
         type: r.type,
         status: r.status,
         airing_state,
-        count: r._count,
+        count: r.count,
       });
   }
   return [...folded.values()];
@@ -73,24 +81,35 @@ export async function getLibraryStatsWithDisk(): Promise<
     Awaited<ReturnType<typeof readDiskUsage>>
 > {
   const [typeStatusRows, tmdbStatusRows, files, disk] = await Promise.all([
-    prisma.libraryMedia.groupBy({
-      by: ["type", "status", "tmdbStatus"],
-      _count: true,
-    }),
-    prisma.libraryMedia.groupBy({
-      by: ["tmdbStatus"],
-      where: { type: "show" },
-      _count: true,
-    }),
-    // ::bigint — SUM(bigint) yields NUMERIC, which Prisma maps to Decimal;
-    // Decimal leaking into buildLibraryStatsResponse's bigint arithmetic
-    // corrupts the storage total (digit concatenation, then the
-    // MAX_SAFE_INTEGER clamp shows ~8192 TB).
-    prisma.$queryRaw<{ resolution: number | null; size_bytes: bigint }[]>`
+    db
+      .selectFrom("library_media")
+      .select([
+        "type",
+        "status",
+        "tmdb_status as tmdbStatus",
+        (eb) => eb.fn.countAll().as("count"),
+      ])
+      .groupBy(["type", "status", "tmdb_status"])
+      .execute()
+      .then((rows) => rows.map((r) => ({ ...r, count: Number(r.count) }))),
+    db
+      .selectFrom("library_media")
+      .select([
+        "tmdb_status as tmdbStatus",
+        (eb) => eb.fn.countAll().as("count"),
+      ])
+      .where("type", "=", "show")
+      .groupBy("tmdb_status")
+      .execute(),
+    // ::bigint — SUM(bigint) yields NUMERIC, which would leak into
+    // buildLibraryStatsResponse's bigint arithmetic and corrupt the storage total.
+    sql<{ resolution: number | null; size_bytes: bigint }>`
       SELECT resolution, SUM(size_bytes)::bigint AS size_bytes
       FROM media_files
       GROUP BY resolution
-    `,
+    `
+      .execute(db)
+      .then((result) => result.rows),
     readDiskUsage(),
   ]);
 
@@ -98,7 +117,7 @@ export async function getLibraryStatsWithDisk(): Promise<
     byTypeStatus: foldAiringStates(typeStatusRows),
     byTmdbStatus: tmdbStatusRows.map((r) => ({
       tmdb_status: r.tmdbStatus,
-      count: r._count,
+      count: Number(r.count),
     })),
     files: files.map((f) => ({
       resolution: f.resolution,
@@ -110,9 +129,9 @@ export async function getLibraryStatsWithDisk(): Promise<
 }
 
 export async function listLanguageTags(): Promise<string[]> {
-  const rows = await prisma.$queryRaw<
-    { tag: string }[]
-  >`SELECT DISTINCT UNNEST(language_tags) AS tag FROM media_files`;
+  const { rows } = await sql<{ tag: string }>`
+    SELECT DISTINCT UNNEST(language_tags) AS tag FROM media_files
+  `.execute(db);
   const tags = rows.map((r) => r.tag).filter(Boolean);
   const order: Record<string, number> = {
     EN: 0,

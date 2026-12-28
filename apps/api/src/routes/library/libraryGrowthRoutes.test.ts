@@ -1,19 +1,21 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../../test/mocks/kysely";
 
 let isAdmin = false;
-const queryRaw = mock(async (strings: TemplateStringsArray) => {
-  const sql = strings.join("?");
-  if (sql.includes("LEAST("))
-    return [{ first: new Date("2026-04-07T12:00:00Z") }];
-  return [
-    { t: new Date(Date.now() - 1000), bytes: 5_000_000_000n, kind: "episode" },
-    { t: new Date(Date.now() - 1000), bytes: 0n, kind: "upgrade" },
-  ];
-});
+const { db, queries } = fakeKysely(async (query) =>
+  query.sql.includes("LEAST(")
+    ? [{ first: new Date("2026-04-07T12:00:00Z") }]
+    : [
+        {
+          t: new Date(Date.now() - 1000),
+          bytes: 5_000_000_000n,
+          kind: "episode",
+        },
+        { t: new Date(Date.now() - 1000), bytes: 0n, kind: "upgrade" },
+      ],
+);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { $queryRaw: queryRaw },
-}));
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (
     c: { set: (key: string, value: unknown) => void },
@@ -41,7 +43,9 @@ type Growth = {
 };
 
 describe("GET /growth", () => {
-  beforeEach(() => queryRaw.mockClear());
+  beforeEach(() => {
+    queries.length = 0;
+  });
 
   it("hides bytes from members", async () => {
     isAdmin = false;
@@ -68,6 +72,6 @@ describe("GET /growth", () => {
 
   it("runs two queries per request", async () => {
     await libraryJobStatsRoutes.request("/growth");
-    expect(queryRaw).toHaveBeenCalledTimes(2);
+    expect(queries).toHaveLength(2);
   });
 });

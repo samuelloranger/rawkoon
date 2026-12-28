@@ -16,6 +16,7 @@ const historyCreate = mock((_q: FakeQuery) => undefined);
 const mediaUpdate = mock((_q: FakeQuery) => undefined);
 const mediaFileFindMany = mock(async (..._: unknown[]) => files);
 const { db } = fakeTables({
+  "select media_files": () => mediaFileFindMany(),
   "select library_media": () => ({ type: mediaType }),
   "insert download_history": (q) => {
     historyCreate(q);
@@ -32,9 +33,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-mock.module("@rawkoon/api/db", () =>
-  dbModule({ prisma: { mediaFile: { findMany: mediaFileFindMany } } }),
-);
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
   resolveActiveAdapter: async () => ({

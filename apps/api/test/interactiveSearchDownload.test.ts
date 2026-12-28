@@ -20,25 +20,21 @@ const state = {
   showEpisodes: [] as Array<{ id: number; season: number; episode: number }>,
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryEpisode: {
-        findFirst: async ({ where }: { where: { id: number } }) =>
-          state.showEpisodes.find((e) => e.id === where.id) ?? null,
-        findMany: async () => state.showEpisodes,
-      },
-    },
-  }),
-);
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select library_media": ({ where }) =>
       state.media && where.id === state.media.id
         ? [{ type: state.media.type }]
         : [],
-    "select library_episodes": () =>
-      state.episode ? [{ mediaId: state.episode.mediaId }] : [],
+    // The owning item, else the requested episode by id, else every episode of the item.
+    "select library_episodes": (q) => {
+      if (q.sql.includes('as "mediaId"'))
+        return state.episode ? [{ mediaId: state.episode.mediaId }] : [];
+      return "id" in q.where
+        ? state.showEpisodes.filter((e) => e.id === q.where.id)
+        : state.showEpisodes;
+    },
   }).db,
 }));
 

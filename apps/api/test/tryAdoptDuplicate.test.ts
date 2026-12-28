@@ -59,10 +59,6 @@ mock.module("@rawkoon/api/db", () =>
         },
       },
       libraryEpisode: {
-        // Availability counts aired episodes (total) and those still missing:
-        // the one aired episode of this show is downloaded.
-        count: ({ where }: { where: { status?: unknown } }) =>
-          Promise.resolve(where.status ? 0 : 1),
         update: (args: {
           where: { id: number };
           data: Record<string, unknown>;
@@ -99,6 +95,10 @@ const camel = (key: string) =>
 
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
+    // Availability counts aired episodes (total) and those still missing.
+    "select library_episodes": (q) => ({
+      n: "status not in" in q.where ? 0 : 1,
+    }),
     "select media_requests": ({ where }) =>
       state.approvedRequest
         ? [

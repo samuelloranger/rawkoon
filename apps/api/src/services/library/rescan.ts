@@ -1,5 +1,8 @@
 import { stat as statFile } from "node:fs/promises";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow, jsonb, toColumns } from "@rawkoon/api/db/rows";
+import type { JsonArray } from "@rawkoon/api/db/types";
+import { touch } from "@rawkoon/api/db/touch";
 import {
   scanMediaInfo,
   remapPath,
@@ -67,40 +70,50 @@ export async function rescanLibraryItem(
 async function rescanLibraryItemInner(
   mediaId: number,
 ): Promise<RescanResult | null> {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-    include: {
-      downloadHistories: {
-        where: { failed: false, completedAt: { not: null } },
-        select: { id: true, torrentHash: true, episodeId: true },
-      },
-    },
-  });
-  if (!media) return null;
+  const mediaRow = await db
+    .selectFrom("library_media")
+    .selectAll()
+    .where("id", "=", mediaId)
+    .executeTakeFirst();
+  if (!mediaRow) return null;
+  const media = camelRow(mediaRow);
+  const completedDhs = await db
+    .selectFrom("download_history")
+    .select(["id", "torrent_hash as torrentHash", "episode_id as episodeId"])
+    .where("media_id", "=", mediaId)
+    .where("failed", "=", false)
+    .where("completed_at", "is not", null)
+    .execute();
 
   // ── Step 0: Reconcile pending rows against the active download client ──
   // If the item is stuck in "downloading" because the torrent was deleted or
   // errored out, mark the download_history failed and revert status so the
   // rescan can re-evaluate from "wanted". Missing torrents are treated as
   // failed to unstick the UI.
-  const pendingDhs = await prisma.downloadHistory.findMany({
-    where: { mediaId, completedAt: null, failed: false },
-    select: {
-      id: true,
-      mediaId: true,
-      episodeId: true,
-      torrentHash: true,
-      releaseTitle: true,
-      indexer: true,
-    },
-  });
+  const pendingDhs = await db
+    .selectFrom("download_history")
+    .select([
+      "id",
+      "media_id as mediaId",
+      "episode_id as episodeId",
+      "torrent_hash as torrentHash",
+      "release_title as releaseTitle",
+      "indexer",
+    ])
+    .where("media_id", "=", mediaId)
+    .where("completed_at", "is", null)
+    .where("failed", "=", false)
+    .execute();
   const pendingReconciled = await reconcilePendingDownloads(pendingDhs, {
     treatMissingAsFailed: true,
   });
 
-  const mediaSettings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-  });
+  const mediaSettingsRow = await db
+    .selectFrom("media_settings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  const mediaSettings = mediaSettingsRow ? camelRow(mediaSettingsRow) : null;
 
   let imported = 0;
   let renamed = 0;
@@ -108,18 +121,27 @@ async function rescanLibraryItemInner(
   // ── Step 1: Process existing MediaFile records ────────────────────────────────
   // Update MediaInfo for valid files; delete records for files gone from disk.
   // Skip MediaInfo when size+mtime fingerprint matches the last scan.
-  const allFiles = await prisma.mediaFile.findMany({ where: { mediaId } });
+  const allFiles = (
+    await db
+      .selectFrom("media_files")
+      .selectAll()
+      .where("media_id", "=", mediaId)
+      .execute()
+  ).map(camelRow);
   const trackedPaths = new Set(allFiles.map((f) => f.filePath));
   // A file mid re-encode may be briefly absent (renamed aside during a cross-device swap); leave it to the pipeline.
   const transcoding = new Set(
     (
-      await prisma.transcodeJob.findMany({
-        where: {
-          status: "running",
-          mediaFileId: { in: allFiles.map((f) => f.id) },
-        },
-        select: { mediaFileId: true },
-      })
+      await db
+        .selectFrom("transcode_jobs")
+        .select("media_file_id as mediaFileId")
+        .where("status", "=", "running")
+        .where(
+          "media_file_id",
+          "in",
+          allFiles.map((f) => f.id),
+        )
+        .execute()
     ).map((j) => j.mediaFileId),
   );
   const files = allFiles.filter((f) => !transcoding.has(f.id));
@@ -185,10 +207,12 @@ async function rescanLibraryItemInner(
         Object.keys(audioGaps).length > 0
       ) {
         toUpdateOps.push(() =>
-          prisma.mediaFile.update({
-            where: { id: file.id },
-            data: { ...fingerprintDbFields(fp), ...audioGaps },
-          }),
+          db
+            .updateTable("media_files")
+            .set(toColumns({ ...fingerprintDbFields(fp), ...audioGaps }))
+            .where("id", "=", file.id)
+            .returning("id")
+            .executeTakeFirstOrThrow(),
         );
       }
       skipped++;
@@ -211,41 +235,48 @@ async function rescanLibraryItemInner(
       videoCodec: mi.videoCodec,
     });
     toUpdateOps.push(() =>
-      prisma.mediaFile.update({
-        where: { id: file.id },
-        data: {
-          ...fingerprintDbFields(fp),
-          durationSecs: mi.durationSecs,
-          releaseGroup: file.releaseGroup ?? mi.releaseGroup,
-          videoCodec: mi.videoCodec,
-          videoProfile: mi.videoProfile,
-          width: mi.width,
-          height: mi.height,
-          frameRate: mi.frameRate,
-          bitDepth: mi.bitDepth,
-          videoBitrate: mi.videoBitrate,
-          hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-          resolution: mi.resolution ?? fnData.resolution,
-          source: mi.source ?? fnData.source,
-          audioTracks: mi.audioTracks as object[],
-          subtitleTracks: mi.subtitleTracks as object[],
-          // The file changed, so its tags follow the fresh tracks (as the
-          // reindex job does); the format is only filled where missing.
-          ...missingAudioFields({
-            audioTracks: mi.audioTracks,
-            languageTags: [],
-            audioFormat: file.audioFormat,
+      db
+        .updateTable("media_files")
+        .set(
+          toColumns({
+            ...fingerprintDbFields(fp),
+            durationSecs: mi.durationSecs,
+            releaseGroup: file.releaseGroup ?? mi.releaseGroup,
+            videoCodec: mi.videoCodec,
+            videoProfile: mi.videoProfile,
+            width: mi.width,
+            height: mi.height,
+            frameRate: mi.frameRate,
+            bitDepth: mi.bitDepth,
+            videoBitrate: mi.videoBitrate,
+            hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+            resolution: mi.resolution ?? fnData.resolution,
+            source: mi.source ?? fnData.source,
+            audioTracks: jsonb(mi.audioTracks as JsonArray),
+            subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
+            // The file changed, so its tags follow the fresh tracks (as the
+            // reindex job does); the format is only filled where missing.
+            ...missingAudioFields({
+              audioTracks: mi.audioTracks,
+              languageTags: [],
+              audioFormat: file.audioFormat,
+            }),
+            scannedAt: new Date(),
           }),
-          scannedAt: new Date(),
-        },
-      }),
+        )
+        .where("id", "=", file.id)
+        .returning("id")
+        .executeTakeFirstOrThrow(),
     );
     rescanned++;
   });
 
   const deleted = toDeleteIds.length;
   if (toDeleteIds.length > 0) {
-    await prisma.mediaFile.deleteMany({ where: { id: { in: toDeleteIds } } });
+    await db
+      .deleteFrom("media_files")
+      .where("id", "in", toDeleteIds)
+      .executeTakeFirstOrThrow();
   }
   await mapPool(toUpdateOps, DB_WRITE_CONCURRENCY, (op) => op());
 
@@ -299,9 +330,9 @@ async function rescanLibraryItemInner(
   // step was missed. Only fires if the torrent is still present in the client
   // in a completed state, so intentionally-deleted torrents are never re-queued.
   let requeued = 0;
-  const completedDhs = media.downloadHistories.filter((dh) => dh.torrentHash);
+  const torrentDhs = completedDhs.filter((dh) => dh.torrentHash);
 
-  if (completedDhs.length > 0) {
+  if (torrentDhs.length > 0) {
     const completeHashes = new Set<string>();
     try {
       const active = await resolveActiveAdapter();
@@ -316,7 +347,7 @@ async function rescanLibraryItemInner(
       // Download client unreachable — skip re-queue.
     }
 
-    for (const dh of completedDhs) {
+    for (const dh of torrentDhs) {
       if (!dh.torrentHash) continue;
       if (!completeHashes.has(dh.torrentHash.toLowerCase())) continue;
 
@@ -347,28 +378,42 @@ async function rescanLibraryItemInner(
   // episode doesn't leave the show's other missing episodes stuck as
   // downloaded/upgrading.
   if (requeued === 0 && media.type === "show") {
-    const result = await prisma.libraryEpisode.updateMany({
-      where: {
-        mediaId,
-        status: { notIn: ["wanted", "skipped"] },
-        files: { none: {} },
-      },
-      data: { status: "wanted", searchAttempts: 0, downloadedAt: null },
-    });
-    episodesReset = result?.count ?? 0;
+    const result = await db
+      .updateTable("library_episodes")
+      .set({ status: "wanted", search_attempts: 0, downloaded_at: null })
+      .where("media_id", "=", mediaId)
+      .where("status", "not in", ["wanted", "skipped"])
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom("media_files as f")
+              .select("f.id")
+              .whereRef("f.episode_id", "=", "library_episodes.id"),
+          ),
+        ),
+      )
+      .executeTakeFirstOrThrow();
+    episodesReset = Number(result.numUpdatedRows);
   }
 
   if (imported === 0 && requeued === 0) {
-    const remainingFiles = await prisma.mediaFile.count({ where: { mediaId } });
+    const { n } = await db
+      .selectFrom("media_files")
+      .select((eb) => eb.fn.countAll().as("n"))
+      .where("media_id", "=", mediaId)
+      .executeTakeFirstOrThrow();
+    const remainingFiles = Number(n);
     if (
       remainingFiles === 0 &&
       media.status !== "wanted" &&
       media.status !== "skipped"
     ) {
-      await prisma.libraryMedia.update({
-        where: { id: mediaId },
-        data: { status: "wanted", searchAttempts: 0 },
-      });
+      await touch(db, "library_media")
+        .set({ status: "wanted", search_attempts: 0 })
+        .where("id", "=", mediaId)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       mediaReset = true;
     }
   }
