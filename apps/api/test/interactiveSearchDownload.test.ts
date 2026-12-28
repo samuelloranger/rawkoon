@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 import { dbModule } from "./mocks/prisma";
 
 const grabRelease = mock(async () => ({
@@ -22,11 +23,7 @@ const state = {
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
-      libraryMedia: {
-        findUnique: async () => state.media,
-      },
       libraryEpisode: {
-        findUnique: async () => state.episode,
         findFirst: async ({ where }: { where: { id: number } }) =>
           state.showEpisodes.find((e) => e.id === where.id) ?? null,
         findMany: async () => state.showEpisodes,
@@ -34,6 +31,16 @@ mock.module("@rawkoon/api/db", () =>
     },
   }),
 );
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": ({ where }) =>
+      state.media && where.id === state.media.id
+        ? [{ type: state.media.type }]
+        : [],
+    "select library_episodes": () =>
+      state.episode ? [{ mediaId: state.episode.mediaId }] : [],
+  }).db,
+}));
 
 mock.module("@rawkoon/api/services/indexerManager", () => ({
   getActiveIndexerManager: async () => ({

@@ -6,12 +6,11 @@ import type {
   ScoreBreakdownDto,
 } from "@rawkoon/shared/types";
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager";
-import {
-  profileToScoreInput,
-  qualityProfileFormatsInclude,
-} from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { profileToScoreInput } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { profilesWithFormats } from "@rawkoon/api/services/qualityProfiles/profileRows";
 import {
   parseAudioChannels,
   parseAudioFlags,
@@ -65,27 +64,38 @@ function buildParsedReleaseFields(title: string): {
 export async function findEpisodeMediaId(
   episodeId: number,
 ): Promise<number | undefined> {
-  const episode = await prisma.libraryEpisode.findUnique({
-    where: { id: episodeId },
-    select: { mediaId: true },
-  });
+  const episode = await db
+    .selectFrom("library_episodes")
+    .select("media_id as mediaId")
+    .where("id", "=", episodeId)
+    .executeTakeFirst();
   return episode?.mediaId;
 }
 
 /** The library item's type, or null when it does not exist. */
 export async function findLibraryMediaType(id: number): Promise<string | null> {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id },
-    select: { type: true },
-  });
+  const media = await db
+    .selectFrom("library_media")
+    .select("type")
+    .where("id", "=", id)
+    .executeTakeFirst();
   return media?.type ?? null;
 }
 
-export function findMediaWithQualityProfile(id: number) {
-  return prisma.libraryMedia.findUnique({
-    where: { id },
-    include: { qualityProfile: { include: qualityProfileFormatsInclude } },
-  });
+/** The item with its quality profile and that profile's custom formats; null when the item is missing. */
+export async function findMediaWithQualityProfile(id: number) {
+  const media = await db
+    .selectFrom("library_media")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!media) return null;
+  const qualityProfile =
+    media.quality_profile_id == null
+      ? null
+      : ((await profilesWithFormats({ id: media.quality_profile_id }))[0] ??
+        null);
+  return { ...camelRow(media), qualityProfile };
 }
 
 export function normalizedToInteractive(

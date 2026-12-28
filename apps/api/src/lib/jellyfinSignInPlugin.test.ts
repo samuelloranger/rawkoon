@@ -191,7 +191,7 @@ describe("POST /sign-in/jellyfin", () => {
   });
 
   it("keeps the password hash and calendar token out of the cookies", async () => {
-    userFindUnique.mockImplementation(async () => ({
+    findUser.mockImplementation(async () => ({
       ...linkedUser,
       passwordHash: "secret-hash",
       calendarToken: "secret-token",

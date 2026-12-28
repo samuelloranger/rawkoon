@@ -3,12 +3,28 @@ import { dbModule } from "../../../test/mocks/prisma";
 import { camelRow } from "@rawkoon/api/db/rows";
 import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
+type FakeMediaProfile = {
+  minResolution: string;
+  preferredSources: unknown[];
+  preferredCodecs: unknown[];
+  preferredLanguages: string[];
+  customFormats: unknown[];
+};
+type FakeMedia = {
+  title: string;
+  searchTitle: string | null;
+  originalTitle: string | null;
+  qualityProfile?: FakeMediaProfile;
+};
+
 const aggregate = mock(async (_q: FakeQuery) => ({ input: 0, output: 0 }));
 const createCall = mock(
   async (_args: { data: Record<string, unknown> }) => ({}),
 );
 const findFirst = mock(async (_args?: unknown) => null as unknown);
-const findMedia = mock(async (_args?: unknown) => null as unknown);
+const findMedia = mock(
+  async (_args?: unknown): Promise<FakeMedia | null> => null,
+);
 
 const { db } = fakeTables({
   "select ai_calls": (q) => aggregate(q),
@@ -16,15 +32,38 @@ const { db } = fakeTables({
     await createCall({ data: camelRow(q.values) });
   },
   "select integrations": () => findFirst(),
+  "select library_media": async () => {
+    const media = await findMedia();
+    return media
+      ? [
+          {
+            id: 9,
+            title: media.title,
+            search_title: media.searchTitle,
+            original_title: media.originalTitle,
+            quality_profile_id: media.qualityProfile ? 1 : null,
+          },
+        ]
+      : [];
+  },
+  "select quality_profiles": async () => {
+    const profile = (await findMedia())?.qualityProfile;
+    return profile
+      ? [
+          {
+            id: 1,
+            name: "p",
+            min_resolution: profile.minResolution,
+            preferred_sources: profile.preferredSources,
+            preferred_codecs: profile.preferredCodecs,
+            preferred_languages: profile.preferredLanguages,
+          },
+        ]
+      : [];
+  },
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryMedia: { findUnique: findMedia },
-    },
-  }),
-);
+mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
 const { checkAiAllowed, invalidateAiSpendCache, noteAiSpend } = await import(
   "@rawkoon/api/services/aiProvider/aiGate"

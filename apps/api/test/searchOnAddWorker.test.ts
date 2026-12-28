@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 // Search-on-add reuses the scheduled grab path but must never record a miss.
 const realSearch = {
@@ -88,10 +89,8 @@ mock.module("@rawkoon/api/db", () => ({
     },
     libraryMedia: {
       findUnique: async () => media,
-      update: async (a: { data: Record<string, unknown> }) => {
-        // The stored search outcome is the one write a search-on-add may make.
-        if ("lastSearchAt" in a.data) outcomes.push(a.data);
-        else writes.push(a);
+      update: async (a: unknown) => {
+        writes.push(a);
         return {};
       },
     },
@@ -108,6 +107,19 @@ mock.module("@rawkoon/api/db", () => ({
       },
     },
   },
+}));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "update library_media": ({ values, where }) => {
+      // The stored search outcome is the one write a search-on-add may make.
+      outcomes.push({
+        lastSearchAt: values.last_search_at,
+        lastSearchOutcome: values.last_search_outcome,
+        lastSearchReason: values.last_search_reason,
+      });
+      return { id: where.id };
+    },
+  }).db,
 }));
 
 const { searchOnAdd } = await import("@rawkoon/api/workers/searchOnAdd");

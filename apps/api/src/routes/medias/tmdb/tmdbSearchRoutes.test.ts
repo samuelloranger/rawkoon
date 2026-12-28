@@ -1,13 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables, type FakeQuery } from "../../../../test/mocks/kysely";
 
-const findMany = mock(async (_args: unknown) => [
+const findMany = mock(async (_query: FakeQuery) => [
   { tmdbId: 11, type: "movie", id: 5, status: "downloading" },
   // A show sharing a result's TMDB id must not mark the movie as in the library.
   { tmdbId: 12, type: "show", id: 6, status: "downloaded" },
 ]);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { findMany } },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "select library_media": (query) => findMany(query) }).db,
 }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireUser: async (_c: unknown, next: () => Promise<void>) => next(),

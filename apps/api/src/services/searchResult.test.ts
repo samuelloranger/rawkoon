@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables, type FakeQuery } from "../../test/mocks/kysely";
 
-const updateMedia = mock(async (_args: unknown) => ({}));
+const updateMedia = mock(async (_query: FakeQuery) => ({ id: 7 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { update: updateMedia } },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "update library_media": (query) => updateMedia(query) }).db,
 }));
 
 const { libraryEventBus } = await import("@rawkoon/api/services/libraryEvents");
@@ -135,24 +136,19 @@ describe("publishSearchResult", () => {
     });
     libraryEventBus.off("search-result", listener);
 
-    const args = updateMedia.mock.calls[0]?.[0] as {
-      where: { id: number };
-      data: Record<string, unknown>;
-    };
-    expect(args.where.id).toBe(7);
-    expect(args.data.lastSearchOutcome).toBe("no_match");
-    expect(args.data.lastSearchReason).toBe("No matching releases found");
-    expect(args.data.lastSearchAt).toBeInstanceOf(Date);
+    const args = updateMedia.mock.calls[0]?.[0];
+    expect(args?.where.id).toBe(7);
+    expect(args?.values.last_search_outcome).toBe("no_match");
+    expect(args?.values.last_search_reason).toBe("No matching releases found");
+    expect(args?.values.last_search_at).toBeInstanceOf(Date);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ media_id: 7, outcome: "no_match" });
   });
 
   it("clears the stored reason on a grab and skips storage when asked", async () => {
     await publishSearchResult({ media_id: 7, outcome: "grabbed" });
-    const args = updateMedia.mock.calls[0]?.[0] as {
-      data: Record<string, unknown>;
-    };
-    expect(args.data.lastSearchReason).toBeNull();
+    const args = updateMedia.mock.calls[0]?.[0];
+    expect(args?.values.last_search_reason).toBeNull();
 
     updateMedia.mockClear();
     await publishSearchResult(

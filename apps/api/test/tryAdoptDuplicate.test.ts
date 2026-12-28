@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
+import { fakeTables } from "./mocks/kysely";
 import { dbModule } from "./mocks/prisma";
 
 // Regression test for the load-bearing fix: when mediaGrabber adopts an
@@ -89,26 +90,43 @@ mock.module("@rawkoon/api/db", () =>
       mediaSettings: {
         findUnique: () => Promise.resolve({ postProcessingEnabled: true }),
       },
-      mediaRequest: {
-        findFirst: () => Promise.resolve(state.approvedRequest),
-        updateMany: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.requestUpdates.push(args);
-          return Promise.resolve({ count: 1 });
-        },
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.requestUpdates.push(args);
-          return Promise.resolve({});
-        },
-      },
     },
   }),
 );
+
+const camel = (key: string) =>
+  key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_requests": ({ where }) =>
+      state.approvedRequest
+        ? [
+            {
+              id: state.approvedRequest.id,
+              requested_by_id: state.approvedRequest.requestedById,
+              title: state.approvedRequest.title,
+              year: null,
+              poster_url: null,
+              library_media_id: where.library_media_id ?? null,
+              status: "approved",
+            },
+          ]
+        : [],
+    "select library_media": () => [
+      { type: "show", status: state.mediaStatus, tmdb_status: null },
+    ],
+    "update media_requests": ({ values, where }) => {
+      state.requestUpdates.push({
+        where: { id: where.id as number },
+        data: Object.fromEntries(
+          Object.entries(values).map(([key, value]) => [camel(key), value]),
+        ),
+      });
+      return { id: where.id };
+    },
+  }).db,
+}));
 
 mock.module("@rawkoon/api/workers/notificationService", () => ({
   createAndQueueNotification: () => Promise.resolve(undefined),
