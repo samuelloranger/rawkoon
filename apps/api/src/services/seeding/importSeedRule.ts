@@ -26,13 +26,8 @@ export async function loadImportSeedRules(input: {
       db
         .selectFrom("download_history")
         .select("indexer")
-        .where((eb) =>
-          eb(
-            eb.fn("lower", ["torrent_hash"]),
-            "=",
-            eb.fn("lower", [eb.val(input.hash)]),
-          ),
-        )
+        // ilike, as the old insensitive equals: its wildcards are part of which rows count.
+        .where("torrent_hash", "ilike", input.hash)
         .where("failed", "=", false)
         .where("seed_released_at", "is", null)
         .execute(),

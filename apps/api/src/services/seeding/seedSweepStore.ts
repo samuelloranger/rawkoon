@@ -31,29 +31,28 @@ export async function selectSweepEnabled(): Promise<boolean> {
 
 /** Unreleased rows of finished grabs. An empty hash means every such row. */
 export function selectSweepCandidates(hash: string | undefined) {
-  return db
-    .selectFrom("download_history")
-    .select([
-      "id",
-      "torrent_hash as torrentHash",
-      "indexer",
-      "post_process_error as postProcessError",
-      "post_process_destination_path as postProcessDestinationPath",
-      "post_process_skip_reason as postProcessSkipReason",
-    ])
-    .where("completed_at", "is not", null)
-    .where("failed", "=", false)
-    .where("seed_released_at", "is", null)
-    .where((eb) =>
-      hash
-        ? eb(
-            eb.fn("lower", ["torrent_hash"]),
-            "=",
-            eb.fn("lower", [eb.val(hash)]),
-          )
-        : eb("torrent_hash", "is not", null),
-    )
-    .execute();
+  return (
+    db
+      .selectFrom("download_history")
+      .select([
+        "id",
+        "torrent_hash as torrentHash",
+        "indexer",
+        "post_process_error as postProcessError",
+        "post_process_destination_path as postProcessDestinationPath",
+        "post_process_skip_reason as postProcessSkipReason",
+      ])
+      .where("completed_at", "is not", null)
+      .where("failed", "=", false)
+      .where("seed_released_at", "is", null)
+      // ilike, not lower() =: the old insensitive equals compiled to ILIKE, wildcards included.
+      .where((eb) =>
+        hash
+          ? eb("torrent_hash", "ilike", hash)
+          : eb("torrent_hash", "is not", null),
+      )
+      .execute()
+  );
 }
 
 export async function selectPendingTorrentHashes(): Promise<string[]> {
@@ -106,15 +105,7 @@ export async function selectProtectedTorrentHashes(
     .select("torrent_hash")
     .where((eb) =>
       eb.and([
-        eb.or(
-          hashes.map((h) =>
-            eb(
-              eb.fn("lower", ["torrent_hash"]),
-              "=",
-              eb.fn("lower", [eb.val(h)]),
-            ),
-          ),
-        ),
+        eb.or(hashes.map((h) => eb("torrent_hash", "ilike", h))),
         eb.or([
           eb.and([
             eb("id", "not in", excludeIds),

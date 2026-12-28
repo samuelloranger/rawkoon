@@ -42,9 +42,8 @@ export async function saveSeedRule(
   const existing = await db
     .selectFrom("indexer_seed_rule")
     .select("indexer_name")
-    .where((eb) =>
-      eb(eb.fn("lower", ["indexer_name"]), "=", eb.fn("lower", [eb.val(name)])),
-    )
+    // ilike, as the old insensitive equals (wildcards included).
+    .where("indexer_name", "ilike", name)
     .limit(1)
     .executeTakeFirst();
   const data = { ratio: rule.ratio, seed_time_mins: rule.seed_time_mins };
@@ -75,9 +74,8 @@ export async function saveSeedRule(
 export async function deleteSeedRules(name: string): Promise<number> {
   const res = await db
     .deleteFrom("indexer_seed_rule")
-    .where((eb) =>
-      eb(eb.fn("lower", ["indexer_name"]), "=", eb.fn("lower", [eb.val(name)])),
-    )
+    // ilike, as the old insensitive equals (wildcards included).
+    .where("indexer_name", "ilike", name)
     .executeTakeFirstOrThrow();
   return Number(res.numDeletedRows);
 }
