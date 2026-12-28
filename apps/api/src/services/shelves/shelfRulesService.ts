@@ -7,6 +7,7 @@ import type {
 } from "@rawkoon/shared/types";
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
+import { chunks } from "@rawkoon/api/db/rows";
 import { libraryArtwork, rulesOf, shelfTypeOf } from "./shelfMapping";
 import {
   excludedReasons,
@@ -123,22 +124,25 @@ export async function addRuleMatches(
       .limit(1)
       .executeTakeFirst();
     const start = (last?.position ?? -1) + 1;
-    const created = await trx
-      .insertInto("shelf_entries")
-      .values(
-        fresh.map((row, index) => ({
-          shelf_id: shelfId,
-          tmdb_id: row.tmdb_id,
-          type: row.type,
-          season: null,
-          position: start + index,
-          source: "rule",
-          title: row.title,
-          year: row.year,
-        })),
-      )
-      .executeTakeFirst();
-    return Number(created.numInsertedOrUpdatedRows ?? 0);
+    const entries = fresh.map((row, index) => ({
+      shelf_id: shelfId,
+      tmdb_id: row.tmdb_id,
+      type: row.type,
+      season: null,
+      position: start + index,
+      source: "rule",
+      title: row.title,
+      year: row.year,
+    }));
+    let added = 0;
+    for (const part of chunks(entries)) {
+      const created = await trx
+        .insertInto("shelf_entries")
+        .values(part)
+        .executeTakeFirst();
+      added += Number(created.numInsertedOrUpdatedRows ?? 0);
+    }
+    return added;
   });
 }
 
