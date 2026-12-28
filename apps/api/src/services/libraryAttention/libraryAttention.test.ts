@@ -1,5 +1,4 @@
 import { describe, expect, it, beforeEach, mock } from "bun:test";
-import { prismaMock, clearPrismaMocks } from "../../../test/mocks/prisma";
 import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 // Reads are routed by the WHERE they carry: the candidate sources differ by
@@ -34,8 +33,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({ prisma: prismaMock }));
-
 const importTypes = async () =>
   await import("@rawkoon/api/services/libraryAttention/libraryAttentionTypes");
 const importCandidatesSeason = async () =>
@@ -77,7 +74,6 @@ describe("inferSeasonFromReleaseTitle", () => {
 
 describe("syncLibraryAttentionAlerts state machine", () => {
   beforeEach(() => {
-    clearPrismaMocks();
     skippedMovies = [];
     stalledMovies = [];
     failedDownloads = [];

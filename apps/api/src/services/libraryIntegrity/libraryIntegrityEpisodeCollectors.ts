@@ -73,7 +73,6 @@ async function loadShowPage(cursor?: { id: number }): Promise<ShowPageRow[]> {
     .orderBy("episode", "asc")
     .execute();
   // All files of an episode, lowest id first: the check reads files[0], the same one every run.
-  // An empty `in` list is a syntax error in SQL, where Prisma answered no rows.
   const files =
     episodes.length === 0
       ? []

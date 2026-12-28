@@ -18,10 +18,6 @@ const { db } = fakeTables({
       .map((release_title) => ({ release_title })),
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {},
-}));
-
 const { pickBookCandidate } = await import(
   "@rawkoon/api/services/books/bookAiPick"
 );

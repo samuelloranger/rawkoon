@@ -7,7 +7,6 @@
  */
 import { describe, expect, mock, test, beforeEach } from "bun:test";
 import { Hono } from "hono";
-import { dbModule } from "../../../test/mocks/prisma";
 import { fakeTables } from "../../../test/mocks/kysely";
 
 const EPOCH = new Date(0);
@@ -40,10 +39,6 @@ const dailyUpserts: Array<{
 }> = [];
 let progressUpsertCount = 0;
 
-const prismaStub = {
-  oidcProvider: { findMany: async () => [] },
-};
-
 const dbState = fakeTables({
   "select users": async () => injectedDbUser,
   "select book_editions": async (query) =>
@@ -72,8 +67,6 @@ const dbState = fakeTables({
 });
 
 mock.module("@rawkoon/api/db/kysely", () => ({ db: dbState.db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
-
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {

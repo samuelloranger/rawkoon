@@ -89,7 +89,7 @@ export function mapLibraryMedia(
   const files = item.files ?? [];
   const episodes = item.episodes ?? [];
 
-  // Parse the overrides JSON (Prisma returns it as unknown)
+  // Parse the overrides JSON (stored as unknown)
   const ov = (item.overrides ?? {}) as Record<string, unknown>;
 
   // English is the stored column, so it needs no lookup; a missing row for any

@@ -47,7 +47,7 @@ mock.module("@rawkoon/api/services/transcode/capabilities", () => ({
 }));
 mock.module("@rawkoon/api/services/transcode/repo", () => ({
   loadQueueSettings: async () => ({ paused: false }),
-  prismaTranscodeRepo: { runningJobs: async () => [] },
+  transcodeRepo: { runningJobs: async () => [] },
 }));
 
 mock.module("@rawkoon/api/db/kysely", () => ({

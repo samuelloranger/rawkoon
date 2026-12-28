@@ -3,7 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { camelRow, toColumns } from "@rawkoon/api/db/rows";
-import { dbModule } from "./prisma";
 import { fakeTables } from "./kysely";
 
 // rescanBookEdition adopts files already sitting in the library. It walks real
@@ -173,8 +172,6 @@ export async function setupRescanBookHarness() {
     },
   });
   mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-
-  mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 
   const realMediainfo = await import(
     "@rawkoon/api/utils/medias/mediainfoScanner"

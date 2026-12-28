@@ -20,9 +20,6 @@ const updateUser = mock(async (_q: FakeQuery) => ({ id: "user-1" }));
 const passkeyCount = mock(async () => 0);
 const deleteSessions = mock(async (_q: FakeQuery) => ({}));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { integration: { findFirst: integrationFindFirst } },
-}));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select integrations": (q) => integrationFindFirst(q),

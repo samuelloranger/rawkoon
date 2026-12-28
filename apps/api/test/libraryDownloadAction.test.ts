@@ -38,41 +38,18 @@ let torrentList: Array<Record<string, unknown>> = [];
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select users": async () => injectedDbUser,
-    // The count of other rows sharing the hash, or the row itself.
-    "select download_history": (q) =>
-      "torrent_hash" in q.where ? { n: sameHashRows } : dhRow,
+    // The row itself, the count of other rows sharing the hash, or the revert's count of other unfinished grabs.
+    "select download_history": (q) => {
+      if ("torrent_hash" in q.where) return { n: sameHashRows };
+      if (!q.sql.includes("count(")) return dhRow;
+      dhCountCalls.push(q);
+      return { count: 0 };
+    },
     "delete download_history": (q) => {
       deleted.push(q.where.id as number);
       return { id: q.where.id };
     },
   }).db,
-}));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: { findMany: async () => [] },
-    libraryMedia: {
-      findUnique: async () => ({ id: 1 }),
-      updateMany: async () => ({ count: 0 }),
-    },
-    libraryEpisode: {
-      updateMany: async () => ({ count: 0 }),
-    },
-    downloadHistory: {
-      findFirst: async () => dhRow,
-      count: async (args: { where?: { torrentHash?: string } }) => {
-        if (args.where?.torrentHash) return sameHashRows;
-        dhCountCalls.push(args);
-        return 0;
-      },
-      delete: async ({ where }: { where: { id: number } }) => {
-        deleted.push(where.id);
-        return {};
-      },
-    },
-    libraryAttentionAlert: { updateMany: async () => ({ count: 0 }) },
-    $transaction: async (ops: unknown[]) =>
-      Promise.all(ops as Promise<unknown>[]),
-  },
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {

@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import * as realFs from "node:fs/promises";
-import { dbModule } from "./mocks/prisma";
 import { fakeTables } from "./mocks/kysely";
 import { camelRow, toColumns } from "@rawkoon/api/db/rows";
 
@@ -58,6 +57,13 @@ mock.module("node:fs/promises", () => ({
 const { db } = fakeTables({
   "select media_settings": () =>
     state.settings ? toColumns(state.settings) : null,
+  "select media_files": () => state.mediaFiles,
+  "insert media_files": (q) => {
+    state.mediaFileCreates.push(q.values);
+    return { id: 999 };
+  },
+  "update library_media": () => ({ id: 42 }),
+  "update library_episodes": () => ({ id: 1 }),
   "select book_files": () => state.bookFiles,
   "select book_editions": () => ({ bookId: 7 }),
   "update book_editions": () => ({ id: 1 }),
@@ -71,32 +77,6 @@ const { db } = fakeTables({
   },
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      downloadHistory: {
-        findUnique: async () => state.dh,
-        update: async (args: { data: Record<string, unknown> }) => {
-          state.dhUpdates.push(args.data);
-          return { id: 1 };
-        },
-      },
-      mediaSettings: { findUnique: async () => state.settings },
-      mediaFile: {
-        findMany: async () => state.mediaFiles,
-        findFirst: async () => null,
-        create: async (args: unknown) => {
-          state.mediaFileCreates.push(args);
-          return { id: 999 };
-        },
-        update: async () => ({ id: 1 }),
-      },
-      libraryMedia: { update: async () => ({ id: 1 }) },
-      libraryEpisode: { update: async () => ({ id: 1 }) },
-    },
-  }),
-);
 
 const { postProcess } = await import(
   "@rawkoon/api/services/postProcessor/postProcessorSingle"

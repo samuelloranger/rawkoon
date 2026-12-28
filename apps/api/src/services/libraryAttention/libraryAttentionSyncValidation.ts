@@ -128,7 +128,7 @@ export async function buildValidationContext(
             grabbedAt: Date;
           }>,
         ),
-    // An empty `in` list is a syntax error in SQL, where Prisma matched nothing.
+    // No rows to look up for an empty list.
     mediaIds.length > 0
       ? db
           .selectFrom("library_media")

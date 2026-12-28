@@ -12,7 +12,7 @@ import {
 
 type Alias = "library_attention_alerts";
 
-/** `col = value`, or `col is null` for a null value, as Prisma's `where` did. */
+/** `col = value`, or `col is null` for a null value. */
 const sameOrNull = (
   eb: ExpressionBuilder<DB, Alias>,
   column: "episode_id" | "season",

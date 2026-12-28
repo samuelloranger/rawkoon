@@ -38,12 +38,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     "select download_history": async () => dhRows,
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: async () => ({ id: 1 }) },
-    downloadHistory: { findMany: async () => dhRows },
-  },
-}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: { getSession: async () => ({ user: { id: "u1" } }) },

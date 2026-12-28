@@ -20,8 +20,6 @@ const { db } = fakeTables({
   "insert book_files": create,
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 const { upsertBookFile } = await import("./postProcessorBookFiles");
 
 const payload = {
@@ -40,7 +38,7 @@ const payload = {
   sha256: null,
 };
 
-// Every payload field as its column, the whole row the old Prisma payload carried.
+// Every payload field as its column, the whole row.
 const fileColumns = {
   edition_id: 61,
   file_path: "/library/Book/01 - Chapter 1.mp3",

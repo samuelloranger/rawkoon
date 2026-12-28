@@ -1,8 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "../../../test/mocks/prisma";
 import { fakeTables } from "../../../test/mocks/kysely";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
 const realIndexer = {
   ...(await import("@rawkoon/api/services/indexerManager")),
 };
@@ -38,8 +36,6 @@ const { db } = fakeTables({
     })),
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const release = (title: string) => ({
   guid: title,
   title,
@@ -101,7 +97,6 @@ mock.module("@rawkoon/api/services/aiProvider/client", () => ({
 const { searchAndGrabWithTitleFallback } = await import("./mediaGrabberSearch");
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
   mock.module("@rawkoon/api/services/indexerManager", () => realIndexer);
   mock.module(
     "@rawkoon/api/services/indexerManager/searchStrategy",

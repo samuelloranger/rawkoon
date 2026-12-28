@@ -25,12 +25,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: () => Promise.resolve(null) },
-  },
-}));
-
 const { collectLibraryIntegrityIssues } = await import(
   "@rawkoon/api/services/libraryIntegrity/libraryIntegrityCollectors"
 );

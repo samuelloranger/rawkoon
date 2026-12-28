@@ -18,7 +18,7 @@ export const state: {
   provenanceDeletes: number;
   /** When set, findFirst treats this volume id as already owned by another book. */
   volumeConflictId: string | null;
-  /** When set, the first update carrying googleVolumeId raises P2002. */
+  /** When set, the first update carrying googleVolumeId raises a unique violation. */
   raceVolumeConflict: boolean;
   /** The Author row returned for the book's primary author, or null. */
   author: { id: number; bio: string | null; imageUrl: string | null } | null;

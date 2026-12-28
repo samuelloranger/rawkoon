@@ -28,6 +28,6 @@ code; it continues to use its existing profile.
 
 ## Server rollout
 
-Apply the `live_activity_devices` Prisma migration before deploying the API.
+Apply the `live_activity_devices` migration before deploying the API.
 Deploy the updated push relay before the API starts sending `/liveactivity`
 requests. APNs uses the app's `cloud.samlo.rawkoon.push-type.liveactivity` topic.

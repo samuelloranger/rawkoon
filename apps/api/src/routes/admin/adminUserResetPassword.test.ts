@@ -1,10 +1,8 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../../test/mocks/kysely";
 
-const userFindUnique = mock(async (_args: unknown) => null);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { user: { findUnique: userFindUnique } },
-}));
+const { db, queries } = fakeKysely();
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { adminUserRoutes } = await import("./adminUserRoutes");
 
@@ -21,6 +19,6 @@ describe("admin reset-password", () => {
   it("rejects a password that only meets the length rule", async () => {
     const res = await reset("password");
     expect(res.status).toBe(400);
-    expect(userFindUnique).not.toHaveBeenCalled();
+    expect(queries).toEqual([]);
   });
 });

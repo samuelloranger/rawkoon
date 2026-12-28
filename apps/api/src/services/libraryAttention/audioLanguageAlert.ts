@@ -114,7 +114,7 @@ type Scope = {
 
 type Alert = ExpressionBuilder<DB, "library_attention_alerts">;
 
-/** The scope's columns. A null episode is `is null`, as Prisma's `where` did; no season key means no season filter. */
+/** The scope's columns. A null episode is `is null`; no season key means no season filter. */
 function scopeConditions(eb: Alert, scope: Scope): Expression<SqlBool>[] {
   return [
     eb("media_id", "=", scope.mediaId),
@@ -219,7 +219,7 @@ export async function syncSeasonAudioLanguageAlert(opts: {
   const episodeIds = files.flatMap((f) =>
     f.episodeId == null ? [] : [f.episodeId],
   );
-  // An empty `in` list is a syntax error in SQL; Prisma matched nothing, so the
+  // No episodes means nothing to resolve: the
   // whole UPDATE is skipped rather than run without the episode condition.
   if (episodeIds.length > 0) {
     await touch(db, "library_attention_alerts")

@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterAll, mock } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
 import { fakeTables } from "./mocks/kysely";
 
 // An upgrade import has to delete what it replaced. Without that the edition
@@ -85,8 +84,6 @@ const { db } = fakeTables({
   },
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const realEbookMetadata = await import(
   "@rawkoon/api/utils/books/ebookMetadata"
 );

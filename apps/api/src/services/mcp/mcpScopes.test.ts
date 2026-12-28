@@ -9,7 +9,7 @@ describe("parseMcpScopes", () => {
     ]);
   });
 
-  it("also reads the raw JSON string from the Prisma column", () => {
+  it("also reads the raw JSON string from the database column", () => {
     expect(parseMcpScopes(JSON.stringify({ mcp: ["request"] }))).toEqual([
       "request",
     ]);

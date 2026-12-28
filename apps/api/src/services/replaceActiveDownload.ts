@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
@@ -37,16 +38,20 @@ export async function cancelActiveMovieDownloads(
   mediaId: number,
   release?: { releaseTitle: string; downloadUrl: string },
 ): Promise<ReplacePrep> {
-  const rows = await prisma.downloadHistory.findMany({
-    where: { mediaId, episodeId: null, completedAt: null, failed: false },
-    select: {
-      id: true,
-      mediaId: true,
-      episodeId: true,
-      torrentHash: true,
-      releaseTitle: true,
-    },
-  });
+  const rows = await db
+    .selectFrom("download_history")
+    .select([
+      "id",
+      "media_id as mediaId",
+      "episode_id as episodeId",
+      "torrent_hash as torrentHash",
+      "release_title as releaseTitle",
+    ])
+    .where("media_id", "=", mediaId)
+    .where("episode_id", "is", null)
+    .where("completed_at", "is", null)
+    .where("failed", "=", false)
+    .execute();
 
   if (release) {
     const title = release.releaseTitle.trim().toLowerCase();
@@ -72,10 +77,11 @@ export async function cancelActiveMovieDownloads(
 
   const unclaim = async (ids: number[]): Promise<boolean> => {
     try {
-      await prisma.downloadHistory.updateMany({
-        where: { id: { in: ids } },
-        data: { failed: false, failReason: null },
-      });
+      await db
+        .updateTable("download_history")
+        .set({ failed: false, fail_reason: null })
+        .where("id", "in", ids)
+        .execute();
       return true;
     } catch (error) {
       // Another grab took the target after the claim; the unique index refuses the restore.
@@ -86,11 +92,15 @@ export async function cancelActiveMovieDownloads(
 
   const claimed: typeof rows = [];
   for (const row of rows) {
-    const claim = await prisma.downloadHistory.updateMany({
-      where: { id: row.id, completedAt: null, failed: false },
-      data: { failed: true, failReason: REPLACED_FAIL_REASON },
-    });
-    if (claim.count !== 1) {
+    // One conditional UPDATE: a row that finished or was claimed meanwhile matches nothing.
+    const claim = await db
+      .updateTable("download_history")
+      .set({ failed: true, fail_reason: REPLACED_FAIL_REASON })
+      .where("id", "=", row.id)
+      .where("completed_at", "is", null)
+      .where("failed", "=", false)
+      .executeTakeFirstOrThrow();
+    if (Number(claim.numUpdatedRows) !== 1) {
       if (claimed.length > 0) await unclaim(claimed.map((r) => r.id));
       return refused("The download finished or changed while replacing it");
     }
@@ -102,9 +112,14 @@ export async function cancelActiveMovieDownloads(
   for (const row of claimed) {
     if (row.torrentHash && active) {
       const hash = row.torrentHash;
-      const sharedWithOthers = await prisma.downloadHistory.count({
-        where: { torrentHash: hash, id: { not: row.id }, failed: false },
-      });
+      const { count } = await db
+        .selectFrom("download_history")
+        .select((eb) => eb.fn.countAll().as("count"))
+        .where("torrent_hash", "=", hash)
+        .where("id", "!=", row.id)
+        .where("failed", "=", false)
+        .executeTakeFirstOrThrow();
+      const sharedWithOthers = Number(count);
       try {
         await active.adapter.remove(hash, sharedWithOthers === 0);
       } catch (error) {
@@ -139,10 +154,12 @@ export async function cancelActiveMovieDownloads(
   }
 
   // A stale "downloading" status with no active row would still block the grab.
-  await prisma.libraryMedia.updateMany({
-    where: { id: mediaId, status: "downloading" },
-    data: { status: await reopenedStatus({ mediaId, episodeId: null }) },
-  });
+  const status = await reopenedStatus({ mediaId, episodeId: null });
+  await touch(db, "library_media")
+    .set({ status })
+    .where("id", "=", mediaId)
+    .where("status", "=", "downloading")
+    .execute();
   emitLibraryUpdate(mediaId);
   return { status: "cancelled", cancelled: removed.length };
 }

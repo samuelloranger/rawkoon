@@ -78,7 +78,7 @@ export async function processLibraryReindexLanguagesJob(
     audioFormat?: string | null;
     scannedAt?: Date;
   };
-  // An undefined field is left out of the write, as Prisma did.
+  // An undefined field is left out of the write.
   const columnsOf = ({ audioTracks, subtitleTracks, ...rest }: FileData) =>
     toColumns({
       ...rest,

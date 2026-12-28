@@ -1,8 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
 
-// The module imports prisma at load; these tests only touch its pure helpers.
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 const { chapterTitleFromFileName, titlesAreUninformative, sortChapterFiles } =
   await import("./registerBookChapters");
 

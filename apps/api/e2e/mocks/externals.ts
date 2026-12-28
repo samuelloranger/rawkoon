@@ -8,7 +8,7 @@ export { mockState };
 // eager Valkey connection in db/valkey), bullmq (queue .add connections), and
 // web-push (native push) — so app modules keep their real code and constants but
 // never open a socket; plus a global fetch shim for the 14 HTTP boundaries.
-// Prisma is intentionally NOT mocked — the harness uses the real rawkoon_e2e DB.
+// The database is intentionally NOT mocked — the harness uses the real rawkoon_e2e DB.
 let installed = false;
 
 export function installExternalMocks(): void {

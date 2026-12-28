@@ -441,7 +441,7 @@ describe("reconcilePendingDownloads", () => {
   });
 
   // Asserted against findPendingTorrent rather than the loop: matching by tag
-  // makes the loop persist the discovered hash, and the prisma mock that wins
+  // makes the loop persist the discovered hash, and the db mock that wins
   // process-wide is whichever test file registered one last.
   it("matches a row by its rawkoon tag when the hash is not yet known", () => {
     const tagged = torrent({

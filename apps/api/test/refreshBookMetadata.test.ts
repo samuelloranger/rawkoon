@@ -271,7 +271,7 @@ describe("refreshBookMetadata orphaned columns", () => {
     expect(outcome.ok).toBe(true);
     const data = state.updates.at(-1) ?? {};
     expect(data.publisher).toBeNull();
-    // A list column empties to [], which is what the Prisma client requires.
+    // A list column empties to [], because the column refuses null.
     expect(data.narrators).toEqual([]);
   });
 

@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterAll, mock } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
 import { fakeTables } from "./mocks/kysely";
 import { toColumns } from "@rawkoon/api/db/rows";
 
@@ -52,29 +51,6 @@ const { db } = fakeTables({
   "update book_editions": () => ({ id: 3 }),
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      bookEdition: {
-        findUnique: () =>
-          Promise.resolve({
-            id: 7,
-            bookId: 3,
-            kind: state.kind,
-            book: {
-              title: "A Quiet Harbour",
-              authors: ["Camille Rousseau"],
-              language: "fr",
-              publishedYear: 2019,
-            },
-            bookQualityProfile: { allowedFormats: ["mp3", "m4b", "epub"] },
-          }),
-        update: () => Promise.resolve({ bookId: 3 }),
-      },
-    },
-  }),
-);
 
 const realRegister = await import(
   "@rawkoon/api/services/books/registerBookChapters"

@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 import { recordingEffects } from "./mocks/outcomeEffects";
 
 const DH = {
-  mediaId: 42 as number | null,
-  episodeId: null as number | null,
+  media_id: 42 as number | null,
+  episode_id: null as number | null,
   season: null,
-  bookEditionId: null as number | null,
-  isUpgrade: false,
-  torrentHash: "ab".repeat(20),
-  releaseTitle: "Some.Release",
+  book_edition_id: null as number | null,
+  is_upgrade: false,
+  torrent_hash: "ab".repeat(20),
+  release_title: "Some.Release",
   indexer: "Nimbus",
 };
 
@@ -26,27 +26,22 @@ const state = {
   } as Record<string, unknown>,
 };
 
-const revert = (model: string) => async (args: { data: unknown }) => {
-  state.reverted.push({ model, data: args.data });
-  return { count: 1 };
+// The status each revert wrote; updated_at is set by every write and left out.
+const revert = (model: string) => (q: FakeQuery) => {
+  state.reverted.push({ model, data: { status: q.values.status } });
+  return { id: 1 };
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      downloadHistory: {
-        findUnique: async () => state.dh,
-        update: async () => ({ id: 1 }),
-      },
-      mediaSettings: {
-        findUnique: async () => ({ blockedExtensions: ["exe"] }),
-      },
-      libraryMedia: { updateMany: revert("media") },
-      libraryEpisode: { updateMany: revert("episode") },
-      bookEdition: { updateMany: revert("edition") },
-    },
-  }),
-);
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": () => state.dh,
+    "update download_history": () => ({ id: 1 }),
+    "select media_settings": () => ({ blocked_extensions: ["exe"] }),
+    "update library_media": revert("media"),
+    "update library_episodes": revert("episode"),
+    "update book_editions": revert("edition"),
+  }).db,
+}));
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async () => {
     state.processed += 1;
@@ -138,13 +133,13 @@ describe("finishPostProcess rejects", () => {
   });
 
   it("leaves an upgrade's title alone — its old file is still there", async () => {
-    state.dh = { ...DH, isUpgrade: true };
+    state.dh = { ...DH, is_upgrade: true };
     await finishPostProcess(1, effects);
     expect(state.reverted).toEqual([]);
   });
 
   it("skips a row whose library item was removed, without notifying", async () => {
-    state.dh = { ...DH, mediaId: null };
+    state.dh = { ...DH, media_id: null };
     const out = await finishPostProcess(1, effects);
     expect(out.success).toBe(true);
     expect(state.processed).toBe(0);

@@ -244,7 +244,7 @@ export async function searchBookReleases(
 /** Same shape as a media grab's result; books never set a refusal code. */
 export type BookGrabOutcome = GrabResult;
 
-/** The partial unique index enforces one active grab per edition; the pre-check gives a clean message and the pipeline's P2002 catch closes the race. */
+/** The partial unique index enforces one active grab per edition; the pre-check gives a clean message and the pipeline's unique violation catch closes the race. */
 export async function grabBookRelease(opts: {
   editionId: number;
   downloadUrl: string;

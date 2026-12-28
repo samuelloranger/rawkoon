@@ -80,7 +80,7 @@ const OVERRIDE_ONLY_COLUMNS = new Set<string>(["title", "language"]);
 /** A book needs a title and language is NOT NULL, so clearing these keeps the current value. */
 const NEVER_EMPTIED_COLUMNS = new Set<string>(["title", "language"]);
 
-/** List columns are required by Prisma even though Postgres accepts null, so they empty to []. */
+/** List columns refuse null, so they empty to []. */
 const EMPTY_VALUE: Record<string, unknown> = {
   narrators: [],
   genres: [],
@@ -111,7 +111,7 @@ function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((v, i) => v === b[i]);
   }
-  // Prisma returns null for an empty column; a provider may offer undefined.
+  // An empty column is null; a provider may offer undefined.
   if (a == null && b == null) return true;
   return false;
 }

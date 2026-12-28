@@ -80,7 +80,7 @@ export const updateEdition = async (
       ? { book_quality_profile_id: data.bookQualityProfileId }
       : {}),
   };
-  // An empty update left updated_at alone in Prisma but still threw on a missing row.
+  // An empty update leaves updated_at alone but still throws on a missing row.
   const row =
     Object.keys(fields).length === 0
       ? await db

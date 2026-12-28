@@ -47,7 +47,7 @@ function httpSummary(status: number, kind: TargetKind = "service"): string {
   return `the server answered HTTP ${status}`;
 }
 
-// fetch (and Prisma) wrap the interesting error in `cause`; walk the chain.
+// fetch and the database driver wrap the interesting error in `cause`; walk the chain.
 function causes(error: unknown, depth = 5): unknown[] {
   const chain: unknown[] = [];
   let current: unknown = error;

@@ -111,7 +111,7 @@ export const updateBookQualityProfile = async (
       ? { prefer_tracker_over_quality: body.prefer_tracker_over_quality }
       : {}),
   };
-  // An empty update left updated_at alone in Prisma but still threw on a missing row.
+  // An empty update leaves updated_at alone but still throws on a missing row.
   if (Object.keys(fields).length === 0) {
     return camelRow(
       await db

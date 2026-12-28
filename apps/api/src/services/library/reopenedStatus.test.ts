@@ -3,11 +3,6 @@ import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 let files: Array<{ filePath: string }> = [];
 let movies: Array<{ id: number }> = [{ id: 1 }];
-const mediaUpdate = mock(async (_arg: unknown) => ({}));
-const mediaUpdateMany = mock(async (_arg: unknown) => ({ count: 2 }));
-const episodeUpdate = mock(async (_arg: unknown) => ({}));
-const episodeUpdateMany = mock(async (_arg: unknown) => ({ count: 1 }));
-const dhCount = mock(async (_arg: unknown) => 0);
 
 // Writes made by the Kysely services under test: a row per changed row.
 const mediaWrites: FakeQuery[] = [];
@@ -34,6 +29,7 @@ const { db } = fakeTables({
       ? { id: 1, quality_profile_id: null }
       : movies,
   "select library_episodes": () => [{ id: 7, mediaId: 1 }],
+  "select download_history": () => ({ count: 0 }),
   "update library_media": (q) => {
     mediaWrites.push(q);
     return changedRows(q);
@@ -45,13 +41,6 @@ const { db } = fakeTables({
 });
 
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: { count: dhCount },
-    libraryMedia: { update: mediaUpdate, updateMany: mediaUpdateMany },
-    libraryEpisode: { update: episodeUpdate, updateMany: episodeUpdateMany },
-  },
-}));
 mock.module("@rawkoon/api/services/queueService", () => ({
   addJob: async () => {},
   QUEUE_NAMES: {},
@@ -73,8 +62,6 @@ const { healWantedWithFiles } = await import("./healWantedWithFiles");
 
 // stat() succeeds for the test runner's own entry point.
 const onDisk = [{ filePath: import.meta.path }];
-const statusOf = (m: { mock: { calls: unknown[][] } }) =>
-  (m.mock.calls[0]![0] as { data: { status: string } }).data.status;
 const lastStatus = (writes: FakeQuery[]) => writes.at(-1)?.values.status;
 
 beforeEach(() => {
@@ -82,14 +69,6 @@ beforeEach(() => {
   movies = [{ id: 1 }];
   mediaWrites.length = 0;
   episodeWrites.length = 0;
-  for (const m of [
-    mediaUpdate,
-    mediaUpdateMany,
-    episodeUpdate,
-    episodeUpdateMany,
-  ]) {
-    m.mockClear();
-  }
 });
 
 describe("writers that reopen a movie or episode", () => {
@@ -139,14 +118,14 @@ describe("writers that reopen a movie or episode", () => {
   it("reverting a failed grab restores downloaded when a file exists", async () => {
     files = onDisk;
     await revertToWantedIfNoActiveGrabs({ id: 9, mediaId: 1, episodeId: null });
-    expect(statusOf(mediaUpdateMany)).toBe("downloaded");
+    expect(mediaWrites[0]!.values.status).toBe("downloaded");
     await revertToWantedIfNoActiveGrabs({ id: 9, mediaId: 1, episodeId: 7 });
-    expect(statusOf(episodeUpdateMany)).toBe("downloaded");
+    expect(episodeWrites[0]!.values.status).toBe("downloaded");
   });
 
   it("reverting a failed grab makes an empty target wanted", async () => {
     await revertToWantedIfNoActiveGrabs({ id: 9, mediaId: 1, episodeId: null });
-    expect(statusOf(mediaUpdateMany)).toBe("wanted");
+    expect(mediaWrites[0]!.values.status).toBe("wanted");
   });
 
   it("the sync heal flips wanted rows whose file is on disk", async () => {

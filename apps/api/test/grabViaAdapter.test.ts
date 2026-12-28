@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 import { fakeTables, type FakeQuery } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
@@ -21,7 +20,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
   resolveActiveAdapter: async () => ({

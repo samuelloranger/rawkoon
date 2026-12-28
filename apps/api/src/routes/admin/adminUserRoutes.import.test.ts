@@ -19,9 +19,6 @@ const findUser = mock(async (_q: FakeQuery): Promise<Row | null> => null);
 const listUsers = mock(async (_q: FakeQuery): Promise<Row[]> => []);
 const createUser = mock(async (_q: FakeQuery): Promise<Row> => ({}));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { integration: { findFirst: integrationFindFirst } },
-}));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select integrations": (q) => integrationFindFirst(q),

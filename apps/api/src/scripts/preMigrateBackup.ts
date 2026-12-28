@@ -70,7 +70,7 @@ export function backupsToDelete(files: string[], keep: number): string[] {
     .slice(keep);
 }
 
-/** libpq env vars from a Prisma-style URL, so the password never lands in argv or logs. */
+/** libpq env vars from DATABASE_URL, so the password never lands in argv or logs. */
 export function pgEnvFromUrl(databaseUrl: string): Record<string, string> {
   // WHATWG URL rejects credentials with an empty host, which is exactly the socket form.
   const emptyAuthorityHost = /^[a-z]+:\/\/[^/?]*@(?=[/?])/i.test(databaseUrl);

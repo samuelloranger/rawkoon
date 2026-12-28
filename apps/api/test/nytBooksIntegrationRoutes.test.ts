@@ -13,13 +13,6 @@ const state: {
   upserts: Array<{ enabled: boolean; config: Record<string, unknown> }>;
 } = { stored: null, upserts: [] };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    // The auth plugin loads OIDC providers at import time; without this it logs
-    // a caught TypeError that looks like a test failure but is not one.
-    oidcProvider: { findMany: () => Promise.resolve([]) },
-  },
-}));
 // The upsert's parameters follow the insert's column order, then the update's.
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({

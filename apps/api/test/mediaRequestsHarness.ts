@@ -229,7 +229,6 @@ const transactionDb = new Proxy(kyselyDb, {
 
 function installMediaRequestDbMock() {
   mock.module("@rawkoon/api/db/kysely", () => ({ db: transactionDb }));
-  mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 }
 
 const realSearchOnAdd = {

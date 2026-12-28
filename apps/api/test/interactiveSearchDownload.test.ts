@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { fakeTables } from "./mocks/kysely";
-import { dbModule } from "./mocks/prisma";
 
 const grabRelease = mock(async () => ({
   grabbed: true as const,
@@ -20,7 +19,6 @@ const state = {
   showEpisodes: [] as Array<{ id: number; season: number; episode: number }>,
 };
 
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select library_media": ({ where }) =>

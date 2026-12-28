@@ -130,7 +130,7 @@ function loadJob(id: number) {
   return jobWithFile().where("transcode_jobs.id", "=", id).executeTakeFirst();
 }
 
-export const prismaTranscodeRepo: TranscodeRepo = {
+export const transcodeRepo: TranscodeRepo = {
   getSettings: loadQueueSettings,
 
   async claimNext() {

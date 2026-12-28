@@ -1,8 +1,7 @@
 /**
- * Route tests for /api/requests — isolated prisma + auth stubs (see custom-formats).
+ * Route tests for /api/requests — isolated db + auth stubs (see custom-formats).
  */
 import { describe, it, expect, beforeEach, mock, afterAll } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 import { fakeTables } from "./mocks/kysely";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
@@ -103,16 +102,6 @@ function matches(
   });
 }
 
-const prismaStub = {
-  mediaSettings: {
-    findUnique: async () => ({ requestersChooseSeasons }),
-  },
-  user: {
-    findMany: async () =>
-      injectedDbUser?.isAdmin ? [{ id: injectedDbUser.id }] : [],
-  },
-};
-
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select users": async () => injectedDbUser,
@@ -166,7 +155,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     "select media_settings": async () => ({ requestersChooseSeasons }),
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {

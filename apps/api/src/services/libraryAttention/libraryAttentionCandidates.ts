@@ -113,7 +113,7 @@ function dhScopeFromRow(dh: DhRow): {
   return null;
 }
 
-/** Download rows with their media and episode (and the episode's show), as Prisma's include did. */
+/** Download rows with their media and episode (and the episode's show). */
 function downloadRows() {
   return db
     .selectFrom("download_history as dh")

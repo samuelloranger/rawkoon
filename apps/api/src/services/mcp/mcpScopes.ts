@@ -7,7 +7,7 @@ import { MCP_SCOPES, type McpScope } from "@rawkoon/shared/types";
  * string) on an upgraded instance.
  */
 export function parseMcpScopes(permissions: unknown): McpScope[] {
-  // Accept a raw JSON string too, so the same parser reads the Prisma column.
+  // Accept a raw JSON string too, so the same parser reads the database column.
   if (typeof permissions === "string") {
     try {
       permissions = JSON.parse(permissions);

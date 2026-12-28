@@ -121,32 +121,13 @@ mock.module("../src/services/cache", () => ({
   takeJsonCache: async (_key: string) => null,
 }));
 
-// Suppress Prisma connection errors when DATABASE_URL is not set
-mock.module("../src/db", () => ({
-  prisma: new Proxy(
-    {},
-    {
-      get(_target, _prop) {
-        return new Proxy(() => {}, {
-          get(_t, _prop) {
-            return () => Promise.resolve(null);
-          },
-          apply() {
-            return Promise.resolve(null);
-          },
-        });
-      },
-    },
-  ),
-}));
-
 // No database: every query answers with no rows. Suites mock this with their own fakeKysely().
 mock.module("../src/db/kysely", () => ({ db: fakeKysely().db }));
 
-// A partial prisma mock crashes the code under test, whose try/catch logs and
+// A partial db mock crashes the code under test, whose try/catch logs and
 // swallows the TypeError, so the test passes without running its path.
 const MOCK_CRASH =
-  /undefined is not an object \(evaluating '(?:prisma|db)\.|(?:prisma|db)\.[\w$]+\.[\w$]+ is not a function/;
+  /undefined is not an object \(evaluating 'db\.|\bdb\.[\w$]+ is not a function/;
 let mockCrashes: string[] = [];
 for (const level of ["error", "warn"] as const) {
   const original = console[level].bind(console);
@@ -163,6 +144,6 @@ afterEach(() => {
   const found = mockCrashes;
   mockCrashes = [];
   throw new Error(
-    `Incomplete prisma mock: code under test crashed on a missing model/method (swallowed by a catch). Complete the mock (see test/mocks/prisma.ts).\n${found.join("\n")}`,
+    `Incomplete db mock: code under test crashed on a missing method (swallowed by a catch). Use fakeTables (test/mocks/kysely.ts).\n${found.join("\n")}`,
   );
 });

@@ -28,8 +28,6 @@ const { db } = fakeTables({
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 mock.module("@rawkoon/api/workers/notificationService", () => ({
   getAllUsers: () => Promise.resolve([]),
   createAndQueueNotification: async (

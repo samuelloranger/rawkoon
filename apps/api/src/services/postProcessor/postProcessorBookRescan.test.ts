@@ -12,8 +12,6 @@ const { db } = fakeTables({
   "delete book_files": del,
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 const { dropMissingRows, isUnchanged } = await import(
   "./postProcessorBookRescan"
 );

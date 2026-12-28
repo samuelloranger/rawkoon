@@ -17,7 +17,7 @@ function item(tmdb_id: number): DiscoverDeckItem {
   };
 }
 
-// NOTE: buildDiscoverDeck reads the library + dismissals from Prisma directly.
+// NOTE: buildDiscoverDeck reads the library + dismissals from the database directly.
 // This test documents the provider contract the route depends on; the pure
 // filtering invariant is covered exhaustively in assembleDeck.test.ts.
 describe("discover deck provider contract", () => {

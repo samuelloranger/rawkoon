@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { fakeKysely } from "../../../test/mocks/kysely";
-import { dbModule } from "../../../test/mocks/prisma";
 
 let profile: Record<string, unknown> | null = null;
 // Only the search's own reads answer; pending_releases writes are counted, not stored.
@@ -22,8 +21,6 @@ const { db, queries } = fakeKysely(({ sql }) => {
 const pendingWrites = (verb: "insert into" | "delete from") =>
   queries.filter((q) => q.sql.startsWith(`${verb} "pending_releases"`));
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const recent = new Date(Date.now() - 5 * 60_000).toISOString();
 const releaseAt = (res: number, publishedAt: string | null) => ({
   guid: `g${res}`,

@@ -1,6 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { tmpdir } from "node:os";
-import { dbModule } from "./mocks/prisma";
 import { fakeTables } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
@@ -94,8 +93,6 @@ const { db } = fakeTables({
   "update library_media": () => ({ id: 42 }),
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const { searchAndGrab } = await import(
   "@rawkoon/api/services/mediaGrabber/mediaGrabberSearch"
 );

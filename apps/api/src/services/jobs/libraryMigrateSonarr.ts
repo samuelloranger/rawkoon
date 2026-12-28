@@ -229,7 +229,7 @@ export async function migrateFromSonarr(
               ? parseInt(epMatch[1], 10)
               : (fileIdToEpNum.get(file.id) ?? null);
 
-            // An undefined season was no filter in Prisma, so it stays one here.
+            // An undefined season means no season filter.
             let epQuery = db
               .selectFrom("library_episodes")
               .select("id")

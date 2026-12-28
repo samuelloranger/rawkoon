@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
 import { fakeTables } from "./mocks/kysely";
 
 // The book half of the RSS sweep grabs without anyone asking, so its filters are
@@ -41,8 +40,6 @@ const { db } = fakeTables({
   "select book_editions": () => state.wanted,
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const realGrabber = await import("@rawkoon/api/services/books/bookGrabber");
 mock.module("@rawkoon/api/services/books/bookGrabber", () => ({
   ...realGrabber,

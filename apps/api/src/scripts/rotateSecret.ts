@@ -169,7 +169,7 @@ async function main() {
     for (const u of integrationUpdates) {
       await trx
         .updateTable("integrations")
-        // Integration.updatedAt has no @updatedAt: Prisma left it untouched.
+        // A key rotation is not an edit: keep the stored timestamp.
         .set({
           config: jsonb(u.config as Json),
           updated_at: sql`"integrations"."updated_at"`,

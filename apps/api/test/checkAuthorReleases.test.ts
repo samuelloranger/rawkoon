@@ -54,8 +54,6 @@ const { db } = fakeTables({
     state.knownVolumeIds.map((googleVolumeId) => ({ googleVolumeId })),
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 const realBooks = await import("@rawkoon/api/services/books");
 mock.module("@rawkoon/api/services/books", () => ({
   ...realBooks,

@@ -2,7 +2,7 @@ import type { BookMetadataSource } from "@rawkoon/shared/types";
 import type { MergedBookFields, ProviderFields } from "./types";
 
 /**
- * Pure. No I/O, no Prisma, no fetch.
+ * Pure. No I/O, no database, no fetch.
  *
  * Auto-merge concentrates its whole correctness risk here, which is exactly
  * why this is a pure function over fixtures rather than logic tangled into the

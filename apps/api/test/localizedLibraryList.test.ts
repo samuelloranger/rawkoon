@@ -4,22 +4,12 @@
  * integration-mode suites here.
  */
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { createKysely } from "../src/db/createKysely";
+import { jsonb } from "../src/db/rows";
 
 const hasDb = !!process.env.DATABASE_URL;
 
-// test/preload.ts mocks ../src/db with a null-returning proxy for every suite,
-// so a real connection has to be built here rather than imported.
-const prisma = hasDb
-  ? new PrismaClient({
-      adapter: new PrismaPg({
-        connectionString: process.env.DATABASE_URL as string,
-      }),
-    })
-  : (null as unknown as PrismaClient);
-
+// test/preload.ts fakes the shared client, so a real connection is built here.
 const db = createKysely(process.env.DATABASE_URL);
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const { queryLibraryList } = await import(
@@ -28,6 +18,26 @@ const { queryLibraryList } = await import(
 
 const TMDB_BASE = 991_000_000;
 const ids: number[] = [];
+
+const addMovie = (tmdbId: number, title: string) =>
+  db
+    .insertInto("library_media")
+    .values({
+      tmdb_id: tmdbId,
+      type: "movie",
+      title,
+      list_title: title,
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+
+const override = (overrides: { title?: string }) =>
+  db
+    .updateTable("library_media")
+    .set({ overrides: jsonb(overrides), updated_at: new Date() })
+    .where("id", "=", ids[0] as number)
+    .execute();
 
 const list = (titleLanguage: "en" | "fr", q: string) =>
   queryLibraryList({
@@ -53,40 +63,24 @@ describe("localized library list query", () => {
       { en: "Beta Widget", fr: "Le Alpha Machin", frSort: "Alpha Machin" },
     ];
     for (const [i, f] of fixtures.entries()) {
-      const media = await prisma.libraryMedia.create({
-        data: {
-          tmdbId: TMDB_BASE + i,
-          type: "movie",
-          title: f.en,
-          listTitle: f.en,
-        },
-      });
+      const media = await addMovie(TMDB_BASE + i, f.en);
       ids.push(media.id);
-      await prisma.libraryMediaTitle.createMany({
-        data: [
-          {
-            mediaId: media.id,
-            language: "en",
-            title: f.en,
-            sortTitle: f.en,
-          },
-          {
-            mediaId: media.id,
-            language: "fr",
-            title: f.fr,
-            sortTitle: f.frSort,
-          },
-        ],
-      });
+      const row = { media_id: media.id, updated_at: new Date() };
+      await db
+        .insertInto("library_media_titles")
+        .values([
+          { ...row, language: "en", title: f.en, sort_title: f.en },
+          { ...row, language: "fr", title: f.fr, sort_title: f.frSort },
+        ])
+        .execute();
     }
   });
 
   afterAll(async () => {
     if (!hasDb) return;
     if (ids.length > 0) {
-      await prisma.libraryMedia.deleteMany({ where: { id: { in: ids } } });
+      await db.deleteFrom("library_media").where("id", "in", ids).execute();
     }
-    await prisma.$disconnect();
     await db.destroy();
   });
 
@@ -99,18 +93,12 @@ describe("localized library list query", () => {
 
   it("sorts a manually overridden title by the title the user sees", async () => {
     if (!hasDb) return;
-    await prisma.libraryMedia.update({
-      where: { id: ids[0] as number },
-      data: { overrides: { title: "Aardvark" } },
-    });
+    await override({ title: "Aardvark" });
     try {
       const found = await run("fr", "Widget");
       expect(found.slice(0, 2)).toEqual([ids[0], ids[1]]);
     } finally {
-      await prisma.libraryMedia.update({
-        where: { id: ids[0] as number },
-        data: { overrides: {} },
-      });
+      await override({});
     }
   });
 
@@ -134,14 +122,7 @@ describe("localized library list query", () => {
 
   it("falls back to the English sort column when no row exists", async () => {
     if (!hasDb) return;
-    const orphan = await prisma.libraryMedia.create({
-      data: {
-        tmdbId: TMDB_BASE + 99,
-        type: "movie",
-        title: "Orphan Widget",
-        listTitle: "Orphan Widget",
-      },
-    });
+    const orphan = await addMovie(TMDB_BASE + 99, "Orphan Widget");
     ids.push(orphan.id);
     const found = await run("fr", "Orphan Widget");
     expect(found).toEqual([orphan.id]);

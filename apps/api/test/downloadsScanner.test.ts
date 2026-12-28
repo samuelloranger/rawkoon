@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { mkdir, open, unlink, link, rm, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
+import { fakeTables } from "./mocks/kysely";
+import { camelRow, toColumns } from "../src/db/rows";
 
 type MF = {
   id?: number;
@@ -20,38 +22,32 @@ let bookPaths: Array<{ id: number; filePath: string; fileIno: string | null }> =
   [];
 let bookFileUpdates: Array<{ id: number; data: Record<string, unknown> }> = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: {
-      findUnique: async () => settingsRow,
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": () =>
+      settingsRow ? toColumns(settingsRow) : undefined,
+    "select media_files": () =>
+      mediaPaths.map((m, i) => ({
+        id: m.id ?? i + 1,
+        filePath: m.filePath,
+        fileIno: m.fileIno ?? null,
+      })),
+    "update media_files": (q) => {
+      mediaFileUpdates.push({
+        id: Number(q.where.id),
+        data: camelRow(q.values),
+      });
+      return { id: Number(q.where.id) };
     },
-    mediaFile: {
-      findMany: async () =>
-        mediaPaths.map((m, i) => ({
-          id: m.id ?? i + 1,
-          filePath: m.filePath,
-          fileDev: m.fileDev ?? null,
-          fileIno: m.fileIno ?? null,
-        })),
-      update: async (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        mediaFileUpdates.push({ id: args.where.id, data: args.data });
-        return {};
-      },
+    "select book_files": () => bookPaths,
+    "update book_files": (q) => {
+      bookFileUpdates.push({
+        id: Number(q.where.id),
+        data: camelRow(q.values),
+      });
+      return { id: Number(q.where.id) };
     },
-    bookFile: {
-      findMany: async () => bookPaths,
-      update: async (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        bookFileUpdates.push({ id: args.where.id, data: args.data });
-        return {};
-      },
-    },
-  },
+  }).db,
 }));
 
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({
@@ -107,7 +103,7 @@ describe("downloadsScanner helpers", () => {
   });
 });
 
-describe.serial("scanDownloads integration (mocked prisma)", () => {
+describe.serial("scanDownloads integration (mocked database)", () => {
   let tmp: string;
 
   beforeEach(async () => {

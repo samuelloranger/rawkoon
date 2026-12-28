@@ -108,25 +108,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        // The stored search outcome is the one write a search-on-add may make.
-        if ("lastSearchAt" in a.data) outcomes.push(a.data);
-        else writes.push(a);
-        return {};
-      },
-    },
-    libraryEpisode: {
-      update: async (a: unknown) => {
-        writes.push(a);
-        return {};
-      },
-    },
-  },
-}));
-
 const { searchOnAdd } = await import("@rawkoon/api/workers/searchOnAdd");
 
 afterAll(() => {

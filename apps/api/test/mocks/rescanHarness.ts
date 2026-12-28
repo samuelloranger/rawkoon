@@ -184,18 +184,6 @@ export async function installRescanMocks(): Promise<void> {
     },
   });
   mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-  mock.module("@rawkoon/api/db", () => ({
-    prisma: {
-      downloadHistory: {
-        findMany: () => Promise.resolve([]),
-        count: () => Promise.resolve(state.activeDownloadCount),
-      },
-      mediaSettings: {
-        findUnique: () => Promise.resolve(state.mediaSettings),
-      },
-    },
-  }));
-
   mock.module("node:fs/promises", () => ({
     ...realFs,
     stat: (filePath: string) => {

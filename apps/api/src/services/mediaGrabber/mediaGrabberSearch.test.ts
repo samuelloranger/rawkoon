@@ -1,5 +1,4 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
-import { dbModule } from "../../../test/mocks/prisma";
 import { fakeTables } from "../../../test/mocks/kysely";
 
 const findUniqueMedia = mock(async () => ({
@@ -19,8 +18,6 @@ const { db } = fakeTables({
     (await findManyBlocklist()).map((r) => ({ release_title: r.releaseTitle })),
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const release = (n: number, seeders: number) => ({
   title: `Show.S02E05.${n}.1080p.WEB-DL-GRP`,
   magnetUrl: `magnet:?xt=${n}`,

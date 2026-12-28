@@ -19,11 +19,6 @@ const listLinked = mock(async (_q: FakeQuery): Promise<Row[]> => []);
 const deleteSessions = mock(async (_q: FakeQuery): Promise<Row[]> => []);
 const copyAvatars = mock(async (_config: unknown, _pairs: unknown) => {});
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    integration: { findFirst: integrationFindFirst },
-  },
-}));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select integrations": (q) => integrationFindFirst(q),

@@ -1,7 +1,9 @@
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
+import { mediaFileColumns } from "@rawkoon/api/services/postProcessor/postProcessorHelpers";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import { parseFilenameMetadata } from "@rawkoon/api/utils/medias/filenameParser";
 import {
@@ -81,36 +83,43 @@ export async function persistMediaAndStatuses(opts: {
         videoBitrate: null as number | null,
       };
 
-  const existing = await prisma.mediaFile.findFirst({
-    where: { filePath: opts.destinationPathHost },
-    select: { id: true },
-  });
+  const existing = await db
+    .selectFrom("media_files")
+    .select("id")
+    .where("file_path", "=", opts.destinationPathHost)
+    .limit(1)
+    .executeTakeFirst();
 
   let mfRow: { id: number };
   if (existing) {
-    mfRow = await prisma.mediaFile.update({
-      where: { id: existing.id },
-      data: fileDataMi,
-      select: { id: true },
-    });
+    mfRow = await db
+      .updateTable("media_files")
+      .set(mediaFileColumns(fileDataMi))
+      .where("id", "=", existing.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   } else {
-    mfRow = await prisma.mediaFile.create({
-      data: fileDataMi,
-      select: { id: true },
-    });
+    mfRow = await db
+      .insertInto("media_files")
+      .values(mediaFileColumns(fileDataMi))
+      .returning("id")
+      .executeTakeFirstOrThrow();
   }
 
   if (opts.episodeId != null) {
-    await prisma.libraryEpisode.update({
-      where: { id: opts.episodeId },
-      data: { status: "downloaded", downloadedAt: new Date() },
-    });
+    await db
+      .updateTable("library_episodes")
+      .set({ status: "downloaded", downloaded_at: new Date() })
+      .where("id", "=", opts.episodeId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   }
 
-  await prisma.libraryMedia.update({
-    where: { id: opts.mediaId },
-    data: { status: "downloaded" },
-  });
+  await touch(db, "library_media")
+    .set({ status: "downloaded" })
+    .where("id", "=", opts.mediaId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 
   return mfRow;
 }

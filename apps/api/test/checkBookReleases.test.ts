@@ -52,8 +52,6 @@ const state: {
 
 const { db } = checkBookReleasesDb(state);
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 const realGrabber = await import("@rawkoon/api/services/books/bookGrabber");
 mock.module("@rawkoon/api/services/books/bookGrabber", () => ({
   ...realGrabber,

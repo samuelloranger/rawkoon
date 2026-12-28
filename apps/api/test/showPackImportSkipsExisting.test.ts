@@ -2,8 +2,9 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/kysely")) };
 const realScanner = {
   ...(await import("@rawkoon/api/utils/medias/mediainfoScanner")),
 };
@@ -26,47 +27,40 @@ mock.module(
     syncSeasonAudioLanguageAlert: async () => {},
   }),
 );
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: {
-      findMany: async () => episodes,
-      update: async () => ({}),
-      updateMany: async () => ({}),
+const existingFiles = (q: FakeQuery) =>
+  // Only the pack's own check reads files by episode; the upgrade cleanup and owner lookups read by path.
+  "episode_id is not" in q.where
+    ? filesFor.map((episodeId) => ({
+        episodeId,
+        filePath: `/lib/${episodeId}.mkv`,
+      }))
+    : [];
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_episodes": () => episodes,
+    "select media_files": existingFiles,
+    "insert media_files": (q) => {
+      createdFiles.push({
+        episodeId: q.values.episode_id as number,
+        filePath: q.values.file_path as string,
+      });
+      return {};
     },
-    mediaFile: {
-      findMany: async (args: { where?: { filePath?: unknown } }) =>
-        args.where?.filePath
-          ? []
-          : filesFor.map((episodeId) => ({
-              episodeId,
-              filePath: `/lib/${episodeId}.mkv`,
-            })),
-      deleteMany: async () => ({ count: 0 }),
-      findFirst: async () => null,
-      create: async (a: { data: { episodeId: number; filePath: string } }) => {
-        createdFiles.push(a.data);
-        return {};
-      },
-      update: async (a: unknown) => {
-        updatedFiles.push(a);
-        return {};
-      },
+    "update media_files": (q) => {
+      updatedFiles.push(q.values);
+      return { id: 1 };
     },
-    libraryMedia: { update: async () => ({}) },
-    downloadHistory: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        historyUpdates.push(a.data);
-        return {};
-      },
-      findMany: async () => [],
+    "update library_episodes": () => ({ id: 1 }),
+    "update library_media": () => ({ id: 7 }),
+    "update download_history": (q) => {
+      historyUpdates.push(q.values);
+      return { id: 1 };
     },
-    grabBlocklist: {
-      create: async () => {
-        blocklisted.push(1);
-        return {};
-      },
+    "insert grab_blocklist": () => {
+      blocklisted.push(1);
+      return {};
     },
-  },
+  }).db,
 }));
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({
   ...realScanner,
@@ -78,7 +72,7 @@ const { postProcessSeasonPack } = await import(
 );
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
+  mock.module("@rawkoon/api/db/kysely", () => realDb);
   mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => realScanner);
 });
 

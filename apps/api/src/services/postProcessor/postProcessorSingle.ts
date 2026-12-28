@@ -1,9 +1,16 @@
 import { basename, extname, join } from "node:path";
 import type { PostProcessOutcome } from "@rawkoon/api/services/postProcessor/postProcessOutcome";
-import type { Prisma } from "@prisma/client";
+import type { Selectable } from "kysely";
+import type {
+  DownloadHistory,
+  LibraryEpisodes,
+  LibraryMedia,
+} from "@rawkoon/api/db/types";
+import type { CamelRow } from "@rawkoon/api/db/rows";
 import { stat, unlink } from "node:fs/promises";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { camelRow } from "@rawkoon/api/db/rows";
 import { syncAudioLanguageAlert } from "@rawkoon/api/services/libraryAttention/audioLanguageAlert";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import {
@@ -30,6 +37,7 @@ import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/regis
 import {
   isFullyReadable,
   markItemDownloaded,
+  mediaFileColumns,
   placeImportFile,
   qualityStringsFromParsed,
   resolveTorrentContentPath,
@@ -42,9 +50,10 @@ import {
 } from "@rawkoon/api/services/downloadClient/afterImport";
 
 /** The row a media post-process needs, loaded once by `finishPostProcess`. */
-export type MediaPostProcessRow = Prisma.DownloadHistoryGetPayload<{
-  include: { media: true; episode: true };
-}>;
+export type MediaPostProcessRow = CamelRow<Selectable<DownloadHistory>> & {
+  media: CamelRow<Selectable<LibraryMedia>> | null;
+  episode: CamelRow<Selectable<LibraryEpisodes>> | null;
+};
 
 /**
  * After a library torrent completes: hardlink/move into the configured library tree.
@@ -54,7 +63,12 @@ export async function postProcess(
   dh: MediaPostProcessRow,
 ): Promise<PostProcessOutcome> {
   const downloadHistoryId = dh.id;
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settingsRow = await db
+    .selectFrom("media_settings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  const settings = settingsRow ? camelRow(settingsRow) : null;
   if (!dh.media) {
     return { success: false, reason: "Download history or media not found" };
   }
@@ -123,12 +137,20 @@ export async function postProcess(
   // If found, register the file without touching the download client.
   // Skipped for upgrade grabs — the old file is still present and should not short-circuit.
   if (!dh.isUpgrade) {
-    const existingFiles = await prisma.mediaFile.findMany({
-      where: dh.episode
-        ? { episodeId: dh.episode.id }
-        : { mediaId: dh.media.id, episodeId: null },
-      select: { id: true, filePath: true },
-    });
+    const episode = dh.episode;
+    const mediaId = dh.media.id;
+    const existingFiles = await db
+      .selectFrom("media_files")
+      .select(["id", "file_path as filePath"])
+      .where((eb) =>
+        episode
+          ? eb("episode_id", "=", episode.id)
+          : eb.and([
+              eb("media_id", "=", mediaId),
+              eb("episode_id", "is", null),
+            ]),
+      )
+      .execute();
     for (const ef of existingFiles) {
       try {
         await stat(ef.filePath);
@@ -270,10 +292,12 @@ export async function postProcess(
     const fp = fingerprintFromStats(destStat);
     const mi = await scanMediaInfo(destinationPath);
 
-    const existingFile = await prisma.mediaFile.findFirst({
-      where: { filePath: destinationPath },
-      select: { id: true },
-    });
+    const existingFile = await db
+      .selectFrom("media_files")
+      .select("id")
+      .where("file_path", "=", destinationPath)
+      .limit(1)
+      .executeTakeFirst();
 
     const rtParsed = parseReleaseTitle(dh.releaseTitle);
     const fileData = mi
@@ -325,13 +349,19 @@ export async function postProcess(
 
     let newMediaFileId: number | null = null;
     if (existingFile) {
-      await prisma.mediaFile.update({
-        where: { id: existingFile.id },
-        data: fileData,
-      });
+      await db
+        .updateTable("media_files")
+        .set(mediaFileColumns(fileData))
+        .where("id", "=", existingFile.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       newMediaFileId = existingFile.id;
     } else {
-      const created = await prisma.mediaFile.create({ data: fileData });
+      const created = await db
+        .insertInto("media_files")
+        .values(mediaFileColumns(fileData))
+        .returning("id")
+        .executeTakeFirstOrThrow();
       newMediaFileId = created.id;
     }
 
@@ -345,17 +375,25 @@ export async function postProcess(
 
     // Delete old files after a successful upgrade placement.
     if (dh.isUpgrade && newMediaFileId != null) {
-      const oldFiles = await prisma.mediaFile.findMany({
-        where:
-          dh.episode != null
-            ? { episodeId: dh.episode.id, id: { not: newMediaFileId } }
-            : {
-                mediaId: dh.media!.id,
-                episodeId: null,
-                id: { not: newMediaFileId },
-              },
-        select: { id: true, filePath: true },
-      });
+      const newId = newMediaFileId;
+      const upgradedEpisode = dh.episode;
+      const upgradedMediaId = dh.media!.id;
+      const oldFiles = await db
+        .selectFrom("media_files")
+        .select(["id", "file_path as filePath"])
+        .where((eb) =>
+          upgradedEpisode != null
+            ? eb.and([
+                eb("episode_id", "=", upgradedEpisode.id),
+                eb("id", "!=", newId),
+              ])
+            : eb.and([
+                eb("media_id", "=", upgradedMediaId),
+                eb("episode_id", "is", null),
+                eb("id", "!=", newId),
+              ]),
+        )
+        .execute();
 
       const idsToDelete: number[] = [];
       await Promise.all(
@@ -381,9 +419,10 @@ export async function postProcess(
         }),
       );
       if (idsToDelete.length > 0) {
-        await prisma.mediaFile.deleteMany({
-          where: { id: { in: idsToDelete } },
-        });
+        await db
+          .deleteFrom("media_files")
+          .where("id", "in", idsToDelete)
+          .execute();
       }
 
       if (oldFiles.length > 0) {

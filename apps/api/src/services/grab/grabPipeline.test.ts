@@ -68,13 +68,6 @@ const { db } = fakeTables({
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: { findMany: async () => [] },
-    downloadHistory: {},
-  },
-}));
-
 const registry = await import("@rawkoon/api/services/downloadClient/registry");
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   ...registry,

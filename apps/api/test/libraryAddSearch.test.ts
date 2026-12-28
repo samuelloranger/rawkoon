@@ -61,7 +61,6 @@ const aired = (season: number, over: Record<string, unknown> = {}) => ({
 });
 let episodeRows: Record<string, unknown>[] = [];
 
-// media_settings reads and writes moved to Kysely; the other Prisma tables stay here.
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select media_settings": async () =>
@@ -122,53 +121,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
         : rows;
     },
   }).db,
-}));
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: { findMany: async () => [] },
-    libraryEpisode: {
-      findMany: async (a: { where?: { status?: string } }) =>
-        a.where?.status
-          ? episodeRows.filter((r) => r.status === a.where?.status)
-          : episodeRows,
-    },
-    mediaSettings: {
-      findUnique: async () =>
-        searchOnAddSetting === null
-          ? null
-          : {
-              id: 1,
-              searchOnAdd: searchOnAddSetting,
-              fileOperation: "hardlink",
-              movieTemplate: "",
-              episodeTemplate: "",
-              minSeedRatio: 1,
-              postProcessingEnabled: false,
-              moviesLibraryPath: null,
-              showsLibraryPath: null,
-              downloadsPath: null,
-              updatedAt: new Date(),
-            },
-      create: async () => ({}),
-      update: async (a: { data: Record<string, unknown> }) => {
-        settingsUpdates.push(a.data);
-        return {
-          id: 1,
-          searchOnAdd: a.data.searchOnAdd,
-          fileOperation: "hardlink",
-          movieTemplate: "",
-          episodeTemplate: "",
-          minSeedRatio: 1,
-          postProcessingEnabled: false,
-          moviesLibraryPath: null,
-          showsLibraryPath: null,
-          downloadsPath: null,
-          updatedAt: new Date(),
-        };
-      },
-    },
-  },
 }));
 
 const { libraryListRoutes } = await import(

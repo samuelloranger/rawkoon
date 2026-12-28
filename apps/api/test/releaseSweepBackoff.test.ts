@@ -84,23 +84,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
-        return {};
-      },
-    },
-    libraryEpisode: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        if (!("lastSearchAt" in a.data)) episodeUpdates.push(a.data);
-        return {};
-      },
-    },
-  },
-}));
-
 const { isGrabSearchDue } = await import(
   "@rawkoon/api/services/grab/grabAttempts"
 );

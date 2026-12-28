@@ -18,8 +18,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/kysely")) };
 type FileRow = {
   id: number;
   mediaId: number | null;
@@ -35,41 +36,43 @@ const originalRemaps = {
   MEDIA_PATH_REMAP: Bun.env.MEDIA_PATH_REMAP,
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: {
-      findMany: async ({
-        where,
-      }: {
-        where: {
-          mediaId?: number;
-          episodeId?: number;
-          filePath: string | { not: string } | { in: string[] };
-        };
-      }) =>
-        rows.filter((row) => {
-          if (typeof where.filePath === "string")
-            return row.filePath === where.filePath;
-          if ("in" in where.filePath)
-            return where.filePath.in.includes(row.filePath);
-          return (
-            row.mediaId === where.mediaId &&
-            row.episodeId === where.episodeId &&
-            row.filePath !== where.filePath.not
-          );
-        }),
-      deleteMany: async ({ where }: { where: { id: { in: number[] } } }) => {
-        deleted.push(...where.id.in);
-        rows = rows.filter((row) => !where.id.in.includes(row.id));
-      },
-    },
-  },
-}));
+// Reads the file_path <> condition, which the fake's where map does not list.
+const excludedPath = (q: FakeQuery) => {
+  const match = /"file_path" <> \$(\d+)/.exec(q.sql);
+  return match ? q.parameters[Number(match[1]) - 1] : undefined;
+};
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_files": (q) => {
+      if ("file_path in" in q.where) {
+        const paths = q.where["file_path in"] as string[];
+        return rows
+          .filter((row) => paths.includes(row.filePath))
+          .map((row) => ({ mediaId: row.mediaId, episodeId: row.episodeId }));
+      }
+      const excluded = excludedPath(q);
+      return rows
+        .filter(
+          (row) =>
+            row.mediaId === q.where.media_id &&
+            row.episodeId === q.where.episode_id &&
+            row.filePath !== excluded,
+        )
+        .map((row) => ({ id: row.id, filePath: row.filePath }));
+    },
+    "delete media_files": (q) => {
+      const ids = q.where["id in"] as number[];
+      deleted.push(...ids);
+      rows = rows.filter((row) => !ids.includes(row.id));
+      return ids.map((id) => ({ id }));
+    },
+  }).db,
+}));
 const { cleanupPackUpgrade } = await import(
   "@rawkoon/api/services/postProcessor/cleanupPackUpgrade"
 );
-afterAll(() => mock.module("@rawkoon/api/db", () => realDb));
+afterAll(() => mock.module("@rawkoon/api/db/kysely", () => realDb));
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "pack-upgrade-"));
   rows = [];

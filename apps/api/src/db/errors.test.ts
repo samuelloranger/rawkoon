@@ -7,11 +7,9 @@ import {
 } from "./errors";
 
 describe("database error helpers", () => {
-  it("recognises Postgres and Prisma codes, and nothing else", () => {
-    for (const code of ["23505", "P2002"])
-      expect(isUniqueViolation({ code })).toBe(true);
-    for (const code of ["23503", "P2003"])
-      expect(isForeignKeyViolation({ code })).toBe(true);
+  it("recognises Postgres codes, and nothing else", () => {
+    expect(isUniqueViolation({ code: "23505" })).toBe(true);
+    expect(isForeignKeyViolation({ code: "23503" })).toBe(true);
     for (const other of [null, undefined, "23505", new Error("x"), {}]) {
       expect(isUniqueViolation(other)).toBe(false);
       expect(isForeignKeyViolation(other)).toBe(false);

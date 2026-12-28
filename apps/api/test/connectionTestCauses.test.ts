@@ -10,20 +10,6 @@ const state: {
   upserts: Array<{ enabled: boolean; config: Record<string, unknown> }>;
 } = { stored: null, upserts: [] };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    oidcProvider: { findMany: () => Promise.resolve([]) },
-    integration: {
-      upsert: (args: {
-        update: { enabled: boolean; config: Record<string, unknown> };
-      }) => {
-        state.upserts.push(args.update);
-        return Promise.resolve({ type: "nyt", enabled: args.update.enabled });
-      },
-    },
-  },
-}));
-
 const realCache = await import("@rawkoon/api/services/integrationConfigCache");
 mock.module("@rawkoon/api/services/integrationConfigCache", () => ({
   ...realCache,

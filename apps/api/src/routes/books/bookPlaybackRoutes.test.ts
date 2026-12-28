@@ -19,13 +19,6 @@ const bookFileDb = fakeTables({
     query.where.id === 1 ? { filePath: fixturePath } : null,
 });
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    oidcProvider: {
-      findMany: async () => [],
-    },
-  },
-}));
 mock.module("@rawkoon/api/db/kysely", () => ({ db: bookFileDb.db }));
 
 const { bookContentRoutes, clampClientTimestamp, rangeStream, sliceForRange } =

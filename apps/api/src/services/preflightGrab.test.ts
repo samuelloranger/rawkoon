@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "../../test/mocks/prisma";
 import { fakeTables } from "../../test/mocks/kysely";
 
 let blocklistEntry: { reason: string | null } | null = null;
@@ -14,7 +13,6 @@ const { db } = fakeTables({
   },
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => {
     order.push("client");

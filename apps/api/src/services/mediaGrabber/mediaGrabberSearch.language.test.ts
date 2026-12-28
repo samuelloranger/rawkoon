@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "../../../test/mocks/prisma";
 import { fakeTables } from "../../../test/mocks/kysely";
 
 let profile: Record<string, unknown> | null = null;
@@ -15,8 +14,6 @@ const { db } = fakeTables({
   "select quality_profiles": () => profile,
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const releaseNamed = (tags: string) => ({
   guid: tags,
   title: `Film.2020.${tags}.1080p.WEB.H264-GRP`,

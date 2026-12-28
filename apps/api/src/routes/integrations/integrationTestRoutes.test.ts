@@ -2,11 +2,6 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { fakeTables } from "../../../test/mocks/kysely";
 
 let storedRow: { enabled: boolean; config: unknown } | null = null;
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    oidcProvider: { findMany: async () => [] },
-  },
-}));
 mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({ "select integrations": async () => storedRow }).db,
 }));

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
-import { dbModule } from "../../../test/mocks/prisma";
 import { camelRow } from "@rawkoon/api/db/rows";
 import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
@@ -63,8 +62,6 @@ const { db } = fakeTables({
   },
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: {} }));
-
 const { checkAiAllowed, invalidateAiSpendCache, noteAiSpend } = await import(
   "@rawkoon/api/services/aiProvider/aiGate"
 );

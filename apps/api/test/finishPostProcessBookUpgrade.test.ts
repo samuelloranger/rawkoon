@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 import { recordingEffects } from "./mocks/outcomeEffects";
 
 // Every book outcome of finishPostProcess must tell the notifier whether the
@@ -6,26 +7,24 @@ import { recordingEffects } from "./mocks/outcomeEffects";
 
 const state = {
   dh: {
-    mediaId: null as number | null,
-    episodeId: null as number | null,
+    media_id: null as number | null,
+    episode_id: null as number | null,
     season: null,
-    bookEditionId: 11 as number | null,
-    isUpgrade: true,
-    torrentHash: null as string | null,
-    releaseTitle: "Some.Release.M4B",
+    book_edition_id: 11 as number | null,
+    is_upgrade: true,
+    torrent_hash: null as string | null,
+    release_title: "Some.Release.M4B",
     indexer: "Nimbus",
   },
   bookResult: { success: true } as Record<string, unknown> | Error,
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findUnique: async () => state.dh,
-      update: async () => ({ id: 1 }),
-    },
-    mediaSettings: { findUnique: async () => ({ blockedExtensions: [] }) },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": () => state.dh,
+    "update download_history": () => ({ id: 1 }),
+    "select media_settings": () => ({ blocked_extensions: [] }),
+  }).db,
 }));
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async () => ({ success: false, reason: "unused" }),
@@ -49,7 +48,7 @@ const { finishPostProcess } = await import(
 let effects = recordingEffects();
 
 beforeEach(() => {
-  state.dh.isUpgrade = true;
+  state.dh.is_upgrade = true;
   state.bookResult = { success: true };
   effects = recordingEffects();
 });
@@ -98,7 +97,7 @@ describe("finishPostProcess book upgrade notices", () => {
   });
 
   it("leaves a first grab unflagged", async () => {
-    state.dh.isUpgrade = false;
+    state.dh.is_upgrade = false;
     await finishPostProcess(1, effects);
     expect(effects.named("bookDownloaded")).toEqual([[11, false, 1]]);
   });

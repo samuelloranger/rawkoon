@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
 mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => ({
   getLibraryTmdbApiKey: async () => "test-key",
   tmdbApiFetch: async () => ({}),

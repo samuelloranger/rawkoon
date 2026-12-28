@@ -94,23 +94,6 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     },
   }).db,
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
-        return {};
-      },
-    },
-    libraryEpisode: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        episodeUpdates.push(a.data);
-        return {};
-      },
-    },
-  },
-}));
-
 const { checkMovieReleases } = await import(
   "@rawkoon/api/workers/checkMovieReleases"
 );

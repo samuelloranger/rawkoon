@@ -5,8 +5,6 @@ import { join } from "node:path";
 
 import { buildStoredZip } from "./handoff/testSupport";
 
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
-
 const { alignTocToDurations, chapterLabel, parseTocLinks, readEpubToc } =
   await import("./ebookChapterNames");
 

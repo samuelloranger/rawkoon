@@ -215,7 +215,7 @@ async function seedBooks(count: number): Promise<void> {
         .onConflict((oc) =>
           oc.column("google_author_name").doUpdateSet({
             google_author_name: sql.ref("excluded.google_author_name"),
-            // Prisma's empty upsert update was a no-op, so keep the stored timestamp.
+            // Nothing changes on an existing author: keep the stored timestamp.
             updated_at: sql`"authors"."updated_at"`,
           }),
         )

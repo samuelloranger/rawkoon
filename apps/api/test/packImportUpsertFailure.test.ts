@@ -2,8 +2,9 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/kysely")) };
 const realScanner = {
   ...(await import("@rawkoon/api/utils/medias/mediainfoScanner")),
 };
@@ -31,45 +32,36 @@ mock.module(
     },
   }),
 );
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: {
-      findMany: async () => episodes,
-      update: async (a: { where: { id: number } }) => {
-        downloadedEpisodes.push(a.where.id);
-        return {};
-      },
-      updateMany: async () => ({}),
+const existingFiles = (q: FakeQuery) =>
+  // Only the pack's own check reads files by episode; the upgrade cleanup and owner lookups read by path.
+  "episode_id is not" in q.where
+    ? filesFor.map((episodeId) => ({
+        episodeId,
+        filePath: `/lib/${episodeId}.mkv`,
+      }))
+    : [];
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_episodes": () => episodes,
+    "select media_files": existingFiles,
+    "insert media_files": (q) => {
+      if (q.values.episode_id === failCreateFor) throw new Error("db down");
+      createdFiles.push({
+        episodeId: q.values.episode_id as number,
+        filePath: q.values.file_path as string,
+      });
+      return {};
     },
-    mediaFile: {
-      findMany: async (args: { where?: { filePath?: unknown } }) =>
-        args.where?.filePath
-          ? []
-          : filesFor.map((episodeId) => ({
-              episodeId,
-              filePath: `/lib/${episodeId}.mkv`,
-            })),
-      deleteMany: async () => ({ count: 0 }),
-      findFirst: async () => null,
-      create: async (a: { data: { episodeId: number; filePath: string } }) => {
-        if (a.data.episodeId === failCreateFor) throw new Error("db down");
-        createdFiles.push(a.data);
-        return {};
-      },
-      update: async () => ({}),
+    "update library_episodes": (q) => {
+      if ("id" in q.where) downloadedEpisodes.push(q.where.id as number);
+      return { id: q.where.id };
     },
-    libraryMedia: { update: async () => ({}) },
-    downloadHistory: {
-      update: async (a: { data: Record<string, unknown> }) => {
-        historyUpdates.push(a.data);
-        return {};
-      },
-      findMany: async () => [],
+    "update library_media": () => ({ id: 7 }),
+    "update download_history": (q) => {
+      historyUpdates.push(q.values);
+      return { id: 1 };
     },
-    grabBlocklist: {
-      create: async () => ({}),
-    },
-  },
+  }).db,
 }));
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({
   ...realScanner,
@@ -81,7 +73,7 @@ const { postProcessSeasonPack } = await import(
 );
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
+  mock.module("@rawkoon/api/db/kysely", () => realDb);
   mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => realScanner);
 });
 
@@ -157,7 +149,7 @@ describe("pack import when a MediaFile upsert fails", () => {
       episodeCount: 1,
       partialError: expect.stringContaining("S2E1"),
     });
-    expect(historyUpdates.at(-1)?.postProcessError).toContain("S2E1");
+    expect(historyUpdates.at(-1)?.post_process_error).toContain("S2E1");
   });
 
   it("syncs the audio alert once per season, after every episode is imported", async () => {

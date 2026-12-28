@@ -2,7 +2,7 @@
  * Perf-baseline p50/p95 report driver.
  *
  * Fires N requests at a set of routes and reports per-route p50/p95/p99 latency,
- * plus the accumulated Prisma query count and process RSS, by reading the
+ * plus the accumulated database query count and process RSS, by reading the
  * in-memory perf ring buffer directly. This is measurement-only: no durable
  * storage, no /metrics endpoint, no Prometheus — just a one-shot snapshot to
  * capture a baseline before optimization.

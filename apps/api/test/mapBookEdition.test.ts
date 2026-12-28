@@ -20,7 +20,7 @@ const edition = (over: Record<string, unknown> = {}) =>
   }) as never;
 
 describe("mapBookEdition", () => {
-  it("exposes offline_ready from the Prisma column", () => {
+  it("exposes offline_ready from the database column", () => {
     expect(mapBookEdition(edition()).offline_ready).toBe(true);
     expect(mapBookEdition(edition({ offlineReady: false })).offline_ready).toBe(
       false,
