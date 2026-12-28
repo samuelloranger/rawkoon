@@ -6,7 +6,7 @@ import type {
   ClipSummary,
 } from "@rawkoon/shared/types";
 import { db } from "@rawkoon/api/db/kysely";
-import { camelRow } from "@rawkoon/api/db/rows";
+import { camelRow, chunks } from "@rawkoon/api/db/rows";
 import { touch } from "@rawkoon/api/db/touch";
 import { assertClipsRootSafe } from "@rawkoon/api/services/clips/clipGuard";
 import {
@@ -179,20 +179,21 @@ export async function reconcileClips(): Promise<void> {
   );
   if (fresh.length > 0) {
     const now = new Date();
-    await db
-      .insertInto("preview_clips")
-      .values(
-        fresh.map((w) => ({
-          kind: w.kind,
-          media_id: w.mediaId,
-          season_number: w.seasonNumber,
-          source_media_file_id: w.sourceMediaFileId,
-          source_key: w.sourceKey,
-          updated_at: now,
-        })),
-      )
-      .onConflict((oc) => oc.doNothing())
-      .execute();
+    const rows = fresh.map((w) => ({
+      kind: w.kind,
+      media_id: w.mediaId,
+      season_number: w.seasonNumber,
+      source_media_file_id: w.sourceMediaFileId,
+      source_key: w.sourceKey,
+      updated_at: now,
+    }));
+    for (const part of chunks(rows)) {
+      await db
+        .insertInto("preview_clips")
+        .values(part)
+        .onConflict((oc) => oc.doNothing())
+        .execute();
+    }
   }
 
   const wantedByKey = new Map(
