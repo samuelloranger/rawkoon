@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
 import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 // Regression test for the load-bearing fix: when mediaGrabber adopts an
 // already-complete qBittorrent torrent (re-grab path), it must enqueue
@@ -45,6 +46,14 @@ const state: {
   mediaStatus: "downloaded",
 };
 
+mock.module("@rawkoon/api/db/kysely", () => ({
+  // Availability counts aired episodes (total) and those still missing.
+  db: fakeTables({
+    "select library_episodes": (q) => ({
+      n: "status not in" in q.where ? 0 : 1,
+    }),
+  }).db,
+}));
 mock.module("@rawkoon/api/db", () =>
   dbModule({
     prisma: {
@@ -58,10 +67,6 @@ mock.module("@rawkoon/api/db", () =>
         },
       },
       libraryEpisode: {
-        // Availability counts aired episodes (total) and those still missing:
-        // the one aired episode of this show is downloaded.
-        count: ({ where }: { where: { status?: unknown } }) =>
-          Promise.resolve(where.status ? 0 : 1),
         update: (args: {
           where: { id: number };
           data: Record<string, unknown>;
