@@ -31,6 +31,12 @@ const { deleteLibraryItem } = await import(
   "@rawkoon/api/services/library/deleteLibraryItem"
 );
 
+const otherTitleFile = join(
+  mkdtempSync(join(tmpdir(), "lib-other-")),
+  "other.mkv",
+);
+writeFileSync(otherTitleFile, "x");
+
 let found: typeof existing | null = null;
 const { db } = fakeTables({
   "select library_media": () =>
@@ -41,8 +47,15 @@ const { db } = fakeTables({
       title: found.title,
       year: found.year,
     },
-  "select media_files": () => found?.files ?? [],
-  "select download_history": () => found?.downloadHistories ?? [],
+  // An unscoped read would see every title's files and torrents, and delete them.
+  "select media_files": (q) =>
+    q.where.media_id === found?.id
+      ? (found?.files ?? [])
+      : [{ filePath: otherTitleFile }],
+  "select download_history": (q) =>
+    q.where.media_id === found?.id
+      ? (found?.downloadHistories ?? [])
+      : [{ ...existing.downloadHistories[0], torrentHash: "OTHER" }],
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
@@ -86,6 +99,7 @@ describe("deleteLibraryItem activity log", () => {
     });
 
     expect(result).toEqual({ released: 1 });
+    expect(releaseTorrentNow.mock.calls.flat()).not.toContain("OTHER");
     expect(logActivity).toHaveBeenCalledTimes(1);
     expect(logActivity.mock.calls[0]?.[0]).toEqual({
       type: "media_deleted",
@@ -120,6 +134,7 @@ describe("deleteLibraryItem activity log", () => {
     });
 
     expect(existsSync(real)).toBe(false);
+    expect(existsSync(otherTitleFile)).toBe(true);
     const payload = (
       logActivity.mock.calls[0]?.[0] as { payload: Record<string, unknown> }
     ).payload;

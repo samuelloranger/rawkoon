@@ -13,6 +13,7 @@ const realTitles = {
 
 type Row = { id: number; tmdbId: number; type: string; title: string };
 let rows: Row[] = [];
+const inserts: string[] = [];
 
 // Resolves a unique lookup the way Postgres would: by tmdb_id and type, or by id.
 type Lookup = { tmdb_id?: number; type?: string; id?: number };
@@ -27,6 +28,7 @@ const find = (where: Lookup) =>
 const { db } = fakeTables({
   "select library_media": (q) => find(q.where as Lookup),
   "insert library_media": (q) => {
+    inserts.push(q.sql);
     const existing = find({
       tmdb_id: q.values.tmdb_id as number,
       type: q.values.type as string,
@@ -68,6 +70,10 @@ afterAll(() => {
   mock.module("@rawkoon/api/services/localizedTitleSync", () => realTitles);
 });
 
+/** Postgres picks the row to update from these columns; tmdb_id alone would hit the other type. */
+const expectConflictOnType = () =>
+  expect(inserts.at(-1)).toContain('on conflict ("tmdb_id", "type")');
+
 describe("addOrUpdateLibraryFromTmdb with a TMDB id shared by a movie and a show", () => {
   it("adds the movie as its own row and leaves the show untouched", async () => {
     rows = [{ id: 1, tmdbId: 42, type: "show", title: "Existing Show" }];
@@ -89,6 +95,7 @@ describe("addOrUpdateLibraryFromTmdb with a TMDB id shared by a movie and a show
       type: "show",
       title: "Existing Show",
     });
+    expectConflictOnType();
   });
 
   it("adds the show as its own row and leaves the movie untouched", async () => {
@@ -107,5 +114,6 @@ describe("addOrUpdateLibraryFromTmdb with a TMDB id shared by a movie and a show
       type: "movie",
       title: "Existing Movie",
     });
+    expectConflictOnType();
   });
 });

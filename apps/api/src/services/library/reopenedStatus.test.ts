@@ -153,13 +153,24 @@ describe("writers that reopen a movie or episode", () => {
     files = onDisk;
     movies = [{ id: 1 }, { id: 2 }];
     expect(await healWantedWithFiles()).toBe(3);
-    expect(mediaWrites[0]!.where["id in"]).toEqual([1, 2]);
+    // A row that left "wanted" since the read is not overwritten.
+    expect(mediaWrites[0]!.where).toEqual({
+      "id in": [1, 2],
+      status: "wanted",
+    });
+    expect(episodeWrites[0]!.where.status).toBe("wanted");
     expect(lastStatus(episodeWrites)).toBe("downloaded");
   });
 
   it("the sync heal leaves a wanted row whose file is gone from disk", async () => {
     files = [{ filePath: "/nonexistent/stale.mkv" }];
+    movies = [{ id: 1 }];
     expect(await healWantedWithFiles()).toBe(0);
+    // An empty list becomes a condition that matches nothing.
+    for (const write of [...mediaWrites, ...episodeWrites]) {
+      expect(write.where["id in"]).toBeUndefined();
+      expect(write.sql).toContain("where 1 = 0");
+    }
   });
 
   it("retrying skipped episodes sends ones with files to downloaded", async () => {
