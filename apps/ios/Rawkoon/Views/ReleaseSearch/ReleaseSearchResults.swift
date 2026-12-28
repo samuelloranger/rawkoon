@@ -164,6 +164,7 @@ struct ReleaseSearchResults: View {
             aiPickKey: session.aiPickBadgeKey, blockedGuids: session.blockedGuids
         )
         let main = primary.filter { $0.guid != best?.guid }
+        let hints = computeHints(in: visible, excludeGuid: best?.guid)
         // With no preferred-language release, the other versions lead, expanded.
         let leadWithFallback = session.languageFallbackSummary != nil && !fallback.isEmpty
         let hidden = filters.hiddenCount(in: session)
@@ -173,14 +174,14 @@ struct ReleaseSearchResults: View {
                     hiddenLine(hidden)
                 }
                 if leadWithFallback {
-                    fallbackSection(fallback, lead: true)
+                    fallbackSection(fallback, lead: true, hints: hints)
                 }
                 if let best {
-                    row(best, isBest: true)
+                    row(best, isBest: true, hintKind: nil)
                 }
-                ForEach(main) { row($0) }
+                ForEach(main) { row($0, hintKind: hints[$0.guid]) }
                 if !leadWithFallback, !fallback.isEmpty {
-                    fallbackSection(fallback, lead: false)
+                    fallbackSection(fallback, lead: false, hints: hints)
                 }
             }
             .padding(16)
@@ -206,7 +207,7 @@ struct ReleaseSearchResults: View {
     }
 
     @ViewBuilder
-    private func fallbackSection(_ releases: [ReleaseItem], lead: Bool) -> some View {
+    private func fallbackSection(_ releases: [ReleaseItem], lead: Bool, hints: [String: ReleaseRowHint]) -> some View {
         let summary = session.languageFallbackSummary.map { ReleaseSheetLogic.fallbackSummary(counts: $0.counts) }
         let isFrench = summary?.isFrench ?? releases.allSatisfy {
             ReleaseSheetLogic.isFrenchTag($0.languageFallbackTag ?? "")
@@ -238,7 +239,7 @@ struct ReleaseSearchResults: View {
             .buttonStyle(.plain)
             .disabled(lead)
             if lead || fallbackOpen {
-                ForEach(releases) { row($0) }
+                ForEach(releases) { row($0, hintKind: hints[$0.guid]) }
             }
         }
     }
@@ -260,7 +261,7 @@ struct ReleaseSearchResults: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border, lineWidth: 1))
     }
 
-    private func row(_ release: ReleaseItem, isBest: Bool = false) -> some View {
+    private func row(_ release: ReleaseItem, isBest: Bool = false, hintKind: ReleaseRowHint? = nil) -> some View {
         ReleaseRow(
             release: release,
             isGrabbing: session.grabbingGuid == release.guid,
@@ -281,12 +282,38 @@ struct ReleaseSearchResults: View {
             ),
             isBest: isBest,
             bestReasons: isBest ? bestReasons(release) : nil,
+            searchQuery: session.searchQuery,
+            hintKind: hintKind,
             replaceMode: session.activeDownload != nil,
             isConfirmingReplace: session.replaceConfirmGuid == release.guid,
             onAskReplace: { session.replaceConfirmGuid = release.guid },
             onCancelReplace: { session.replaceConfirmGuid = nil }
         )
         .rawkoonEntrance(id: release.guid)
+    }
+
+    private func computeHints(in releases: [ReleaseItem], excludeGuid: String?) -> [String: ReleaseRowHint] {
+        let eligible = releases.filter { $0.rejected != true || $0.languageFallback == true }
+        guard eligible.count >= 2 else { return [:] }
+        var hints: [String: ReleaseRowHint] = [:]
+
+        let distinctSizes = Set(eligible.compactMap(\.sizeBytes).filter { $0 > 0 })
+        if distinctSizes.count > 1,
+           let smallest = eligible.filter({ ($0.sizeBytes ?? 0) > 0 }).min(by: { ($0.sizeBytes ?? .max) < ($1.sizeBytes ?? .max) }),
+           smallest.guid != excludeGuid
+        {
+            hints[smallest.guid] = .smallest
+        }
+
+        let distinctSeeds = Set(eligible.compactMap(\.seeders).filter { $0 > 0 })
+        if distinctSeeds.count > 1,
+           let topSeed = eligible.filter({ ($0.seeders ?? 0) > 0 }).max(by: { ($0.seeders ?? 0) < ($1.seeders ?? 0) }),
+           topSeed.guid != excludeGuid,
+           hints[topSeed.guid] == nil
+        {
+            hints[topSeed.guid] = .mostSeeders
+        }
+        return hints
     }
 
     /// Plain-words reasons a release won, strongest first (mirrors the web best-match card).

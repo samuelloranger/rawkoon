@@ -223,6 +223,7 @@ export function InteractiveSearchPanel(props: InteractiveSearchPanelProps) {
           isUpgradeMode={props.isUpgradeMode}
           replaceRunning={props.replaceRunning}
           currentResolution={props.currentResolution ?? null}
+          searchQuery={state.selectedTitleQuery || state.searchApiQuery}
           aiPickKey={
             !aiDismissed && aiEnabled
               ? (aiPick.data?.release_key ?? null)

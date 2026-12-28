@@ -41,7 +41,7 @@ function renderCard(
 ) {
   const onBlock = vi.fn();
   const onDownload = vi.fn();
-  render(
+  const view = render(
     <ReleaseCard
       release={r}
       onDownload={onDownload}
@@ -52,7 +52,7 @@ function renderCard(
       {...props}
     />,
   );
-  return { onBlock, onDownload };
+  return { onBlock, onDownload, ...view };
 }
 
 describe("ReleaseCard actions", () => {
@@ -160,5 +160,16 @@ describe("ReleaseCard replace without a URL", () => {
     ).toBeGreaterThan(0);
     fireEvent.click(button);
     expect(onDownload).not.toHaveBeenCalled();
+  });
+});
+
+describe("ReleaseCard breakable title", () => {
+  it("inserts break opportunities after hyphens as well as dots", () => {
+    const { container } = renderCard(
+      release({ title: "Film-2024.1080p.WEB-GRP" }),
+    );
+    // Hyphens: after "Film-" and "WEB-"; dots: after "2024." and "1080p."
+    expect(container.querySelectorAll("wbr").length).toBeGreaterThanOrEqual(4);
+    expect(container.textContent).toContain("Film-2024.1080p.WEB-GRP");
   });
 });

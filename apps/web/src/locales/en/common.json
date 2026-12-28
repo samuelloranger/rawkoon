@@ -2314,6 +2314,22 @@
       "blockFailed": "Could not block this release.",
       "moreActions": "More actions",
       "profileFallback": "profile",
+      "card": {
+        "quality": "Quality",
+        "audio": "Audio",
+        "size": "Size",
+        "sharing": "Sharing",
+        "freeleech": "Freeleech",
+        "standardRatio": "Standard",
+        "unspecified": "—",
+        "scorePts": "{{score}} pts",
+        "completeSeries": "Complete",
+        "seasonPack": "Pack {{season}}",
+        "seasonPackGeneric": "Season pack",
+        "hintSmallest": "Lightest",
+        "hintMostSeeders": "Most seeded",
+        "otherVersion": "Other version"
+      },
       "bestMatch": {
         "title": "Best match for {{profile}}",
         "titleNoProfile": "Best match",

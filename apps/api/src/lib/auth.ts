@@ -350,7 +350,7 @@ export const auth = betterAuth({
           if (!ctx?.path) return;
           const providerId = sessionProviderId(
             ctx.path,
-            (ctx as { params?: { providerId?: string } }).params,
+            (ctx as { params?: { id?: string } }).params,
           );
           if (providerId) {
             await touch(db, "ba_sessions")

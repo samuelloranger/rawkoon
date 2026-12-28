@@ -32,6 +32,23 @@ Create a branch from <code>main</code>, make the change, then run:
 CI also checks formatting. Keep pull requests focused and explain any visible
 behavior change.
 
+## Rollup trigger integration test
+
+The library rollup triggers only prove themselves against a real Postgres, so
+<code>apps/api/test/libraryRollupConcurrency.test.ts</code> skips unless
+<code>DATABASE_URL</code> is set. It is not part of the default test run or CI;
+run it on demand against a disposable Postgres 17:
+
+    docker run --rm -d --name rawkoon-rollup-test \
+      -e POSTGRES_USER=rawkoon -e POSTGRES_PASSWORD=e2e \
+      -e POSTGRES_DB=rawkoon_rollup_test -p 127.0.0.1:55432:5432 postgres:17
+    until docker exec rawkoon-rollup-test pg_isready -U rawkoon -d rawkoon_rollup_test; do sleep 1; done
+    cd apps/api
+    export DATABASE_URL=postgresql://rawkoon:e2e@localhost:55432/rawkoon_rollup_test
+    bunx prisma migrate deploy
+    bun run test:rollup-concurrency
+    cd ../.. && docker rm -f rawkoon-rollup-test
+
 ## Conventions
 
 - Components use PascalCase; hooks use a camelCase name beginning with

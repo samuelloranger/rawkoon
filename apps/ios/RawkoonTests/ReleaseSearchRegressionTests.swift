@@ -30,7 +30,22 @@ struct ReleaseSearchRegressionTests {
               "download_url": "https://example.test/accepted.torrent",
               "download_token": "fallback-token",
               "is_season_pack": true,
-              "parsed_quality": { "resolution": 1080, "source": "web", "codec": "h265", "hdr": null }
+              "parsed_quality": {
+                "resolution": 1080,
+                "source": "web",
+                "codec": "h265",
+                "hdr": null,
+                "audio": "EAC3",
+                "audio_channels": "5.1",
+                "audio_flags": ["MULTI", "VFF"],
+                "group": "BYOR"
+              },
+              "parsed_structure": {
+                "title": "Dune",
+                "year": 2021,
+                "season": 1,
+                "episodes": [1]
+              }
             },
             {
               "guid": "unscored",
@@ -56,6 +71,13 @@ struct ReleaseSearchRegressionTests {
         #expect(accepted.downloadToken == "fallback-token")
         #expect(accepted.isSeasonPack == true)
         #expect(accepted.parsedQuality?.resolution == 1080)
+        #expect(accepted.parsedQuality?.audio == "EAC3")
+        #expect(accepted.parsedQuality?.audioChannels == "5.1")
+        #expect(accepted.parsedQuality?.audioFlags == ["MULTI", "VFF"])
+        #expect(accepted.parsedQuality?.group == "BYOR")
+        #expect(accepted.parsedStructure?.title == "Dune")
+        #expect(accepted.parsedStructure?.season == 1)
+        #expect(accepted.parsedStructure?.episodes == [1])
         #expect(response.releases.first { $0.guid == "unscored" }?.downloadToken == "token-only")
 
         let session = ReleaseSearchSession(

@@ -9,11 +9,27 @@ import {
   getJellyfinConfig,
   JellyfinUnreachableError,
 } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
+import type { AppUser } from "@rawkoon/api/services/account/users";
 import { resolveOrCreateJellyfinRawkoonUser } from "@rawkoon/api/services/jellyfin/jellyfinSignIn";
 
 export const jellyfinSignInBody = z.object({
   username: z.string().min(1).max(256),
   password: z.string().min(1).max(1024),
+});
+
+/** The user fields better-auth knows; it copies whatever it gets into a readable cookie. */
+const sessionUser = (user: AppUser) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  emailVerified: user.emailVerified,
+  image: user.avatarUrl,
+  createdAt: user.createdAt ?? user.updatedAt,
+  updatedAt: user.updatedAt,
+  firstName: user.firstName,
+  lastName: user.lastName,
+  isAdmin: user.isAdmin,
+  locale: user.locale,
 });
 
 /**
@@ -79,9 +95,7 @@ export const jellyfinSignIn = () =>
           }
           await setSessionCookie(ctx, {
             session,
-            user: user as unknown as Parameters<
-              typeof setSessionCookie
-            >[1]["user"],
+            user: sessionUser(user),
           });
           await touch(db, "users")
             .set({ last_login: new Date() })
