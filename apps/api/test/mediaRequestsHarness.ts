@@ -107,6 +107,12 @@ export const state: {
 function installMediaRequestDbMock() {
   mock.module("@rawkoon/api/db/kysely", () => ({
     db: fakeTables({
+      // The settings row as the Kysely queries alias it; the Prisma side is below.
+      "select media_settings": () => ({
+        defaultMovieQualityProfileId: state.defaultProfiles.movie,
+        defaultShowQualityProfileId: state.defaultProfiles.show,
+        ...state.settingsExtra,
+      }),
       "select library_episodes": (q) =>
         q.where["air_date <="] === undefined
           ? undefined

@@ -127,7 +127,10 @@ const prismaStub = {
 };
 
 mock.module("@rawkoon/api/db/kysely", () => ({
-  db: fakeTables({ "select users": async () => injectedDbUser }).db,
+  db: fakeTables({
+    "select users": async () => injectedDbUser,
+    "select media_settings": async () => ({ requestersChooseSeasons }),
+  }).db,
 }));
 mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
 mock.module("@rawkoon/api/lib/auth", () => ({
