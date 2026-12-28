@@ -15,14 +15,12 @@ mock.module("@rawkoon/api/db/kysely", () => ({
         season: null,
         episodeId: null,
         mediaId: 9,
-        mediaTitle: "Some Movie",
-        mediaType: "movie",
-        mediaPosterUrl: null,
-        episodeRowId: null,
-        episodeSeason: null,
-        episodeNumber: null,
       },
     ],
+    "select library_media": () => [
+      { id: 9, title: "Some Movie", type: "movie", posterUrl: null },
+    ],
+    "select library_episodes": () => [],
     "select users": async () => ({
       id: "u1",
       email: "test@example.com",
