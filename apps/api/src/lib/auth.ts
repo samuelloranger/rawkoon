@@ -174,7 +174,7 @@ export const auth = betterAuth({
     ),
     expiresIn: 30 * 24 * 60 * 60,
     updateAge: 24 * 60 * 60,
-    cookieCache: { enabled: true, maxAge: 5 * 60 },
+    // No cookieCache: it would let a revoked session pass until the cache expired.
   },
   account: {
     modelName: "ba_accounts",

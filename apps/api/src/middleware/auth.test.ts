@@ -20,10 +20,11 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     }),
   }).db,
 }));
+let liveSession: () => Promise<unknown> = async () => null;
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {
-      getSession: async () => null,
+      getSession: async () => liveSession(),
     },
   },
 }));
@@ -33,7 +34,9 @@ const { factory } = await import("@rawkoon/api/honoEnv");
 const { requireAdmin, requireUser } = await import(
   "@rawkoon/api/middleware/hono/auth"
 );
-const { actAs, getRequestSession, resolveUser } = await import("./auth");
+const { actAs, getRequestSession, resolveUser, sessionSignal } = await import(
+  "./auth"
+);
 const { globalRateLimitSkip } = await import(
   "@rawkoon/api/middleware/rateLimitCore"
 );
@@ -100,5 +103,37 @@ describe("actAs", () => {
     expect(
       await globalRateLimitSkip(new Request("http://localhost/inner")),
     ).toBe(false);
+  });
+});
+
+describe("sessionSignal", () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it("fires once the session is gone, not while it lives", async () => {
+    liveSession = async () => ({ user: { id: "u1" } });
+    const signal = sessionSignal(new Request("http://localhost/s"), 5);
+    await tick();
+    expect(signal.aborted).toBe(false);
+
+    liveSession = async () => null;
+    await tick();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("keeps the stream through a lookup that fails", async () => {
+    liveSession = async () => {
+      throw new Error("database is restarting");
+    };
+    const client = new AbortController();
+    const signal = sessionSignal(
+      new Request("http://localhost/s", { signal: client.signal }),
+      5,
+    );
+    await tick();
+    expect(signal.aborted).toBe(false);
+
+    client.abort();
+    expect(signal.aborted).toBe(true);
+    liveSession = async () => null;
   });
 });

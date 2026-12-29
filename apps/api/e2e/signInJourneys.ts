@@ -20,6 +20,7 @@ export async function checkSignInJourneys(ctx: Context): Promise<Result[]> {
     await journey("invited user", () => invitedUserSignsIn(ctx)),
     await journey("repaired user", () => repairedUserSignsIn(ctx)),
     await journey("reset user", () => staleRowIsDropped(ctx)),
+    await journey("revoked user", () => revokedSessionIsRefused(ctx)),
   ];
 }
 
@@ -95,6 +96,33 @@ async function invitedUserSignsIn(ctx: Context): Promise<string> {
   const status = await signInStatus(email);
   expectThat(status === 200, `invited user sign-in returned ${status}`);
   return "invited user is signed in and can sign in again";
+}
+
+async function revokedSessionIsRefused(ctx: Context): Promise<string> {
+  const email = "journey-revoked@e2e.test";
+  const userId = await addUser(ctx, email);
+  const signedIn = await request("POST", "/api/auth/sign-in/email", {
+    body: { email, password: PASSWORD },
+  });
+  // Every cookie the browser would keep, not only the session token.
+  const cookie = signedIn.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  const me = () => request("GET", "/api/auth/me", { cookie });
+  const before = (await me()).status;
+  expectThat(before === 200, `signed-in request returned ${before}`);
+
+  const revoked = await request(
+    "DELETE",
+    `/api/admin/sessions/user/${userId}`,
+    { cookie: ctx.cookies.admin },
+  );
+  expectThat(revoked.status === 200, `revoke returned ${revoked.status}`);
+
+  const after = (await me()).status;
+  expectThat(after === 401, `revoked session still answered ${after}`);
+  return "revoked session is refused at once";
 }
 
 // One statement per call: the driver prepares each one.

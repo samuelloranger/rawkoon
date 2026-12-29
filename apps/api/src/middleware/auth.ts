@@ -17,6 +17,35 @@ export function getRequestSession(request: Request) {
   return s;
 }
 
+export const SESSION_RECHECK_MS = 15_000;
+
+/**
+ * The request's abort signal, which also fires once its session is gone.
+ * For streams: the guards only run when one opens.
+ */
+export function sessionSignal(
+  request: Request,
+  everyMs = SESSION_RECHECK_MS,
+): AbortSignal {
+  const ended = new AbortController();
+  const timer = setInterval(async () => {
+    try {
+      const session = await betterAuth.api.getSession({
+        headers: request.headers,
+        // An open stream must not keep its own session alive.
+        query: { disableRefresh: true },
+      });
+      if (session) return;
+    } catch {
+      return; // A database error is not a revocation.
+    }
+    clearInterval(timer);
+    ended.abort();
+  }, everyMs);
+  request.signal.addEventListener("abort", () => clearInterval(timer));
+  return AbortSignal.any([request.signal, ended.signal]);
+}
+
 const users = new WeakMap<
   Request,
   Promise<ReturnType<typeof mapUser> | null>

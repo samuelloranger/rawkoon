@@ -48,6 +48,7 @@ import {
   unauthorized,
 } from "@rawkoon/api/errors";
 import { type Env, honoOnError } from "@rawkoon/api/honoEnv";
+import { sessionSignal } from "@rawkoon/api/middleware/auth";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
 import {
   jsonV,
@@ -70,7 +71,7 @@ export const notificationsRoutes = new Hono<Env>()
     const userId = c.get("user").id;
 
     assertSseContractIDs(SSE_ROUTE_DECLARATIONS.notificationsStream.ids);
-    const stream = createNotificationStream(userId, c.req.raw.signal);
+    const stream = createNotificationStream(userId, sessionSignal(c.req.raw));
 
     // Headers go on the Response directly. EventSource requires the
     // `text/event-stream` content type, and Caddy only disables buffering for it.
