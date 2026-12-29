@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { libraryEventBus } from "@rawkoon/api/services/libraryEvents";
 import { fakeTables, type FakeQuery } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
@@ -103,6 +104,23 @@ describe("grabRelease via adapter", () => {
     });
     expect(result.grabbed).toBe(false);
     expect(holdsDropped).not.toHaveBeenCalled();
+  });
+
+  it("tells open pages that a download started", async () => {
+    const updated: number[] = [];
+    const listen = (e: { mediaId: number }) => updated.push(e.mediaId);
+    libraryEventBus.on("update", listen);
+    const { grabRelease } = await import(
+      "@rawkoon/api/services/mediaGrabber/mediaGrabberGrab"
+    );
+    await grabRelease({
+      mediaId: 1,
+      downloadUrl:
+        "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      releaseTitle: "Movie 2024 1080p",
+    });
+    libraryEventBus.off("update", listen);
+    expect(updated).toEqual([1]);
   });
 
   it("adds a magnet with the download-history tag and stores returned hash", async () => {

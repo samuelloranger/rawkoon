@@ -1,3 +1,4 @@
+import { emitLibraryUpdate } from "@rawkoon/api/services/libraryEvents";
 import { clearPending } from "@rawkoon/api/services/grab/grabDelay";
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
@@ -130,6 +131,8 @@ export async function grabRelease(opts: {
           }
         },
         announce: async (dhRowId) => {
+          // Open pages drop progress for downloads they have not fetched yet.
+          emitLibraryUpdate(mediaId);
           await logActivity({
             type: "media_grab",
             payload: {
