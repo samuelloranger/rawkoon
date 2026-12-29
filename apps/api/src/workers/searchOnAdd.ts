@@ -109,8 +109,10 @@ async function searchCompleteSeries(media: SearchTarget): Promise<void> {
         { kind: "show", completeSeasons: seasons },
         { trigger: "scheduled", publish: false },
       );
-      // A full disk won't improve by searching season by season either.
-      if (pack.grabbed || pack.delayed || blocked) {
+      // A full disk won't improve by searching season by season either; an
+      // outage may pass, so the season jobs still get their turn.
+      const outage = !pack.grabbed && pack.refusal === "indexer_unreachable";
+      if (pack.grabbed || pack.delayed || (blocked && !outage)) {
         await publishSearchResult(payload);
         return;
       }

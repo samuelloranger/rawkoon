@@ -79,6 +79,25 @@ describe("JackettAdapter.search per indexer", () => {
     ]);
   });
 
+  it("is unreachable when every tracker errored inside a 200", async () => {
+    const failed = async () =>
+      Response.json({
+        Results: [],
+        Indexers: [{ ID: "x", Name: "X", Status: 1, Error: "tracker down" }],
+      });
+    mockJackett({
+      "fast-site": failed,
+      "dead-site": failed,
+      "broken-site": failed,
+    });
+    const adapter = new JackettAdapter({
+      website_url: BASE,
+      api_key: "k",
+    } as never);
+    const result = await adapter.search({ query: "x", type: "freetext" });
+    expect(result.unreachable).toBe(true);
+  });
+
   it("falls back to one connection warning when Jackett lists no indexers", async () => {
     globalThis.fetch = (async () => {
       throw new TypeError("fetch failed");
@@ -91,6 +110,7 @@ describe("JackettAdapter.search per indexer", () => {
     const result = await adapter.search({ query: "x", type: "freetext" });
 
     expect(result.releases).toEqual([]);
+    expect(result.unreachable).toBe(true);
     expect(result.indexerWarnings.map((w) => w.id)).toEqual([
       "jackett-connection",
     ]);

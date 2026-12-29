@@ -97,7 +97,9 @@ export async function publishSearchResult(
   payload: SearchResultPayload,
   opts: { persist?: boolean } = {},
 ): Promise<void> {
-  if (opts.persist !== false) {
+  // An outage says nothing about the title, so its last outcome stands.
+  const outage = payload.reason === INDEXER_UNREACHABLE_REASON;
+  if (opts.persist !== false && !outage) {
     try {
       await touch(db, "libraryMedia")
         .set({

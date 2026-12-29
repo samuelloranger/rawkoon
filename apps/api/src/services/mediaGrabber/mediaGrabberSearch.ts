@@ -45,6 +45,10 @@ import {
   grabRelease,
   type GrabRefusal,
 } from "@rawkoon/api/services/mediaGrabber/mediaGrabberGrab";
+import type {
+  SearchGrab,
+  SearchMiss,
+} from "@rawkoon/api/services/mediaGrabber/mediaGrabberResults";
 import {
   releaseMatchesMedia,
   resolveSearchTitles,
@@ -56,32 +60,7 @@ import {
   NO_MATCH_REASON,
 } from "@rawkoon/api/constants/libraryGrab";
 
-export type SearchGrab = {
-  grabbed: true;
-  releaseTitle: string;
-  aiPicked?: boolean;
-  /** Quality facts of the release that was grabbed, for the live search result. */
-  release?: {
-    title: string;
-    resolution: number | null;
-    source: string | null;
-    sizeBytes: number | null;
-  };
-};
-
-export type SearchMiss = {
-  grabbed: false;
-  reason: string;
-  delayed?: true;
-  /** Set when the grab was refused up front; callers branch on it, not on the reason. */
-  refusal?: GrabRefusal;
-  /** When a held grab is released by its delay. */
-  delayUntil?: Date;
-  /** Key of the held target, for grabbing it early. */
-  delayTargetKey?: string;
-  /** Set when only other versions of the preferred language were found. */
-  languageFallback?: LanguageFallbackSummary;
-};
+export type { SearchGrab, SearchMiss };
 
 export async function searchAndGrab(opts: {
   mediaId: number;
@@ -464,7 +443,8 @@ export async function searchAndGrabWithTitleFallback(opts: {
   /** Recorded in the AI usage ledger; defaults to upgrade/manual_search from isUpgrade. */
   trigger?: AiTrigger;
 }): Promise<SearchGrab | SearchMiss> {
-  let miss: SearchMiss = { grabbed: false, reason: NO_MATCH_REASON };
+  let miss: SearchMiss | null = null;
+  let outage: SearchMiss | null = null;
   let fallback: SearchMiss | null = null;
   const aiConfig = await loadEnabledAiProviderConfig().catch(() => null);
   for (const base of opts.titleBaseQueries) {
@@ -481,6 +461,11 @@ export async function searchAndGrabWithTitleFallback(opts: {
       aiConfig,
     });
     if (result.grabbed) return result;
+    // Another title may still be answered; an outage must not discard that.
+    if (result.refusal === "indexer_unreachable") {
+      outage = result;
+      continue;
+    }
     miss = result;
     if (result.languageFallback) {
       // Keep the title that surfaced the most other-language releases.
@@ -496,7 +481,9 @@ export async function searchAndGrabWithTitleFallback(opts: {
     )
       return result;
   }
-  return fallback ?? miss;
+  return (
+    fallback ?? miss ?? outage ?? { grabbed: false, reason: NO_MATCH_REASON }
+  );
 }
 
 function fallbackTotal(summary: LanguageFallbackSummary): number {

@@ -28,9 +28,14 @@ const releaseNamed = (tags: string) => ({
 });
 
 let searchReleases = [releaseNamed("MULTi.VFF")];
+/** Queries the indexer fails to answer. */
+let unreachableQueries: string[] = [];
 mock.module("@rawkoon/api/services/indexerManager", () => ({
   getActiveIndexerManager: async () => ({
-    search: async () => ({ releases: searchReleases }),
+    search: async ({ query }: { query: string }) =>
+      unreachableQueries.includes(query)
+        ? { releases: [], unreachable: true }
+        : { releases: searchReleases },
   }),
 }));
 
@@ -76,6 +81,7 @@ const base = {
 
 beforeEach(() => {
   grabRelease.mockClear();
+  unreachableQueries = [];
   profile = profileRow(["VFQ", "VF2"]);
   searchReleases = [
     releaseNamed("MULTi.VFF"),
@@ -131,5 +137,38 @@ describe("searchAndGrab language fallback", () => {
       VFF: 3,
       VFI: 1,
     });
+  });
+});
+
+describe("title fallback when one title cannot be searched", () => {
+  const titles = {
+    mediaId: 1,
+    mediaType: "movie" as const,
+    titleBaseQueries: ["Film", "Movie"],
+    suffix: " 2020",
+    qualityProfileId: 1,
+  };
+
+  it.each(["Film 2020", "Movie 2020"])(
+    "reports the answered title's miss when %s fails",
+    async (failing) => {
+      unreachableQueries = [failing];
+      searchReleases = [];
+      const res = await searchAndGrabWithTitleFallback(titles);
+      expect(res).toMatchObject({ reason: "No matching releases found" });
+    },
+  );
+
+  it("keeps the language fallback the answered title found", async () => {
+    unreachableQueries = ["Movie 2020"];
+    const res = await searchAndGrabWithTitleFallback(titles);
+    expect(res).toMatchObject({ grabbed: false });
+    expect("languageFallback" in res && res.languageFallback).toBeTruthy();
+  });
+
+  it("is an outage when no title was answered", async () => {
+    unreachableQueries = ["Film 2020", "Movie 2020"];
+    const res = await searchAndGrabWithTitleFallback(titles);
+    expect(res).toMatchObject({ refusal: "indexer_unreachable" });
   });
 });

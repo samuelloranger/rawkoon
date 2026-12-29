@@ -316,7 +316,7 @@ export const mediasSearchRoutes = new Hono<Env>()
         });
         if (unreachable && searchedReleases.length === 0) {
           return badGateway(
-            indexerWarnings.map((w) => w.error).join("; ") ||
+            indexerWarnings.map((w) => `${w.name}: ${w.error}`).join("; ") ||
               INDEXER_UNREACHABLE_REASON,
           );
         }

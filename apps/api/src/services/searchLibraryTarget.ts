@@ -103,11 +103,7 @@ export async function searchLibraryTarget(
   );
   // An episode outcome says nothing about the show as a whole, so it is not stored.
   if (publish) {
-    // An outage says nothing about the title, so its last outcome stands.
-    const outage = !result.grabbed && result.refusal === "indexer_unreachable";
-    await publishSearchResult(payload, {
-      persist: target.kind !== "episode" && !outage,
-    });
+    await publishSearchResult(payload, { persist: target.kind !== "episode" });
   }
 
   const blocked = !result.grabbed && isNoMissRefusal(result.refusal);
