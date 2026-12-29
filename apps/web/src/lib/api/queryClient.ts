@@ -47,7 +47,7 @@ export const QUERY_DEFAULTS: DefaultOptions = {
 
 function createMutationCache(): MutationCache {
   const cache = new MutationCache();
-  // A subscriber rather than the cache's onError, which runs before a mutateAsync caller can catch.
+  // Subscribers hear of a failure after every awaited callback; the cache's onError runs before onSettled.
   cache.subscribe((event) => {
     if (event.type !== "updated" || event.action.type !== "error") return;
     const { mutation, action } = event;

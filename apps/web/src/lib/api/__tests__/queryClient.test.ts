@@ -16,7 +16,7 @@ async function runMutation(
   await settleToasts();
 }
 
-/** The global toast waits for the notify tick and then one more. */
+/** The global toast is deferred by one timer. */
 const settleToasts = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 vi.mock("sonner", () => {
@@ -114,7 +114,7 @@ describe("mutation cache onError", () => {
 
   it.each([
     ["mutateAsync", undefined],
-    // A slow onSettled delays the rejection, so the caller's toast comes late.
+    // A toast queued from the cache's onError would fire during this wait.
     [
       "mutateAsync after a slow onSettled",
       () => new Promise<void>((resolve) => setTimeout(resolve, 10)),
