@@ -194,7 +194,13 @@ export class JackettAdapter implements IndexerManagerAdapter {
       console.error("[JackettAdapter] search returned an unreadable response");
       return {
         releases: [],
-        indexerWarnings: [this.connectionWarning(res.status)],
+        indexerWarnings: [
+          {
+            id: "jackett-connection",
+            name: "Jackett",
+            error: "Jackett sent an unreadable response.",
+          },
+        ],
         unreachable: true,
       };
     }

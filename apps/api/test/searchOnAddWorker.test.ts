@@ -31,7 +31,7 @@ let seriesResult: {
   grabbed: boolean;
   reason: string;
   delayed?: true;
-  refusal?: "no_space";
+  refusal?: "no_space" | "indexer_unreachable";
 };
 let activeShowGrab = false;
 let activeTitle = "Some.Title.Integrale.MULTi.1080p";
@@ -379,6 +379,17 @@ describe("searchOnAdd worker: complete-series first", () => {
     };
     await searchOnAdd(1, "series");
     expect(seasonJobs).toEqual([]);
+  });
+
+  it("still queues the season jobs after an outage", async () => {
+    seriesResult = {
+      grabbed: false,
+      reason: "Couldn't reach the indexer",
+      refusal: "indexer_unreachable",
+    };
+    await searchOnAdd(1, "series");
+    expect(seasonJobs).toEqual([1]);
+    expect(outcomes).toEqual([]);
   });
 
   it("falls back to the seasons when the search throws", async () => {
