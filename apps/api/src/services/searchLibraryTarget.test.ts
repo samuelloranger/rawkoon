@@ -140,4 +140,20 @@ describe("searchLibraryTarget", () => {
     ).toBe(false);
     expect(await run({ grabbed: true, releaseTitle: "R" })).toBe(false);
   });
+
+  it("does not store an outage as the title's last outcome", async () => {
+    setOutcome({
+      grabbed: false,
+      reason: "Couldn't reach the indexer",
+      refusal: "indexer_unreachable",
+    });
+    const { payload, countsAsMiss } = await searchLibraryTarget(
+      media,
+      { kind: "movie" },
+      { trigger: "scheduled" },
+    );
+    expect(payload.outcome).toBe("error");
+    expect(countsAsMiss).toBe(false);
+    expect(updateMedia).not.toHaveBeenCalled();
+  });
 });

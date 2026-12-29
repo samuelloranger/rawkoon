@@ -5,6 +5,7 @@ import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV, paramV } from "@rawkoon/api/middleware/validate";
 import {
+  badGateway,
   badRequest,
   conflict,
   notFound,
@@ -39,9 +40,15 @@ export const bookGrabRoutes = new Hono<Env>()
       const editionId = await findBookEditionId(params.id, params.kind);
       if (editionId === null) return notFound("Edition not found");
 
-      const { releases, indexerWarnings, error } =
+      const { releases, indexerWarnings, error, unreachable } =
         await searchBookReleases(editionId);
-      if (error) return badRequest(error);
+      if (error) {
+        if (!unreachable) return badRequest(error);
+        return badGateway(
+          indexerWarnings.map((w) => `${w.name}: ${w.error}`).join("; ") ||
+            error,
+        );
+      }
 
       return ok({ releases, indexer_warnings: indexerWarnings });
     },

@@ -253,7 +253,7 @@ export async function searchBookReleases(
   };
 }
 
-/** Same shape as a media grab's result; books never set a refusal code. */
+/** Same shape as a media grab's result; the only book refusal is an unreachable indexer. */
 export type BookGrabOutcome = GrabResult;
 
 /** The partial unique index enforces one active grab per edition; the pre-check gives a clean message and the pipeline's unique violation catch closes the race. */

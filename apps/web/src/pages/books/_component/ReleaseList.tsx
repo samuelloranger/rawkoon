@@ -23,7 +23,11 @@ export function ReleaseList({
 }) {
   const { t } = useTranslation("common");
   const [enabled, setEnabled] = useState(false);
-  const { data, isFetching, error } = useReleaseSearch(bookId, kind, enabled);
+  const { data, isFetching, error, refetch } = useReleaseSearch(
+    bookId,
+    kind,
+    enabled,
+  );
   const grab = useGrabRelease(bookId);
   const [showRejected, setShowRejected] = useState(false);
   const clearResults = useClearReleaseSearch(bookId, kind);
@@ -76,7 +80,9 @@ export function ReleaseList({
           onClick={() => {
             // Drop the previous grab's banner; it refers to the old list.
             grab.reset();
-            setEnabled(true);
+            // Already enabled means a retry, which only a refetch runs.
+            if (enabled) void refetch();
+            else setEnabled(true);
           }}
           disabled={isFetching}
         >

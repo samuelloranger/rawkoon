@@ -190,7 +190,15 @@ export class JackettAdapter implements IndexerManagerAdapter {
     }
 
     const body = await res.json().catch(() => null);
-    return { ...this.parseSearchBody(body), unreachable: body === null };
+    if (body === null) {
+      console.error("[JackettAdapter] search returned an unreadable response");
+      return {
+        releases: [],
+        indexerWarnings: [this.connectionWarning(res.status)],
+        unreachable: true,
+      };
+    }
+    return this.parseSearchBody(body);
   }
 
   private searchUrl(indexerPath: string, params: IndexerSearchParams): string {
@@ -271,7 +279,14 @@ export class JackettAdapter implements IndexerManagerAdapter {
       }
     }
 
-    return { releases, indexerWarnings };
+    // Jackett answers 200 when every tracker it asked failed.
+    const asked = Array.isArray(record?.Indexers) ? record.Indexers : [];
+    const unreachable =
+      releases.length === 0 &&
+      asked.length > 0 &&
+      asked.every((idx) => (idx as { Status?: unknown })?.Status === 1);
+
+    return { releases, indexerWarnings, unreachable };
   }
 
   /** Build a UI-visible warning for a whole-Jackett connectivity/auth failure. */
