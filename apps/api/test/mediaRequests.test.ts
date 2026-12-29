@@ -162,6 +162,48 @@ describe("denyRequest", () => {
   });
 });
 
+describe("two decisions at once", () => {
+  const pending = (): Req => ({
+    id: 1,
+    tmdbId: 9,
+    type: "movie",
+    status: "pending",
+    requestedById: "u1",
+    libraryMediaId: null,
+    title: "X",
+  });
+
+  it("lets only one of approve and deny win", async () => {
+    state.requests = [pending()];
+    const [approved, denied] = await Promise.all([
+      approveRequest(1, 3, "admin-1"),
+      denyRequest(1, "admin-2"),
+    ]);
+    expect([approved.ok, denied.ok].filter(Boolean)).toHaveLength(1);
+    expect(state.requests[0].status).toBe(approved.ok ? "approved" : "denied");
+    expect(state.addOpts).toHaveLength(approved.ok ? 1 : 0);
+    expect(state.notifications).toHaveLength(1);
+  });
+
+  it("adds the title once when approved twice", async () => {
+    state.requests = [pending()];
+    const results = await Promise.all([
+      approveRequest(1, 3, "admin-1"),
+      approveRequest(1, 3, "admin-2"),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(state.addOpts).toHaveLength(1);
+  });
+
+  it("leaves the request pending when adding the title fails", async () => {
+    state.requests = [pending()];
+    state.failLibraryAdd = true;
+    await expect(approveRequest(1, 3, "admin-1")).rejects.toThrow();
+    expect(state.requests[0].status).toBe("pending");
+    expect((await denyRequest(1, "admin-1")).ok).toBe(true);
+  });
+});
+
 describe("deleteRequest", () => {
   function seed(status: string) {
     state.requests = [

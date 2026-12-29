@@ -267,7 +267,8 @@ export async function denyRequest(
   const req = found;
   if (req.status !== "pending") return { ok: false, reason: "not_pending" };
 
-  await db
+  // Conditional, so an approval that landed since the read above wins.
+  const denied = await db
     .updateTable("mediaRequests")
     .set({
       status: "denied",
@@ -276,8 +277,10 @@ export async function denyRequest(
       decidedAt: new Date(),
     })
     .where("id", "=", id)
+    .where("status", "=", "pending")
     .returning("id")
-    .executeTakeFirstOrThrow();
+    .executeTakeFirst();
+  if (!denied) return { ok: false, reason: "not_pending" };
 
   const requester = await getNotificationTarget(req.requestedById);
   const locale = requester?.locale ?? null;

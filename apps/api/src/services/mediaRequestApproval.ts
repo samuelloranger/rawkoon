@@ -33,6 +33,34 @@ export type ApproveSeasonInput = {
   monitorNewSeasons?: boolean;
 };
 
+/**
+ * Takes a pending request before any side effect, so a concurrent decision
+ * loses. False when someone else already decided it.
+ */
+async function claimRequest(id: number, adminId: string): Promise<boolean> {
+  const claimed = await db
+    .updateTable("mediaRequests")
+    .set({ status: "approved", decidedById: adminId, decidedAt: new Date() })
+    .where("id", "=", id)
+    .where("status", "=", "pending")
+    .returning("id")
+    .executeTakeFirst();
+  return claimed != null;
+}
+
+/** Hands a claimed request back when the approval did not go through. */
+async function releaseRequest(id: number): Promise<void> {
+  await db
+    .updateTable("mediaRequests")
+    .set({ status: "pending", decidedById: null, decidedAt: null })
+    .where("id", "=", id)
+    .where("status", "=", "approved")
+    .execute()
+    .catch((e) =>
+      console.warn(`[mediaRequests] could not release request ${id}:`, e),
+    );
+}
+
 export async function approveRequest(
   id: number,
   qualityProfileId: number,
@@ -100,13 +128,23 @@ export async function approveRequest(
     .executeTakeFirst();
 
   const region = await getGlobalTmdbRegion();
-  const media = await addOrUpdateLibraryFromTmdb({
-    tmdb_id: req.tmdbId as number,
-    type: req.type as "movie" | "show",
-    region,
-    qualityProfileId,
-    seasonChoice,
-  });
+  if (!(await claimRequest(id, adminId))) {
+    return { ok: false, reason: "not_pending" };
+  }
+
+  let media: Awaited<ReturnType<typeof addOrUpdateLibraryFromTmdb>>;
+  try {
+    media = await addOrUpdateLibraryFromTmdb({
+      tmdb_id: req.tmdbId as number,
+      type: req.type as "movie" | "show",
+      region,
+      qualityProfileId,
+      seasonChoice,
+    });
+  } catch (error) {
+    await releaseRequest(id);
+    throw error;
+  }
 
   try {
     await db.transaction().execute(async (trx) => {
@@ -117,13 +155,7 @@ export async function approveRequest(
         .executeTakeFirstOrThrow();
       await trx
         .updateTable("mediaRequests")
-        .set({
-          status: "approved",
-          qualityProfileId,
-          libraryMediaId: media.id,
-          decidedById: adminId,
-          decidedAt: new Date(),
-        })
+        .set({ qualityProfileId, libraryMediaId: media.id })
         .where("id", "=", id)
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -136,6 +168,7 @@ export async function approveRequest(
         .execute()
         .catch(() => {});
     }
+    await releaseRequest(id);
     throw error;
   }
   await invalidateUpcomingCache(region);
@@ -220,12 +253,23 @@ async function approveBookRequest(
     .executeTakeFirst();
   if (!profile) return { ok: false, reason: "invalid_profile" };
 
-  const result = await addBookFromVolume({
-    volumeId: req.googleVolumeId,
-    kinds: ["ebook", "audiobook"],
-    bookQualityProfileId,
-  });
+  if (!(await claimRequest(req.id, adminId))) {
+    return { ok: false, reason: "not_pending" };
+  }
+
+  let result: Awaited<ReturnType<typeof addBookFromVolume>>;
+  try {
+    result = await addBookFromVolume({
+      volumeId: req.googleVolumeId,
+      kinds: ["ebook", "audiobook"],
+      bookQualityProfileId,
+    });
+  } catch (error) {
+    await releaseRequest(req.id);
+    throw error;
+  }
   if (!result.added) {
+    await releaseRequest(req.id);
     // The volume disappearing (or the provider being unavailable) between
     // request and approval isn't any of the three typed reasons above; the
     // closest honest fit is "not_found" so the route still returns a 404
@@ -235,13 +279,7 @@ async function approveBookRequest(
 
   await db
     .updateTable("mediaRequests")
-    .set({
-      status: "approved",
-      bookQualityProfileId,
-      libraryBookId: result.bookId,
-      decidedById: adminId,
-      decidedAt: new Date(),
-    })
+    .set({ bookQualityProfileId, libraryBookId: result.bookId })
     .where("id", "=", req.id)
     .returning("id")
     .executeTakeFirstOrThrow();
