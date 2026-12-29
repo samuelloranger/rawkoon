@@ -316,6 +316,7 @@ export async function adoptDownload(ctx: {
       .returning("id")
       .executeTakeFirstOrThrow();
   }
+  if (dh.mediaId != null) effects.libraryChanged(dh.mediaId);
 }
 
 /** Hyphens, not colons: BullMQ rejects custom job ids containing `:`. */

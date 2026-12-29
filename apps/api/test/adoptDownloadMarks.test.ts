@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import { fakeTables } from "./mocks/kysely";
+import { recordingEffects } from "./mocks/outcomeEffects";
 
 // An adopted torrent was added by the user, not Rawkoon; the seeding lifecycle must never remove it.
 const updates: Array<Record<string, unknown>> = [];
@@ -35,5 +36,16 @@ describe("adoptDownload", () => {
     });
     expect(updates[0]).toMatchObject({ seed_release_reason: "adopted" });
     expect(updates[0]?.seed_released_at).toBeInstanceOf(Date);
+  });
+
+  it("tells open pages when the adopted torrent is still downloading", async () => {
+    const effects = recordingEffects();
+    await adoptDownload({
+      dh: { id: 1, mediaId: 5, episodeId: null },
+      torrentHash: "ab".repeat(20),
+      completed: false,
+      effects,
+    });
+    expect(effects.named("libraryChanged")).toEqual([[5]]);
   });
 });
