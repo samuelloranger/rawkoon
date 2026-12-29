@@ -18,6 +18,8 @@ import { useSearchResultStream } from "@/features/medias/hooks/useSearchResultSt
 import { NotificationToastContainer } from "@/components/NotificationToastContainer";
 import { createQueryClient, setQueryClient } from "@/lib/api/queryClient";
 import { webFetcher } from "@/lib/api/fetcher";
+import { setAuthFailureHandler } from "@/lib/api/client";
+import { handleSessionExpiry } from "@/lib/auth/sessionExpiry";
 import "@fontsource/fira-code/400.css";
 import "@fontsource/fira-code/500.css";
 import "@fontsource/fira-code/600.css";
@@ -30,6 +32,7 @@ const queryClient = createQueryClient();
 // Export queryClient instance for use outside React components
 setQueryClient(queryClient);
 bootstrapAuthFromWindow(queryClient);
+setAuthFailureHandler(handleSessionExpiry);
 
 function AppWithServiceWorkerIntegration() {
   useCloseReadNotifications();

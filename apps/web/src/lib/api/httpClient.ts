@@ -210,6 +210,11 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
         credentials: options.authMode === "cookie" ? "include" : "same-origin",
       });
 
+      // Not awaited: the handler asks the server again through this same client.
+      if (response.status === 401 && options.authMode === "cookie") {
+        void options.onAuthFailure?.();
+      }
+
       if (
         response.status === 401 &&
         options.authMode === "bearer" &&

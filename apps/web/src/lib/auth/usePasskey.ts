@@ -1,3 +1,4 @@
+import { handleSessionExpiry } from "@/lib/auth/sessionExpiry";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth/betterAuthClient";
 import { useFetcher } from "@/lib/api/context";
@@ -74,6 +75,8 @@ export function usePasskeyRegister() {
       });
       queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
     },
+    // better-auth uses its own fetch, so an ended session is not seen otherwise.
+    onError: () => void handleSessionExpiry(),
   });
 }
 
