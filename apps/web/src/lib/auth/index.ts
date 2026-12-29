@@ -66,6 +66,12 @@ export async function getCurrentUser(): Promise<User | null> {
   return userPromise;
 }
 
+export function isSignedIn(): boolean {
+  return Boolean(
+    currentUser ?? getQueryClient()?.getQueryData(queryKeys.auth.me),
+  );
+}
+
 export function clearUser(): void {
   currentUser = null;
   userPromise = null;
