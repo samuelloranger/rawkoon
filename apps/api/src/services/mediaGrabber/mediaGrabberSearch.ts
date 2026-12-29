@@ -52,6 +52,7 @@ import {
 
 import {
   AI_DECLINED_REASON,
+  INDEXER_UNREACHABLE_REASON,
   NO_MATCH_REASON,
 } from "@rawkoon/api/constants/libraryGrab";
 
@@ -128,7 +129,7 @@ export async function searchAndGrab(opts: {
             .executeTakeFirst()
         )?.tmdbId ?? null)
       : null;
-    const { releases } = completeSeasons
+    const { releases, unreachable } = completeSeasons
       ? await tieredSearch(adapter, {
           query: qTrim,
           tmdbId,
@@ -143,6 +144,13 @@ export async function searchAndGrab(opts: {
         });
 
     if (releases.length === 0) {
+      if (unreachable) {
+        return {
+          grabbed: false,
+          reason: INDEXER_UNREACHABLE_REASON,
+          refusal: "indexer_unreachable",
+        };
+      }
       return { grabbed: false, reason: NO_MATCH_REASON };
     }
 

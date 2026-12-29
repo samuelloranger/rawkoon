@@ -16,7 +16,11 @@ import { parseReleaseSeasonSpan } from "@rawkoon/shared/utils/releaseStructure";
  * Callers branch on this, never on the reason text.
  */
 export type GrabRefusal =
-  "blocklisted" | "no_space" | "already_active" | "show_grab_active";
+  | "blocklisted"
+  | "no_space"
+  | "already_active"
+  | "show_grab_active"
+  | "indexer_unreachable";
 
 export type GrabResult =
   | { grabbed: true; releaseTitle: string }

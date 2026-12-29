@@ -179,10 +179,24 @@ export class ProwlarrAdapter implements IndexerManagerAdapter {
       signal: AbortSignal.timeout(25_000),
     }).catch(() => null);
 
-    if (!res?.ok) return { releases: [], indexerWarnings };
+    const unreachable = (error: string): SearchResult => {
+      console.warn(`[ProwlarrAdapter] search failed: ${error}`);
+      return {
+        releases: [],
+        indexerWarnings: [
+          ...indexerWarnings,
+          { id: "prowlarr-connection", name: "Prowlarr", error },
+        ],
+        unreachable: true,
+      };
+    };
+    if (!res) return unreachable("Could not reach Prowlarr");
+    if (!res.ok) return unreachable(`Prowlarr returned HTTP ${res.status}`);
 
     const body = await res.json().catch(() => null);
-    if (!Array.isArray(body)) return { releases: [], indexerWarnings };
+    if (!Array.isArray(body)) {
+      return unreachable("Prowlarr sent an unreadable response");
+    }
 
     const base = this.baseUrl();
     const releases = body

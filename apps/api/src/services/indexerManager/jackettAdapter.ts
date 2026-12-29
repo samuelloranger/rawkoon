@@ -96,6 +96,7 @@ export class JackettAdapter implements IndexerManagerAdapter {
     return {
       releases: results.flatMap((r) => r.releases),
       indexerWarnings: results.flatMap((r) => r.indexerWarnings),
+      unreachable: results.every((r) => r.unreachable),
     };
   }
 
@@ -132,6 +133,7 @@ export class JackettAdapter implements IndexerManagerAdapter {
       return {
         releases: [],
         indexerWarnings: [{ id: slug, name: indexer.name, error }],
+        unreachable: true,
       };
     };
 
@@ -170,7 +172,11 @@ export class JackettAdapter implements IndexerManagerAdapter {
       console.error(
         `[JackettAdapter] search could not reach Jackett at ${this.config.website_url}: ${failure}`,
       );
-      return { releases: [], indexerWarnings: [this.connectionWarning(null)] };
+      return {
+        releases: [],
+        indexerWarnings: [this.connectionWarning(null)],
+        unreachable: true,
+      };
     }
     if (!res.ok) {
       console.error(
@@ -179,10 +185,12 @@ export class JackettAdapter implements IndexerManagerAdapter {
       return {
         releases: [],
         indexerWarnings: [this.connectionWarning(res.status)],
+        unreachable: true,
       };
     }
 
-    return this.parseSearchBody(await res.json().catch(() => null));
+    const body = await res.json().catch(() => null);
+    return { ...this.parseSearchBody(body), unreachable: body === null };
   }
 
   private searchUrl(indexerPath: string, params: IndexerSearchParams): string {
