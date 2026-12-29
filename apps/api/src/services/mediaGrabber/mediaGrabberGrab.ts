@@ -161,12 +161,12 @@ export async function grabRelease(opts: {
       },
       { ...opts, isUpgrade },
     );
-    // A pack for the whole show replaces a held one, which could otherwise be grabbed later.
-    const showLevel =
-      media.type === "show" &&
-      target.episodeId == null &&
-      target.season == null;
-    if (result.grabbed && showLevel) await clearPending(target).catch(() => {});
+    // Any pack makes a held complete series stale, and a failed import would revive it.
+    if (result.grabbed && media.type === "show" && target.episodeId == null) {
+      await clearPending({ mediaId, episodeId: null, season: null }).catch(
+        () => {},
+      );
+    }
     return result;
   } catch (e) {
     console.warn("[mediaGrabber] grabRelease failed:", e);
