@@ -13,11 +13,17 @@ async function runMutation(
 ): Promise<void> {
   const observer = new MutationObserver(client, options);
   await observer.mutate().catch(() => undefined);
+  await settleToasts();
 }
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}));
+/** The global toast is deferred by one timer. */
+const settleToasts = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+vi.mock("sonner", () => {
+  const error = vi.fn();
+  const getToasts = () => error.mock.calls.map(([title]) => ({ title }));
+  return { toast: { error, success: vi.fn(), getToasts } };
+});
 
 /**
  * These defaults decide whether a list reflects a mutation made on a detail
@@ -104,5 +110,24 @@ describe("mutation cache onError", () => {
     });
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith("call-site");
+  });
+
+  it.each([
+    ["mutateAsync", undefined],
+    // A toast queued from the cache's onError would fire during this wait.
+    [
+      "mutateAsync after a slow onSettled",
+      () => new Promise<void>((resolve) => setTimeout(resolve, 10)),
+    ],
+  ])("shows one message when a %s caller reports it", async (_, onSettled) => {
+    const observer = new MutationObserver(createQueryClient(), {
+      mutationFn: async () => {
+        throw new HttpError("nope", 400, undefined, { error: "name required" });
+      },
+      onSettled,
+    });
+    await observer.mutate().catch(() => toast.error("name required"));
+    await settleToasts();
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });

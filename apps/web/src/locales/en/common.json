@@ -185,6 +185,7 @@
         "event_updated": "Event updated",
         "event_deleted": "Event deleted",
         "media_grab": "Media grab",
+        "book_grab": "Book grab",
         "media_deleted": "Media deleted",
         "book_deleted": "Book deleted",
         "integration_updated": "Integration updated"

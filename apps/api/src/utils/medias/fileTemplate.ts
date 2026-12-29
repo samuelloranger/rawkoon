@@ -1,5 +1,7 @@
 const COLON_RE = /:/g;
 const INVALID_FILE_CHARS = /[/\\*?"<>|]/g;
+// Marks where a token rendered empty, so only the space it leaves behind is cleaned.
+const EMPTY_TOKEN = "\uE000";
 
 /** Remove characters unsafe in path segments, matching Sonarr/Radarr's colon convention */
 export function sanitizeFilenamePart(part: string): string {
@@ -38,19 +40,25 @@ function replaceBraceTokens(
       if (Number.isFinite(p) && p > 0) pad = p;
     }
     const v = vars[key];
-    if (v == null || v === "") return "";
+    if (v == null || v === "") return EMPTY_TOKEN;
     if (typeof v === "number" && pad != null) return padNum(v, pad);
     return String(v);
   });
 }
 
 function collapseTemplateNoise(s: string): string {
-  return s
-    .replace(/\[\s*\]/g, "")
-    .replace(/\(\s*\)/g, "")
-    .replace(/\s{2,}/g, " ")
-    .replace(/^\s+-\s+|\s+-\s+$/g, "")
-    .trim();
+  return (
+    s
+      // "[1080p {source}]" -> "[1080p]"; padding the template wrote stays.
+      .replace(/(?:\s+\uE000)+(?=[\])])/g, "")
+      .replace(/(?<=[[(])(?:\uE000\s+)+/g, "")
+      .replaceAll(EMPTY_TOKEN, "")
+      .replace(/\[\s*\]/g, "")
+      .replace(/\(\s*\)/g, "")
+      .replace(/\s{2,}/g, " ")
+      .replace(/^\s+-\s+|\s+-\s+$/g, "")
+      .trim()
+  );
 }
 
 export function renderMovieTemplate(

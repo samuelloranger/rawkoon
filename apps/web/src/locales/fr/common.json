@@ -185,6 +185,7 @@
         "event_updated": "Événement mis à jour",
         "event_deleted": "Événement supprimé",
         "media_grab": "Téléchargement média",
+        "book_grab": "Téléchargement de livre",
         "media_deleted": "Média supprimé",
         "book_deleted": "Livre supprimé",
         "integration_updated": "Intégration mise à jour"

@@ -72,3 +72,22 @@ describe("getActivityPresentation deletions", () => {
     );
   });
 });
+
+describe("getActivityPresentation grabs", () => {
+  it("renders a book grab as a grabbed release, not a completed task", () => {
+    const p = getActivityPresentation(
+      {
+        completed_at: base.completed_at,
+        service: "library",
+        type: "book_grab",
+        release_title: "Book.Release.EPUB",
+      },
+      t,
+      "en",
+    );
+    expect(p?.description).toBe(
+      'dashboard.activity.mediaGrab|{"title":"Book.Release.EPUB"}',
+    );
+    expect(p?.typeLabel).toBe("dashboard.activityPage.types.book_grab");
+  });
+});

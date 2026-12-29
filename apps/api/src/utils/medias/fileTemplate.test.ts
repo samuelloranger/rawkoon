@@ -36,6 +36,35 @@ describe("fileTemplate", () => {
     expect(out).toContain("WEB-DL");
   });
 
+  it("leaves no space inside brackets when a token is empty", () => {
+    const render = (resolution: string | null, source: string | null) =>
+      renderMovieTemplate("{title} [{resolution} {source}] ({ year })", {
+        title: "Heat",
+        year: 1995,
+        resolution,
+        source,
+        codec: null,
+        ext: "mkv",
+      });
+    expect(render("1080p", null)).toBe("Heat [1080p] (1995)");
+    expect(render(null, "WEB")).toBe("Heat [WEB] (1995)");
+    expect(render(null, null)).toBe("Heat (1995)");
+  });
+
+  it("keeps authored padding and title spaces around filled tokens", () => {
+    const render = (source: string | null) =>
+      renderMovieTemplate("{title} ( {year} ) [ {resolution} {source} ]", {
+        title: "Heat ( Director Cut )",
+        year: 1995,
+        resolution: "1080p",
+        source,
+        codec: null,
+        ext: "mkv",
+      });
+    expect(render("WEB")).toBe("Heat ( Director Cut ) ( 1995 ) [ 1080p WEB ]");
+    expect(render(null)).toBe("Heat ( Director Cut ) ( 1995 ) [ 1080p ]");
+  });
+
   it("pads season and episode in episode template", () => {
     const out = renderEpisodeTemplate(
       "{show}/S{season:02}E{episode:02}-{title}",
