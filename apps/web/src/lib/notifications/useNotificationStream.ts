@@ -58,13 +58,18 @@ export function useNotificationStream({
       queryClient.invalidateQueries({ queryKey: queryKeys.requests.all });
     };
 
+    let greeted = false;
     const onMessage = (raw: string) => {
       try {
         const data = JSON.parse(raw) as
           | { connected?: boolean }
           | StreamNotification;
-        // Also sent on reconnect, after whatever arrived while disconnected.
-        if ((data as { connected?: boolean }).connected) return refresh();
+        if ((data as { connected?: boolean }).connected) {
+          // A second greeting is a reconnect: catch up on what arrived meanwhile.
+          if (greeted) refresh();
+          greeted = true;
+          return;
+        }
         const notification = data as StreamNotification;
         if (typeof notification.id !== "number") return;
 

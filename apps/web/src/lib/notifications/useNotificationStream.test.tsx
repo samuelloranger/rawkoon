@@ -99,6 +99,18 @@ describe("useNotificationStream", () => {
     expect(onNotification).not.toHaveBeenCalled();
   });
 
+  it("refetches on a reconnect, not on the first connection", () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    renderHook(() => useNotificationStream({ onNotification: vi.fn() }), {
+      wrapper: wrapper(client),
+    });
+    FakeEventSource.last!.emit({ connected: true });
+    expect(invalidate).not.toHaveBeenCalled();
+    FakeEventSource.last!.emit({ connected: true });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["notifications"] });
+  });
+
   it("closes the stream on unmount", () => {
     const client = new QueryClient();
     const { unmount } = renderHook(

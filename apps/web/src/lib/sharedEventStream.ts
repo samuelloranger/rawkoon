@@ -32,7 +32,7 @@ function sync(stream: Stream, url: string): void {
     stream.subscribers.size > 0 &&
     (!isHidden() || [...stream.subscribers].some((s) => s.keepWhileHidden?.()));
   if (!wanted) return disconnect(stream);
-  // A refused stream (signed out) stays closed until someone subscribes again.
+  // A refused stream (signed out) is retried on the next sync, not in a loop.
   if (stream.source && stream.source.readyState !== CLOSED) return;
 
   stream.hello = null;
@@ -46,7 +46,8 @@ function sync(stream: Stream, url: string): void {
   stream.source = source;
 }
 
-function syncAll(): void {
+/** Call when a `keepWhileHidden` answer changes: no message or visibility change says so. */
+export function resyncEventStreams(): void {
   for (const [url, stream] of streams) sync(stream, url);
 }
 
@@ -56,7 +57,7 @@ export function subscribeEventStream(
 ): () => void {
   if (typeof globalThis.EventSource === "undefined") return () => {};
   if (streams.size === 0) {
-    document.addEventListener("visibilitychange", syncAll);
+    document.addEventListener("visibilitychange", resyncEventStreams);
   }
   const stream = streams.get(url) ?? {
     source: null,
@@ -79,7 +80,7 @@ export function subscribeEventStream(
     disconnect(stream);
     streams.delete(url);
     if (streams.size === 0) {
-      document.removeEventListener("visibilitychange", syncAll);
+      document.removeEventListener("visibilitychange", resyncEventStreams);
     }
   };
 }

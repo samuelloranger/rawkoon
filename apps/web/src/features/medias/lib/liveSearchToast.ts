@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { resyncEventStreams } from "@/lib/sharedEventStream";
 import type { SearchResultPayload } from "@rawkoon/shared/types";
 import {
   outcomeRank,
@@ -59,6 +60,8 @@ export function trackSearch(ctx: LiveSearchContext): void {
     settledRank: null,
   };
   entries.set(ctx.mediaId, entry);
+  // The tab may have been hidden while the add request was still in flight.
+  resyncEventStreams();
 
   const id = toastIdFor(ctx.mediaId);
   toast.loading(ctx.t("medias.searchToast.searching", { title: ctx.title }), {
@@ -83,6 +86,7 @@ function scheduleCleanup(mediaId: number, entry: Entry) {
   entry.cleanup = setTimeout(
     () => {
       if (entries.get(mediaId) === entry) entries.delete(mediaId);
+      resyncEventStreams();
     },
     entry.ctx.isShow ? SHOW_GRACE_MS : MOVIE_GRACE_MS,
   );
