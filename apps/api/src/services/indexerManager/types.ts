@@ -79,6 +79,8 @@ export interface IndexerWarning {
 }
 
 export interface SearchResult {
+  /** No search ran (manager down or refusing), so an empty list means nothing. */
+  unreachable?: boolean;
   releases: NormalizedRelease[];
   indexerWarnings: IndexerWarning[];
 }

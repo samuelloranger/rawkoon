@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { INDEXER_UNREACHABLE_REASON } from "@rawkoon/api/constants/libraryGrab";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV, queryV } from "@rawkoon/api/middleware/validate";
@@ -302,14 +303,23 @@ export const mediasSearchRoutes = new Hono<Env>()
               ? query.media_type
               : undefined;
 
-        const { releases: searchedReleases, indexerWarnings } =
-          await tieredSearch(adapter, {
-            query: searchQuery,
-            tmdbId,
-            season: isSeasonSearch ? seasonNumber : null,
-            complete: isCompleteSearch,
-            mediaType,
-          });
+        const {
+          releases: searchedReleases,
+          indexerWarnings,
+          unreachable,
+        } = await tieredSearch(adapter, {
+          query: searchQuery,
+          tmdbId,
+          season: isSeasonSearch ? seasonNumber : null,
+          complete: isCompleteSearch,
+          mediaType,
+        });
+        if (unreachable && searchedReleases.length === 0) {
+          return badGateway(
+            indexerWarnings.map((w) => w.error).join("; ") ||
+              INDEXER_UNREACHABLE_REASON,
+          );
+        }
 
         // TMDb ID validation: when tmdbId is provided, filter out results
         // where the indexer reports a different tmdbId (keep results with no tmdbId)

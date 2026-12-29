@@ -70,7 +70,8 @@ export async function searchWantedBookEditions(): Promise<void> {
   for (const edition of editions) {
     try {
       const result = await searchAndGrabBook(edition.id, "scheduled");
-      if (result.grabbed) continue;
+      // An outage is not a miss: counting it would skip the book for good.
+      if (result.grabbed || result.refusal === "indexer_unreachable") continue;
 
       // searchAndGrabBook only bumps searchAttempts when it actually grabbed,
       // so the cron pass owns the counter for a failed sweep — without it a

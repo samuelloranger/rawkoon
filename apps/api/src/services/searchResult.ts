@@ -5,6 +5,7 @@ import { emitSearchResult } from "@rawkoon/api/services/libraryEvents";
 import { SPACE_REFUSAL_PREFIX } from "@rawkoon/api/services/grab/grabSpaceCheck";
 import {
   AI_DECLINED_REASON,
+  INDEXER_UNREACHABLE_REASON,
   NO_MATCH_REASON,
 } from "@rawkoon/api/constants/libraryGrab";
 import type {
@@ -64,6 +65,7 @@ export function searchResultFrom(
 export function safeErrorReason(raw: string): string {
   if (raw.startsWith(SPACE_REFUSAL_PREFIX)) return "Not enough free disk space";
   if (raw.startsWith("No indexer manager")) return "No indexer is configured";
+  if (raw === INDEXER_UNREACHABLE_REASON) return raw;
   if (raw.startsWith("No download client"))
     return "No download client is configured";
   return GENERIC_ERROR_REASON;

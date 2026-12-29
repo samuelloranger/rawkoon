@@ -29,7 +29,12 @@ const state: {
     data: Record<string, unknown>;
   }>;
   autoGrabCalls: number[];
-  autoGrabResult: { grabbed: boolean; reason?: string; releaseTitle?: string };
+  autoGrabResult: {
+    grabbed: boolean;
+    reason?: string;
+    releaseTitle?: string;
+    refusal?: string;
+  };
   searchCalls: number[];
   searchResult: {
     releases: Array<Record<string, unknown>>;
@@ -172,6 +177,19 @@ describe("checkBookReleases", () => {
     expect(state.editionUpdates[0]?.data.status).toBe("skipped");
     expect(state.skippedNotices).toHaveLength(1);
     expect(state.skippedNotices[0]?.editionId).toBe(7);
+  });
+
+  it("does not count an indexer outage against the book", async () => {
+    state.wanted = [{ id: 1, searchAttempts: 23, book: { title: "A" } }];
+    state.autoGrabResult = {
+      grabbed: false,
+      reason: "Couldn't reach the indexer",
+      refusal: "indexer_unreachable",
+    };
+
+    await searchWantedBookEditions();
+    expect(state.editionUpdates).toEqual([]);
+    expect(state.skippedNotices).toEqual([]);
   });
 
   // One failing edition must not stop the sweep.

@@ -13,7 +13,10 @@ import {
 import { notifyAdminsBookGrabbed } from "@rawkoon/api/workers/notifyBookEvents";
 import { qbCategoryForEditionKind } from "./bookCategories";
 import { pickBookCandidate, type BookPickCandidate } from "./bookAiPick";
-import { AI_DECLINED_REASON } from "@rawkoon/api/constants/libraryGrab";
+import {
+  AI_DECLINED_REASON,
+  INDEXER_UNREACHABLE_REASON,
+} from "@rawkoon/api/constants/libraryGrab";
 import type { AiTrigger } from "@rawkoon/shared/types";
 import { tryAdoptDuplicateForBook } from "./bookAdopt";
 
@@ -153,6 +156,8 @@ export interface BookSearchOutcome {
   indexerWarnings: { id: string; name: string; error: string }[];
   /** Null when an indexer is configured but returned nothing usable. */
   error?: string;
+  /** Every query failed to reach the indexer. */
+  unreachable?: boolean;
 }
 
 /** Stops at the first query that yields a viable release. */
@@ -179,8 +184,9 @@ export async function searchBookReleases(
     { id: string; name: string; error: string }
   >();
 
+  let answered = false;
   for (const query of queries) {
-    const { releases, indexerWarnings } = await adapter.search({
+    const { releases, indexerWarnings, unreachable } = await adapter.search({
       query,
       type: "freetext",
       // Kind comes from the parsed format because trackers file audiobooks under Books too.
@@ -189,6 +195,7 @@ export async function searchBookReleases(
     });
 
     for (const w of indexerWarnings) warnings.set(w.id, w);
+    if (!unreachable) answered = true;
 
     for (const r of releases) {
       if (byGuid.has(r.guid)) continue;
@@ -237,7 +244,13 @@ export async function searchBookReleases(
     return b.score - a.score;
   });
 
-  return { releases, indexerWarnings: [...warnings.values()] };
+  return {
+    releases,
+    indexerWarnings: [...warnings.values()],
+    ...(!answered && queries.length > 0
+      ? { error: INDEXER_UNREACHABLE_REASON, unreachable: true }
+      : {}),
+  };
 }
 
 /** Same shape as a media grab's result; books never set a refusal code. */
@@ -355,8 +368,14 @@ export async function searchAndGrabBook(
   editionId: number,
   trigger: AiTrigger = "scheduled",
 ): Promise<BookGrabOutcome> {
-  const { releases, error } = await searchBookReleases(editionId);
-  if (error) return { grabbed: false, reason: error };
+  const { releases, error, unreachable } = await searchBookReleases(editionId);
+  if (error) {
+    return {
+      grabbed: false,
+      reason: error,
+      ...(unreachable ? { refusal: "indexer_unreachable" as const } : {}),
+    };
+  }
 
   const viable = releases.filter(
     (r) => !r.rejected && (r.download_url || r.magnet_url),

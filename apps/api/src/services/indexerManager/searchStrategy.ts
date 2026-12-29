@@ -41,12 +41,9 @@ async function seasonSearch(
   const mt = mediaType ?? "tv";
 
   const results = await Promise.all([
-    tmdbId != null
-      ? adapter.search({ type: "tvsearch", tmdbId, season, mediaType: mt })
-      : Promise.resolve({
-          releases: [],
-          indexerWarnings: [],
-        } satisfies SearchResult),
+    ...(tmdbId != null
+      ? [adapter.search({ type: "tvsearch", tmdbId, season, mediaType: mt })]
+      : []),
     adapter.search({ type: "tvsearch", query, season, mediaType: mt }),
     adapter.search({
       type: "freetext",
@@ -77,12 +74,9 @@ async function completeSeriesSearch(
   const mt = mediaType ?? "tv";
 
   const results = await Promise.all([
-    tmdbId != null
-      ? adapter.search({ type: "tvsearch", tmdbId, mediaType: mt })
-      : Promise.resolve({
-          releases: [],
-          indexerWarnings: [],
-        } satisfies SearchResult),
+    ...(tmdbId != null
+      ? [adapter.search({ type: "tvsearch", tmdbId, mediaType: mt })]
+      : []),
     adapter.search({ type: "tvsearch", query, mediaType: mt }),
     adapter.search({
       type: "freetext",
@@ -122,5 +116,9 @@ function mergeResults(results: SearchResult[]): SearchResult {
     }
   }
 
-  return { releases, indexerWarnings };
+  return {
+    releases,
+    indexerWarnings,
+    unreachable: results.every((r) => r.unreachable),
+  };
 }
