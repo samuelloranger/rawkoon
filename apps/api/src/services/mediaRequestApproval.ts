@@ -19,6 +19,10 @@ import {
   recheckRequestAvailable,
   requestTitleLabel,
 } from "@rawkoon/api/services/mediaRequestNotifications";
+import {
+  claimRequest,
+  releaseRequest,
+} from "@rawkoon/api/services/mediaRequestClaim";
 
 /** What approving a movie or show request did about the new library item. */
 interface ApprovedMediaSearch {
@@ -100,13 +104,22 @@ export async function approveRequest(
     .executeTakeFirst();
 
   const region = await getGlobalTmdbRegion();
-  const media = await addOrUpdateLibraryFromTmdb({
-    tmdb_id: req.tmdbId as number,
-    type: req.type as "movie" | "show",
-    region,
-    qualityProfileId,
-    seasonChoice,
-  });
+  const claimedAt = await claimRequest(id, adminId);
+  if (!claimedAt) return { ok: false, reason: "not_pending" };
+
+  let media: Awaited<ReturnType<typeof addOrUpdateLibraryFromTmdb>>;
+  try {
+    media = await addOrUpdateLibraryFromTmdb({
+      tmdb_id: req.tmdbId as number,
+      type: req.type as "movie" | "show",
+      region,
+      qualityProfileId,
+      seasonChoice,
+    });
+  } catch (error) {
+    await releaseRequest(id, claimedAt);
+    throw error;
+  }
 
   try {
     await db.transaction().execute(async (trx) => {
@@ -121,10 +134,9 @@ export async function approveRequest(
           status: "approved",
           qualityProfileId,
           libraryMediaId: media.id,
-          decidedById: adminId,
-          decidedAt: new Date(),
         })
         .where("id", "=", id)
+        .where("decidedAt", "=", claimedAt)
         .returning("id")
         .executeTakeFirstOrThrow();
     });
@@ -136,6 +148,7 @@ export async function approveRequest(
         .execute()
         .catch(() => {});
     }
+    await releaseRequest(id, claimedAt);
     throw error;
   }
   await invalidateUpcomingCache(region);
@@ -220,31 +233,41 @@ async function approveBookRequest(
     .executeTakeFirst();
   if (!profile) return { ok: false, reason: "invalid_profile" };
 
-  const result = await addBookFromVolume({
-    volumeId: req.googleVolumeId,
-    kinds: ["ebook", "audiobook"],
-    bookQualityProfileId,
-  });
+  const claimedAt = await claimRequest(req.id, adminId);
+  if (!claimedAt) return { ok: false, reason: "not_pending" };
+
+  let result: Awaited<ReturnType<typeof addBookFromVolume>>;
+  try {
+    result = await addBookFromVolume({
+      volumeId: req.googleVolumeId,
+      kinds: ["ebook", "audiobook"],
+      bookQualityProfileId,
+    });
+    if (result.added) {
+      await db
+        .updateTable("mediaRequests")
+        .set({
+          status: "approved",
+          bookQualityProfileId,
+          libraryBookId: result.bookId,
+        })
+        .where("id", "=", req.id)
+        .where("decidedAt", "=", claimedAt)
+        .returning("id")
+        .executeTakeFirstOrThrow();
+    }
+  } catch (error) {
+    await releaseRequest(req.id, claimedAt);
+    throw error;
+  }
   if (!result.added) {
+    await releaseRequest(req.id, claimedAt);
     // The volume disappearing (or the provider being unavailable) between
     // request and approval isn't any of the three typed reasons above; the
     // closest honest fit is "not_found" so the route still returns a 404
     // rather than silently reporting success.
     return { ok: false, reason: "not_found" };
   }
-
-  await db
-    .updateTable("mediaRequests")
-    .set({
-      status: "approved",
-      bookQualityProfileId,
-      libraryBookId: result.bookId,
-      decidedById: adminId,
-      decidedAt: new Date(),
-    })
-    .where("id", "=", req.id)
-    .returning("id")
-    .executeTakeFirstOrThrow();
 
   // The approval is committed; a failed notification must not skip the recheck below.
   await notifyRequestApproved(req.requestedById, req, req.id).catch((e) =>

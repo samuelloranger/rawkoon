@@ -12,6 +12,7 @@ import {
   requestTitleLabel,
 } from "@rawkoon/api/services/mediaRequestNotifications";
 import { approveRequest } from "@rawkoon/api/services/mediaRequestApproval";
+import { unclaimed } from "@rawkoon/api/services/mediaRequestClaim";
 
 export {
   deleteLibraryBookWithRequests,
@@ -267,7 +268,8 @@ export async function denyRequest(
   const req = found;
   if (req.status !== "pending") return { ok: false, reason: "not_pending" };
 
-  await db
+  // Conditional, so an approval that claimed or finished since the read wins.
+  const denied = await db
     .updateTable("mediaRequests")
     .set({
       status: "denied",
@@ -276,8 +278,11 @@ export async function denyRequest(
       decidedAt: new Date(),
     })
     .where("id", "=", id)
+    .where("status", "=", "pending")
+    .where(unclaimed)
     .returning("id")
-    .executeTakeFirstOrThrow();
+    .executeTakeFirst();
+  if (!denied) return { ok: false, reason: "not_pending" };
 
   const requester = await getNotificationTarget(req.requestedById);
   const locale = requester?.locale ?? null;

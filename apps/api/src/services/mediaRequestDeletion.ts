@@ -1,3 +1,4 @@
+import { unclaimed } from "@rawkoon/api/services/mediaRequestClaim";
 import { db } from "@rawkoon/api/db/kysely";
 
 /** Deletes a library title with its request, so the title can be requested again. */
@@ -58,6 +59,7 @@ export async function deleteRequest(
     .deleteFrom("mediaRequests")
     .where("id", "=", id)
     .where("status", "in", [...DELETABLE_STATUSES])
+    .where(unclaimed)
     .executeTakeFirstOrThrow();
   if (Number(numDeletedRows) > 0) return { ok: true };
   const current = await db
