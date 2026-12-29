@@ -10,6 +10,25 @@ import type { PostProcessOutcome } from "@rawkoon/api/services/postProcessor/pos
 import type { MediaPostProcessRow } from "@rawkoon/api/services/postProcessor/postProcessorSingle";
 
 /**
+ * A show-level grab that placed nothing must not leave the show downloaded.
+ * Episode search never reads this status, so undoing it cannot cause a re-grab.
+ */
+async function revertShowWithoutFiles(mediaId: number): Promise<void> {
+  const file = await db
+    .selectFrom("mediaFiles")
+    .select("id")
+    .where("mediaId", "=", mediaId)
+    .limit(1)
+    .executeTakeFirst();
+  if (file) return;
+  await touch(db, "libraryMedia")
+    .set({ status: "wanted" })
+    .where("id", "=", mediaId)
+    .where("status", "=", "downloaded")
+    .execute();
+}
+
+/**
  * Completion already marked the title downloaded; a rejected import left no
  * file, so send it back to wanted for search to pick another release. An
  * upgrade keeps its status — the file it was replacing is still there.
@@ -21,6 +40,7 @@ async function revertRejectedImport(
     bookEditionId: number | null;
   },
   isUpgrade: boolean,
+  showPackId: number | null,
 ): Promise<void> {
   if (isUpgrade) return;
   if (dh.bookEditionId != null) {
@@ -40,7 +60,8 @@ async function revertRejectedImport(
       .execute();
     return;
   }
-  // Movie or season pack: undo the status the completion transition writes.
+  if (showPackId != null) return revertShowWithoutFiles(showPackId);
+  // Movie: undo the status the completion transition writes.
   if (dh.mediaId != null) {
     await touch(db, "libraryMedia")
       .set({ status: "wanted" })
@@ -123,6 +144,7 @@ export async function finishPostProcess(
   let bookEditionId: number | null | undefined;
   let isUpgrade = false;
   let episodeId: number | null | undefined;
+  let showPackId: number | null = null;
   try {
     const dh = await loadMediaPostProcessRow(downloadHistoryId);
     mediaId = dh?.mediaId;
@@ -130,6 +152,9 @@ export async function finishPostProcess(
     episodeId = dh?.episodeId;
     const season = dh?.season;
     isUpgrade = dh?.isUpgrade ?? false;
+    if (dh?.episodeId == null && dh?.media?.type === "show") {
+      showPackId = dh.media.id;
+    }
 
     // Its library item was removed: the row only seeds now, there is nothing to import.
     if (dh && dh.mediaId == null && dh.bookEditionId == null) {
@@ -177,7 +202,7 @@ export async function finishPostProcess(
           "malware",
           reason,
         );
-        await revertRejectedImport(dh, isUpgrade);
+        await revertRejectedImport(dh, isUpgrade, showPackId);
         return { success: false, reason };
       }
     }
@@ -207,9 +232,10 @@ export async function finishPostProcess(
           "import_rejected",
           result.reason,
         );
-        await revertRejectedImport(dh, isUpgrade);
+        await revertRejectedImport(dh, isUpgrade, showPackId);
         return result;
       }
+      if (showPackId != null) await revertShowWithoutFiles(showPackId);
       if (mediaId != null) effects.libraryChanged(mediaId);
       await effects.importFailed({
         downloadHistoryId,
@@ -327,6 +353,7 @@ export async function finishPostProcess(
         .where("id", "=", downloadHistoryId)
         .returning("id")
         .executeTakeFirstOrThrow();
+      if (showPackId != null) await revertShowWithoutFiles(showPackId);
       await effects.importFailed({
         downloadHistoryId,
         reason: msg,
