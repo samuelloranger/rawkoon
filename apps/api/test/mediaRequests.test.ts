@@ -9,6 +9,7 @@ import {
 installMediaRequestMocks();
 const {
   approveRequest,
+  createRequest,
   deleteLibraryBookWithRequests,
   deleteLibraryMediaWithRequests,
   deleteRequest,
@@ -193,6 +194,48 @@ describe("two decisions at once", () => {
     ]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(state.addOpts).toHaveLength(1);
+  });
+
+  it("cannot be reopened, denied or deleted while being approved", async () => {
+    state.requests = [pending()];
+    const seen: unknown[] = [];
+    state.duringAdd = async () => {
+      seen.push(
+        await createRequest({
+          type: "movie",
+          tmdbId: 9,
+          title: "X",
+          userId: "u2",
+        } as Parameters<typeof createRequest>[0]),
+        await denyRequest(1, "admin-2"),
+        await deleteRequest(1, "u1", false),
+      );
+    };
+    expect((await approveRequest(1, 3, "admin-1")).ok).toBe(true);
+    expect(seen).toEqual([
+      { ok: false, reason: "already_requested" },
+      { ok: false, reason: "not_pending" },
+      { ok: false, reason: "not_deletable" },
+    ]);
+    expect(state.requests[0]).toMatchObject({
+      status: "approved",
+      requestedById: "u1",
+    });
+  });
+
+  it("takes over the claim of an approval that died", async () => {
+    const decidedAt = new Date(Date.now() - 60 * 60 * 1000);
+    state.requests = [{ ...pending(), decidedAt } as Req];
+    expect((await denyRequest(1, "admin-1")).ok).toBe(true);
+  });
+
+  it("releases a book request when linking the book fails", async () => {
+    state.requests = [
+      { ...pending(), type: "book", tmdbId: null, googleVolumeId: "v1" },
+    ];
+    state.failBookLink = true;
+    await expect(approveRequest(1, 7, "admin-1")).rejects.toThrow();
+    expect((await denyRequest(1, "admin-1")).ok).toBe(true);
   });
 
   it("leaves the request pending when adding the title fails", async () => {

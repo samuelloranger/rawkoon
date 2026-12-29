@@ -1,5 +1,6 @@
 import { beforeEach, mock, afterAll } from "bun:test";
 import { fakeTables, type FakeQuery } from "./mocks/kysely";
+import { splitClaimCondition } from "./mocks/requestClaim";
 
 export type Req = {
   id: number;
@@ -57,6 +58,9 @@ export const state: {
   bookEditionStatusByBookId: Record<number, string>;
   defaultProfiles: { movie: number | null; show: number | null };
   failLibraryAdd: boolean;
+  /** Runs while the library add is in flight. */
+  duringAdd: (() => Promise<void>) | null;
+  failBookLink: boolean;
   searchQueued: number[];
   beforeDeleteMany: (() => void) | null;
   deletedLibrary: string[];
@@ -78,6 +82,8 @@ export const state: {
   bookEditionStatusByBookId: {},
   defaultProfiles: { movie: null, show: null },
   failLibraryAdd: false,
+  duringAdd: null,
+  failBookLink: false,
   searchQueued: [],
   beforeDeleteMany: null,
   deletedLibrary: [],
@@ -118,6 +124,12 @@ function matching<T extends object>(
   );
 }
 
+/** Rows an update or delete may write. */
+function writable(query: FakeQuery): Req[] {
+  const { where, allows } = splitClaimCondition(query);
+  return matching(state.requests, where).filter(allows);
+}
+
 /** Kysely queries for the request tables, answered from `state`. */
 const { db: kyselyDb } = fakeTables({
   "select users": ({ where }) => {
@@ -141,19 +153,24 @@ const { db: kyselyDb } = fakeTables({
     state.created.push(row);
     return row;
   },
-  "update media_requests": ({ values, where }) => {
-    const rows = matching(state.requests, where);
+  "update media_requests": (query) => {
+    const { values } = query;
+    if (state.failBookLink && "library_book_id" in values) {
+      throw new Error("write failed");
+    }
+    const rows = writable(query);
     for (const row of rows) Object.assign(row, camelize(values));
     return rows;
   },
-  "delete media_requests": ({ where }) => {
+  "delete media_requests": (query) => {
+    const { where } = query;
     state.beforeDeleteMany?.();
     if (
       where.library_media_id !== undefined ||
       where.library_book_id !== undefined
     )
       state.deletedLibrary.push("requests");
-    const gone = matching(state.requests, where);
+    const gone = writable(query);
     state.requests = state.requests.filter((r) => !gone.includes(r));
     return gone;
   },
@@ -240,9 +257,10 @@ export function installMediaRequestMocks() {
   installMediaRequestDbMock();
 
   mock.module("@rawkoon/api/services/libraryFromTmdb", () => ({
-    addOrUpdateLibraryFromTmdb: (opts: { tmdb_id: number }) => {
+    addOrUpdateLibraryFromTmdb: async (opts: { tmdb_id: number }) => {
       const { tmdb_id } = opts;
       state.addOpts.push(opts);
+      await state.duringAdd?.();
       return state.failLibraryAdd
         ? Promise.reject(new Error("TMDB unreachable"))
         : Promise.resolve({
@@ -341,6 +359,8 @@ export function useMediaRequestHooks() {
     state.bookEditionStatusByBookId = {};
     state.defaultProfiles = { movie: null, show: null };
     state.failLibraryAdd = false;
+    state.duringAdd = null;
+    state.failBookLink = false;
     state.searchQueued = [];
     state.beforeDeleteMany = null;
     state.deletedLibrary = [];

@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, beforeEach, mock, afterAll } from "bun:test";
 import { fakeTables } from "./mocks/kysely";
+import { splitClaimCondition } from "./mocks/requestClaim";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
 
@@ -143,8 +144,11 @@ mock.module("@rawkoon/api/db/kysely", () => ({
       for (const row of rows) Object.assign(row, camelize(values));
       return rows.map(requestDbRow);
     },
-    "delete media_requests": ({ where }) => {
-      const gone = requestRows.filter((r) => matches(requestDbRow(r), where));
+    "delete media_requests": (query) => {
+      const { where, allows } = splitClaimCondition(query);
+      const gone = requestRows.filter(
+        (r) => matches(requestDbRow(r), where) && allows(r),
+      );
       requestRows = requestRows.filter((r) => !gone.includes(r));
       return gone.map((r) => ({ id: r.id }));
     },
