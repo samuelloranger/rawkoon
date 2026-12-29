@@ -14,6 +14,7 @@ import type {
 import { mergeSeedState } from "@/features/seeding/lib/mergeSeedState";
 import { recordLanded } from "@/features/medias/hooks/useLandedArrivals";
 import { queryKeys } from "@/lib/queryKeys";
+import { subscribeEventStream } from "@/lib/sharedEventStream";
 import {
   mergeActiveProgress,
   mergePipelineProgress,
@@ -22,7 +23,7 @@ import {
 import { mergeDownloadProgress } from "../lib/mergeDownloadProgress";
 
 /**
- * Opens an SSE connection to /api/library/events and invalidates the affected
+ * Listens to /api/library/events and invalidates the affected
  * queries whenever the server pushes an update. One connection serves both
  * media and books; the payload's `kind` says which.
  *
@@ -47,13 +48,9 @@ export function useLibraryEvents() {
         queryKey: queryKeys.dashboard.pipeline(),
       });
     };
-    const es = new EventSource("/api/library/events", {
-      withCredentials: true,
-    });
-
-    es.onmessage = (e) => {
+    const onMessage = (data: string) => {
       try {
-        const payload = JSON.parse(e.data as string) as {
+        const payload = JSON.parse(data) as {
           connected?: boolean;
           kind?:
             | "media"
@@ -70,6 +67,10 @@ export function useLibraryEvents() {
           queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
           queryClient.invalidateQueries({ queryKey: queryKeys.books.all });
           invalidateQueue();
+          // Releases pushed while disconnected would otherwise stay listed.
+          queryClient.invalidateQueries({
+            queryKey: [...queryKeys.downloads.all, "seeding"],
+          });
           return;
         }
 
@@ -142,6 +143,6 @@ export function useLibraryEvents() {
       }
     };
 
-    return () => es.close();
+    return subscribeEventStream("/api/library/events", { onMessage });
   }, [queryClient]);
 }

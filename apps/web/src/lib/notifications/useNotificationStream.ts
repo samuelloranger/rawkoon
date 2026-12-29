@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queryKeys";
+import { subscribeEventStream } from "@/lib/sharedEventStream";
 
 export interface StreamNotification {
   id: number;
@@ -49,35 +50,31 @@ export function useNotificationStream({
   }, [onNotification]);
 
   useEffect(() => {
-    if (typeof globalThis.EventSource === "undefined") return;
+    // Keep the Activity badge + notifications list in sync without a push round-trip.
+    const refresh = () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+      // The Activity badge counts pending requests for admins.
+      queryClient.invalidateQueries({ queryKey: queryKeys.requests.all });
+    };
 
-    const source = new EventSource("/api/notifications/stream", {
-      withCredentials: true,
-    });
-
-    source.onmessage = (event) => {
+    const onMessage = (raw: string) => {
       try {
-        const data = JSON.parse(event.data as string) as
+        const data = JSON.parse(raw) as
           | { connected?: boolean }
           | StreamNotification;
-        if ((data as { connected?: boolean }).connected) return; // handshake
+        // Also sent on reconnect, after whatever arrived while disconnected.
+        if ((data as { connected?: boolean }).connected) return refresh();
         const notification = data as StreamNotification;
         if (typeof notification.id !== "number") return;
 
-        // Keep the Activity badge + notifications list in sync without a push round-trip.
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.notifications.all,
-        });
-        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-        // The Activity badge counts pending requests for admins.
-        queryClient.invalidateQueries({ queryKey: queryKeys.requests.all });
-
+        refresh();
         onNotificationRef.current(notification);
       } catch {
         // malformed event — ignore
       }
     };
 
-    return () => source.close();
+    return subscribeEventStream("/api/notifications/stream", { onMessage });
   }, [reconnectKey, queryClient]);
 }

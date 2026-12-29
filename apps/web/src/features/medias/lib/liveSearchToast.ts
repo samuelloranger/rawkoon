@@ -180,6 +180,11 @@ export function applyGrabNowResult(
   settle(mediaId, entry, outcomeRank("delayed"));
 }
 
+/** True while any toast is still waiting for search events. */
+export function hasTrackedSearch(): boolean {
+  return entries.size > 0;
+}
+
 /** True while an item's live toast owns its grab news, so its popup stays quiet. */
 export function isGrabPopupSuppressed(mediaId: number): boolean {
   return entries.has(mediaId);
