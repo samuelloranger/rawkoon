@@ -6,6 +6,7 @@ type ActivityType =
   | "app_updated"
   | "admin_triggered_job"
   | "media_grab"
+  | "book_grab"
   | "media_deleted"
   | "book_deleted"
   | (string & {});

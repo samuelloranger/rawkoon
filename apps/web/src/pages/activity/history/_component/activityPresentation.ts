@@ -46,6 +46,7 @@ const TYPE_LABEL_KEYS: Record<string, string> = {
   event_updated: "dashboard.activityPage.types.event_updated",
   event_deleted: "dashboard.activityPage.types.event_deleted",
   media_grab: "dashboard.activityPage.types.media_grab",
+  book_grab: "dashboard.activityPage.types.book_grab",
   media_deleted: "dashboard.activityPage.types.media_deleted",
   book_deleted: "dashboard.activityPage.types.book_deleted",
 };
@@ -232,7 +233,7 @@ export function getActivityPresentation(
     };
   }
 
-  if (type === "media_grab") {
+  if (type === "media_grab" || type === "book_grab") {
     const time =
       formatRelativeTime(activity.completed_at ?? null, language) ?? "";
     const title =

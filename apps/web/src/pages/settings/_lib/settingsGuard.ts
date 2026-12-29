@@ -1,12 +1,13 @@
 import { redirect } from "@tanstack/react-router";
 import { getCurrentUser } from "@/lib/auth";
+import { redirectToLogin } from "@/lib/auth/redirectToLogin";
 
 /** Route guard: signed in, and an admin for server and system pages. */
 export function settingsGuard(opts: { adminOnly: boolean }) {
-  return async () => {
+  return async ({ location }: { location: { href: string } }) => {
     try {
       const user = await getCurrentUser();
-      if (!user) throw redirect({ to: "/login" });
+      if (!user) throw redirectToLogin(location);
       if (opts.adminOnly && !user.is_admin) {
         throw redirect({ to: "/settings/profile", replace: true });
       }

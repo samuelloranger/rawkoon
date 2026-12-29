@@ -46,15 +46,25 @@ export const QUERY_DEFAULTS: DefaultOptions = {
 };
 
 function createMutationCache(): MutationCache {
-  return new MutationCache({
-    onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.silent) return;
-      // Call-site onError already reports the failure; this covers fire-and-forget .mutate().
-      if (mutation.options.onError) return;
-      const api = error instanceof HttpError ? error.apiError() : undefined;
-      toast.error(api ?? i18n.t("common.requestFailed"));
-    },
+  const cache = new MutationCache();
+  // A subscriber rather than the cache's onError, which runs before a mutateAsync caller can catch.
+  cache.subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "error") return;
+    const { mutation, action } = event;
+    if (mutation.meta?.silent) return;
+    // Call-site onError already reports the failure; this covers callers without one.
+    if (mutation.options.onError) return;
+    const { error } = action;
+    const api = error instanceof HttpError ? error.apiError() : undefined;
+    const message = api ?? i18n.t("common.requestFailed");
+    // Deferred so a caller's catch toasts first; the same message is not repeated.
+    setTimeout(() => {
+      if (toast.getToasts().some((t) => "title" in t && t.title === message))
+        return;
+      toast.error(message);
+    }, 0);
   });
+  return cache;
 }
 
 export function createQueryClient(): QueryClient {

@@ -17,13 +17,19 @@ const run = () =>
   (
     Route.options.beforeLoad as (a: {
       context: { queryClient: QueryClient };
+      location: { href: string };
     }) => Promise<unknown>
-  )({ context: { queryClient: new QueryClient() } });
+  )({
+    context: { queryClient: new QueryClient() },
+    location: { href: "/books/listening" },
+  });
 
 describe("/books/listening", () => {
   it("sends a signed-out visitor to login", async () => {
     getCurrentUser.mockResolvedValueOnce(null);
-    await expect(run()).rejects.toMatchObject({ options: { to: "/login" } });
+    await expect(run()).rejects.toMatchObject({
+      options: { to: "/login", search: { redirect: "/books/listening" } },
+    });
   });
 
   it("is gated by the books feature flag", async () => {

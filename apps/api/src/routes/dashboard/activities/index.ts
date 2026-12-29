@@ -77,7 +77,7 @@ function getLogService(
 
   if (type === "admin_triggered_job") return "admin";
   if (type.startsWith("event_")) return "calendar";
-  if (type === "media_grab") return "library";
+  if (type === "media_grab" || type === "book_grab") return "library";
   if (type === "media_deleted" || type === "book_deleted") return "library";
 
   return "system";
@@ -143,7 +143,8 @@ function mapActivityLogToActivity(
     trigger: parseString(payload?.trigger),
     media_id: parseIntNumber(payload?.media_id),
     episode_id: parseIntNumber(payload?.episode_id),
-    release_title: parseString(payload?.release_title),
+    // book_grab rows store the key in camelCase.
+    release_title: parseString(payload?.release_title ?? payload?.releaseTitle),
     grab_source: parseString(payload?.grab_source),
     ai_picked: parseBoolean(payload?.ai_picked),
     book_id: parseIntNumber(payload?.book_id),

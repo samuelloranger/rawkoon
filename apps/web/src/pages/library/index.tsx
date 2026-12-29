@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { getCurrentUser } from "@/lib/auth";
 import { prefetchRouteData } from "@/lib/routing/prefetch";
 import {
@@ -14,6 +14,7 @@ import {
   type ViewMode,
 } from "@/utils/libraryUtils";
 import { LibraryPage } from "@/pages/medias/_component/LibraryPage";
+import { redirectToLogin } from "@/lib/auth/redirectToLogin";
 
 type LibrarySearchParams = {
   page?: number;
@@ -57,10 +58,10 @@ export const Route = createFileRoute("/library/")({
         ? search.scrollToMedia
         : undefined,
   }),
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     try {
       const user = await getCurrentUser();
-      if (!user) throw redirect({ to: "/login" });
+      if (!user) throw redirectToLogin(location);
       return { user };
     } catch (e: unknown) {
       if ((e as { status?: number })?.status === 429) return { user: null };

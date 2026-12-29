@@ -24,6 +24,14 @@ mock.module("@rawkoon/api/services/dashboard/activityLogs", () => ({
       user: { ...user, email: "solo@example.com" },
     })),
     {
+      id: 3,
+      userId: null,
+      type: "book_grab",
+      payload: { editionId: 4, releaseTitle: "Book.Release.EPUB" },
+      createdAt,
+      user: null,
+    },
+    {
       id: 2,
       userId: "u1",
       type: "book_deleted",
@@ -90,6 +98,21 @@ describe("activity feed deletion entries", () => {
       book_id: 3,
       title: "Book",
       year: 2010,
+    });
+  });
+});
+
+describe("activity feed book grabs", () => {
+  it("lists a book grab under the library with its release title", async () => {
+    const res = await dashboardActivitiesRoutes.fetch(
+      new Request("http://localhost/activities/feed"),
+    );
+    const { activities } = (await res.json()) as {
+      activities: Record<string, unknown>[];
+    };
+    expect(activities.find((a) => a.type === "book_grab")).toMatchObject({
+      service: "library",
+      release_title: "Book.Release.EPUB",
     });
   });
 });

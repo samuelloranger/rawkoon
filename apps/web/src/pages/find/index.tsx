@@ -1,6 +1,7 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { getCurrentUser } from "@/lib/auth";
 import { FindPage } from "@/pages/find/_component/FindPage";
+import { redirectToLogin } from "@/lib/auth/redirectToLogin";
 
 type FindSearchParams = {
   type?: "movie" | "tv";
@@ -37,10 +38,10 @@ export const Route = createFileRoute("/find/")({
         ? true
         : undefined,
   }),
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     try {
       const user = await getCurrentUser();
-      if (!user) throw redirect({ to: "/login" });
+      if (!user) throw redirectToLogin(location);
       return { user };
     } catch (e: unknown) {
       if ((e as { status?: number })?.status === 429) return { user: null };

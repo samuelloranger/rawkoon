@@ -45,12 +45,17 @@ function replaceBraceTokens(
 }
 
 function collapseTemplateNoise(s: string): string {
-  return s
-    .replace(/\[\s*\]/g, "")
-    .replace(/\(\s*\)/g, "")
-    .replace(/\s{2,}/g, " ")
-    .replace(/^\s+-\s+|\s+-\s+$/g, "")
-    .trim();
+  return (
+    s
+      // An empty token leaves its space behind: "[1080p ]" -> "[1080p]".
+      .replace(/([[(])\s+/g, "$1")
+      .replace(/\s+([\])])/g, "$1")
+      .replace(/\[\s*\]/g, "")
+      .replace(/\(\s*\)/g, "")
+      .replace(/\s{2,}/g, " ")
+      .replace(/^\s+-\s+|\s+-\s+$/g, "")
+      .trim()
+  );
 }
 
 export function renderMovieTemplate(

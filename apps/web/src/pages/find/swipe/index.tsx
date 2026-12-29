@@ -1,10 +1,11 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentUser } from "@/lib/auth";
 import { FindModeSwitch } from "@/pages/find/_component/FindModeSwitch";
 import { rememberFindMode } from "@/lib/routing/findMode";
 import { DiscoverDeck } from "@/pages/find/swipe/_component/DiscoverDeck";
+import { redirectToLogin } from "@/lib/auth/redirectToLogin";
 
 function SwipePage() {
   const { t } = useTranslation("common");
@@ -23,10 +24,10 @@ function SwipePage() {
 }
 
 export const Route = createFileRoute("/find/swipe/")({
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     try {
       const user = await getCurrentUser();
-      if (!user) throw redirect({ to: "/login" });
+      if (!user) throw redirectToLogin(location);
       return { user };
     } catch (e: unknown) {
       if ((e as { status?: number })?.status === 429) return { user: null };
