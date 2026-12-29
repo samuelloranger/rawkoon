@@ -14,6 +14,7 @@ import {
 } from "@rawkoon/api/services/queueService";
 import { SSE_ROUTE_DECLARATIONS } from "@rawkoon/api/contracts/sseContract";
 import { createContractSseResponse } from "@rawkoon/api/utils/sse";
+import { sessionSignal } from "@rawkoon/api/middleware/auth";
 import { jsonV } from "@rawkoon/api/middleware/validate";
 
 const queueMap: Record<string, Queue> = {
@@ -116,7 +117,7 @@ export const adminJobRoutes = new Hono<Env>()
     return createContractSseResponse(
       SSE_ROUTE_DECLARATIONS.adminJobsEvents.ids[0],
       {
-        request: c.req.raw,
+        signal: sessionSignal(c.req.raw),
         logLabel: "AdminJobs",
         intervalMs: 2000,
         poll: async () => ({ jobs: await fetchRepeatableJobsList() }),

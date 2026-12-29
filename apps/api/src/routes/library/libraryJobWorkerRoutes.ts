@@ -28,6 +28,7 @@ import {
   type LibraryLandedEvent,
 } from "@rawkoon/api/services/libraryEvents";
 import type { SearchResultEvent } from "@rawkoon/shared/types";
+import { sessionSignal } from "@rawkoon/api/middleware/auth";
 import { ensureAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV } from "@rawkoon/api/middleware/validate";
 
@@ -265,7 +266,7 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
     if (receivesAdminEvents) libraryEventBus.on("seed-state", onSeedState);
     const heartbeat = setInterval(() => send(": ping\n\n"), 15_000);
 
-    c.req.raw.signal.addEventListener("abort", () => {
+    sessionSignal(c.req.raw).addEventListener("abort", () => {
       closed = true;
       libraryEventBus.off("update", onUpdate);
       libraryEventBus.off("book-update", onBookUpdate);
@@ -364,7 +365,7 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
     return createContractSseResponse(
       SSE_ROUTE_DECLARATIONS.libraryMigrateStatus.ids[0],
       {
-        request: c.req.raw,
+        signal: sessionSignal(c.req.raw),
         logLabel: "LibraryMigrate",
         intervalMs: (data) => {
           if ((data as { state?: string })?.state === "active") return 1500;

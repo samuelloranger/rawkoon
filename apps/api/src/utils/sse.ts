@@ -5,7 +5,8 @@ import {
 type IntervalMs<T> = number | ((payload: T) => number);
 
 export type CreateJsonSseResponseOptions<T> = {
-  request: Request;
+  /** Ends the stream; see `sessionSignal`. */
+  signal: AbortSignal;
   poll: () => Promise<T>;
   intervalMs: IntervalMs<T>;
   retryMs?: number;
@@ -15,7 +16,7 @@ export type CreateJsonSseResponseOptions<T> = {
 };
 
 export function createJsonSseResponse<T>({
-  request,
+  signal,
   poll,
   intervalMs,
   retryMs = 3000,
@@ -24,7 +25,6 @@ export function createJsonSseResponse<T>({
   logLabel,
 }: CreateJsonSseResponseOptions<T>): Response {
   const encoder = new TextEncoder();
-  const signal = request.signal;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
