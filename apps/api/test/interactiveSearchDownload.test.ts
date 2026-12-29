@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 const grabRelease = mock(async () => ({
   grabbed: true as const,
@@ -19,21 +19,22 @@ const state = {
   showEpisodes: [] as Array<{ id: number; season: number; episode: number }>,
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryMedia: {
-        findUnique: async () => state.media,
-      },
-      libraryEpisode: {
-        findUnique: async () => state.episode,
-        findFirst: async ({ where }: { where: { id: number } }) =>
-          state.showEpisodes.find((e) => e.id === where.id) ?? null,
-        findMany: async () => state.showEpisodes,
-      },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": ({ where }) =>
+      state.media && where.id === state.media.id
+        ? [{ type: state.media.type }]
+        : [],
+    // The owning item, else the requested episode by id, else every episode of the item.
+    "select library_episodes": (q) => {
+      if (q.sql.startsWith('select "media_id" from'))
+        return state.episode ? [{ mediaId: state.episode.mediaId }] : [];
+      return "id" in q.where
+        ? state.showEpisodes.filter((e) => e.id === q.where.id)
+        : state.showEpisodes;
     },
-  }),
-);
+  }).db,
+}));
 
 mock.module("@rawkoon/api/services/indexerManager", () => ({
   getActiveIndexerManager: async () => ({

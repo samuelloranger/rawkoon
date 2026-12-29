@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // Past the fast misses, the release sweep searches a movie or episode about
 // once a day instead of on every run, so the miss cap spans weeks, not days.
@@ -38,57 +39,51 @@ mock.module("@rawkoon/api/services/libraryTmdbRefresh", () => ({
   ...realRefresh,
   refreshLibraryMovieDigitalDate: async () => new Date("2020-01-01"),
 }));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findMany: async () => [
-        {
-          id: 1,
-          title: "Some Movie",
-          searchTitle: null,
-          originalTitle: null,
-          year: 2020,
-          qualityProfileId: null,
-          searchAttempts: attempts,
-          lastMissAt,
-          digitalReleaseDate: new Date("2020-01-01"),
-          digitalReleaseCheckedAt: new Date(),
-        },
-      ],
-      update: async (a: { data: Record<string, unknown> }) => {
-        if (!("lastSearchAt" in a.data)) mediaUpdates.push(a.data);
-        return {};
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select library_media": () => [
+      {
+        id: 1,
+        title: "Some Movie",
+        searchTitle: null,
+        originalTitle: null,
+        year: 2020,
+        qualityProfileId: null,
+        searchAttempts: attempts,
+        lastMissAt,
+        digitalReleaseDate: new Date("2020-01-01"),
+        digitalReleaseCheckedAt: new Date(),
       },
+    ],
+    // The episode query joins its show; the per-season count is the grouped one.
+    "select library_episodes": (q: FakeQuery) =>
+      q.sql.includes("group by")
+        ? [{ media_id: 2, season: 1, count: monitoredInSeason }]
+        : [
+            {
+              id: 10,
+              media_id: 2,
+              season: 1,
+              episode: 1,
+              search_attempts: attempts,
+              last_miss_at: lastMissAt,
+              mm_id: 2,
+              mm_title: "Some Show",
+              mm_search_title: null,
+              mm_original_title: null,
+              mm_quality_profile_id: null,
+            },
+          ],
+    "update library_media": (q) => {
+      if (!("last_search_at" in q.values)) mediaUpdates.push(q.values);
+      return { id: 1 };
     },
-    libraryEpisode: {
-      findMany: async () => [
-        {
-          id: 10,
-          mediaId: 2,
-          season: 1,
-          episode: 1,
-          searchAttempts: attempts,
-          lastMissAt,
-          media: {
-            id: 2,
-            title: "Some Show",
-            searchTitle: null,
-            originalTitle: null,
-            qualityProfileId: null,
-          },
-        },
-      ],
-      groupBy: async () => [
-        { mediaId: 2, season: 1, _count: { _all: monitoredInSeason } },
-      ],
-      update: async (a: { data: Record<string, unknown> }) => {
-        episodeUpdates.push(a.data);
-        return {};
-      },
+    "update library_episodes": (q) => {
+      if (!("last_search_at" in q.values)) episodeUpdates.push(q.values);
+      return { id: 10 };
     },
-  },
+  }).db,
 }));
-
 const { isGrabSearchDue } = await import(
   "@rawkoon/api/services/grab/grabAttempts"
 );
@@ -147,7 +142,11 @@ describe("release sweep backoff", () => {
     lastMissAt = null;
     await checkMovieReleases();
     expect(mediaUpdates).toEqual([
-      { searchAttempts: 1, lastMissAt: expect.any(Date) },
+      {
+        search_attempts: 1,
+        last_miss_at: expect.any(Date),
+        updated_at: expect.any(Date),
+      },
     ]);
   });
 

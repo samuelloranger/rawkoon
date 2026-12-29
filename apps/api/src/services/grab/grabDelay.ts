@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 
@@ -106,10 +106,11 @@ export async function evaluateDelay(opts: {
   }
 
   const key = targetKey(target);
-  const existing = await prisma.pendingRelease.findMany({
-    where: { targetKey: key },
-    select: { releaseGuid: true, createdAt: true, grabAfter: true },
-  });
+  const existing = await db
+    .selectFrom("pendingReleases")
+    .select(["releaseGuid", "createdAt", "grabAfter"])
+    .where("targetKey", "=", key)
+    .execute();
   const firstSeen = new Map(existing.map((e) => [e.releaseGuid, e.createdAt]));
   const delayMs = settings.minutes * 60_000;
 
@@ -136,36 +137,34 @@ export async function evaluateDelay(opts: {
     const data = {
       releaseTitle: s.c.release.title,
       indexer: s.c.release.indexer,
-      release: release as object,
+      release: JSON.stringify(release),
       score: s.c.score,
       source: opts.source ?? null,
       publishedAt: s.published,
       grabAfter: s.grabAfter,
     };
-    await prisma.pendingRelease.upsert({
-      where: {
-        targetKey_releaseGuid: {
-          targetKey: key,
-          releaseGuid: s.c.release.guid,
-        },
-      },
-      create: {
+    await db
+      .insertInto("pendingReleases")
+      .values({
         targetKey: key,
         mediaId: target.mediaId,
         episodeId: target.episodeId,
         season: target.season,
         releaseGuid: s.c.release.guid,
         ...data,
-      },
-      update: data,
-    });
+      })
+      .onConflict((oc) =>
+        oc.columns(["targetKey", "releaseGuid"]).doUpdateSet(data),
+      )
+      .execute();
   }
   return { delay: true, grabAfter: new Date(earliest) };
 }
 
 /** Drop everything held for a target, e.g. once it has been grabbed. */
 export async function clearPending(target: DelayTarget): Promise<void> {
-  await prisma.pendingRelease.deleteMany({
-    where: { targetKey: targetKey(target) },
-  });
+  await db
+    .deleteFrom("pendingReleases")
+    .where("targetKey", "=", targetKey(target))
+    .execute();
 }

@@ -2,7 +2,7 @@ import { link, mkdir, rename, stat, unlink } from "node:fs/promises";
 import { copyFileAtomic } from "@rawkoon/api/services/postProcessor/postProcessorHelpers";
 import { basename, dirname, extname, join, resolve } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { persistMediaAndStatuses } from "@rawkoon/api/services/downloads/downloadsAssignPersist";
 import {
   invalidateDownloadsScannerCache,
@@ -144,7 +144,11 @@ async function classifyDestForAssign(
 export async function assignDownloadFromDisk(
   input: AssignDownloadInput,
 ): Promise<AssignDownloadSuccess | { error: string; status: number }> {
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settings = await db
+    .selectFrom("mediaSettings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
   if (!settings) return { status: 500, error: "Media settings missing" };
   if (!settings.postProcessingEnabled)
     return { status: 400, error: "Post-processing is disabled in settings" };
@@ -224,16 +228,14 @@ export async function assignDownloadFromDisk(
         error: "Season and episode are required for television assignments",
       };
     }
-    episodeRow = await prisma.libraryEpisode.findUnique({
-      where: {
-        mediaId_season_episode: {
-          mediaId: library.id,
-          season,
-          episode: episodeNum,
-        },
-      },
-      select: { id: true, title: true },
-    });
+    episodeRow =
+      (await db
+        .selectFrom("libraryEpisodes")
+        .select(["id", "title"])
+        .where("mediaId", "=", library.id)
+        .where("season", "=", season)
+        .where("episode", "=", episodeNum)
+        .executeTakeFirst()) ?? null;
     if (!episodeRow)
       return {
         status: 422,
@@ -253,10 +255,13 @@ export async function assignDownloadFromDisk(
     if (!moviesRootConfigured)
       return { status: 400, error: "Movies library path is not configured" };
 
-    const existingTracked = await prisma.mediaFile.findFirst({
-      where: { mediaId: library.id, episodeId: null },
-      select: { filePath: true },
-    });
+    const existingTracked = await db
+      .selectFrom("mediaFiles")
+      .select("filePath")
+      .where("mediaId", "=", library.id)
+      .where("episodeId", "is", null)
+      .limit(1)
+      .executeTakeFirst();
 
     const moviesLibRoot = moviesRootConfigured.replace(/\/+$/, "");
     const stem =
@@ -296,10 +301,12 @@ export async function assignDownloadFromDisk(
       return { status: 400, error: "Shows library path is not configured" };
 
     const epId = episodeRow!.id;
-    const existingEpisodeFile = await prisma.mediaFile.findFirst({
-      where: { episodeId: epId },
-      select: { filePath: true },
-    });
+    const existingEpisodeFile = await db
+      .selectFrom("mediaFiles")
+      .select("filePath")
+      .where("episodeId", "=", epId)
+      .limit(1)
+      .executeTakeFirst();
 
     const showsLibRoot = showsRootConfigured.replace(/\/+$/, "");
     const epStem =

@@ -1,25 +1,67 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
-import { dbModule } from "../../../test/mocks/prisma";
+import { camelRow } from "../../../test/mocks/rows";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
-const aggregate = mock(async (_args?: unknown) => ({
-  _sum: { inputTokens: 0, outputTokens: 0 },
-}));
+type FakeMediaProfile = {
+  minResolution: string;
+  preferredSources: unknown[];
+  preferredCodecs: unknown[];
+  preferredLanguages: string[];
+  customFormats: unknown[];
+};
+type FakeMedia = {
+  title: string;
+  searchTitle: string | null;
+  originalTitle: string | null;
+  qualityProfile?: FakeMediaProfile;
+};
+
+const aggregate = mock(async (_q: FakeQuery) => ({ input: 0, output: 0 }));
 const createCall = mock(
   async (_args: { data: Record<string, unknown> }) => ({}),
 );
 const findFirst = mock(async (_args?: unknown) => null as unknown);
-const findMedia = mock(async (_args?: unknown) => null as unknown);
-
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      aiCall: { aggregate, create: createCall },
-      integration: { findFirst },
-      libraryMedia: { findUnique: findMedia },
-    },
-  }),
+const findMedia = mock(
+  async (_args?: unknown): Promise<FakeMedia | null> => null,
 );
 
+const { db } = fakeTables({
+  "select ai_calls": (q) => aggregate(q),
+  "insert ai_calls": async (q) => {
+    await createCall({ data: camelRow(q.values) });
+  },
+  "select integrations": () => findFirst(),
+  "select library_media": async () => {
+    const media = await findMedia();
+    return media
+      ? [
+          {
+            id: 9,
+            title: media.title,
+            search_title: media.searchTitle,
+            original_title: media.originalTitle,
+            quality_profile_id: media.qualityProfile ? 1 : null,
+          },
+        ]
+      : [];
+  },
+  "select quality_profiles": async () => {
+    const profile = (await findMedia())?.qualityProfile;
+    return profile
+      ? [
+          {
+            id: 1,
+            name: "p",
+            min_resolution: profile.minResolution,
+            preferred_sources: profile.preferredSources,
+            preferred_codecs: profile.preferredCodecs,
+            preferred_languages: profile.preferredLanguages,
+          },
+        ]
+      : [];
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const { checkAiAllowed, invalidateAiSpendCache, noteAiSpend } = await import(
   "@rawkoon/api/services/aiProvider/aiGate"
 );
@@ -41,8 +83,12 @@ const priced = {
 /** Spend of `usd` at 1 USD per million input tokens. */
 const spend = (usd: number) =>
   aggregate.mockImplementation(async () => ({
-    _sum: { inputTokens: usd * 1_000_000, outputTokens: 0 },
+    input: usd * 1_000_000,
+    output: 0,
   }));
+
+/** Ledger writes are fire-and-forget; let the pending ones reach createCall. */
+const settleLedger = () => new Promise<void>((done) => setTimeout(done, 0));
 
 const realFetch = globalThis.fetch;
 const fetchSpy = mock(async () => new Response("{}", { status: 500 }));
@@ -174,10 +220,8 @@ describe("checkAiAllowed", () => {
       "release_pick_rss",
       now,
     );
-    const arg = aggregate.mock.calls[0]?.[0] as {
-      where: { createdAt: { gte: Date } };
-    };
-    expect(arg.where.createdAt.gte.toISOString()).toBe(
+    const arg = aggregate.mock.calls[0]?.[0];
+    expect((arg?.where["created_at >="] as Date).toISOString()).toBe(
       "2026-10-06T00:00:00.000Z",
     );
   });
@@ -211,6 +255,7 @@ describe("pickReleaseWithAi gating", () => {
     );
     expect(res).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
+    await settleLedger();
     expect(createCall).toHaveBeenCalledTimes(1);
     expect(createCall.mock.calls[0]?.[0].data).toMatchObject({
       feature: "release_pick_rss",
@@ -292,6 +337,7 @@ describe("handleAiPick", () => {
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: "AI daily budget reached" });
     expect(fetchSpy).not.toHaveBeenCalled();
+    await settleLedger();
     expect(createCall).toHaveBeenCalledTimes(1);
   });
 

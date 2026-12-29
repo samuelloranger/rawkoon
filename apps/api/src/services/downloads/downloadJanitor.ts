@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type { DownloadClientAdapter } from "@rawkoon/api/services/downloadClient/types";
 import {
@@ -45,7 +45,7 @@ export interface JanitorDeps {
 const defaultDeps: JanitorDeps = {
   failDownload,
   createBlocklist: async (data) => {
-    await prisma.grabBlocklist.create({ data });
+    await db.insertInto("grabBlocklist").values(data).execute();
   },
   hashInUseByOthers: async (hash, excludeId) => {
     const { protectedHashes } = await import(
@@ -54,21 +54,25 @@ const defaultDeps: JanitorDeps = {
     return (await protectedHashes([hash], [excludeId])).size > 0;
   },
   stampReleased: async (id, reason, bytes) => {
-    await prisma.downloadHistory.update({
-      where: { id },
-      data: {
+    await db
+      .updateTable("downloadHistory")
+      .set({
         seedReleasedAt: new Date(),
         seedReleaseReason: reason,
         seedReleasedBytes: bytes,
-      },
-    });
+      })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
   resolveAdapter: async () => (await resolveActiveAdapter())?.adapter ?? null,
   markRejected: async (id, kind) => {
-    await prisma.downloadHistory.update({
-      where: { id },
-      data: { seedReleaseReason: kind },
-    });
+    await db
+      .updateTable("downloadHistory")
+      .set({ seedReleaseReason: kind })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 };
 

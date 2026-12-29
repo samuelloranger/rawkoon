@@ -59,7 +59,7 @@ test("backupsToDelete keeps the newest N and ignores other files", () => {
   expect(backupsToDelete(files, 10)).toEqual([]);
 });
 
-test("pgEnvFromUrl decodes credentials and maps prisma params", () => {
+test("pgEnvFromUrl decodes credentials and maps URL params", () => {
   expect(
     pgEnvFromUrl(
       "postgresql://u%40x:p%2Fw@db:5433/app?schema=app&sslmode=require",

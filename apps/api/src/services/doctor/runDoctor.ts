@@ -1,3 +1,4 @@
+import { readMigrationNames } from "@rawkoon/api/db/migrate";
 import type { DoctorCheck, DoctorReport } from "@rawkoon/shared/types";
 import {
   checkHealth,
@@ -17,11 +18,7 @@ import {
 } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 import { loadTmdbConfig } from "@rawkoon/api/utils/medias/tmdbFetcherCore";
 import { fetchWithTimeout } from "@rawkoon/api/utils/fetchWithTimeout";
-import {
-  compareMigrations,
-  readAppliedMigrationRows,
-  readMigrationDirs,
-} from "./migrations";
+import { compareMigrations, readAppliedMigrationRows } from "./migrations";
 import { evaluateHardlinks } from "./hardlinks";
 import { mapGrabReadiness } from "./grabMapping";
 import {
@@ -417,11 +414,11 @@ function migrationsDef(): CheckDef {
     title: "Migrations",
     needs: "db",
     fixOnCrash:
-      "Run `prisma migrate deploy` — the container entrypoint does this on startup.",
+      "Restart the container: it applies pending migrations on startup, and its log names one that fails.",
     run: async () => {
       const [rows, dirs] = await Promise.all([
         readAppliedMigrationRows(),
-        readMigrationDirs(),
+        readMigrationNames(),
       ]);
       return [draft("migrations", "Migrations", compareMigrations(rows, dirs))];
     },

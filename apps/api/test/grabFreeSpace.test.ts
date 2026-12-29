@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { tmpdir } from "node:os";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 // Real statfs on a real directory: the free-space figure is the machine's, so
@@ -20,39 +20,26 @@ const addedTorrents: unknown[] = [];
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
 );
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      mediaSettings: { findUnique: async () => settings },
-      libraryMedia: {
-        findUnique: async () => ({
-          id: 42,
-          type: "movie",
-          title: "Some Movie",
-        }),
-        update: async () => ({}),
-      },
-      libraryEpisode: { update: async () => ({}) },
-      grabBlocklist: {
-        findFirst: async () => null,
-        create: async (a: unknown) => {
-          blocklistWrites.push(a);
-          return {};
-        },
-      },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: async (a: unknown) => {
-          createCalls.push(a);
-          return { id: 9001 };
-        },
-        update: async () => ({ id: 9001 }),
-      },
-      activityLog: { create: async () => ({ id: 1 }) },
+const { db } = fakeTables({
+  "select media_settings": () =>
+    settings && {
+      booksLibraryPath: null,
+      audiobooksLibraryPath: null,
+      ...settings,
     },
-  }),
-);
-
+  "select library_media": () => ({ type: "movie" }),
+  "update library_media": () => ({ id: 42 }),
+  "insert grab_blocklist": (q) => {
+    blocklistWrites.push(q.values);
+    return { id: 1 };
+  },
+  "insert download_history": (q) => {
+    createCalls.push(q.values);
+    return { id: 9001 };
+  },
+  "update download_history": () => ({ id: 9001 }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({
     label: "qbittorrent",

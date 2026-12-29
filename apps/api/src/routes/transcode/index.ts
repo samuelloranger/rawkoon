@@ -32,7 +32,7 @@ import {
   setLiveActivityToken,
 } from "@rawkoon/api/services/transcode/liveActivityDevices";
 import { loadQueueSettings } from "@rawkoon/api/services/transcode/repo";
-import { prismaTranscodeRepo } from "@rawkoon/api/services/transcode/repo";
+import { transcodeRepo } from "@rawkoon/api/services/transcode/repo";
 import { transcodeLiveActivity } from "@rawkoon/api/services/transcode/liveActivity";
 import { transcodeDispatcher } from "@rawkoon/api/services/transcode/index";
 import {
@@ -85,7 +85,7 @@ export const transcodeRoutes = new Hono<Env>()
       const user = c.get("user");
       const { installation_id, start_token } = c.req.valid("json");
       await registerLiveActivityDevice(installation_id, user.id, start_token);
-      const job = (await prismaTranscodeRepo.runningJobs())[0];
+      const job = (await transcodeRepo.runningJobs())[0];
       if (job)
         void transcodeLiveActivity
           .startForInstallation(installation_id, job)
@@ -116,7 +116,7 @@ export const transcodeRoutes = new Hono<Env>()
       );
       // 409 tells the phone to end an activity the server no longer tracks.
       if (!matched) return conflict("Activity is not current for this device");
-      const job = (await prismaTranscodeRepo.runningJobs()).find(
+      const job = (await transcodeRepo.runningJobs()).find(
         (candidate) => candidate.id === job_id,
       );
       if (job) {

@@ -1,5 +1,5 @@
+import { db } from "@rawkoon/api/db/kysely";
 import { createMiddleware } from "hono/factory";
-import { prisma } from "@rawkoon/api/db";
 import { forbidden, unauthorized } from "@rawkoon/api/errors";
 import { apiKeyApi } from "@rawkoon/api/lib/apiKeyApi";
 
@@ -17,10 +17,11 @@ export const requireApiKey = createMiddleware(async (c, next) => {
   });
   if (!valid || !record) return unauthorized("Invalid or expired API key");
 
-  const owner = await prisma.user.findUnique({
-    where: { id: record.referenceId },
-    select: { isAdmin: true },
-  });
+  const owner = await db
+    .selectFrom("users")
+    .select("isAdmin")
+    .where("id", "=", record.referenceId)
+    .executeTakeFirst();
   if (!owner?.isAdmin)
     return forbidden("This API key's owner must be an administrator");
 

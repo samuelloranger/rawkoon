@@ -1,5 +1,4 @@
 import { APP_PATHS } from "@rawkoon/shared/constants";
-import { prisma } from "@rawkoon/api/db";
 import { loadConfig } from "@rawkoon/api/config";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import { getAppVersion } from "@rawkoon/api/services/versionService";

@@ -3,7 +3,8 @@ import { mkdir, stat } from "node:fs/promises";
 import { fingerprintFromStats } from "@rawkoon/api/utils/medias/fileFingerprint";
 import { basename, extname, join } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { registerBookChapters } from "@rawkoon/api/services/books/registerBookChapters";
 import { renameAudiobookChaptersFromEbook } from "@rawkoon/api/services/books/renameChaptersFromEbook";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -178,9 +179,10 @@ async function recordKeeper(
 
   // Idempotent: re-importing the same destination replaces its row rather
   // than accumulating duplicates, since a retried post-process is normal.
-  await prisma.bookFile.deleteMany({ where: { filePath: dst } });
-  await prisma.bookFile.create({
-    data: {
+  await db.deleteFrom("bookFiles").where("filePath", "=", dst).execute();
+  await db
+    .insertInto("bookFiles")
+    .values({
       editionId,
       filePath: dst,
       fileName: basename(dst),
@@ -193,10 +195,11 @@ async function recordKeeper(
       isRetail: parsedRelease.isRetail,
       releaseGroup: parsedRelease.releaseGroup,
       languageTags,
-      ...fileIno,
+      fileDev: fileIno.fileDev,
+      fileIno: fileIno.fileIno,
       fileMtimeMs: st?.mtimeMs ?? null,
-    },
-  });
+    })
+    .execute();
 }
 
 /** Mark the edition downloaded and tell clients; runs once files are in place. */
@@ -208,13 +211,14 @@ async function finalizeEdition(
   // Narrators come from container tags, never from the metadata provider.
   const narrators = await collectNarrators(editionId);
 
-  await prisma.bookEdition.update({
-    where: { id: editionId },
-    data: {
+  await touch(db, "bookEditions")
+    .set({
       status: "downloaded",
       ...(narrators.length > 0 ? { narrators } : {}),
-    },
-  });
+    })
+    .where("id", "=", editionId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 
   // Without a registered timeline the edition is not offline-ready, so every
   // manifest request 400s until someone rescans it by hand.

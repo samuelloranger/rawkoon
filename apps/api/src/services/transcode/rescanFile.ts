@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
 import { emitLibraryUpdate } from "@rawkoon/api/services/libraryEvents";
 import { triggerJellyfinLibraryScan } from "@rawkoon/api/services/jellyfin/jellyfinLibraryRefresh";
 import {
@@ -20,9 +21,9 @@ export async function rescanTranscodedFile(
   if (!fp) throw new Error("Output file not found after replace");
   const mi = await scanMediaInfo(finalDbPath);
   if (!mi) throw new Error("mediainfo could not read the output");
-  const row = await prisma.mediaFile.update({
-    where: { id: mediaFileId },
-    data: {
+  const row = await db
+    .updateTable("mediaFiles")
+    .set({
       filePath: finalDbPath,
       fileName: basename(finalDbPath),
       ...fingerprintDbFields(fp),
@@ -36,17 +37,25 @@ export async function rescanTranscodedFile(
       videoBitrate: mi.videoBitrate,
       hdrFormat: mi.hdrFormat,
       resolution: mi.resolution,
-      audioTracks: mi.audioTracks as object[],
-      subtitleTracks: mi.subtitleTracks as object[],
+      audioTracks: jsonb(mi.audioTracks),
+      subtitleTracks: jsonb(mi.subtitleTracks),
       languageTags: classifyLanguageTags(
         mi.audioTracks as LibraryAudioTrack[],
         null,
       ),
       scannedAt: new Date(),
-    },
-    select: { mediaId: true, episode: { select: { mediaId: true } } },
-  });
-  const mediaId = row.mediaId ?? row.episode?.mediaId;
+    })
+    .where("id", "=", mediaFileId)
+    .returning((eb) => [
+      "mediaId",
+      eb
+        .selectFrom("libraryEpisodes")
+        .select("libraryEpisodes.mediaId")
+        .whereRef("libraryEpisodes.id", "=", "mediaFiles.episodeId")
+        .as("episodeMediaId"),
+    ])
+    .executeTakeFirstOrThrow();
+  const mediaId = row.mediaId ?? row.episodeMediaId;
   if (mediaId) emitLibraryUpdate(mediaId);
   void triggerJellyfinLibraryScan().catch(() => {});
 }

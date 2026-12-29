@@ -23,7 +23,9 @@
  * Flags are all optional; --status prints the current state and changes nothing.
  */
 
-import { prisma } from "@rawkoon/api/db";
+import { jsonb } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
+import { db } from "@rawkoon/api/db/kysely";
 import { reconcileBookLanguage } from "@rawkoon/shared/utils";
 import { encrypt } from "@rawkoon/api/services/crypto";
 import { invalidateIntegrationConfigCache } from "@rawkoon/api/services/integrationConfigCache";
@@ -40,30 +42,39 @@ const hasFlag = (name: string): boolean => process.argv.includes(`--${name}`);
 
 async function printStatus(): Promise<void> {
   const [app, media, integration, profiles, bookCount] = await Promise.all([
-    prisma.appSettings.findUnique({
-      where: { id: 1 },
-      select: { booksEnabled: true },
-    }),
-    prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-      select: {
-        booksLibraryPath: true,
-        audiobooksLibraryPath: true,
-        bookTemplate: true,
-        audiobookTemplate: true,
-        postProcessingEnabled: true,
-        fileOperation: true,
-      },
-    }),
-    prisma.integration.findFirst({
-      where: { type: "googlebooks" },
-      select: { enabled: true, config: true },
-    }),
-    prisma.bookQualityProfile.findMany({
-      select: { id: true, name: true, kind: true, allowedFormats: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.libraryBook.count(),
+    db
+      .selectFrom("appSettings")
+      .select("booksEnabled")
+      .where("id", "=", 1)
+      .executeTakeFirst(),
+    db
+      .selectFrom("mediaSettings")
+      .select([
+        "booksLibraryPath",
+        "audiobooksLibraryPath",
+        "bookTemplate",
+        "audiobookTemplate",
+        "postProcessingEnabled",
+        "fileOperation",
+      ])
+      .where("id", "=", 1)
+      .executeTakeFirst(),
+    db
+      .selectFrom("integrations")
+      .select(["enabled", "config"])
+      .where("type", "=", "googlebooks")
+      .limit(1)
+      .executeTakeFirst(),
+    db
+      .selectFrom("bookQualityProfiles")
+      .select(["id", "name", "kind", "allowedFormats"])
+      .orderBy("name", "asc")
+      .execute(),
+    db
+      .selectFrom("libraryBooks")
+      .select((eb) => eb.fn.countAll().as("count"))
+      .executeTakeFirstOrThrow()
+      .then((row) => Number(row.count)),
   ]);
 
   const cfg = integration?.config as { api_key?: string } | null;
@@ -107,10 +118,11 @@ async function printStatus(): Promise<void> {
  * before ingest-time reconciliation kept the bad value.
  */
 async function fixLanguages(apply: boolean): Promise<void> {
-  const books = await prisma.libraryBook.findMany({
-    select: { id: true, title: true, language: true, isbn13: true },
-    orderBy: { id: "asc" },
-  });
+  const books = await db
+    .selectFrom("libraryBooks")
+    .select(["id", "title", "language", "isbn13"])
+    .orderBy("id", "asc")
+    .execute();
 
   let changed = 0;
   for (const b of books) {
@@ -124,10 +136,11 @@ async function fixLanguages(apply: boolean): Promise<void> {
       `${apply ? "fixed" : "would fix"}  #${b.id} ${b.title}: ${correctedFrom} -> ${language}`,
     );
     if (apply) {
-      await prisma.libraryBook.update({
-        where: { id: b.id },
-        data: { language },
-      });
+      await touch(db, "libraryBooks")
+        .set({ language })
+        .where("id", "=", b.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     }
   }
 
@@ -162,18 +175,17 @@ async function main() {
   }
 
   if (booksPath || audiobooksPath) {
-    await prisma.mediaSettings.upsert({
-      where: { id: 1 },
-      create: {
-        id: 1,
-        ...(booksPath ? { booksLibraryPath: booksPath } : {}),
-        ...(audiobooksPath ? { audiobooksLibraryPath: audiobooksPath } : {}),
-      },
-      update: {
-        ...(booksPath ? { booksLibraryPath: booksPath } : {}),
-        ...(audiobooksPath ? { audiobooksLibraryPath: audiobooksPath } : {}),
-      },
-    });
+    const paths = {
+      ...(booksPath ? { booksLibraryPath: booksPath } : {}),
+      ...(audiobooksPath ? { audiobooksLibraryPath: audiobooksPath } : {}),
+    };
+    await db
+      .insertInto("mediaSettings")
+      .values({ id: 1, ...paths, updatedAt: new Date() })
+      .onConflict((oc) =>
+        oc.column("id").doUpdateSet({ ...paths, updatedAt: new Date() }),
+      )
+      .execute();
     if (booksPath) console.log(`Set books library path      → ${booksPath}`);
     if (audiobooksPath)
       console.log(`Set audiobooks library path → ${audiobooksPath}`);
@@ -184,36 +196,46 @@ async function main() {
     // this row, and normalizeSecret then treats the integration as unconfigured
     // rather than sending ciphertext as an API key.
     const config = { api_key: encrypt(googleKey) };
-    const existing = await prisma.integration.findFirst({
-      where: { type: "googlebooks" },
-      select: { id: true },
-    });
+    const existing = await db
+      .selectFrom("integrations")
+      .select("id")
+      .where("type", "=", "googlebooks")
+      .limit(1)
+      .executeTakeFirst();
     if (existing) {
-      await prisma.integration.update({
-        where: { id: existing.id },
-        data: { enabled: true, config, updatedAt: new Date() },
-      });
+      await db
+        .updateTable("integrations")
+        .set({ enabled: true, config: jsonb(config), updatedAt: new Date() })
+        .where("id", "=", existing.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     } else {
-      await prisma.integration.create({
-        data: {
+      await db
+        .insertInto("integrations")
+        .values({
           type: "googlebooks",
           enabled: true,
-          config,
+          config: jsonb(config),
           createdAt: new Date(),
           updatedAt: new Date(),
-        },
-      });
+        })
+        .execute();
     }
     invalidateIntegrationConfigCache("googlebooks");
     console.log("Stored Google Books API key (encrypted) and enabled it");
   }
 
   if (enable || disable) {
-    await prisma.appSettings.upsert({
-      where: { id: 1 },
-      create: { id: 1, booksEnabled: enable },
-      update: { booksEnabled: enable },
-    });
+    await db
+      .insertInto("appSettings")
+      .values({ id: 1, booksEnabled: enable, updatedAt: new Date() })
+      .onConflict((oc) =>
+        oc.column("id").doUpdateSet({
+          booksEnabled: enable,
+          updatedAt: new Date(),
+        }),
+      )
+      .execute();
     console.log(`Set books_enabled → ${enable}`);
   }
 
@@ -226,4 +248,4 @@ main()
     console.error(err);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => db.destroy());

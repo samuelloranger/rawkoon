@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 const rows = [
   {
@@ -37,25 +38,21 @@ const rows = [
     audioFormat: "AAC",
   },
 ];
-const updates: Array<{ where: { id: number }; data: Record<string, unknown> }> =
-  [];
+const updates: FakeQuery[] = [];
 const scanMediaInfo = mock(async () => null);
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaFile: {
-      count: async () => rows.length,
-      findMany: async ({ cursor }: { cursor?: unknown }) =>
-        cursor ? [] : rows,
-      update: async (a: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        updates.push(a);
-        return {};
-      },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_files": (query) => {
+      if (query.sql.includes("count(")) return { n: rows.length };
+      // The second page is past the end.
+      return "id >" in query.where ? [] : rows;
     },
-  },
+    "update media_files": (query) => {
+      updates.push(query);
+      return { id: query.where.id };
+    },
+  }).db,
 }));
 mock.module("node:fs/promises", () => ({
   stat: async () => ({
@@ -81,8 +78,13 @@ describe("processLibraryReindexLanguagesJob", () => {
       updateProgress: async () => {},
     } as never);
     expect(scanMediaInfo).not.toHaveBeenCalled();
-    expect(updates).toEqual([
-      { where: { id: 1 }, data: { languageTags: ["FR"], audioFormat: "AC3" } },
+    expect(
+      updates.map((query) => ({ where: query.where, values: query.values })),
+    ).toEqual([
+      {
+        where: { id: 1 },
+        values: { language_tags: ["FR"], audio_format: "AC3" },
+      },
     ]);
     expect(result).toEqual({ updated: 1, skipped: 1, errors: 0 });
   });

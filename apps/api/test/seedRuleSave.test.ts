@@ -1,60 +1,50 @@
 import { describe, it, expect, mock, afterAll } from "bun:test";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 type Rule = {
-  indexerName: string;
+  id: number;
+  indexer_name: string;
   ratio: number | null;
-  seedTimeMins: number | null;
+  seed_time_mins: number | null;
 };
 const store = new Map<string, Rule>();
 
-// Like the real table: a create for an existing name hits the unique constraint.
-const indexerSeedRule = {
-  findFirst: async () => null,
-  create: async ({ data }: { data: Rule }) => {
-    await Promise.resolve();
-    if (store.has(data.indexerName))
-      throw new Error("Unique constraint failed");
-    store.set(data.indexerName, data);
-    return data;
-  },
-  update: async () => {
-    throw new Error("update is not expected for a new indexer");
-  },
-  upsert: async ({
-    where,
-    update,
-    create,
-  }: {
-    where: { indexerName: string };
-    update: Partial<Rule>;
-    create: Rule;
-  }) => {
-    const cur = store.get(where.indexerName);
-    const next = cur ? { ...cur, ...update } : create;
-    store.set(where.indexerName, next);
-    return next;
-  },
+// Like the real table: an insert for a name already there is a unique violation unless it upserts.
+const insertRule = async (q: FakeQuery) => {
+  const name = q.values.indexer_name as string;
+  await Promise.resolve();
+  const cur = store.get(name);
+  if (cur && !/on conflict/.test(q.sql))
+    throw new Error("Unique constraint failed");
+  const next: Rule = {
+    id: cur?.id ?? store.size + 1,
+    indexer_name: name,
+    ratio: (q.values.ratio as number | null) ?? null,
+    seed_time_mins: (q.values.seed_time_mins as number | null) ?? null,
+  };
+  store.set(name, next);
+  return next;
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin: true,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
-    indexerSeedRule,
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": async () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin: true,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+    // findFirst by name finds nothing, as before: both first saves race to insert.
+    "select indexer_seed_rule": async () => null,
+    "insert indexer_seed_rule": insertRule,
+  }).db,
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {

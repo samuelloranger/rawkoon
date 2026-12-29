@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import type { ExpressionBuilder } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 
 /** Episode statuses that mean the episode has its file; an upgrade keeps the old file. */
 export const EPISODE_HAS_FILE_STATUSES = ["downloaded", "upgrading"] as const;
@@ -26,17 +28,29 @@ export async function allAiredEpisodesDownloaded(
   mediaId: number,
   now: Date = new Date(),
 ): Promise<boolean> {
-  const aired = {
-    mediaId,
-    season: { gt: 0 },
-    monitored: true,
-    airDate: { lte: now },
-  } as const;
+  const aired = (eb: ExpressionBuilder<DB, "libraryEpisodes">) =>
+    eb.and([
+      eb("mediaId", "=", mediaId),
+      eb("season", ">", 0),
+      eb("monitored", "=", true),
+      eb("airDate", "<=", now),
+    ]);
   const [total, missing] = await Promise.all([
-    prisma.libraryEpisode.count({ where: aired }),
-    prisma.libraryEpisode.count({
-      where: { ...aired, status: { notIn: [...EPISODE_HAS_FILE_STATUSES] } },
-    }),
+    db
+      .selectFrom("libraryEpisodes")
+      .select((eb) => eb.fn.countAll().as("n"))
+      .where(aired)
+      .executeTakeFirstOrThrow(),
+    db
+      .selectFrom("libraryEpisodes")
+      .select((eb) => eb.fn.countAll().as("n"))
+      .where((eb) =>
+        eb.and([
+          aired(eb),
+          eb("status", "not in", [...EPISODE_HAS_FILE_STATUSES]),
+        ]),
+      )
+      .executeTakeFirstOrThrow(),
   ]);
-  return total > 0 && missing === 0;
+  return Number(total.n) > 0 && Number(missing.n) === 0;
 }

@@ -1,14 +1,14 @@
 import { describe, expect, it, mock } from "bun:test";
 
 // compareMigrations's module also owns the raw query; stub the client away.
-mock.module("@rawkoon/api/db", () => ({ prisma: {} }));
+mock.module("@rawkoon/api/db/kysely", () => ({ db: {} }));
 
 const { compareMigrations } = await import("./migrations");
 
 const finished = (name: string) => ({
-  migration_name: name,
-  finished_at: new Date("2026-11-01T00:00:00Z"),
-  rolled_back_at: null,
+  migrationName: name,
+  finishedAt: new Date("2026-11-01T00:00:00Z"),
+  rolledBackAt: null,
 });
 
 describe("compareMigrations", () => {
@@ -36,7 +36,7 @@ describe("compareMigrations", () => {
     expect(outcome.summary).toContain(
       "20260716000000_add_downloads_path, 20260725000000_download_client_integration",
     );
-    expect(outcome.fix).toContain("prisma migrate deploy");
+    expect(outcome.fix).toContain("Restart the container");
   });
 
   it("treats a resolved-then-redeployed migration as applied, not rolled back", () => {
@@ -44,9 +44,9 @@ describe("compareMigrations", () => {
       [
         // `migrate resolve --rolled-back` keeps the old row…
         {
-          migration_name: "0_init",
-          finished_at: null,
-          rolled_back_at: new Date("2026-11-02T00:00:00Z"),
+          migrationName: "0_init",
+          finishedAt: null,
+          rolledBackAt: new Date("2026-11-02T00:00:00Z"),
         },
         // …and the next deploy adds a finished row for the same name.
         finished("0_init"),
@@ -61,14 +61,14 @@ describe("compareMigrations", () => {
 
   it("warns on rolled-back and unfinished rows", () => {
     const rolledBack = {
-      migration_name: "0_init",
-      finished_at: null,
-      rolled_back_at: new Date("2026-11-02T00:00:00Z"),
+      migrationName: "0_init",
+      finishedAt: null,
+      rolledBackAt: new Date("2026-11-02T00:00:00Z"),
     };
     const unfinished = {
-      migration_name: "20260716000000_add_downloads_path",
-      finished_at: null,
-      rolled_back_at: null,
+      migrationName: "20260716000000_add_downloads_path",
+      finishedAt: null,
+      rolledBackAt: null,
     };
     const outcome = compareMigrations(
       [finished("x"), rolledBack, unfinished],
@@ -81,9 +81,9 @@ describe("compareMigrations", () => {
 
   it("accepts timestamp columns delivered as strings", () => {
     const row = {
-      migration_name: "0_init",
-      finished_at: "2026-11-01T00:00:00.000Z",
-      rolled_back_at: null,
+      migrationName: "0_init",
+      finishedAt: "2026-11-01T00:00:00.000Z",
+      rolledBackAt: null,
     };
     expect(compareMigrations([row], ["0_init"]).status).toBe("ok");
   });

@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const base = await mkdtemp(join(tmpdir(), "clipguard-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -11,21 +12,17 @@ await mkdir(root, { recursive: true });
 let settingsRow: Record<string, unknown> | null = null;
 let fileHits: string[] = []; // startsWith prefixes that "match" a tracked file
 let rawHit = false;
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: { findUnique: async () => settingsRow },
-    mediaFile: {
-      findFirst: async ({
-        where,
-      }: {
-        where: { filePath: { startsWith: string } };
-      }) =>
-        fileHits.some((p) => where.filePath.startsWith.startsWith(p))
-          ? { id: 1 }
-          : null,
-    },
-    $queryRaw: async () => (rawHit ? [{ id: 1 }] : []),
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": () => settingsRow,
+    // The guard's probe binds `${prefix}/%`; a hit is a prefix of that pattern.
+    "select media_files": (q) =>
+      fileHits.some((p) => String(q.where["file_path like"]).startsWith(p))
+        ? { id: 1 }
+        : null,
+    // The raw query's SQL has no table name for the fake to read, so its name is empty.
+    " ": () => (rawHit ? { id: 1 } : null),
+  }).db,
 }));
 
 const { assertClipsRootSafe, ClipSafetyError } = await import(
@@ -34,7 +31,7 @@ const { assertClipsRootSafe, ClipSafetyError } = await import(
 
 afterAll(() => rm(base, { recursive: true, force: true }));
 beforeEach(() => {
-  settingsRow = { id: 1, moviesLibraryPath: join(base, "media", "movies") };
+  settingsRow = { id: 1, movies_library_path: join(base, "media", "movies") };
   fileHits = [];
   rawHit = false;
   for (const k of ["MEDIA_PATH_FROM", "MEDIA_PATH_TO", "MEDIA_PATH_REMAP"])
@@ -50,14 +47,14 @@ describe("assertClipsRootSafe", () => {
     await expect(assertClipsRootSafe()).resolves.toBeUndefined();
   });
 
-  it("covers every media-settings column whose name contains Path", async () => {
+  it("covers every media-settings column whose name contains path", async () => {
     const schema = await readFile(
-      join(import.meta.dir, "../../../prisma/schema.prisma"),
+      join(import.meta.dir, "../../db/types.ts"),
       "utf8",
     );
     const block =
-      /model MediaSettings \{([\s\S]*?)\n\}/.exec(schema)?.[1] ?? "";
-    const columns = [...block.matchAll(/^\s+(\w*Path\w*)\s/gm)].map(
+      /interface MediaSettings \{([\s\S]*?)\n\}/.exec(schema)?.[1] ?? "";
+    const columns = [...block.matchAll(/^\s+(\w*Path\w*):/gm)].map(
       (m) => m[1] as string,
     );
     expect(columns.length).toBeGreaterThanOrEqual(5);
@@ -92,7 +89,7 @@ describe("assertClipsRootSafe", () => {
   it("sees through a symlinked library path (realpath and inode)", async () => {
     const link = join(base, "linked-library");
     await symlink(root, link);
-    settingsRow = { id: 1, moviesLibraryPath: link };
+    settingsRow = { id: 1, movies_library_path: link };
     await refuses();
   });
 

@@ -1,19 +1,61 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type { PendingReleaseItem } from "@rawkoon/shared/types";
 
 export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
-  const rows = await prisma.pendingRelease.findMany({
-    orderBy: [{ grabAfter: "asc" }, { score: "desc" }],
-    include: { media: { select: { title: true, posterUrl: true } } },
+  // One scan in the same order as before, then the media titles by id.
+  const scanned = await db
+    .selectFrom("pendingReleases")
+    .select([
+      "targetKey",
+      "mediaId",
+      "episodeId",
+      "season",
+      "score",
+      "releaseTitle",
+      "grabAfter",
+    ])
+    .orderBy("grabAfter", "asc")
+    .orderBy("score", "desc")
+    .execute();
+  const mediaById = new Map(
+    (
+      await db
+        .selectFrom("libraryMedia")
+        .select(["id", "title", "posterUrl"])
+        .where(
+          "id",
+          "in",
+          scanned.map((r) => r.mediaId),
+        )
+        .execute()
+    ).map((m) => [m.id, m]),
+  );
+  const rows = scanned.flatMap((r) => {
+    const media = mediaById.get(r.mediaId);
+    return media
+      ? [
+          {
+            targetKey: r.targetKey,
+            mediaId: r.mediaId,
+            episodeId: r.episodeId,
+            season: r.season,
+            score: r.score,
+            releaseTitle: r.releaseTitle,
+            grabAfter: r.grabAfter,
+            media: { title: media.title, posterUrl: media.posterUrl },
+          },
+        ]
+      : [];
   });
   const episodeIds = [
     ...new Set(rows.flatMap((r) => (r.episodeId == null ? [] : [r.episodeId]))),
   ];
   const episodes = episodeIds.length
-    ? await prisma.libraryEpisode.findMany({
-        where: { id: { in: episodeIds } },
-        select: { id: true, season: true, episode: true },
-      })
+    ? await db
+        .selectFrom("libraryEpisodes")
+        .select(["id", "season", "episode"])
+        .where("id", "in", episodeIds)
+        .execute()
     : [];
   const episodeById = new Map(episodes.map((e) => [e.id, e]));
 
@@ -50,9 +92,10 @@ export async function listPendingReleaseItems(): Promise<PendingReleaseItem[]> {
 
 /** Pulls the hold window forward; returns how many candidates matched. */
 export async function releaseHeldTarget(targetKey: string): Promise<number> {
-  const moved = await prisma.pendingRelease.updateMany({
-    where: { targetKey },
-    data: { grabAfter: new Date() },
-  });
-  return moved.count;
+  const moved = await db
+    .updateTable("pendingReleases")
+    .set({ grabAfter: new Date() })
+    .where("targetKey", "=", targetKey)
+    .executeTakeFirstOrThrow();
+  return Number(moved.numUpdatedRows);
 }

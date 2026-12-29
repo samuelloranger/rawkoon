@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 // TMDB numbers movies and shows separately, so adding a movie must not touch
 // a show that happens to share its TMDB id.
-const realDb = { ...(await import("@rawkoon/api/db")) };
+const realDb = { ...(await import("@rawkoon/api/db/kysely")) };
 const realHelpers = {
   ...(await import("@rawkoon/api/utils/medias/libraryHelpers")),
 };
@@ -12,41 +13,38 @@ const realTitles = {
 
 type Row = { id: number; tmdbId: number; type: string; title: string };
 let rows: Row[] = [];
+const inserts: string[] = [];
 
-type Where = {
-  tmdbId?: number;
-  tmdbId_type?: { tmdbId: number; type: string };
-};
-// Resolves a unique lookup the way Postgres would for whichever key is used.
-const find = (where: Where) =>
-  rows.find((r) =>
-    where.tmdbId_type
-      ? r.tmdbId === where.tmdbId_type.tmdbId &&
-        r.type === where.tmdbId_type.type
-      : r.tmdbId === where.tmdbId,
+// Resolves a unique lookup the way Postgres would: by tmdb_id and type, or by id.
+type Lookup = { tmdb_id?: number; type?: string; id?: number };
+const find = (where: Lookup) =>
+  rows.find(
+    (r) =>
+      (where.tmdb_id === undefined || r.tmdbId === where.tmdb_id) &&
+      (where.type === undefined || r.type === where.type) &&
+      (where.id === undefined || r.id === where.id),
   ) ?? null;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    $executeRaw: async () => 0,
-    mediaSettings: { findUnique: async () => null },
-    qualityProfile: { findUnique: async () => null },
-    libraryMedia: {
-      findUnique: async (a: { where: Where }) => find(a.where),
-      upsert: async (a: {
-        where: Where;
-        create: Omit<Row, "id">;
-        update: Partial<Row>;
-      }) => {
-        const existing = find(a.where);
-        if (existing) return Object.assign(existing, a.update);
-        const row = { id: rows.length + 1, ...a.create };
-        rows.push(row);
-        return row;
-      },
-    },
+const { db } = fakeTables({
+  "select library_media": (q) => find(q.where as Lookup),
+  "insert library_media": (q) => {
+    inserts.push(q.sql);
+    const existing = find({
+      tmdb_id: q.values.tmdb_id as number,
+      type: q.values.type as string,
+    });
+    if (existing) return { id: existing.id };
+    const row = {
+      id: rows.length + 1,
+      tmdbId: q.values.tmdb_id as number,
+      type: q.values.type as string,
+      title: q.values.title as string,
+    };
+    rows.push(row);
+    return { id: row.id };
   },
-}));
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => ({
   ...realHelpers,
   getLibraryTmdbApiKey: async () => "key",
@@ -67,10 +65,14 @@ const { addOrUpdateLibraryFromTmdb } = await import(
 );
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
+  mock.module("@rawkoon/api/db/kysely", () => realDb);
   mock.module("@rawkoon/api/utils/medias/libraryHelpers", () => realHelpers);
   mock.module("@rawkoon/api/services/localizedTitleSync", () => realTitles);
 });
+
+/** Postgres picks the row to update from these columns; tmdb_id alone would hit the other type. */
+const expectConflictOnType = () =>
+  expect(inserts.at(-1)).toContain('on conflict ("tmdb_id", "type")');
 
 describe("addOrUpdateLibraryFromTmdb with a TMDB id shared by a movie and a show", () => {
   it("adds the movie as its own row and leaves the show untouched", async () => {
@@ -93,6 +95,7 @@ describe("addOrUpdateLibraryFromTmdb with a TMDB id shared by a movie and a show
       type: "show",
       title: "Existing Show",
     });
+    expectConflictOnType();
   });
 
   it("adds the show as its own row and leaves the movie untouched", async () => {
@@ -111,5 +114,6 @@ describe("addOrUpdateLibraryFromTmdb with a TMDB id shared by a movie and a show
       type: "movie",
       title: "Existing Movie",
     });
+    expectConflictOnType();
   });
 });

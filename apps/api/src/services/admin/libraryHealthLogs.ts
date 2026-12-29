@@ -1,8 +1,11 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 
-export function listRecentLibraryHealthLogs(limit: number) {
-  return prisma.libraryHealthLog.findMany({
-    orderBy: { startedAt: "desc" },
-    take: limit,
-  });
+export async function listRecentLibraryHealthLogs(limit: number) {
+  const rows = await db
+    .selectFrom("libraryHealthLog")
+    .selectAll()
+    .orderBy("startedAt", "desc")
+    .limit(limit)
+    .execute();
+  return rows;
 }

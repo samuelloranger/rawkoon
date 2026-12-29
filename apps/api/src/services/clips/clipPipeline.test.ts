@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const base = await mkdtemp(join(tmpdir(), "clippipe-"));
 Bun.env.IMAGE_STORAGE_DIR = join(base, "data", "images");
@@ -13,31 +14,28 @@ let enabled = true;
 let rowGone = false;
 let source: {
   id: number;
-  filePath: string;
-  durationSecs: number | null;
+  file_path: string;
+  duration_secs: number | null;
 } | null;
 const updates: Record<string, unknown>[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    previewClip: {
-      findUnique: async () => clip,
-      updateMany: async ({ data }: { data: Record<string, unknown> }) => {
-        if (rowGone) return { count: 0 };
-        updates.push(data);
-        Object.assign(clip, data);
-        return { count: 1 };
-      },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select preview_clips": () => clip,
+    "update preview_clips": (q) => {
+      if (rowGone) return null;
+      updates.push(q.values);
+      Object.assign(clip, q.values);
+      return { id: clip.id };
     },
-    clipSettings: { findUnique: async () => ({ enabled }) },
-    mediaSettings: { findUnique: async () => null },
-    // The guard's tracked-file probe filters on filePath; the source lookup does not.
-    mediaFile: {
-      findFirst: async ({ where }: { where: Record<string, unknown> }) =>
-        "filePath" in where ? null : source,
-    },
-    $queryRaw: async () => [],
-  },
+    "select clip_settings": () => ({ enabled }),
+    "select media_settings": () => null,
+    // The guard's tracked-file probe is the only media_files query that filters on the path.
+    "select media_files": (q) =>
+      q.where["file_path like"] === undefined ? source : null,
+    // The guard's raw query has no table name the fake can read, so its name is empty.
+    " ": () => null,
+  }).db,
 }));
 
 const { cutClip, pickStart, clampStart, sourceKeyFor } = await import(
@@ -68,14 +66,14 @@ beforeEach(async () => {
   clip = {
     id: 5,
     kind: "movie",
-    mediaId: 1,
-    seasonNumber: 0,
+    media_id: 1,
+    season_number: 0,
     status: "queued",
-    startSec: null,
+    start_sec: null,
   };
   enabled = true;
   rowGone = false;
-  source = { id: 9, filePath: "/lib/movie.mkv", durationSecs: 7200 };
+  source = { id: 9, file_path: "/lib/movie.mkv", duration_secs: 7200 };
   updates.length = 0;
   calls = [];
 });
@@ -99,10 +97,10 @@ describe("cutClip", () => {
     expect(await readdir(root)).toEqual(["clip-5.mp4"]);
     expect(clip).toMatchObject({
       status: "done",
-      startSec: 1800,
+      start_sec: 1800,
       bytes: 9,
-      sourceMediaFileId: 9,
-      sourceKey: sourceKeyFor("/lib/movie.mkv"),
+      source_media_file_id: 9,
+      source_key: sourceKeyFor("/lib/movie.mkv"),
     });
     const encode = calls.find((c) => !c.includes("null")) as string[];
     expect(encode).toContain("-n");
@@ -110,9 +108,9 @@ describe("cutClip", () => {
   });
 
   it("reuses a stored start instead of picking a new one", async () => {
-    clip.startSec = 100;
+    clip.start_sec = 100;
     await cutClip(5, deps());
-    expect(clip.startSec).toBe(100);
+    expect(clip.start_sec).toBe(100);
   });
 
   it("marks the clip failed and leaves no temp file when ffmpeg fails", async () => {

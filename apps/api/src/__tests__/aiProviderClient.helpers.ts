@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, mock } from "bun:test";
+import { camelRow } from "../../test/mocks/rows";
+import { fakeTables } from "../../test/mocks/kysely";
 
+// Each ledger insert reaches createCall with camelCase data, as the rows were read before.
 export const createCall = mock<
   (args: { data: Record<string, unknown> }) => Promise<unknown>
 >(async () => ({}));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { aiCall: { create: createCall } },
-}));
+const { db } = fakeTables({
+  "insert ai_calls": async (q) => {
+    await createCall({ data: camelRow(q.values) });
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { validateAiPick, pickReleaseWithAi: pickReleaseWithAiCtx } =
   await import("@rawkoon/api/services/aiProvider/client");
@@ -19,6 +25,10 @@ export const pickReleaseWithAi = (
 ) => pickReleaseWithAiCtx(c, m, r, ctx);
 
 export const rows = () => createCall.mock.calls.map((c) => c[0].data);
+
+/** Ledger writes are fire-and-forget; let the pending ones reach createCall. */
+export const settleLedger = () =>
+  new Promise<void>((done) => setTimeout(done, 0));
 
 export const candidates = [
   { key: "guid-a", title: "A", size_bytes: null, seeders: null, score: 100 },

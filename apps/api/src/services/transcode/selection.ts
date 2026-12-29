@@ -3,7 +3,7 @@ import type {
   TranscodeJobSettings,
   TranscodeSelection,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import type { Capabilities } from "@rawkoon/api/services/transcode/capabilities";
 import { targetDims } from "@rawkoon/api/services/transcode/presets";
 import type { SourceProbe } from "@rawkoon/api/services/transcode/probe";
@@ -66,50 +66,55 @@ function pad(n: number): string {
 export async function loadCandidates(
   sel: TranscodeSelection,
 ): Promise<CandidateFile[]> {
-  const where = sel.file_ids?.length
-    ? { id: { in: sel.file_ids } }
-    : sel.season != null
-      ? { episode: { mediaId: sel.media_id, season: sel.season } }
-      : {
-          OR: [
-            { mediaId: sel.media_id },
-            { episode: { mediaId: sel.media_id } },
-          ],
-        };
-  const rows = await prisma.mediaFile.findMany({
-    where,
-    select: {
-      id: true,
-      filePath: true,
-      sizeBytes: true,
-      mediaId: true,
-      fileMtimeMs: true,
-      fileDev: true,
-      fileIno: true,
-      media: { select: { title: true } },
-      episode: {
-        select: {
-          season: true,
-          episode: true,
-          mediaId: true,
-          media: { select: { title: true } },
-        },
-      },
-    },
-    orderBy: [
-      { episode: { season: "asc" } },
-      { episode: { episode: "asc" } },
-      { id: "asc" },
-    ],
-  });
+  // selectionSchema rejects this; without the guard an undefined media_id would match every file.
+  if (!sel.file_ids?.length && sel.media_id === undefined) return [];
+  let query = db
+    .selectFrom("mediaFiles")
+    .leftJoin("libraryMedia as m", "m.id", "mediaFiles.mediaId")
+    .leftJoin("libraryEpisodes as e", "e.id", "mediaFiles.episodeId")
+    .leftJoin("libraryMedia as em", "em.id", "e.mediaId")
+    .select([
+      "mediaFiles.id",
+      "mediaFiles.filePath",
+      "mediaFiles.sizeBytes",
+      "mediaFiles.mediaId",
+      "mediaFiles.fileMtimeMs",
+      "mediaFiles.fileDev",
+      "mediaFiles.fileIno",
+      "m.title as mediaTitle",
+      "e.season",
+      "e.episode",
+      "e.mediaId as episodeMediaId",
+      "em.title as episodeMediaTitle",
+    ]);
+  if (sel.file_ids?.length) {
+    query = query.where("mediaFiles.id", "in", sel.file_ids);
+  } else if (sel.season != null) {
+    query = query
+      .where("e.mediaId", "=", sel.media_id!)
+      .where("e.season", "=", sel.season);
+  } else {
+    query = query.where((eb) =>
+      eb.or([
+        eb("mediaFiles.mediaId", "=", sel.media_id!),
+        eb("e.mediaId", "=", sel.media_id!),
+      ]),
+    );
+  }
+  const rows = await query
+    .orderBy("e.season", "asc")
+    .orderBy("e.episode", "asc")
+    .orderBy("mediaFiles.id", "asc")
+    .execute();
   return rows.map((r) => ({
     id: r.id,
-    title: r.episode
-      ? `${r.episode.media.title} — S${pad(r.episode.season)}E${pad(r.episode.episode)}`
-      : (r.media?.title ?? `File ${r.id}`),
+    title:
+      r.season != null
+        ? `${r.episodeMediaTitle} — S${pad(r.season)}E${pad(r.episode!)}`
+        : (r.mediaTitle ?? `File ${r.id}`),
     dbPath: r.filePath,
     sizeBytes: r.sizeBytes,
-    mediaId: r.mediaId ?? r.episode?.mediaId ?? null,
+    mediaId: r.mediaId ?? r.episodeMediaId ?? null,
     fileMtimeMs: r.fileMtimeMs,
     fileDev: r.fileDev,
     fileIno: r.fileIno,

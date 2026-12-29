@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import { refreshLibraryMovieDigitalDate } from "@rawkoon/api/services/libraryTmdbRefresh";
 import {
@@ -56,27 +56,33 @@ export async function searchOnAdd(
 }
 
 async function runSearchOnAdd(mediaId: number, scope?: SearchScope) {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-    select: {
-      id: true,
-      type: true,
-      status: true,
-      monitored: true,
-      title: true,
-      searchTitle: true,
-      originalTitle: true,
-      year: true,
-      qualityProfileId: true,
-      digitalReleaseDate: true,
-      _count: { select: { files: true } },
-    },
-  });
+  const media = await db
+    .selectFrom("libraryMedia as m")
+    .select([
+      "m.id",
+      "m.type",
+      "m.status",
+      "m.monitored",
+      "m.title",
+      "m.searchTitle",
+      "m.originalTitle",
+      "m.year",
+      "m.qualityProfileId",
+      "m.digitalReleaseDate",
+      (eb) =>
+        eb
+          .selectFrom("mediaFiles")
+          .select((f) => f.fn.countAll().as("n"))
+          .whereRef("mediaFiles.mediaId", "=", "m.id")
+          .as("fileCount"),
+    ])
+    .where("m.id", "=", mediaId)
+    .executeTakeFirst();
   // The scheduled checks skip unmonitored titles, so this does too.
   if (!media || !media.monitored) return;
 
   if (media.type === "movie") {
-    if (media.status !== "wanted" || media._count.files > 0) return;
+    if (media.status !== "wanted" || Number(media.fileCount) > 0) return;
     await searchMovie(media, media.digitalReleaseDate);
   } else if (scope === "series") {
     await searchCompleteSeries(media);
@@ -177,22 +183,31 @@ async function searchShow(
   const cover = await activeShowGrabCover(media.id);
 
   const cutoff = airedEpisodeCutoff();
-  const episodes = await prisma.libraryEpisode.findMany({
-    where: {
-      mediaId: media.id,
-      monitored: true,
-      season: onlySeason ?? { gt: 0 },
-    },
-    select: {
-      id: true,
-      season: true,
-      episode: true,
-      status: true,
-      airDate: true,
-      _count: { select: { files: true } },
-    },
-    orderBy: [{ season: "asc" }, { episode: "asc" }],
-  });
+  const episodes = await db
+    .selectFrom("libraryEpisodes as e")
+    .select([
+      "e.id",
+      "e.season",
+      "e.episode",
+      "e.status",
+      "e.airDate",
+      (eb) =>
+        eb
+          .selectFrom("mediaFiles")
+          .select((f) => f.fn.countAll().as("n"))
+          .whereRef("mediaFiles.episodeId", "=", "e.id")
+          .as("fileCount"),
+    ])
+    .where("e.mediaId", "=", media.id)
+    .where("e.monitored", "=", true)
+    .where((eb) =>
+      onlySeason == null
+        ? eb("e.season", ">", 0)
+        : eb("e.season", "=", onlySeason),
+    )
+    .orderBy("e.season", "asc")
+    .orderBy("e.episode", "asc")
+    .execute();
 
   const seasons = new Map<number, typeof episodes>();
   for (const ep of episodes) {
@@ -207,7 +222,7 @@ async function searchShow(
     const wanted = all.filter(
       (ep) =>
         ep.status === "wanted" &&
-        ep._count.files === 0 &&
+        Number(ep.fileCount) === 0 &&
         ep.airDate != null &&
         ep.airDate <= cutoff,
     );

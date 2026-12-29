@@ -1,12 +1,16 @@
+import { mediaFileCount } from "@rawkoon/api/services/library/fileCounts";
 import { access } from "node:fs/promises";
 import type { LibraryHealthIssue } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import type { ExpressionBuilder } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import { collectEpisodeNumberMismatches } from "@rawkoon/api/services/libraryIntegrity/libraryIntegrityEpisodeCollectors";
 
 const STALE_TMDB_STATUS_MS = 7 * 24 * 60 * 60 * 1000;
 const FILE_CHECK_BATCH = 20;
 /** Rows loaded per DB page for large-table scans */
 const DB_PAGE_SIZE = 500;
+
 async function fileExists(filePath: string): Promise<boolean> {
   try {
     await access(filePath);
@@ -23,24 +27,25 @@ async function collectDownloadedMediaWithoutFiles(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.libraryMedia.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { status: "downloaded" },
-      select: {
-        id: true,
-        tmdbId: true,
-        type: true,
-        title: true,
-        _count: { select: { files: true } },
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db
+      .selectFrom("libraryMedia")
+      .select([
+        "id",
+        "tmdbId",
+        "type",
+        "title",
+        (eb) => mediaFileCount(eb).as("fileCount"),
+      ])
+      .where("status", "=", "downloaded")
+      .$if(cursor !== undefined, (q) => q.where("id", ">", cursor!.id))
+      .orderBy("id", "asc")
+      .limit(DB_PAGE_SIZE)
+      .execute();
 
     if (rows.length === 0) break;
 
     for (const row of rows) {
-      if (row._count.files === 0) {
+      if (Number(row.fileCount) === 0) {
         issues.push({
           kind: "downloaded_media_without_files",
           media_id: row.id,
@@ -65,36 +70,45 @@ async function collectDownloadedEpisodesWithoutFiles(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.libraryEpisode.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { status: "downloaded" },
-      select: {
-        id: true,
-        season: true,
-        episode: true,
-        tmdbEpisodeId: true,
-        media: { select: { id: true, tmdbId: true, title: true } },
-        _count: { select: { files: true } },
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db
+      .selectFrom("libraryEpisodes as e")
+      .innerJoin("libraryMedia as m", "m.id", "e.mediaId")
+      .select([
+        "e.id",
+        "e.season",
+        "e.episode",
+        "e.tmdbEpisodeId",
+        "m.id as mediaId",
+        "m.tmdbId as mediaTmdbId",
+        "m.title as mediaTitle",
+        (eb) =>
+          eb
+            .selectFrom("mediaFiles")
+            .select((e) => e.fn.countAll().as("n"))
+            .whereRef("mediaFiles.episodeId", "=", "e.id")
+            .as("fileCount"),
+      ])
+      .where("e.status", "=", "downloaded")
+      .$if(cursor !== undefined, (q) => q.where("e.id", ">", cursor!.id))
+      .orderBy("e.id", "asc")
+      .limit(DB_PAGE_SIZE)
+      .execute();
 
     if (rows.length === 0) break;
 
     for (const row of rows) {
-      if (row._count.files === 0) {
+      if (Number(row.fileCount) === 0) {
         issues.push({
           kind: "downloaded_episode_without_files",
-          media_id: row.media.id,
+          media_id: row.mediaId,
           episode_id: row.id,
-          tmdb_id: row.media.tmdbId,
+          tmdb_id: row.mediaTmdbId,
           tmdb_episode_id: row.tmdbEpisodeId ?? undefined,
-          title: row.media.title,
+          title: row.mediaTitle,
           media_type: "show",
           season: row.season,
           episode: row.episode,
-          detail: `"${row.media.title}" S${row.season}E${row.episode} is downloaded but has no MediaFile records.`,
+          detail: `"${row.mediaTitle}" S${row.season}E${row.episode} is downloaded but has no MediaFile records.`,
         });
       }
     }
@@ -110,24 +124,26 @@ async function collectMissingFilePaths(): Promise<LibraryHealthIssue[]> {
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const files = await prisma.mediaFile.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      select: {
-        id: true,
-        filePath: true,
-        media: { select: { id: true, tmdbId: true, title: true, type: true } },
-        episode: {
-          select: {
-            id: true,
-            season: true,
-            episode: true,
-            tmdbEpisodeId: true,
-          },
-        },
-      },
-      orderBy: { id: "asc" },
-    });
+    const files = await db
+      .selectFrom("mediaFiles as f")
+      .leftJoin("libraryMedia as m", "m.id", "f.mediaId")
+      .leftJoin("libraryEpisodes as e", "e.id", "f.episodeId")
+      .select([
+        "f.id",
+        "f.filePath",
+        "m.id as mediaId",
+        "m.tmdbId as mediaTmdbId",
+        "m.title as mediaTitle",
+        "m.type as mediaType",
+        "e.id as episodeId",
+        "e.season as episodeSeason",
+        "e.episode as episodeNumber",
+        "e.tmdbEpisodeId as episodeTmdbEpisodeId",
+      ])
+      .$if(cursor !== undefined, (q) => q.where("f.id", ">", cursor!.id))
+      .orderBy("f.id", "asc")
+      .limit(DB_PAGE_SIZE)
+      .execute();
 
     if (files.length === 0) break;
 
@@ -143,15 +159,15 @@ async function collectMissingFilePaths(): Promise<LibraryHealthIssue[]> {
         if (!exists) {
           missing.push({
             kind: "missing_file_path",
-            media_id: file.media?.id,
-            episode_id: file.episode?.id,
+            media_id: file.mediaId ?? undefined,
+            episode_id: file.episodeId ?? undefined,
             media_file_id: file.id,
-            tmdb_id: file.media?.tmdbId,
-            tmdb_episode_id: file.episode?.tmdbEpisodeId ?? undefined,
-            title: file.media?.title,
-            media_type: file.media?.type,
-            season: file.episode?.season,
-            episode: file.episode?.episode,
+            tmdb_id: file.mediaTmdbId ?? undefined,
+            tmdb_episode_id: file.episodeTmdbEpisodeId ?? undefined,
+            title: file.mediaTitle ?? undefined,
+            media_type: file.mediaType ?? undefined,
+            season: file.episodeSeason ?? undefined,
+            episode: file.episodeNumber ?? undefined,
             path: file.filePath,
             detail: `MediaFile ${file.id} points to a missing path: ${file.filePath}`,
           });
@@ -171,26 +187,27 @@ async function collectStaleTmdbStatuses(): Promise<LibraryHealthIssue[]> {
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.libraryMedia.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: {
-        type: "show",
-        OR: [
-          { tmdbStatusRefreshedAt: null },
-          { tmdbStatusRefreshedAt: { lt: cutoff } },
-        ],
-      },
-      select: {
-        id: true,
-        tmdbId: true,
-        title: true,
-        type: true,
-        tmdbStatus: true,
-        tmdbStatusRefreshedAt: true,
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db
+      .selectFrom("libraryMedia")
+      .select([
+        "id",
+        "tmdbId",
+        "title",
+        "type",
+        "tmdbStatus",
+        "tmdbStatusRefreshedAt",
+      ])
+      .where("type", "=", "show")
+      .where((eb) =>
+        eb.or([
+          eb("tmdbStatusRefreshedAt", "is", null),
+          eb("tmdbStatusRefreshedAt", "<", cutoff),
+        ]),
+      )
+      .$if(cursor !== undefined, (q) => q.where("id", ">", cursor!.id))
+      .orderBy("id", "asc")
+      .limit(DB_PAGE_SIZE)
+      .execute();
 
     if (rows.length === 0) break;
 
@@ -220,10 +237,11 @@ async function collectStaleTmdbStatuses(): Promise<LibraryHealthIssue[]> {
  * pages for.
  */
 async function booksEnabled(): Promise<boolean> {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
+  const settings = await db
+    .selectFrom("appSettings")
+    .select("booksEnabled")
+    .where("id", "=", 1)
+    .executeTakeFirst();
   return settings?.booksEnabled === true;
 }
 
@@ -241,30 +259,38 @@ export async function collectDownloadedBookEditionsWithoutFiles(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const rows = await prisma.bookEdition.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      where: { status: "downloaded" },
-      select: {
-        id: true,
-        kind: true,
-        book: { select: { id: true, title: true } },
-        _count: { select: { files: true } },
-      },
-      orderBy: { id: "asc" },
-    });
+    const rows = await db
+      .selectFrom("bookEditions as be")
+      .innerJoin("libraryBooks as b", "b.id", "be.bookId")
+      .select([
+        "be.id",
+        "be.kind",
+        "b.id as bookId",
+        "b.title as bookTitle",
+        (eb) =>
+          eb
+            .selectFrom("bookFiles")
+            .select((e) => e.fn.countAll().as("n"))
+            .whereRef("bookFiles.editionId", "=", "be.id")
+            .as("fileCount"),
+      ])
+      .where("be.status", "=", "downloaded")
+      .$if(cursor !== undefined, (q) => q.where("be.id", ">", cursor!.id))
+      .orderBy("be.id", "asc")
+      .limit(DB_PAGE_SIZE)
+      .execute();
 
     if (rows.length === 0) break;
 
     for (const row of rows) {
-      if (row._count.files === 0) {
+      if (Number(row.fileCount) === 0) {
         issues.push({
           kind: "downloaded_book_edition_without_files",
-          book_id: row.book.id,
+          book_id: row.bookId,
           book_edition_id: row.id,
           edition_kind: row.kind,
-          title: row.book.title,
-          detail: `${row.kind} "${row.book.title}" is downloaded but has no BookFile records.`,
+          title: row.bookTitle,
+          detail: `${row.kind} "${row.bookTitle}" is downloaded but has no BookFile records.`,
         });
       }
     }
@@ -285,22 +311,22 @@ export async function collectMissingBookFilePaths(): Promise<
   let cursor: { id: number } | undefined;
 
   for (;;) {
-    const files = await prisma.bookFile.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      select: {
-        id: true,
-        filePath: true,
-        edition: {
-          select: {
-            id: true,
-            kind: true,
-            book: { select: { id: true, title: true } },
-          },
-        },
-      },
-      orderBy: { id: "asc" },
-    });
+    const files = await db
+      .selectFrom("bookFiles as f")
+      .innerJoin("bookEditions as be", "be.id", "f.editionId")
+      .innerJoin("libraryBooks as b", "b.id", "be.bookId")
+      .select([
+        "f.id",
+        "f.filePath",
+        "be.id as editionId",
+        "be.kind as editionKind",
+        "b.id as bookId",
+        "b.title as bookTitle",
+      ])
+      .$if(cursor !== undefined, (q) => q.where("f.id", ">", cursor!.id))
+      .orderBy("f.id", "asc")
+      .limit(DB_PAGE_SIZE)
+      .execute();
 
     if (files.length === 0) break;
 
@@ -316,11 +342,11 @@ export async function collectMissingBookFilePaths(): Promise<
         if (!exists) {
           missing.push({
             kind: "missing_book_file_path",
-            book_id: file.edition.book.id,
-            book_edition_id: file.edition.id,
+            book_id: file.bookId,
+            book_edition_id: file.editionId,
             book_file_id: file.id,
-            edition_kind: file.edition.kind,
-            title: file.edition.book.title,
+            edition_kind: file.editionKind,
+            title: file.bookTitle,
             path: file.filePath,
             detail: `BookFile ${file.id} points to a missing path: ${file.filePath}`,
           });

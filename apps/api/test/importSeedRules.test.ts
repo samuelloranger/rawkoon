@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 let contextFails = false;
 let sharedIndexers: Array<string | null> = [];
@@ -21,12 +22,14 @@ mock.module("@rawkoon/api/services/seeding/seedSweep", () => ({
   },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findMany: async () => sharedIndexers.map((indexer) => ({ indexer })),
+const lastQuery = { current: undefined as FakeQuery | undefined };
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": (q) => {
+      lastQuery.current = q;
+      return sharedIndexers.map((indexer) => ({ indexer }));
     },
-  },
+  }).db,
 }));
 
 const { loadImportSeedRules } = await import(
@@ -79,6 +82,13 @@ describe("loadImportSeedRules", () => {
       PUBLIC,
       { ratio: 5, seedTimeMins: null },
     ]);
+  });
+
+  it("matches the hash without regard to case", async () => {
+    sharedIndexers = ["Pub"];
+    await loadImportSeedRules({ ...base, hash: "AA", indexer: "Pub" });
+    expect(lastQuery.current?.sql).toContain('"torrent_hash" ilike $');
+    expect(lastQuery.current?.parameters).toContain("AA");
   });
 
   it("skips the lookup for a debrid client or when the sweep is on", async () => {

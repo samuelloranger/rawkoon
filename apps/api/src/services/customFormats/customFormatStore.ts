@@ -1,13 +1,25 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
+import { jsonb } from "@rawkoon/api/db/rows";
+import type { Json } from "@rawkoon/api/db/types";
 
-export const listCustomFormats = () =>
-  prisma.customFormat.findMany({ orderBy: { name: "asc" } });
+export const listCustomFormats = async () =>
+  await db
+    .selectFrom("customFormats")
+    .selectAll()
+    .orderBy("name", "asc")
+    .execute();
 
-export const createCustomFormat = (
-  name: string,
-  conditions: Prisma.InputJsonValue,
-) => prisma.customFormat.create({ data: { name, conditions } });
+export const createCustomFormat = async (name: string, conditions: Json) =>
+  await db
+    .insertInto("customFormats")
+    .values({
+      name,
+      conditions: jsonb(conditions),
+      updatedAt: new Date(),
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
 
 export type UpdateCustomFormatResult =
   | { status: "not_found" }
@@ -16,15 +28,20 @@ export type UpdateCustomFormatResult =
 export async function updateCustomFormat(
   id: number,
   name: string,
-  conditions: Prisma.InputJsonValue,
+  conditions: Json,
 ): Promise<UpdateCustomFormatResult> {
-  const existing = await prisma.customFormat.findUnique({ where: { id } });
+  const existing = await db
+    .selectFrom("customFormats")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst();
   if (!existing) return { status: "not_found" };
-  const row = await prisma.customFormat.update({
-    where: { id },
-    data: { name, conditions },
-  });
-  return { status: "updated", row };
+  const row = await touch(db, "customFormats")
+    .set({ name, conditions: jsonb(conditions) })
+    .where("id", "=", id)
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  return { status: "updated", row: row };
 }
 
 export type DeleteCustomFormatResult =
@@ -33,12 +50,22 @@ export type DeleteCustomFormatResult =
 export async function deleteCustomFormat(
   id: number,
 ): Promise<DeleteCustomFormatResult> {
-  const existing = await prisma.customFormat.findUnique({ where: { id } });
+  const existing = await db
+    .selectFrom("customFormats")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst();
   if (!existing) return { status: "not_found" };
-  const inUse = await prisma.qualityProfileCustomFormat.count({
-    where: { customFormatId: id },
-  });
-  if (inUse > 0) return { status: "in_use" };
-  await prisma.customFormat.delete({ where: { id } });
+  const { n } = await db
+    .selectFrom("qualityProfileCustomFormats")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("customFormatId", "=", id)
+    .executeTakeFirstOrThrow();
+  if (Number(n) > 0) return { status: "in_use" };
+  await db
+    .deleteFrom("customFormats")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return { status: "deleted" };
 }

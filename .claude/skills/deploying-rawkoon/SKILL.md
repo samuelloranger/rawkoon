@@ -42,10 +42,10 @@ bun run test
 bun run build
 ```
 
-Then check migrations: if `apps/api/prisma/migrations/` gained a directory since the last tag, the container will apply it on boot via `entrypoint.sh` — confirm it is additive and safe to run against live data. There is no down-migration path.
+Then check migrations: if `apps/api/migrations/` gained a directory since the last tag, the container will apply it on boot via `entrypoint.sh` — confirm it is additive and safe to run against live data. There is no down-migration path.
 
 ```bash
-git log --oneline $(git describe --tags --abbrev=0)..HEAD -- apps/api/prisma/migrations
+git log --oneline $(git describe --tags --abbrev=0)..HEAD -- apps/api/migrations
 ```
 
 ## Cutting the release
@@ -75,7 +75,7 @@ Then on the production host: the container should already be running the new ima
 ```bash
 docker compose -f docker-compose.prod.yml pull rawkoon
 docker compose -f docker-compose.prod.yml up -d rawkoon
-docker compose -f docker-compose.prod.yml logs -f rawkoon   # expect: DB ready → prisma generate → migrate deploy → Starting API server
+docker compose -f docker-compose.prod.yml logs -f rawkoon   # expect: Database is ready → migration(s) applied → Starting API server
 curl -fsS https://<host>/api/health                          # {"status":"ok"}
 ```
 
@@ -92,7 +92,7 @@ The version and `sha-<short>` tags are immutable, so rollback is repointing the 
 docker compose -f docker-compose.prod.yml up -d rawkoon
 ```
 
-**Rolling back the code does not roll back the database.** `entrypoint.sh` already ran `migrate deploy`; the old image boots against the new schema. If the release contained a destructive migration, restore from the Postgres dump instead — the exact `pg_dump`/`pg_restore` sequence is in `docs/deployment.md`.
+**Rolling back the code does not roll back the database.** `entrypoint.sh` already applied the migrations; the old image boots against the new schema. If the release contained a destructive migration, restore from the Postgres dump instead — the exact `pg_dump`/`pg_restore` sequence is in `docs/deployment.md`.
 
 To un-publish a bad release so `screenshots.yml`/docs don't reference it and the GitHub "latest release" pointer moves back: `gh release edit v1.4.3 --prerelease`, or `gh release delete v1.4.3 --cleanup-tag` to remove it entirely. Deleting the release does **not** delete the already-pushed ghcr tags — do that from the package page if the image is genuinely poisonous.
 
@@ -103,6 +103,6 @@ To un-publish a bad release so `screenshots.yml`/docs don't reference it and the
 | Push rejected, "remote has diverged" | `screenshots.yml` commits `docs/screenshots/*.webp` to the default branch after every release. `git pull --rebase` first. |
 | App shows `0.0.0-dev+<timestamp>` | `APP_VERSION` build arg wasn't passed — the image was built locally, not by the release workflow. Version-change notifications stay suppressed in that state, by design. |
 | Release published, no image | The workflow only listens to `release: published`. A pushed tag with no release, or a draft release, starts nothing. |
-| Container restart-loops on boot | `entrypoint.sh` failed `migrate deploy`. Read the logs: it only auto-baselines (`migrate resolve --applied 0_init`) for "already exists"-class errors and exits on anything else. |
+| Container restart-loops on boot | A migration failed. The log names the file and the Postgres error; nothing of it was applied, and each start retries it. |
 | Merged to `main`, production unchanged | The edge run skipped it: the commit bumps the version (its release builds it), CI failed, or `:edge` already holds a later commit. The `Plan` and `Move edge` steps of the `Build and Push Docker Image` run say which. |
 | Re-tagging the same version | The workflow would rebuild and overwrite `latest` and `X.Y`. Always release the next patch instead of reusing a version. |

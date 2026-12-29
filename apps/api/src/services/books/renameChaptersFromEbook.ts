@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { ebookChapterNames } from "@rawkoon/api/services/books/ebookChapterNames";
 import {
   numberedChapterTitle,
@@ -16,18 +16,19 @@ export async function renameAudiobookChaptersFromEbook(
   bookId: number,
 ): Promise<boolean> {
   try {
-    const audiobook = await prisma.bookEdition.findUnique({
-      where: { bookId_kind: { bookId, kind: "audiobook" } },
-      select: {
-        id: true,
-        chapters: {
-          orderBy: { index: "asc" },
-          select: { id: true, title: true, startSecs: true, endSecs: true },
-        },
-      },
-    });
+    const audiobook = await db
+      .selectFrom("bookEditions")
+      .select("id")
+      .where("bookId", "=", bookId)
+      .where("kind", "=", "audiobook")
+      .executeTakeFirst();
     if (!audiobook) return false;
-    const { chapters } = audiobook;
+    const chapters = await db
+      .selectFrom("bookChapters")
+      .select(["id", "title", "startSecs", "endSecs"])
+      .where("editionId", "=", audiobook.id)
+      .orderBy("index", "asc")
+      .execute();
     if (!hasPlaceholderTitles(chapters.map((c) => c.title))) return false;
 
     const names = await ebookChapterNames(
@@ -37,14 +38,16 @@ export async function renameAudiobookChaptersFromEbook(
     if (!names) return false;
 
     // Titles only: offsets and row ids stay, so cached manifests and positions remain valid.
-    await prisma.$transaction(
-      chapters.map((c, i) =>
-        prisma.bookChapter.update({
-          where: { id: c.id },
-          data: { title: names[i]! },
-        }),
-      ),
-    );
+    await db.transaction().execute(async (trx) => {
+      for (const [i, c] of chapters.entries()) {
+        await trx
+          .updateTable("bookChapters")
+          .set({ title: names[i]! })
+          .where("id", "=", c.id)
+          .returning("id")
+          .executeTakeFirstOrThrow();
+      }
+    });
     return true;
   } catch (e) {
     // Naming is cosmetic: it must never fail the ebook import that triggered it.

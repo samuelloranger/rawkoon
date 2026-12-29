@@ -26,17 +26,22 @@ directories must be owned by it:
 
 After the first start, run the doctor (see below) to verify the install.
 
-The container applies pending Prisma migrations when it starts
-(`entrypoint.sh` runs `bunx prisma migrate deploy`). To apply them
+The container applies pending database migrations when it starts
+(`entrypoint.sh` runs `bun src/db/migrate.ts`). To apply them
 manually without restarting:
 
-    docker compose -f docker-compose.prod.yml exec rawkoon bunx prisma migrate deploy
+    docker compose -f docker-compose.prod.yml exec rawkoon bun src/db/migrate.ts
 
 This manual command skips the pre-migration backup described below.
 
+Each migration runs in one transaction. When one fails, nothing of it stays, the
+container stops and logs the file and the Postgres error, and the next start
+tries it again. Applied migrations are recorded in the `_prisma_migrations`
+table; it keeps the name of the tool that created it, so older images still
+recognize the database.
+
 Do not run `bun run db:migrate` inside the container — that script sources a
-repo-root `.env` the image does not ship. Do not run development migration
-commands against production.
+repo-root `.env` the image does not ship.
 
 To update, pull the image and restart the container. Which tag to run
 (`:latest`, `:edge` or a pinned `:X.Y.Z`), and why going back from `:edge`

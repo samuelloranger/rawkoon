@@ -1,33 +1,26 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeKysely } from "../../../test/mocks/kysely";
 
 let profile: Record<string, unknown> | null = null;
-const pendingUpsert = mock(async (_a: unknown) => undefined);
-const pendingDeleteMany = mock(async (_a: unknown) => undefined);
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: mock(async () => ({
+// Only the search's own reads answer; pending_releases writes are counted, not stored.
+const { db, queries } = fakeKysely(({ sql }) => {
+  if (sql.includes('"library_media"'))
+    return [
+      {
         title: "Show",
         year: 2020,
         type: "tv",
         searchTitle: null,
         originalTitle: null,
-      })),
-    },
-    libraryEpisode: {
-      findUnique: mock(async () => ({ season: 2, episode: 5 })),
-    },
-    qualityProfile: { findUnique: mock(async () => profile) },
-    grabBlocklist: { findMany: mock(async () => []) },
-    pendingRelease: {
-      findMany: mock(async () => []),
-      upsert: pendingUpsert,
-      deleteMany: pendingDeleteMany,
-    },
-  },
-}));
-
+      },
+    ];
+  if (sql.includes('"library_episodes"')) return [{ season: 2, episode: 5 }];
+  if (sql.includes('"quality_profiles"')) return profile ? [profile] : [];
+  return [];
+});
+const pendingWrites = (verb: "insert into" | "delete from") =>
+  queries.filter((q) => q.sql.startsWith(`${verb} "pending_releases"`));
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const recent = new Date(Date.now() - 5 * 60_000).toISOString();
 const releaseAt = (res: number, publishedAt: string | null) => ({
   guid: `g${res}`,
@@ -93,8 +86,7 @@ const base = {
 
 beforeEach(() => {
   grabRelease.mockClear();
-  pendingUpsert.mockClear();
-  pendingDeleteMany.mockClear();
+  queries.length = 0;
   profile = profileRow();
   searchReleases = [releaseAt(720, recent)];
 });
@@ -104,21 +96,21 @@ describe("searchAndGrab grab delay", () => {
     const r = await searchAndGrab({ ...base, trigger: "scheduled" });
     expect(r).toMatchObject({ grabbed: false, delayed: true });
     expect(grabRelease).not.toHaveBeenCalled();
-    expect(pendingUpsert).toHaveBeenCalledTimes(1);
+    expect(pendingWrites("insert into")).toHaveLength(1);
   });
 
   it("grabs at once when the profile delay is 0", async () => {
     profile = profileRow({ grabDelayMinutes: 0 });
     const r = await searchAndGrab({ ...base, trigger: "scheduled" });
     expect(r.grabbed).toBe(true);
-    expect(pendingUpsert).not.toHaveBeenCalled();
-    expect(pendingDeleteMany).not.toHaveBeenCalled();
+    expect(pendingWrites("insert into")).toHaveLength(0);
+    expect(pendingWrites("delete from")).toHaveLength(0);
   });
 
   it("never delays a manual search", async () => {
     const r = await searchAndGrab({ ...base, trigger: "manual_search" });
     expect(r.grabbed).toBe(true);
-    expect(pendingUpsert).not.toHaveBeenCalled();
+    expect(pendingWrites("insert into")).toHaveLength(0);
   });
 
   it("never delays an upgrade search", async () => {
@@ -134,7 +126,7 @@ describe("searchAndGrab grab delay", () => {
     profile = profileRow({ cutoffResolution: 720 });
     const r = await searchAndGrab({ ...base, trigger: "scheduled" });
     expect(r.grabbed).toBe(true);
-    expect(pendingUpsert).not.toHaveBeenCalled();
+    expect(pendingWrites("insert into")).toHaveLength(0);
   });
 
   it("grabs once the release is older than the window", async () => {
@@ -143,6 +135,6 @@ describe("searchAndGrab grab delay", () => {
     ];
     const r = await searchAndGrab({ ...base, trigger: "scheduled" });
     expect(r.grabbed).toBe(true);
-    expect(pendingDeleteMany).toHaveBeenCalled();
+    expect(pendingWrites("delete from")).toHaveLength(1);
   });
 });

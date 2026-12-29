@@ -1,7 +1,7 @@
 import { readdir, stat, unlink } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { isAudiobookFormat } from "@rawkoon/api/utils/books/bookReleaseParser";
 import {
   formatForPath,
@@ -73,28 +73,45 @@ export async function collectFiles(root: string): Promise<string[]> {
  * rescan report to their callers.
  */
 export async function loadEditionContext(editionId: number) {
-  const edition = await prisma.bookEdition.findUnique({
-    where: { id: editionId },
-    include: {
-      book: {
-        select: {
-          title: true,
-          authors: true,
-          language: true,
-          publishedYear: true,
-        },
-      },
-      bookQualityProfile: { select: { allowedFormats: true } },
-    },
-  });
-  if (!edition) return { error: "Edition not found" as const };
+  const row = await db
+    .selectFrom("bookEditions")
+    .selectAll()
+    .where("id", "=", editionId)
+    .executeTakeFirst();
+  if (!row) return { error: "Edition not found" as const };
+  const book = await db
+    .selectFrom("libraryBooks")
+    .select(["title", "authors", "language", "publishedYear"])
+    .where("id", "=", row.bookId)
+    .executeTakeFirstOrThrow();
+  const profile =
+    row.bookQualityProfileId == null
+      ? null
+      : await db
+          .selectFrom("bookQualityProfiles")
+          .select("allowedFormats")
+          .where("id", "=", row.bookQualityProfileId)
+          .executeTakeFirst();
+  const edition = {
+    ...row,
+    book,
+    bookQualityProfile: profile ?? null,
+  };
 
   const kind = edition.kind as BookEditionKind;
-  const settings = await prisma.mediaSettings.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1 },
-  });
+  // Creates the singleton row on first use; the update is a no-op.
+  const settingsRow = await db
+    .insertInto("mediaSettings")
+    .values({ id: 1, updatedAt: new Date() })
+    .onConflict((oc) =>
+      oc.column("id").doUpdateSet({
+        id: (eb) => eb.ref("excluded.id"),
+        updatedAt: (eb) => eb.ref("mediaSettings.updatedAt"),
+      }),
+    )
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  const settings = settingsRow;
   const libraryRoot =
     kind === "audiobook"
       ? settings.audiobooksLibraryPath
@@ -172,10 +189,12 @@ export async function removeSupersededFiles(
   editionId: number,
   keepPaths: string[],
 ): Promise<void> {
-  const old = await prisma.bookFile.findMany({
-    where: { editionId, filePath: { notIn: keepPaths } },
-    select: { id: true, filePath: true },
-  });
+  const old = await db
+    .selectFrom("bookFiles")
+    .select(["id", "filePath"])
+    .where("editionId", "=", editionId)
+    .where("filePath", "not in", keepPaths)
+    .execute();
 
   const removable: number[] = [];
   for (const file of old) {
@@ -195,7 +214,7 @@ export async function removeSupersededFiles(
   }
 
   if (removable.length > 0) {
-    await prisma.bookFile.deleteMany({ where: { id: { in: removable } } });
+    await db.deleteFrom("bookFiles").where("id", "in", removable).execute();
     console.log(
       `[postProcessBook/upgrade] removed ${removable.length} superseded file(s) from edition ${editionId}`,
     );
@@ -208,11 +227,12 @@ export async function removeSupersededFiles(
  * rather than being invented.
  */
 export async function collectNarrators(editionId: number): Promise<string[]> {
-  const files = await prisma.bookFile.findMany({
-    where: { editionId },
-    select: { filePath: true, format: true },
-    take: 1,
-  });
+  const files = await db
+    .selectFrom("bookFiles")
+    .select(["filePath", "format"])
+    .where("editionId", "=", editionId)
+    .limit(1)
+    .execute();
   const first = files[0];
   if (!first) return [];
   const format = first.format as BookFormat;
@@ -254,31 +274,37 @@ export async function upsertBookFile(
   // file steal the row from each other: rescanning a duplicate edition moved
   // the row off the real one, and rescanning the real one moved
   // it back. Whichever ran last owned the file and the other looked empty.
-  const existing = await prisma.bookFile.findFirst({
-    where: { editionId: data.editionId, filePath: data.filePath },
-    select: { id: true },
-  });
+  const existing = await db
+    .selectFrom("bookFiles")
+    .select("id")
+    .where("editionId", "=", data.editionId)
+    .where("filePath", "=", data.filePath)
+    .limit(1)
+    .executeTakeFirst();
 
   if (existing) {
-    await prisma.bookFile.update({
-      where: { id: existing.id },
-      data: {
+    await db
+      .updateTable("bookFiles")
+      .set({
         ...data,
         scannedAt: new Date(),
         // A scan has no release title to judge, so retail stays unknown.
         isRetail: false,
-      },
-    });
+      })
+      .where("id", "=", existing.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
     return { id: existing.id, existed: true };
   }
 
-  const created = await prisma.bookFile.create({
-    data: {
+  const created = await db
+    .insertInto("bookFiles")
+    .values({
       ...data,
       // A scan has no release title to judge, so retail stays unknown.
       isRetail: false,
-    },
-    select: { id: true },
-  });
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return { id: created.id, existed: false };
 }

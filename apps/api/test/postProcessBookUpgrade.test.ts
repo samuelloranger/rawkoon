@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterAll, mock } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 // An upgrade import has to delete what it replaced. Without that the edition
 // holds both formats, its aggregated size counts both, and the library grows on
@@ -28,78 +28,62 @@ const state: {
   editionUpdates: [],
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      bookEdition: {
-        findUnique: () =>
-          Promise.resolve({
-            id: 1,
-            bookId: 9,
-            kind: "ebook",
-            book: {
-              title: "A Quiet Harbour",
-              authors: ["Camille Rousseau"],
-              language: "fr",
-              publishedYear: 2019,
-            },
-            bookQualityProfile: { allowedFormats: ["epub", "pdf"] },
-          }),
-        update: (args: { data: Record<string, unknown> }) => {
-          state.editionUpdates.push(args.data);
-          return Promise.resolve({ bookId: 9 });
-        },
-      },
-      mediaSettings: {
-        upsert: () =>
-          Promise.resolve({
-            booksLibraryPath: booksRoot,
-            audiobooksLibraryPath: join(root, "Audiobooks"),
-            bookTemplate:
-              "{author}/{title} ({year})/{title} ({year}) [{format}]",
-            audiobookTemplate: "{author}/{title} ({year})/{title}",
-          }),
-      },
-      bookFile: {
-        findMany: (args: { where: { filePath?: { notIn?: string[] } } }) => {
-          const notIn = args.where.filePath?.notIn;
-          return Promise.resolve(
-            notIn
-              ? state.files.filter((f) => !notIn.includes(f.filePath))
-              : state.files,
-          );
-        },
-        deleteMany: (args: {
-          where: { filePath?: string; id?: { in: number[] } };
-        }) => {
-          const before = state.files.length;
-          if (args.where.id?.in) {
-            state.deletedIds.push(...args.where.id.in);
-            state.files = state.files.filter(
-              (f) => !args.where.id!.in.includes(f.id),
-            );
-          } else if (args.where.filePath) {
-            state.files = state.files.filter(
-              (f) => f.filePath !== args.where.filePath,
-            );
-          }
-          return Promise.resolve({ count: before - state.files.length });
-        },
-        create: (args: { data: Record<string, unknown> }) => {
-          const row = {
-            id: state.nextId++,
-            editionId: args.data.editionId as number,
-            filePath: args.data.filePath as string,
-          };
-          state.created.push(row.filePath);
-          state.files.push(row);
-          return Promise.resolve(row);
-        },
-      },
-    },
+const { db } = fakeTables({
+  "select book_editions": () => ({
+    id: 1,
+    book_id: 9,
+    kind: "ebook",
+    book_quality_profile_id: 1,
+    offline_ready: false,
   }),
-);
-
+  "select library_books": () => ({
+    title: "A Quiet Harbour",
+    authors: ["Camille Rousseau"],
+    language: "fr",
+    publishedYear: 2019,
+  }),
+  "select book_quality_profiles": () => ({ allowedFormats: ["epub", "pdf"] }),
+  "insert media_settings": () => ({
+    id: 1,
+    books_library_path: booksRoot,
+    audiobooks_library_path: join(root, "Audiobooks"),
+    book_template: "{author}/{title} ({year})/{title} ({year}) [{format}]",
+    audiobook_template: "{author}/{title} ({year})/{title}",
+  }),
+  "select book_files": (q) => {
+    const notIn = q.where["file_path not in"] as string[] | undefined;
+    return notIn
+      ? state.files.filter((f) => !notIn.includes(f.filePath))
+      : state.files;
+  },
+  "delete book_files": (q) => {
+    const before = state.files.length;
+    if (q.where["id in"]) {
+      const ids = q.where["id in"] as number[];
+      state.deletedIds.push(...ids);
+      state.files = state.files.filter((f) => !ids.includes(f.id));
+    } else if (q.where.file_path) {
+      state.files = state.files.filter((f) => f.filePath !== q.where.file_path);
+    }
+    return { count: before - state.files.length };
+  },
+  "insert book_files": (q) => {
+    const row = {
+      id: state.nextId++,
+      editionId: q.values.edition_id as number,
+      filePath: q.values.file_path as string,
+    };
+    state.created.push(row.filePath);
+    state.files.push(row);
+    return row;
+  },
+  "update book_editions": (q) => {
+    const { updated_at: _at, ...data } = q.values;
+    state.editionUpdates.push(data);
+    return { bookId: 9 };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const realEbookMetadata = await import(
   "@rawkoon/api/utils/books/ebookMetadata"
 );

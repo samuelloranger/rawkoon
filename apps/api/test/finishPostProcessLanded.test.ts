@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 import { recordingEffects } from "./mocks/outcomeEffects";
 
 /**
@@ -20,29 +21,22 @@ const state: {
   landed: [],
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      findUnique: async () => state.dh,
-      update: async () => ({ id: 1 }),
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": () => state.dh,
+    "update download_history": () => ({ id: 1 }),
+    "select library_media": () => {
+      if (state.mediaThrows) throw new Error("db down");
+      return {
+        title: "Some Show",
+        year: 2024,
+        type: "show",
+        posterUrl: "/p.jpg",
+        overrides: state.overrides,
+      };
     },
-    libraryMedia: {
-      findUnique: async () => {
-        if (state.mediaThrows) throw new Error("db down");
-        return {
-          title: "Some Show",
-          year: 2024,
-          type: "show",
-          posterUrl: "/p.jpg",
-          overrides: state.overrides,
-        };
-      },
-    },
-    libraryEpisode: {
-      findUnique: async () => ({ season: 1, episode: 4 }),
-    },
-    mediaSettings: { findUnique: async () => null },
-  },
+    "select library_episodes": () => ({ season: 1, episode: 4 }),
+  }).db,
 }));
 
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
@@ -88,11 +82,11 @@ let effects = recordingEffects();
 
 beforeEach(() => {
   state.dh = {
-    mediaId: 42,
-    episodeId: 7,
+    media_id: 42,
+    episode_id: 7,
     season: 1,
-    bookEditionId: null,
-    isUpgrade: false,
+    book_edition_id: null,
+    is_upgrade: false,
   };
   state.skipped = false;
   state.mediaThrows = false;
@@ -129,7 +123,7 @@ describe("finishPostProcess landed event", () => {
     state.skipped = true;
     await finishPostProcess(1, effects);
     state.skipped = false;
-    state.dh = { ...state.dh, isUpgrade: true };
+    state.dh = { ...state.dh, is_upgrade: true };
     await finishPostProcess(1, effects);
     expect(effects.named("importLanded")).toHaveLength(0);
   });
@@ -145,7 +139,7 @@ describe("finishPostProcess landed event", () => {
   });
 
   it("still rescans the library when the seed check rejects", async () => {
-    state.dh = { ...state.dh, torrentHash: "abc" };
+    state.dh = { ...state.dh, torrent_hash: "abc" };
     effects.seedReleaseCheck = async () => {
       throw new Error("client down");
     };

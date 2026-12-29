@@ -1,30 +1,24 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 const addTorrent = mock(async () => ({ hash: "resolvedhash" }));
-const downloadHistoryUpdate = mock(async () => ({}));
+const downloadHistoryUpdate = mock((_q: FakeQuery) => undefined);
+
+const { db } = fakeTables({
+  "select library_media": () => ({ type: "movie" }),
+  // No active grab for this target: the duplicate-grab guard sees no rows.
+  "insert download_history": () => ({ id: 123 }),
+  "update download_history": (q) => {
+    downloadHistoryUpdate(q);
+    return { id: 123 };
+  },
+  "update library_media": () => ({ id: 1 }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
-);
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryMedia: {
-        findUnique: async () => ({ id: 1, type: "movie" }),
-        update: async () => ({}),
-      },
-      libraryEpisode: { update: async () => ({}) },
-      downloadHistory: {
-        // No active grab for this target — see the duplicate-grab guard in
-        // grabRelease (ux_download_history_active_target).
-        findFirst: async () => null,
-        create: async () => ({ id: 123 }),
-        update: downloadHistoryUpdate,
-      },
-    },
-  }),
 );
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
@@ -82,9 +76,8 @@ describe("grabRelease via adapter", () => {
       magnetOrUrl:
         "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
     });
-    expect(downloadHistoryUpdate).toHaveBeenCalledWith({
-      where: { id: 123 },
-      data: { torrentHash: "resolvedhash" },
-    });
+    const hashWrite = downloadHistoryUpdate.mock.calls[0]?.[0];
+    expect(hashWrite?.where).toMatchObject({ id: 123 });
+    expect(hashWrite?.values).toEqual({ torrent_hash: "resolvedhash" });
   });
 });

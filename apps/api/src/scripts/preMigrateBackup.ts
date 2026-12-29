@@ -1,5 +1,5 @@
 /**
- * Dump the database before `prisma migrate deploy` applies pending migrations.
+ * Dump the database before `src/db/migrate.ts` applies pending migrations.
  * Run by entrypoint.sh; a non-zero exit means "do not migrate".
  *
  * Env: DATABASE_URL (required), DB_BACKUP_BEFORE_MIGRATE (default true),
@@ -70,7 +70,7 @@ export function backupsToDelete(files: string[], keep: number): string[] {
     .slice(keep);
 }
 
-/** libpq env vars from a Prisma-style URL, so the password never lands in argv or logs. */
+/** libpq env vars from DATABASE_URL, so the password never lands in argv or logs. */
 export function pgEnvFromUrl(databaseUrl: string): Record<string, string> {
   // WHATWG URL rejects credentials with an empty host, which is exactly the socket form.
   const emptyAuthorityHost = /^[a-z]+:\/\/[^/?]*@(?=[/?])/i.test(databaseUrl);
@@ -167,7 +167,7 @@ function main(): void {
     return;
   }
 
-  const migrationsDir = resolve(import.meta.dir, "../../prisma/migrations");
+  const migrationsDir = resolve(import.meta.dir, "../../migrations");
   const onDisk = readdirSync(migrationsDir, { withFileTypes: true })
     .filter(
       (d) =>

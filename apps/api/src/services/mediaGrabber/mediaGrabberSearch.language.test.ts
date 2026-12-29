@@ -1,24 +1,19 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 let profile: Record<string, unknown> | null = null;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: mock(async () => ({
-        title: "Film",
-        year: 2020,
-        type: "movie",
-        searchTitle: null,
-        originalTitle: null,
-      })),
-    },
-    libraryEpisode: { findUnique: mock(async () => null) },
-    qualityProfile: { findUnique: mock(async () => profile) },
-    grabBlocklist: { findMany: mock(async () => []) },
-  },
-}));
-
+const { db } = fakeTables({
+  "select library_media": () => ({
+    title: "Film",
+    year: 2020,
+    type: "movie",
+    searchTitle: null,
+    originalTitle: null,
+  }),
+  "select quality_profiles": () => profile,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const releaseNamed = (tags: string) => ({
   guid: tags,
   title: `Film.2020.${tags}.1080p.WEB.H264-GRP`,

@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import type { BookEditionKind } from "@rawkoon/shared/types";
 
 export const EDITION_STATUSES = [
@@ -9,59 +10,90 @@ export const EDITION_STATUSES = [
   "upgrading",
 ];
 
-export const editionSelect = {
-  id: true,
-  kind: true,
-  status: true,
-  monitored: true,
-  bookQualityProfileId: true,
-  bookQualityProfile: { select: { id: true, name: true } },
-  narrators: true,
-  durationSecs: true,
-  searchAttempts: true,
-  lastGrabbedAt: true,
-  totalSizeBytes: true,
-  offlineReady: true,
-  files: { select: { id: true, format: true } },
-} as const;
+const editionColumns = [
+  "bookEditions.id",
+  "bookEditions.kind",
+  "bookEditions.status",
+  "bookEditions.monitored",
+  "bookEditions.bookQualityProfileId",
+  "bookEditions.narrators",
+  "bookEditions.durationSecs",
+  "bookEditions.searchAttempts",
+  "bookEditions.lastGrabbedAt",
+  "bookEditions.totalSizeBytes",
+  "bookEditions.offlineReady",
+] as const;
 
-export const findEditionIdByKind = (bookId: number, kind: BookEditionKind) =>
-  prisma.bookEdition.findUnique({
-    where: { bookId_kind: { bookId, kind } },
-    select: { id: true },
-  });
+/** The edition with its profile (name only) and its files (id and format), as the mapper reads them. */
+const withRelations = async <
+  R extends { id: number; bookQualityProfileId: number | null },
+>(
+  row: R,
+) => {
+  const bookQualityProfile =
+    row.bookQualityProfileId === null
+      ? null
+      : ((await db
+          .selectFrom("bookQualityProfiles")
+          .select(["id", "name"])
+          .where("id", "=", row.bookQualityProfileId)
+          .executeTakeFirst()) ?? null);
+  const files = await db
+    .selectFrom("bookFiles")
+    .select(["id", "format"])
+    .where("editionId", "=", row.id)
+    .execute();
+  return { ...row, bookQualityProfile, files };
+};
 
-export const findBookQualityProfile = (id: number) =>
-  prisma.bookQualityProfile.findUnique({
-    where: { id },
-    select: { id: true, kind: true },
-  });
+export const findEditionIdByKind = async (
+  bookId: number,
+  kind: BookEditionKind,
+) =>
+  (await db
+    .selectFrom("bookEditions")
+    .select("id")
+    .where("bookId", "=", bookId)
+    .where("kind", "=", kind)
+    .executeTakeFirst()) ?? null;
 
-export const updateEdition = (
+export const updateEdition = async (
   id: number,
   data: {
     monitored?: boolean;
     status?: string;
     bookQualityProfileId?: number | null;
   },
-) =>
-  prisma.bookEdition.update({
-    where: { id },
-    data: {
-      ...(data.monitored !== undefined ? { monitored: data.monitored } : {}),
-      ...(data.status !== undefined ? { status: data.status } : {}),
-      ...(data.bookQualityProfileId !== undefined
-        ? { bookQualityProfileId: data.bookQualityProfileId }
-        : {}),
-    },
-    select: editionSelect,
-  });
+) => {
+  const fields = {
+    ...(data.monitored !== undefined ? { monitored: data.monitored } : {}),
+    ...(data.status !== undefined ? { status: data.status } : {}),
+    ...(data.bookQualityProfileId !== undefined
+      ? { bookQualityProfileId: data.bookQualityProfileId }
+      : {}),
+  };
+  // An empty update leaves updated_at alone but still throws on a missing row.
+  const row =
+    Object.keys(fields).length === 0
+      ? await db
+          .selectFrom("bookEditions")
+          .select(editionColumns)
+          .where("id", "=", id)
+          .executeTakeFirstOrThrow()
+      : await touch(db, "bookEditions")
+          .set(fields)
+          .where("id", "=", id)
+          .returning(editionColumns)
+          .executeTakeFirstOrThrow();
+  return withRelations(row);
+};
 
 export const bookExists = async (id: number): Promise<boolean> =>
-  !!(await prisma.libraryBook.findUnique({
-    where: { id },
-    select: { id: true },
-  }));
+  (await db
+    .selectFrom("libraryBooks")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst()) !== undefined;
 
 export async function createEdition(
   bookId: number,
@@ -71,40 +103,66 @@ export async function createEdition(
   const profile =
     opts.bookQualityProfileId ??
     (
-      await prisma.bookQualityProfile.findFirst({
-        where: { OR: [{ kind }, { kind: "both" }] },
-        select: { id: true },
-        orderBy: { kind: "asc" },
-      })
+      await db
+        .selectFrom("bookQualityProfiles")
+        .select("id")
+        .where((eb) => eb.or([eb("kind", "=", kind), eb("kind", "=", "both")]))
+        .orderBy("kind", "asc")
+        .limit(1)
+        .executeTakeFirst()
     )?.id ??
     null;
 
-  return prisma.bookEdition.create({
-    data: {
+  const created = await db
+    .insertInto("bookEditions")
+    .values({
       bookId,
       kind,
       monitored: opts.monitored ?? true,
       bookQualityProfileId: profile,
-    },
-    select: editionSelect,
-  });
+      updatedAt: new Date(),
+    })
+    .returning(editionColumns)
+    .executeTakeFirstOrThrow();
+  return withRelations(created);
 }
 
-export const findEditionWithFiles = (bookId: number, kind: BookEditionKind) =>
-  prisma.bookEdition.findUnique({
-    where: { bookId_kind: { bookId, kind } },
-    include: { files: { orderBy: { fileName: "asc" } } },
-  });
+export const findEditionWithFiles = async (
+  bookId: number,
+  kind: BookEditionKind,
+) => {
+  const edition = await db
+    .selectFrom("bookEditions")
+    .selectAll()
+    .where("bookId", "=", bookId)
+    .where("kind", "=", kind)
+    .executeTakeFirst();
+  if (!edition) return null;
+  const files = await db
+    .selectFrom("bookFiles")
+    .selectAll()
+    .where("editionId", "=", edition.id)
+    .orderBy("fileName", "asc")
+    .execute();
+  return { ...edition, files };
+};
 
 export async function deleteEditionFile(
   bookId: number,
   fileId: number,
 ): Promise<boolean> {
-  const file = await prisma.bookFile.findFirst({
-    where: { id: fileId, edition: { bookId } },
-    select: { id: true },
-  });
+  const file = await db
+    .selectFrom("bookFiles")
+    .innerJoin("bookEditions", "bookEditions.id", "bookFiles.editionId")
+    .select("bookFiles.id")
+    .where("bookFiles.id", "=", fileId)
+    .where("bookEditions.bookId", "=", bookId)
+    .executeTakeFirst();
   if (!file) return false;
-  await prisma.bookFile.delete({ where: { id: file.id } });
+  await db
+    .deleteFrom("bookFiles")
+    .where("id", "=", file.id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return true;
 }

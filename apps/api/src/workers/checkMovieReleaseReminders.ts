@@ -3,10 +3,11 @@
  * Runs on a schedule; skips night hours (same window as other user notifications).
  */
 
-import type { Prisma } from "@prisma/client";
+import type { Selectable } from "kysely";
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { buildNotificationUrl } from "@rawkoon/shared/utils";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import type { WatchlistItems } from "@rawkoon/api/db/types";
 import { loadTmdbConfig } from "@rawkoon/api/utils/medias/tmdbFetcherCore";
 import { fetchMediaDetails } from "@rawkoon/api/utils/medias/tmdbFetcherDetails";
 import { formatDateInTimezone } from "@rawkoon/api/utils";
@@ -14,9 +15,9 @@ import { createAndQueueNotification } from "./notificationService";
 import { notificationCopy } from "@rawkoon/api/services/notification/notificationCopy";
 import { getNotificationTarget } from "@rawkoon/api/services/notification/notificationPreferences";
 
-type ReminderItem = Prisma.WatchlistItemGetPayload<{
-  include: { user: { select: { id: true; locale: true } } };
-}>;
+type ReminderItem = Selectable<WatchlistItems> & {
+  user: { id: string; locale: string | null };
+};
 
 function dbDateToYmd(d: Date | null): string | null {
   if (!d) return null;
@@ -52,15 +53,17 @@ async function remindIfDue(
     releaseYmd = details.release_date;
     if (releaseYmd !== prevYmd) {
       if (releaseYmd) reminderSentFor = null;
-      await prisma.watchlistItem.update({
-        where: { id: item.id },
-        data: {
+      await db
+        .updateTable("watchlistItems")
+        .set({
           movieReleaseDate: releaseYmd
             ? new Date(`${releaseYmd}T00:00:00.000Z`)
             : null,
           ...(releaseYmd ? { releaseReminderSentFor: null } : {}),
-        },
-      });
+        })
+        .where("id", "=", item.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     }
     if (!releaseYmd) return false;
   }
@@ -92,10 +95,12 @@ async function remindIfDue(
   );
   if (!ok) return false;
 
-  await prisma.watchlistItem.update({
-    where: { id: item.id },
-    data: { releaseReminderSentFor: releaseYmd },
-  });
+  await db
+    .updateTable("watchlistItems")
+    .set({ releaseReminderSentFor: releaseYmd })
+    .where("id", "=", item.id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return true;
 }
 
@@ -108,10 +113,17 @@ export async function checkMovieReleaseReminders(): Promise<void> {
     return;
   }
 
-  const items = await prisma.watchlistItem.findMany({
-    where: { mediaType: "movie" },
-    include: { user: { select: { id: true, locale: true } } },
-  });
+  const rows = await db
+    .selectFrom("watchlistItems")
+    .innerJoin("users", "users.id", "watchlistItems.userId")
+    .selectAll("watchlistItems")
+    .select("users.locale as userLocale")
+    .where("watchlistItems.mediaType", "=", "movie")
+    .execute();
+  const items: ReminderItem[] = rows.map(({ userLocale, ...row }) => ({
+    ...row,
+    user: { id: row.userId, locale: userLocale },
+  }));
 
   const todayStr = formatDateInTimezone(new Date());
   let sent = 0;

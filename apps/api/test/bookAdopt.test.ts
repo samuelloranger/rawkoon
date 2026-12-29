@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
+import { fakeTables } from "./mocks/kysely";
+import { camelRow } from "./mocks/rows";
 
 // A book edition whose earlier grab outlived its DownloadHistory row was
 // permanently ungrabbable: the download client still held the torrent, so every
@@ -32,39 +34,26 @@ const state: {
   torrent: null,
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: {
-      update: (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        state.dhUpdates.push(args);
-        return Promise.resolve({});
-      },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "update download_history": (q) => {
+      state.dhUpdates.push({
+        where: { id: Number(q.where.id) },
+        data: camelRow(q.values),
+      });
+      return { id: Number(q.where.id) };
     },
-    bookEdition: {
-      update: (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        state.editionUpdates.push(args);
-        return Promise.resolve({ bookId: 77 });
-      },
+    "update book_editions": (q) => {
+      state.editionUpdates.push({
+        where: { id: Number(q.where.id) },
+        data: camelRow(q.values),
+      });
+      return { book_id: 77 };
     },
-    libraryEpisode: { update: () => Promise.resolve({}) },
-    libraryMedia: {
-      update: () => Promise.resolve({}),
-      findUnique: () => Promise.resolve(null),
-    },
-    mediaSettings: {
-      findUnique: () => Promise.resolve({ postProcessingEnabled: true }),
-    },
-    mediaRequest: {
-      findFirst: () => Promise.resolve(null),
-      update: () => Promise.resolve({}),
-    },
-  },
+    "update library_episodes": () => ({ id: 1 }),
+    "update library_media": () => ({ id: 1 }),
+    "select media_settings": () => ({ post_processing_enabled: true }),
+  }).db,
 }));
 
 mock.module("@rawkoon/api/utils/activityLogs", () => ({

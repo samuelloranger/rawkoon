@@ -18,7 +18,7 @@ describe("date helpers (NY timezone)", () => {
     expect(d?.toISOString()).toBe("2026-04-20T12:00:00.000Z");
   });
 
-  test("toUtcMidnightDate matches Prisma's @db.Date shape", () => {
+  test("toUtcMidnightDate matches the database's date shape", () => {
     expect(toUtcMidnightDate("2026-04-20").toISOString()).toBe(
       "2026-04-20T00:00:00.000Z",
     );

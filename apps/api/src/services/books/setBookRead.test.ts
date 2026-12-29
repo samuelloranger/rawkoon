@@ -1,68 +1,35 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
-
-import {
-  resetBookProgress,
-  setBookRead,
-  type SetBookReadDb,
-} from "./setBookRead";
-
-type EditionRow = { id: number };
-type BookRow = { id: number };
+import { beforeEach, describe, expect, test } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
+import { resetBookProgress, setBookRead } from "./setBookRead";
 
 const USER = "user-1";
-const OTHER = "user-2";
 const BOOK = 10;
 const EBOOK = 101;
 const AUDIO = 102;
-const OTHER_BOOK_EDITION = 999;
 
-function firstCallArg<T>(fn: { mock: { calls: unknown } }): T {
-  const calls = fn.mock.calls as unknown as unknown[][];
-  return calls[0]![0] as T;
-}
-
-function createDb(opts?: { bookExists?: boolean; editions?: EditionRow[] }) {
-  const bookExists = opts?.bookExists ?? true;
-  const editions = opts?.editions ?? [{ id: EBOOK }, { id: AUDIO }];
-
-  const upsert = mock(async () => ({
-    userId: USER,
-    bookId: BOOK,
-    readAt: new Date(),
-  }));
-  const deleteReadState = mock(async () => ({ count: 1 }));
-  const deleteListening = mock(async () => ({ count: 0 }));
-  const deleteReading = mock(async () => ({ count: 0 }));
-  const findBook = mock(
-    async (): Promise<BookRow | null> => (bookExists ? { id: BOOK } : null),
-  );
-  const findEditions = mock(async (): Promise<EditionRow[]> => editions);
-
-  const tx = {
-    bookEdition: { findMany: findEditions },
-    bookReadState: { upsert, deleteMany: deleteReadState },
-    bookListeningProgress: { deleteMany: deleteListening },
-    bookReadingProgress: { deleteMany: deleteReading },
+function createDb(opts?: { bookExists?: boolean; editions?: number[] }) {
+  const { bookExists = true, editions = [EBOOK, AUDIO] } = opts ?? {};
+  const calls = {
+    upsert: [] as FakeQuery[],
+    deleteReadState: [] as FakeQuery[],
+    deleteListening: [] as FakeQuery[],
+    deleteReading: [] as FakeQuery[],
   };
-
-  const transaction = mock(async (fn: (inner: typeof tx) => Promise<unknown>) =>
-    fn(tx),
-  );
-
-  return {
-    db: {
-      libraryBook: { findUnique: findBook },
-      $transaction: transaction,
-      ...tx,
-    } as unknown as SetBookReadDb,
-    upsert,
-    deleteReadState,
-    deleteListening,
-    deleteReading,
-    findBook,
-    findEditions,
-    transaction,
+  const record = (list: FakeQuery[], row?: object) => (q: FakeQuery) => {
+    list.push(q);
+    return row;
   };
+  const { db, queries } = fakeTables({
+    "select library_books": (q) =>
+      bookExists && q.where.id === BOOK ? { id: BOOK } : null,
+    "select book_editions": (q) =>
+      q.where.book_id === BOOK ? editions.map((id) => ({ id })) : [],
+    "insert book_read_states": record(calls.upsert, { read_at: new Date() }),
+    "delete book_read_states": record(calls.deleteReadState, {}),
+    "delete book_listening_progress": record(calls.deleteListening),
+    "delete book_reading_progress": record(calls.deleteReading),
+  });
+  return { db, queries, ...calls };
 }
 
 describe("setBookRead", () => {
@@ -80,31 +47,19 @@ describe("setBookRead", () => {
     });
 
     expect(result).toEqual({ ok: true, readAt: expect.any(Date) });
-    expect(harness.upsert).toHaveBeenCalledTimes(1);
-    const upsertArgs = firstCallArg<{
-      where: { userId_bookId: { userId: string; bookId: number } };
-    }>(harness.upsert);
-    expect(upsertArgs.where.userId_bookId).toEqual({
-      userId: USER,
-      bookId: BOOK,
+    expect(harness.upsert).toHaveLength(1);
+    expect(harness.upsert[0]!.values).toEqual({
+      user_id: USER,
+      book_id: BOOK,
+      read_at: expect.any(Date),
     });
-
-    expect(harness.deleteListening).toHaveBeenCalledTimes(1);
-    expect(harness.deleteReading).toHaveBeenCalledTimes(1);
-    const listeningWhere = firstCallArg<{
-      where: { userId: string; editionId: { in: number[] } };
-    }>(harness.deleteListening).where;
-    expect(listeningWhere.userId).toBe(USER);
-    expect([...listeningWhere.editionId.in].sort()).toEqual(
-      [AUDIO, EBOOK].sort(),
+    expect(harness.upsert[0]!.sql).toContain(
+      'on conflict ("user_id", "book_id") do update set "read_at"',
     );
-    const readingWhere = firstCallArg<{
-      where: { userId: string; editionId: { in: number[] } };
-    }>(harness.deleteReading).where;
-    expect(readingWhere.userId).toBe(USER);
-    expect([...readingWhere.editionId.in].sort()).toEqual(
-      [AUDIO, EBOOK].sort(),
-    );
+    // Exactly this user and this book's editions: nobody else's progress goes.
+    const mine = { user_id: USER, "edition_id in": [EBOOK, AUDIO] };
+    expect(harness.deleteListening.map((q) => q.where)).toEqual([mine]);
+    expect(harness.deleteReading.map((q) => q.where)).toEqual([mine]);
   });
 
   test("unmarking clears the read flag and leaves progress rows alone", async () => {
@@ -115,25 +70,19 @@ describe("setBookRead", () => {
     });
 
     expect(result).toEqual({ ok: true, readAt: null });
-    expect(harness.deleteReadState).toHaveBeenCalledTimes(1);
-    const unmarkArg = firstCallArg<{
-      where: { userId: string; bookId: number };
-    }>(harness.deleteReadState);
-    expect(unmarkArg.where.userId).toBe(USER);
-    expect(unmarkArg.where.bookId).toBe(BOOK);
-    expect(harness.deleteListening).not.toHaveBeenCalled();
-    expect(harness.deleteReading).not.toHaveBeenCalled();
-    expect(harness.upsert).not.toHaveBeenCalled();
+    expect(harness.deleteReadState.map((q) => q.where)).toEqual([
+      { user_id: USER, book_id: BOOK },
+    ]);
+    expect(harness.deleteListening).toHaveLength(0);
+    expect(harness.deleteReading).toHaveLength(0);
+    expect(harness.upsert).toHaveLength(0);
   });
 
   test("a book with only one edition still wipes that edition's progress", async () => {
-    harness = createDb({ editions: [{ id: AUDIO }] });
+    harness = createDb({ editions: [AUDIO] });
     await setBookRead(harness.db, { userId: USER, bookId: BOOK, read: true });
 
-    const listeningWhere = firstCallArg<{
-      where: { editionId: { in: number[] } };
-    }>(harness.deleteListening).where;
-    expect(listeningWhere.editionId.in).toEqual([AUDIO]);
+    expect(harness.deleteListening[0]!.where["edition_id in"]).toEqual([AUDIO]);
   });
 
   test("a missing book is not_found and writes nothing", async () => {
@@ -145,20 +94,15 @@ describe("setBookRead", () => {
     });
 
     expect(result).toEqual({ ok: false, reason: "not_found" });
-    expect(harness.transaction).not.toHaveBeenCalled();
-    expect(harness.upsert).not.toHaveBeenCalled();
-    expect(harness.deleteListening).not.toHaveBeenCalled();
+    expect(harness.queries).toHaveLength(1);
   });
 
-  test("progress deletes are scoped to this user, not other users or other books", async () => {
-    harness = createDb({ editions: [{ id: EBOOK }, { id: AUDIO }] });
+  test("a book without editions deletes no progress", async () => {
+    harness = createDb({ editions: [] });
     await setBookRead(harness.db, { userId: USER, bookId: BOOK, read: true });
 
-    const listeningWhere = firstCallArg<{
-      where: { userId: string; editionId: { in: number[] } };
-    }>(harness.deleteListening).where;
-    expect(listeningWhere.userId).not.toBe(OTHER);
-    expect(listeningWhere.editionId.in).not.toContain(OTHER_BOOK_EDITION);
+    expect(harness.deleteListening).toHaveLength(0);
+    expect(harness.deleteReading).toHaveLength(0);
   });
 });
 
@@ -171,10 +115,11 @@ describe("resetBookProgress", () => {
     });
 
     expect(result).toEqual({ ok: true, readAt: null });
-    expect(harness.deleteListening).toHaveBeenCalledTimes(1);
-    expect(harness.deleteReading).toHaveBeenCalledTimes(1);
-    expect(harness.upsert).not.toHaveBeenCalled();
-    expect(harness.deleteReadState).not.toHaveBeenCalled();
+    const mine = { user_id: USER, "edition_id in": [EBOOK, AUDIO] };
+    expect(harness.deleteListening.map((q) => q.where)).toEqual([mine]);
+    expect(harness.deleteReading.map((q) => q.where)).toEqual([mine]);
+    expect(harness.upsert).toHaveLength(0);
+    expect(harness.deleteReadState).toHaveLength(0);
   });
 
   test("a missing book is not_found and writes nothing", async () => {
@@ -185,6 +130,6 @@ describe("resetBookProgress", () => {
     });
 
     expect(result).toEqual({ ok: false, reason: "not_found" });
-    expect(harness.transaction).not.toHaveBeenCalled();
+    expect(harness.queries).toHaveLength(1);
   });
 });

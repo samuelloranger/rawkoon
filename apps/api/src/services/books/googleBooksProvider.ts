@@ -1,7 +1,7 @@
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
 import { normalizeGoogleBooksConfig } from "@rawkoon/api/utils/integrations/normalizers";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   languageFromIsbn13,
   reconcileBookLanguage,
@@ -204,10 +204,11 @@ async function loadConfig(): Promise<{ apiKey: string } | null> {
 /** Country is required for some regions; derive it from app settings. */
 async function loadCountry(): Promise<string> {
   try {
-    const row = await prisma.appSettings.findUnique({
-      where: { id: 1 },
-      select: { countryCode: true },
-    });
+    const row = await db
+      .selectFrom("appSettings")
+      .select("countryCode")
+      .where("id", "=", 1)
+      .executeTakeFirst();
     return row?.countryCode || "US";
   } catch {
     return "US";

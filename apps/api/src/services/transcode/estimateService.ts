@@ -8,7 +8,7 @@ import type {
   TranscodeJobSettings,
   TranscodeSelection,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 import { detectCapabilities } from "@rawkoon/api/services/transcode/capabilities";
 import {
@@ -62,10 +62,12 @@ async function nlinkOf(f: CandidateFile): Promise<number> {
 }
 
 export async function activeFileIds(ids: number[]): Promise<Set<number>> {
-  const rows = await prisma.transcodeJob.findMany({
-    where: { mediaFileId: { in: ids }, status: { in: ["queued", "running"] } },
-    select: { mediaFileId: true },
-  });
+  const rows = await db
+    .selectFrom("transcodeJobs")
+    .select("mediaFileId")
+    .where("mediaFileId", "in", ids)
+    .where("status", "in", ["queued", "running"])
+    .execute();
   return new Set(rows.map((r) => r.mediaFileId!));
 }
 

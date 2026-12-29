@@ -12,14 +12,14 @@ const nameOf = (kind: string, id: number) =>
   names[`${kind}:${id}`] ?? String(id);
 
 const facts = {
-  genre_ids: [27, 18],
-  keyword_ids: [207317],
-  company_ids: [3],
-  network_ids: [],
-  tmdb_collection_id: null,
+  genreIds: [27, 18],
+  keywordIds: [207317],
+  companyIds: [3],
+  networkIds: [],
+  tmdbCollectionId: null,
   certification: "R",
-  vote_count: 900,
-  vote_average: 7.1,
+  voteCount: 900,
+  voteAverage: 7.1,
 };
 
 describe("rule reasons", () => {

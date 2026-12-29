@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import {
   governingProgress,
@@ -47,20 +47,21 @@ export interface FreeSourceDeps {
 }
 
 async function heldRows(mediaId: number, episodeId: number | null) {
-  const rows = await prisma.downloadHistory.findMany({
-    where: {
-      mediaId,
-      // A season pack row has no episode of its own; it still holds this file.
-      ...(episodeId != null
-        ? { OR: [{ episodeId }, { episodeId: null }] }
-        : {}),
-      completedAt: { not: null },
-      failed: false,
-      seedReleasedAt: null,
-      torrentHash: { not: null },
-    },
-    select: { torrentHash: true, indexer: true },
-  });
+  const rows = await db
+    .selectFrom("downloadHistory")
+    .select(["torrentHash", "indexer"])
+    .where("mediaId", "=", mediaId)
+    // A season pack row has no episode of its own; it still holds this file.
+    .$if(episodeId != null, (q) =>
+      q.where((eb) =>
+        eb.or([eb("episodeId", "=", episodeId!), eb("episodeId", "is", null)]),
+      ),
+    )
+    .where("completedAt", "is not", null)
+    .where("failed", "=", false)
+    .where("seedReleasedAt", "is", null)
+    .where("torrentHash", "is not", null)
+    .execute();
   return rows.flatMap((r) =>
     r.torrentHash
       ? [{ hash: r.torrentHash.trim().toLowerCase(), indexer: r.indexer }]
@@ -70,19 +71,21 @@ async function heldRows(mediaId: number, episodeId: number | null) {
 
 const defaultFreeDeps: FreeSourceDeps = {
   loadJob: async (id) => {
-    const row = await prisma.transcodeJob.findUnique({
-      where: { id },
-      select: {
-        status: true,
-        mediaId: true,
-        mediaFile: { select: { episodeId: true } },
-      },
-    });
+    const row = await db
+      .selectFrom("transcodeJobs")
+      .leftJoin("mediaFiles", "mediaFiles.id", "transcodeJobs.mediaFileId")
+      .select([
+        "transcodeJobs.status",
+        "transcodeJobs.mediaId",
+        "mediaFiles.episodeId",
+      ])
+      .where("transcodeJobs.id", "=", id)
+      .executeTakeFirst();
     return row
       ? {
           status: row.status,
           mediaId: row.mediaId,
-          episodeId: row.mediaFile?.episodeId ?? null,
+          episodeId: row.episodeId ?? null,
         }
       : null;
   },
@@ -122,10 +125,12 @@ const defaultFreeDeps: FreeSourceDeps = {
   },
   release: (hash) => releaseTorrentNow(hash),
   markFreed: async (jobId) => {
-    await prisma.transcodeJob.update({
-      where: { id: jobId },
-      data: { sourceNlink: 1 },
-    });
+    await db
+      .updateTable("transcodeJobs")
+      .set({ sourceNlink: 1 })
+      .where("id", "=", jobId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 };
 
@@ -201,19 +206,21 @@ export interface DiscardDeps {
 
 const defaultDiscardDeps: DiscardDeps = {
   loadJob: async (id) => {
-    const row = await prisma.transcodeJob.findUnique({
-      where: { id },
-      select: {
-        status: true,
-        mediaFileId: true,
-        mediaFile: { select: { filePath: true } },
-      },
-    });
+    const row = await db
+      .selectFrom("transcodeJobs")
+      .leftJoin("mediaFiles", "mediaFiles.id", "transcodeJobs.mediaFileId")
+      .select([
+        "transcodeJobs.status",
+        "transcodeJobs.mediaFileId",
+        "mediaFiles.filePath",
+      ])
+      .where("transcodeJobs.id", "=", id)
+      .executeTakeFirst();
     return row
       ? {
           status: row.status,
           mediaFileId: row.mediaFileId,
-          filePath: row.mediaFile?.filePath ?? null,
+          filePath: row.filePath ?? null,
         }
       : null;
   },
@@ -221,7 +228,11 @@ const defaultDiscardDeps: DiscardDeps = {
   fs: nodeSwapFs,
   mapPath: remapPath,
   deleteRow: async (id) => {
-    await prisma.transcodeJob.delete({ where: { id } });
+    await db
+      .deleteFrom("transcodeJobs")
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   },
 };
 

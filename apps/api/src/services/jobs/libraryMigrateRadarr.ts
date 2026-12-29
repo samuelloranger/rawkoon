@@ -1,5 +1,7 @@
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
+import type { Json } from "@rawkoon/api/db/types";
 import {
   scanMediaInfo,
   remapPath,
@@ -70,10 +72,12 @@ export async function migrateFromRadarr(
         const poster =
           movie.images.find((i) => i.coverType === "poster")?.remoteUrl ?? null;
 
-        const existing = await prisma.libraryMedia.findUnique({
-          where: { tmdbId_type: { tmdbId: movie.tmdbId, type: "movie" } },
-          select: { id: true, status: true },
-        });
+        const existing = await db
+          .selectFrom("libraryMedia")
+          .select(["id", "status"])
+          .where("tmdbId", "=", movie.tmdbId)
+          .where("type", "=", "movie")
+          .executeTakeFirst();
 
         let digitalReleaseDate: Date | null = null;
         if (tmdbConfig) {
@@ -96,9 +100,9 @@ export async function migrateFromRadarr(
           }
         }
 
-        const mediaRow = await prisma.libraryMedia.upsert({
-          where: { tmdbId_type: { tmdbId: movie.tmdbId, type: "movie" } },
-          create: {
+        const mediaRow = await db
+          .insertInto("libraryMedia")
+          .values({
             tmdbId: movie.tmdbId,
             type: "movie",
             title: movie.title,
@@ -112,23 +116,29 @@ export async function migrateFromRadarr(
             ...(defaultMovieQualityProfileId != null
               ? { qualityProfileId: defaultMovieQualityProfileId }
               : {}),
-          },
-          update: {
-            title: movie.title,
-            year: movie.year || null,
-            posterUrl: poster,
-            status: existing
-              ? existing.status === "wanted" || existing.status === "downloaded"
-                ? movie.hasFile
+            updatedAt: new Date(),
+          })
+          .onConflict((oc) =>
+            oc.columns(["tmdbId", "type"]).doUpdateSet({
+              title: movie.title,
+              year: movie.year || null,
+              posterUrl: poster,
+              status: existing
+                ? existing.status === "wanted" ||
+                  existing.status === "downloaded"
+                  ? movie.hasFile
+                    ? "downloaded"
+                    : "wanted"
+                  : existing.status
+                : movie.hasFile
                   ? "downloaded"
-                  : "wanted"
-                : existing.status
-              : movie.hasFile
-                ? "downloaded"
-                : "wanted",
-            digitalReleaseDate,
-          },
-        });
+                  : "wanted",
+              digitalReleaseDate,
+              updatedAt: new Date(),
+            }),
+          )
+          .returning("id")
+          .executeTakeFirstOrThrow();
 
         if (existing) {
           progress.radarr.already_existed++;
@@ -144,15 +154,12 @@ export async function migrateFromRadarr(
           const fileName = filePath.split("/").pop() ?? "";
           const fnData = parseFilenameMetadata(fileName);
 
-          const existingFile = await prisma.mediaFile.findFirst({
-            where: { mediaId: mediaRow.id },
-            select: {
-              id: true,
-              resolution: true,
-              hdrFormat: true,
-              bitDepth: true,
-            },
-          });
+          const existingFile = await db
+            .selectFrom("mediaFiles")
+            .select(["id", "resolution", "hdrFormat", "bitDepth"])
+            .where("mediaId", "=", mediaRow.id)
+            .limit(1)
+            .executeTakeFirst();
 
           const mi = filePath ? await scanMediaInfo(filePath) : null;
 
@@ -182,17 +189,25 @@ export async function migrateFromRadarr(
                 null,
               ),
             };
+            const columns = {
+              ...miData,
+              audioTracks: jsonb(miData.audioTracks as Json),
+              subtitleTracks: jsonb(miData.subtitleTracks as Json),
+            };
             if (existingFile) {
               if (fileQualityScore(miData) >= fileQualityScore(existingFile)) {
-                await prisma.mediaFile.update({
-                  where: { id: existingFile.id },
-                  data: miData,
-                });
+                await db
+                  .updateTable("mediaFiles")
+                  .set(columns)
+                  .where("id", "=", existingFile.id)
+                  .returning("id")
+                  .executeTakeFirstOrThrow();
               }
             } else {
-              await prisma.mediaFile.create({
-                data: { mediaId: mediaRow.id, ...miData },
-              });
+              await db
+                .insertInto("mediaFiles")
+                .values({ mediaId: mediaRow.id, ...columns })
+                .execute();
             }
           } else {
             const arrMi = mf.mediaInfo ?? {};
@@ -222,17 +237,25 @@ export async function migrateFromRadarr(
                 null,
               ),
             };
+            const columns = {
+              ...arrData,
+              audioTracks: jsonb(arrData.audioTracks as Json),
+              subtitleTracks: jsonb(arrData.subtitleTracks as Json),
+            };
             if (existingFile) {
               if (fileQualityScore(arrData) >= fileQualityScore(existingFile)) {
-                await prisma.mediaFile.update({
-                  where: { id: existingFile.id },
-                  data: arrData,
-                });
+                await db
+                  .updateTable("mediaFiles")
+                  .set(columns)
+                  .where("id", "=", existingFile.id)
+                  .returning("id")
+                  .executeTakeFirstOrThrow();
               }
             } else {
-              await prisma.mediaFile.create({
-                data: { mediaId: mediaRow.id, ...arrData },
-              });
+              await db
+                .insertInto("mediaFiles")
+                .values({ mediaId: mediaRow.id, ...columns })
+                .execute();
             }
           }
         }

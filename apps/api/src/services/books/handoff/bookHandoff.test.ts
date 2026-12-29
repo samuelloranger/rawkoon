@@ -1,19 +1,40 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { fakeTables } from "../../../../test/mocks/kysely";
 
-type EditionRow = Record<string, unknown> | null;
-let ebook: EditionRow = null;
-let audiobook: EditionRow = null;
+type EbookState = {
+  files: { id?: number; filePath: string; format: string }[];
+} | null;
+type AudiobookState = {
+  id: number;
+  durationSecs: number;
+  chapters: {
+    startSecs: number;
+    endSecs: number;
+    bookFile: { id: number; filePath: string };
+  }[];
+} | null;
+let ebook: EbookState = null;
+let audiobook: AudiobookState = null;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: {
-      findUnique: mock(
-        async (args: { where: { bookId_kind: { kind: string } } }) =>
-          args.where.bookId_kind.kind === "ebook" ? ebook : audiobook,
-      ),
-    },
-  },
-}));
+const { db } = fakeTables({
+  "select book_editions": (q) =>
+    q.where.kind === "ebook"
+      ? ebook
+        ? { id: 6 }
+        : null
+      : audiobook
+        ? { id: audiobook.id, durationSecs: audiobook.durationSecs }
+        : null,
+  "select book_files": () => ebook?.files ?? [],
+  "select book_chapters": () =>
+    (audiobook?.chapters ?? []).map((c) => ({
+      startSecs: c.startSecs,
+      endSecs: c.endSecs,
+      fileId: c.bookFile.id,
+      filePath: c.bookFile.filePath,
+    })),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { buildEpubTextModel } = await import(
   "@rawkoon/api/services/books/handoff/epubTextModel"

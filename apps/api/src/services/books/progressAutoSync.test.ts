@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 import {
   AUTO_SYNC_DEVICE_ID,
   MAX_SYNCS_PER_HOUR,
   SYNC_DEBOUNCE_MS,
   runProgressSync,
   scheduleProgressSync,
-  type SyncDb,
   type SyncDeps,
 } from "@rawkoon/api/services/books/progressAutoSync";
 
@@ -15,19 +15,23 @@ let editions: Array<Record<string, unknown>> = [];
 let listening: Row = null;
 let reading: Row = null;
 
-const listeningUpsert = mock(async (_args: unknown) => ({}));
-const readingUpsert = mock(async (_args: unknown) => ({}));
-const db = {
-  bookEdition: { findMany: async () => editions },
-  bookListeningProgress: {
-    findUnique: async () => listening,
-    upsert: listeningUpsert,
-  },
-  bookReadingProgress: {
-    findUnique: async () => reading,
-    upsert: readingUpsert,
-  },
-} as unknown as SyncDb;
+const listeningUpsert = mock(async (_q: FakeQuery) => ({}));
+const readingUpsert = mock(async (_q: FakeQuery) => ({}));
+const { db } = fakeTables({
+  "select book_editions": () =>
+    editions.map((e) => ({ id: e.id, kind: e.kind })),
+  "select book_files": () =>
+    editions.flatMap((e) =>
+      (e.files as { format: string }[]).map((f) => ({
+        edition_id: e.id,
+        format: f.format,
+      })),
+    ),
+  "select book_listening_progress": () => listening,
+  "select book_reading_progress": () => reading,
+  "insert book_listening_progress": listeningUpsert,
+  "insert book_reading_progress": readingUpsert,
+});
 
 const T0 = new Date("2026-01-01T10:00:00Z");
 const T1 = new Date("2026-01-01T10:05:00Z");
@@ -159,26 +163,52 @@ describe("scheduleProgressSync", () => {
   });
 });
 
+/** The `do update set` list of an upsert, as column to bound value. */
+function conflictSet(q: FakeQuery): Record<string, unknown> {
+  const set = q.sql.split(" do update set ")[1] ?? "";
+  return Object.fromEntries(
+    [...set.matchAll(/"(\w+)" = \$(\d+)/g)].map(([, column, n]) => [
+      column!,
+      q.parameters[Number(n) - 1],
+    ]),
+  );
+}
+
 describe("listen to read", () => {
   test("writes the ebook position at the source moment", async () => {
     const out = await runProgressSync(listenJob, deps());
     expect(out).toEqual({ status: "written" });
     expect(toEbook.mock.calls[0]).toEqual([5, 500]);
-    const arg = readingUpsert.mock.calls[0]![0] as any;
-    expect(arg.where).toEqual({
-      userId_editionId: { userId: "u", editionId: 2 },
-    });
-    expect(arg.update).toMatchObject({
-      fileId: 77,
-      spineIndex: 2,
-      spinePath: "c2.xhtml",
-      spineCount: 12,
-      scrollFraction: 0.4,
+    const arg = readingUpsert.mock.calls[0]![0] as FakeQuery;
+    expect(arg.values).toMatchObject({ user_id: "u", edition_id: 2 });
+    expect(arg.values).toMatchObject({
+      file_id: 77,
+      spine_index: 2,
+      spine_path: "c2.xhtml",
+      spine_count: 12,
+      scroll_fraction: 0.4,
       finished: false,
-      updatedAt: T1,
-      deviceId: AUTO_SYNC_DEVICE_ID,
+      updated_at: T1,
+      device_id: AUTO_SYNC_DEVICE_ID,
     });
-    expect(JSON.parse(arg.update.locator).href).toBe("c2.xhtml");
+    expect(JSON.parse(arg.values.locator as string).href).toBe("c2.xhtml");
+    // The row exists after a prior sync: the same fields go through the conflict update.
+    expect(arg.sql).toContain(
+      'on conflict ("user_id", "edition_id") do update set',
+    );
+    expect(conflictSet(arg)).toMatchObject({
+      file_id: 77,
+      spine_index: 2,
+      spine_path: "c2.xhtml",
+      spine_count: 12,
+      scroll_fraction: 0.4,
+      finished: false,
+      updated_at: T1,
+      device_id: AUTO_SYNC_DEVICE_ID,
+    });
+    expect(JSON.parse(conflictSet(arg).locator as string).href).toBe(
+      "c2.xhtml",
+    );
     expect(setLast).toHaveBeenCalledTimes(1);
   });
 
@@ -250,16 +280,24 @@ describe("read to listen", () => {
     const out = await runProgressSync(readJob, deps());
     expect(out).toEqual({ status: "written" });
     expect(toAudio.mock.calls[0]).toEqual([5, "c9.xhtml", 0.6]);
-    const arg = listeningUpsert.mock.calls[0]![0] as any;
-    expect(arg.where).toEqual({
-      userId_editionId: { userId: "u", editionId: 1 },
-    });
-    expect(arg.update).toMatchObject({
-      positionSecs: 1234,
-      totalDurationSecs: 3600,
+    const arg = listeningUpsert.mock.calls[0]![0] as FakeQuery;
+    expect(arg.values).toMatchObject({ user_id: "u", edition_id: 1 });
+    expect(arg.values).toMatchObject({
+      position_secs: 1234,
+      total_duration_secs: 3600,
       finished: false,
-      updatedAt: T1,
-      deviceId: AUTO_SYNC_DEVICE_ID,
+      updated_at: T1,
+      device_id: AUTO_SYNC_DEVICE_ID,
+    });
+    expect(arg.sql).toContain(
+      'on conflict ("user_id", "edition_id") do update set',
+    );
+    expect(conflictSet(arg)).toMatchObject({
+      position_secs: 1234,
+      total_duration_secs: 3600,
+      finished: false,
+      updated_at: T1,
+      device_id: AUTO_SYNC_DEVICE_ID,
     });
   });
 
@@ -368,9 +406,9 @@ describe("an unopened reader must not rewind listening", () => {
 describe("no ping-pong", () => {
   test("a job write is tagged and its reverse sync skips on the tied timestamp", async () => {
     await runProgressSync(listenJob, deps());
-    expect((readingUpsert.mock.calls[0]![0] as any).update.deviceId).toBe(
-      "rawkoon-sync",
-    );
+    expect(
+      (readingUpsert.mock.calls[0]![0] as FakeQuery).values.device_id,
+    ).toBe("rawkoon-sync");
     expect(queueAdd).not.toHaveBeenCalled();
     reading = {
       spineIndex: 2,

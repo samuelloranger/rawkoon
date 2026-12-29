@@ -1,4 +1,6 @@
-import type { Prisma } from "@prisma/client";
+import type { Transaction } from "kysely";
+import type { DB } from "@rawkoon/api/db/types";
+import { type AppUser, userColumns } from "@rawkoon/api/services/account/users";
 
 export type CredentialUserInput = {
   email: string;
@@ -11,14 +13,17 @@ export type CredentialUserInput = {
 
 /** Creates a user plus the credential account row that email sign-in requires. */
 export async function createCredentialUser(
-  tx: Prisma.TransactionClient,
+  trx: Transaction<DB>,
   input: CredentialUserInput,
-) {
+): Promise<AppUser> {
   const displayName = [input.firstName, input.lastName]
     .filter(Boolean)
     .join(" ");
-  const user = await tx.user.create({
-    data: {
+  const now = new Date();
+  const user = await trx
+    .insertInto("users")
+    .values({
+      id: crypto.randomUUID(),
       name: displayName || input.email,
       email: input.email,
       // See `accountLinking` in lib/auth.ts.
@@ -28,23 +33,25 @@ export async function createCredentialUser(
       lastName: input.lastName || null,
       isAdmin: input.isAdmin || false,
       locale: input.locale || "en",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  });
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning(userColumns)
+    .executeTakeFirstOrThrow();
 
-  await tx.baAccount.create({
-    data: {
+  await trx
+    .insertInto("baAccounts")
+    .values({
       id: crypto.randomUUID(),
       // better-auth rejects a credential account whose accountId is not the user id.
       accountId: user.id,
       providerId: "credential",
       userId: user.id,
       password: input.passwordHash,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  });
+      createdAt: now,
+      updatedAt: now,
+    })
+    .execute();
 
   return user;
 }

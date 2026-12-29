@@ -1,4 +1,4 @@
-.PHONY: help install build typecheck dev dev-api dev-services dev-web down rebuild test lint clean migrate-dev migrate-deploy migrate-push migrate-studio db-refresh-collation library-refresh-titles-dry library-refresh-titles-apply cc
+.PHONY: help install build typecheck dev dev-api dev-services dev-web down rebuild test lint clean migrate-new migrate db-types db-refresh-collation library-refresh-titles-dry library-refresh-titles-apply cc
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -63,23 +63,16 @@ clean: ## Clean all build artifacts and caches
 cc: ## Run Claude headless: make cc MSG="your message"
 	@claude -p "$(MSG)" --allowedTools "Edit,Read,Bash,Grep"
 
-# ===== Database Migrations (Prisma) =====
+# ===== Database Migrations =====
 
-migrate-dev: ## Create a new migration during development
-	@echo "Creating migration..."
-	cd apps/api && bun run db:migrate:dev
+migrate-new: ## Create an empty migration: make migrate-new NAME=add_something
+	cd apps/api && bun run db:migrate:new $(NAME)
 
-migrate-deploy: ## Apply pending migrations (production)
-	@echo "Applying migrations..."
+migrate: ## Apply pending migrations
 	cd apps/api && bun run db:migrate
 
-migrate-push: ## Push schema changes to database (development only, bypasses migrations)
-	@echo "Pushing schema changes..."
-	cd apps/api && bun run db:push
-
-migrate-studio: ## Open Prisma Studio for database exploration
-	@echo "Opening Prisma Studio..."
-	cd apps/api && bun run db:studio
+db-types: ## Regenerate the database types after a migration
+	cd apps/api && bun run db:types
 
 library-refresh-titles-dry: ## Preview en-US TMDB refresh for library titles (dry-run, no DB writes)
 	cd apps/api && bun --env-file=../../.env src/scripts/refreshLibraryTitlesFromTmdb.ts

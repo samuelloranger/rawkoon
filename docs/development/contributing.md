@@ -45,7 +45,7 @@ run it on demand against a disposable Postgres 17:
     until docker exec rawkoon-rollup-test pg_isready -U rawkoon -d rawkoon_rollup_test; do sleep 1; done
     cd apps/api
     export DATABASE_URL=postgresql://rawkoon:e2e@localhost:55432/rawkoon_rollup_test
-    bunx prisma migrate deploy
+    bun src/db/migrate.ts
     bun run test:rollup-concurrency
     cd ../.. && docker rm -f rawkoon-rollup-test
 
@@ -63,13 +63,17 @@ run it on demand against a disposable Postgres 17:
 
 ## Database changes
 
-Edit <code>apps/api/prisma/schema.prisma</code>, then create and review a
-migration:
+Migrations are plain SQL files. Create one, write it, apply it, then regenerate
+the types the queries are checked against:
 
-    make migrate-dev
+    make migrate-new NAME=add_something
+    # edit apps/api/migrations/<timestamp>_add_something/migration.sql
+    make migrate
+    make db-types
 
-Use <code>make migrate-deploy</code> only to apply existing migrations. Do not
-use development migration commands against production.
+Each file runs in one transaction. Never edit a migration that has shipped; add
+a new one. CI fails when <code>apps/api/src/db/types.ts</code> does not match the
+migrated database.
 
 ## Documentation
 

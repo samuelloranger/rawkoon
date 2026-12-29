@@ -1,34 +1,27 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 type Row = Record<string, unknown>;
-const userFindFirst = mock(async (_a: unknown): Promise<Row | null> => null);
-const userCount = mock(async (_a: unknown) => 0);
-const userUpdate = mock(async (a: { data: Row }) => ({ id: "u1", ...a.data }));
-const userDeleteMany = mock(async (_a: unknown) => ({ count: 1 }));
-const invitationFindFirst = mock(
-  async (_a: unknown): Promise<Row | null> => null,
-);
-const invitationUpdateMany = mock(async (_a: unknown) => ({ count: 1 }));
-
-const executeRaw = mock(async (..._a: unknown[]) => 1);
-const prismaMock: Record<string, unknown> = {
-  $executeRaw: executeRaw,
-  $transaction: async (fn: (tx: unknown) => unknown) => fn(prismaMock),
-};
-mock.module("@rawkoon/api/db", () => ({
-  prisma: Object.assign(prismaMock, {
-    user: {
-      findFirst: userFindFirst,
-      count: userCount,
-      update: userUpdate,
-      deleteMany: userDeleteMany,
-    },
-    invitation: {
-      findFirst: invitationFindFirst,
-      updateMany: invitationUpdateMany,
-    },
+const findUser = mock(async (): Promise<Row | null> => null);
+const findOtherAdmin = mock(async (): Promise<Row | null> => null);
+const updateUser = mock(async (q: FakeQuery) => ({ id: "u1", ...q.values }));
+const removeUser = mock(async (): Promise<Row | null> => ({ id: "u1" }));
+const invitationFind = mock(async (): Promise<Row | null> => null);
+// A guarded update answers with the row it changed, or nothing when it lost the race.
+const invitationUpdate = mock(
+  async (_q: FakeQuery): Promise<Row | null> => ({
+    id: 1,
   }),
-}));
+);
+
+const { db, queries } = fakeTables({
+  "select users": (q) => ("id !=" in q.where ? findOtherAdmin() : findUser()),
+  "update users": updateUser,
+  "delete users": removeUser,
+  "select invitations": invitationFind,
+  "update invitations": invitationUpdate,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { setUserRole, deleteUser } = await import("./adminUsers");
 const { regenerateInvitation, revokeInvitation } = await import(
@@ -37,21 +30,21 @@ const { regenerateInvitation, revokeInvitation } = await import(
 
 beforeEach(() => {
   for (const m of [
-    executeRaw,
-    userFindFirst,
-    userCount,
-    userUpdate,
-    userDeleteMany,
-    invitationFindFirst,
-    invitationUpdateMany,
+    findUser,
+    findOtherAdmin,
+    updateUser,
+    removeUser,
+    invitationFind,
+    invitationUpdate,
   ]) {
     m.mockClear();
   }
-  userFindFirst.mockImplementation(async () => null);
-  userCount.mockImplementation(async () => 0);
-  userDeleteMany.mockImplementation(async () => ({ count: 1 }));
-  invitationFindFirst.mockImplementation(async () => null);
-  invitationUpdateMany.mockImplementation(async () => ({ count: 1 }));
+  queries.length = 0;
+  findUser.mockImplementation(async () => null);
+  findOtherAdmin.mockImplementation(async () => null);
+  removeUser.mockImplementation(async () => ({ id: "u1" }));
+  invitationFind.mockImplementation(async () => null);
+  invitationUpdate.mockImplementation(async () => ({ id: 1 }));
 });
 
 describe("setUserRole", () => {
@@ -60,21 +53,21 @@ describe("setUserRole", () => {
   });
 
   it("refuses to demote the last admin", async () => {
-    userFindFirst.mockImplementation(async () => ({ id: "u1", isAdmin: true }));
+    findUser.mockImplementation(async () => ({ id: "u1", isAdmin: true }));
     expect(await setUserRole("u1", false)).toEqual({ kind: "last_admin" });
-    expect(userUpdate).not.toHaveBeenCalled();
+    expect(updateUser).not.toHaveBeenCalled();
   });
 
   it("takes the advisory lock before counting admins", async () => {
-    userFindFirst.mockImplementation(async () => ({ id: "u1", isAdmin: true }));
-    userCount.mockImplementation(async () => 1);
+    findUser.mockImplementation(async () => ({ id: "u1", isAdmin: true }));
+    findOtherAdmin.mockImplementation(async () => ({ id: "u2" }));
     await setUserRole("u1", false);
-    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(queries[0]!.sql).toContain("pg_advisory_xact_lock");
   });
 
   it("demotes an admin when another one remains", async () => {
-    userFindFirst.mockImplementation(async () => ({ id: "u1", isAdmin: true }));
-    userCount.mockImplementation(async () => 1);
+    findUser.mockImplementation(async () => ({ id: "u1", isAdmin: true }));
+    findOtherAdmin.mockImplementation(async () => ({ id: "u2" }));
     const result = await setUserRole("u1", false);
     expect(result.kind).toBe("updated");
   });
@@ -82,16 +75,16 @@ describe("setUserRole", () => {
 
 describe("deleteUser", () => {
   it("reports not_found when the row vanished before the delete", async () => {
-    userFindFirst.mockImplementation(async () => ({
+    findUser.mockImplementation(async () => ({
       id: "u1",
       email: "a@b.c",
     }));
-    userDeleteMany.mockImplementation(async () => ({ count: 0 }));
+    removeUser.mockImplementation(async () => null);
     expect(await deleteUser("u1")).toEqual({ kind: "not_found" });
   });
 
   it("returns the deleted email", async () => {
-    userFindFirst.mockImplementation(async () => ({
+    findUser.mockImplementation(async () => ({
       id: "u1",
       email: "a@b.c",
     }));
@@ -101,21 +94,25 @@ describe("deleteUser", () => {
 
 describe("invitation state changes", () => {
   it("rejects non-pending invitations", async () => {
-    invitationFindFirst.mockImplementation(async () => ({ status: "revoked" }));
+    invitationFind.mockImplementation(async () => ({ status: "revoked" }));
     expect(await regenerateInvitation(1)).toEqual({ kind: "not_pending" });
     expect(await revokeInvitation(1)).toEqual({ kind: "not_pending" });
   });
 
   it("reports a lost race on the guarded update", async () => {
-    invitationFindFirst.mockImplementation(async () => ({ status: "pending" }));
-    invitationUpdateMany.mockImplementation(async () => ({ count: 0 }));
+    invitationFind.mockImplementation(async () => ({ status: "pending" }));
+    invitationUpdate.mockImplementation(async () => null);
     expect(await regenerateInvitation(1)).toEqual({ kind: "raced" });
     expect(await revokeInvitation(1)).toEqual({ kind: "raced" });
   });
 
   it("returns a fresh token on regenerate", async () => {
-    invitationFindFirst.mockImplementation(async () => ({ status: "pending" }));
+    invitationFind.mockImplementation(async () => ({ status: "pending" }));
     const result = await regenerateInvitation(1);
     expect(result.kind).toBe("ok");
+    expect(invitationUpdate.mock.calls.at(-1)?.[0].where).toMatchObject({
+      id: 1,
+      status: "pending",
+    });
   });
 });

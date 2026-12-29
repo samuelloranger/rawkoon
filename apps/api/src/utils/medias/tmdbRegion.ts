@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 
 export const DEFAULT_TMDB_REGION = "US";
 
@@ -11,11 +11,20 @@ export function normalizeTmdbRegion(
 }
 
 export async function getGlobalTmdbRegion(): Promise<string> {
-  const settings = await prisma.appSettings.upsert({
-    where: { id: 1 },
-    create: { id: 1, countryCode: DEFAULT_TMDB_REGION },
-    update: {},
-    select: { countryCode: true },
-  });
+  // Keeps updated_at on an existing row: an upsert without changes did not bump it.
+  const settings = await db
+    .insertInto("appSettings")
+    .values({
+      id: 1,
+      countryCode: DEFAULT_TMDB_REGION,
+      updatedAt: new Date(),
+    })
+    .onConflict((oc) =>
+      oc.column("id").doUpdateSet({
+        updatedAt: (eb) => eb.ref("appSettings.updatedAt"),
+      }),
+    )
+    .returning("countryCode")
+    .executeTakeFirstOrThrow();
   return normalizeTmdbRegion(settings.countryCode);
 }

@@ -1,5 +1,5 @@
 // Entrypoint for the framework-agnostic contract sweep. Orchestrates:
-//   guard -> seed (Prisma) -> acquire cookies -> load manifest -> coverage gate
+//   guard -> seed -> acquire cookies -> load manifest -> coverage gate
 //   -> drive every fixtured route through the dispatch seam in phase order -> report.
 // The only framework touch-point is server.ts's dispatch(), imported lazily by the
 // http client. Run: env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/run.ts

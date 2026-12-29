@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
   authenticateJellyfinUser,
   JellyfinUnreachableError,
-  jellyfinSessionWhere,
 } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 
 const config = {
@@ -120,20 +119,5 @@ describe("authenticateJellyfinUser", () => {
       throw new Error("network");
     }) as unknown as typeof fetch);
     expect(await authenticateJellyfinUser(config, "v", "p")).not.toBeNull();
-  });
-});
-
-describe("jellyfinSessionWhere", () => {
-  it("matches both the provider mark and the TV-exchange agent", () => {
-    expect(jellyfinSessionWhere("u1")).toEqual({
-      userId: "u1",
-      OR: [
-        { providerId: "jellyfin" },
-        { userAgent: { startsWith: "Jellyfin: " } },
-      ],
-    });
-    expect(jellyfinSessionWhere(["u1", "u2"]).userId).toEqual({
-      in: ["u1", "u2"],
-    });
   });
 });

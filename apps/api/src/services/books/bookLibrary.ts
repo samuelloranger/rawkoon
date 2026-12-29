@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import type { Transaction } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import {
   getBookMetadataProvider,
   BookProviderUnavailableError,
@@ -15,6 +17,80 @@ import type { BookEditionKind } from "@rawkoon/shared/types";
  * books the same way a person does — one upsert path, one set of edition
  * defaults, one author-link convention. A second implementation would drift.
  */
+
+type Trx = Transaction<DB>;
+
+/** Find or create an author by name; a second add of the same name reuses its row. */
+const upsertAuthor = async (trx: Trx, name: string) => {
+  const existing = await trx
+    .selectFrom("authors")
+    .select("id")
+    .where("googleAuthorName", "=", name)
+    .executeTakeFirst();
+  if (existing) return existing.id;
+  const inserted = await trx
+    .insertInto("authors")
+    .values({
+      googleAuthorName: name,
+      sortName: name,
+      updatedAt: new Date(),
+    })
+    .onConflict((oc) => oc.column("googleAuthorName").doNothing())
+    .returning("id")
+    .executeTakeFirst();
+  if (inserted) return inserted.id;
+  const raced = await trx
+    .selectFrom("authors")
+    .select("id")
+    .where("googleAuthorName", "=", name)
+    .executeTakeFirstOrThrow();
+  return raced.id;
+};
+
+const upsertEdition = async (
+  trx: Trx,
+  values: {
+    bookId: number;
+    kind: BookEditionKind;
+    monitored: boolean;
+    bookQualityProfileId: number | null;
+  },
+) => {
+  const existing = await trx
+    .selectFrom("bookEditions")
+    .select("id")
+    .where("bookId", "=", values.bookId)
+    .where("kind", "=", values.kind)
+    .executeTakeFirst();
+  if (existing) return;
+  await trx
+    .insertInto("bookEditions")
+    .values({
+      bookId: values.bookId,
+      kind: values.kind,
+      monitored: values.monitored,
+      bookQualityProfileId: values.bookQualityProfileId,
+      updatedAt: new Date(),
+    })
+    .onConflict((oc) => oc.columns(["bookId", "kind"]).doNothing())
+    .execute();
+};
+
+const linkBookAuthor = async (trx: Trx, authorId: number, bookId: number) => {
+  const existing = await trx
+    .selectFrom("bookAuthors")
+    .select("id")
+    .where("authorId", "=", authorId)
+    .where("bookId", "=", bookId)
+    .where("role", "=", "author")
+    .executeTakeFirst();
+  if (existing) return;
+  await trx
+    .insertInto("bookAuthors")
+    .values({ authorId, bookId, role: "author" })
+    .onConflict((oc) => oc.columns(["authorId", "bookId", "role"]).doNothing())
+    .execute();
+};
 
 export type AddBookOutcome =
   | { added: true; bookId: number; created: boolean }
@@ -33,11 +109,12 @@ export async function resolveBookProfileId(
 ): Promise<number | null> {
   if (explicit) return explicit;
   const [profiles, settings] = await Promise.all([
-    prisma.bookQualityProfile.findMany({ select: { id: true, kind: true } }),
-    prisma.mediaSettings.findUnique({
-      where: { id: 1 },
-      select: { defaultBookQualityProfileId: true },
-    }),
+    db.selectFrom("bookQualityProfiles").select(["id", "kind"]).execute(),
+    db
+      .selectFrom("mediaSettings")
+      .select("defaultBookQualityProfileId")
+      .where("id", "=", 1)
+      .executeTakeFirst(),
   ]);
   const exact = profiles.find((p) => p.kind === kind);
   if (exact) return exact.id;
@@ -98,15 +175,16 @@ export async function addBookFromVolume(opts: {
     );
   }
 
-  const existing = await prisma.libraryBook.findUnique({
-    where: { googleVolumeId: volumeId },
-    select: { id: true },
-  });
+  const existing = await db
+    .selectFrom("libraryBooks")
+    .select("id")
+    .where("googleVolumeId", "=", volumeId)
+    .executeTakeFirst();
 
-  const bookId = await prisma.$transaction(async (tx) => {
-    const created = await tx.libraryBook.upsert({
-      where: { googleVolumeId: volumeId },
-      create: {
+  const bookId = await db.transaction().execute(async (trx) => {
+    const created = await trx
+      .insertInto("libraryBooks")
+      .values({
         googleVolumeId: volumeId,
         isbn13: meta.isbn13,
         title: meta.title,
@@ -118,56 +196,43 @@ export async function addBookFromVolume(opts: {
         publishedYear: meta.publishedYear,
         seriesName: meta.seriesName,
         seriesPosition: meta.seriesPosition,
-      },
-      update: {
-        // Refresh metadata but never clobber the title, which is the indexer
-        // search term and may have been overridden.
-        //
-        // isbn13 only when this add carried one: re-adding a volume without an
-        // ISBN must not replace the operator's identifier with the volume
-        // record's primary one, which is regularly a sibling printing's. An
-        // empty column is filled by the enrich below.
-        ...(opts.isbn13 ? { isbn13: meta.isbn13 } : {}),
-        overview: meta.overview,
-        coverUrl: meta.coverUrl,
-        seriesName: meta.seriesName,
-        seriesPosition: meta.seriesPosition,
-      },
-    });
+        updatedAt: new Date(),
+      })
+      .onConflict((oc) =>
+        oc.column("googleVolumeId").doUpdateSet({
+          // Refresh metadata but never clobber the title, which is the indexer
+          // search term and may have been overridden.
+          //
+          // isbn13 only when this add carried one: re-adding a volume without an
+          // ISBN must not replace the operator's identifier with the volume
+          // record's primary one, which is regularly a sibling printing's. An
+          // empty column is filled by the enrich below.
+          ...(opts.isbn13 ? { isbn13: meta.isbn13 } : {}),
+          overview: meta.overview,
+          coverUrl: meta.coverUrl,
+          seriesName: meta.seriesName,
+          seriesPosition: meta.seriesPosition,
+          updatedAt: new Date(),
+        }),
+      )
+      .returning("id")
+      .executeTakeFirstOrThrow();
 
     // Authors go through the join table; the trigger refreshes
     // LibraryBook.authors from role='author' rows.
     for (const name of meta.authors) {
-      const author = await tx.author.upsert({
-        where: { googleAuthorName: name },
-        create: { googleAuthorName: name, sortName: name },
-        update: {},
-      });
-      await tx.bookAuthor.upsert({
-        where: {
-          authorId_bookId_role: {
-            authorId: author.id,
-            bookId: created.id,
-            role: "author",
-          },
-        },
-        create: { authorId: author.id, bookId: created.id, role: "author" },
-        update: {},
-      });
+      const authorId = await upsertAuthor(trx, name);
+      await linkBookAuthor(trx, authorId, created.id);
     }
 
     // A book with no editions is invisible to every worker, so always create
     // at least one.
     for (const kind of kinds) {
-      await tx.bookEdition.upsert({
-        where: { bookId_kind: { bookId: created.id, kind } },
-        create: {
-          bookId: created.id,
-          kind,
-          monitored: opts.monitored ?? true,
-          bookQualityProfileId: profileByKind.get(kind) ?? null,
-        },
-        update: {},
+      await upsertEdition(trx, {
+        bookId: created.id,
+        kind,
+        monitored: opts.monitored ?? true,
+        bookQualityProfileId: profileByKind.get(kind) ?? null,
       });
     }
 
@@ -223,10 +288,12 @@ export async function addBookFromMetadata(opts: {
 
   // If the book already exists (added earlier via a real Google volume or a
   // previous metadata add), reuse it rather than creating a duplicate row.
-  const byIsbn = await prisma.libraryBook.findFirst({
-    where: { isbn13 },
-    select: { id: true },
-  });
+  const byIsbn = await db
+    .selectFrom("libraryBooks")
+    .select("id")
+    .where("isbn13", "=", isbn13)
+    .limit(1)
+    .executeTakeFirst();
   const syntheticId = `leslibraires:${isbn13}`;
 
   const profileByKind = new Map<BookEditionKind, number | null>();
@@ -237,15 +304,16 @@ export async function addBookFromMetadata(opts: {
     );
   }
 
-  const bookId = await prisma.$transaction(async (tx) => {
+  const bookId = await db.transaction().execute(async (trx) => {
     const book = byIsbn
-      ? await tx.libraryBook.findUniqueOrThrow({
-          where: { id: byIsbn.id },
-          select: { id: true },
-        })
-      : await tx.libraryBook.upsert({
-          where: { googleVolumeId: syntheticId },
-          create: {
+      ? await trx
+          .selectFrom("libraryBooks")
+          .select("id")
+          .where("id", "=", byIsbn.id)
+          .executeTakeFirstOrThrow()
+      : await trx
+          .insertInto("libraryBooks")
+          .values({
             googleVolumeId: syntheticId,
             isbn13,
             title,
@@ -254,43 +322,30 @@ export async function addBookFromMetadata(opts: {
             coverUrl: opts.coverUrl ?? null,
             language: opts.language ?? undefined,
             publishedYear: opts.publishedYear ?? null,
-          },
-          update: {
-            overview: opts.overview ?? null,
-            coverUrl: opts.coverUrl ?? null,
-          },
-        });
+            updatedAt: new Date(),
+          })
+          .onConflict((oc) =>
+            oc.column("googleVolumeId").doUpdateSet({
+              overview: opts.overview ?? null,
+              coverUrl: opts.coverUrl ?? null,
+              updatedAt: new Date(),
+            }),
+          )
+          .returning("id")
+          .executeTakeFirstOrThrow();
 
     const authorName = opts.author?.trim();
     if (authorName) {
-      const author = await tx.author.upsert({
-        where: { googleAuthorName: authorName },
-        create: { googleAuthorName: authorName, sortName: authorName },
-        update: {},
-      });
-      await tx.bookAuthor.upsert({
-        where: {
-          authorId_bookId_role: {
-            authorId: author.id,
-            bookId: book.id,
-            role: "author",
-          },
-        },
-        create: { authorId: author.id, bookId: book.id, role: "author" },
-        update: {},
-      });
+      const authorId = await upsertAuthor(trx, authorName);
+      await linkBookAuthor(trx, authorId, book.id);
     }
 
     for (const kind of kinds) {
-      await tx.bookEdition.upsert({
-        where: { bookId_kind: { bookId: book.id, kind } },
-        create: {
-          bookId: book.id,
-          kind,
-          monitored: opts.monitored ?? true,
-          bookQualityProfileId: profileByKind.get(kind) ?? null,
-        },
-        update: {},
+      await upsertEdition(trx, {
+        bookId: book.id,
+        kind,
+        monitored: opts.monitored ?? true,
+        bookQualityProfileId: profileByKind.get(kind) ?? null,
       });
     }
 

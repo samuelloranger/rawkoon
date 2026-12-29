@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { camelRow } from "../../../test/mocks/rows";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const files = [1, 2, 3].map((n) => ({
   id: n,
@@ -23,17 +25,18 @@ const spawn = mock((argv: string[]) => {
 });
 const originalSpawn = Bun.spawn;
 
-const createChapter = mock(async () => ({}));
-const tx = {
-  bookChapter: { deleteMany: mock(async () => ({})), create: createChapter },
-  bookFile: { update: mock(async () => ({})) },
-  bookEdition: { update: mock(async () => ({})) },
-};
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookFile: { findMany: mock(async () => files) },
-    $transaction: mock(async (fn: (t: typeof tx) => Promise<void>) => fn(tx)),
-  },
+const createChapter = mock((_args: unknown) => ({}));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select book_files": () => files,
+    "delete book_chapters": () => ({}),
+    "insert book_chapters": (q) => {
+      createChapter({ data: camelRow(q.values) });
+      return {};
+    },
+    "update book_files": (q) => ({ id: q.where.id }),
+    "update book_editions": (q) => ({ id: q.where.id }),
+  }).db,
 }));
 
 let ebookNames: string[] | null = null;

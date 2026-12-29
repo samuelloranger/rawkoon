@@ -1,6 +1,7 @@
-import type { Prisma } from "@prisma/client";
 import type { LibraryHealthIssue, LibraryHealthSummary } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { Json } from "@rawkoon/api/db/types";
 import { collectLibraryIntegrityIssues } from "@rawkoon/api/services/libraryIntegrity/libraryIntegrityCollectors";
 import {
   libraryHealthEmptySummary,
@@ -9,23 +10,32 @@ import {
   type LibraryIntegrityStatus,
 } from "@rawkoon/api/services/libraryIntegrity/libraryIntegritySummary";
 
+/** `jsonb()`'s SQL typed as a JSON column: its type rejects these shared interfaces. */
+const jsonColumn = (value: unknown) =>
+  sql<Json>`${JSON.stringify(value)}::jsonb`;
+
 /** Maximum persisted library health runs before deleting oldest */
 const MAX_LIBRARY_HEALTH_LOG_ROWS = 200;
 
 let integrityCheckRunning = false;
 
 async function pruneOldLibraryHealthLogs(): Promise<void> {
-  const total = await prisma.libraryHealthLog.count();
+  const { n } = await db
+    .selectFrom("libraryHealthLog")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .executeTakeFirstOrThrow();
+  const total = Number(n);
   if (total <= MAX_LIBRARY_HEALTH_LOG_ROWS) return;
   const deleteCount = total - MAX_LIBRARY_HEALTH_LOG_ROWS;
-  const stale = await prisma.libraryHealthLog.findMany({
-    orderBy: { startedAt: "asc" },
-    take: deleteCount,
-    select: { id: true },
-  });
+  const stale = await db
+    .selectFrom("libraryHealthLog")
+    .select("id")
+    .orderBy("startedAt", "asc")
+    .limit(deleteCount)
+    .execute();
   const ids = stale.map((s) => s.id);
   if (ids.length === 0) return;
-  await prisma.libraryHealthLog.deleteMany({ where: { id: { in: ids } } });
+  await db.deleteFrom("libraryHealthLog").where("id", "in", ids).execute();
 }
 
 async function persistLibraryRun(data: {
@@ -39,19 +49,20 @@ async function persistLibraryRun(data: {
   warnings: string[];
   error: string | null;
 }): Promise<void> {
-  await prisma.libraryHealthLog.create({
-    data: {
+  await db
+    .insertInto("libraryHealthLog")
+    .values({
       status: data.status,
       trigger: data.trigger,
       startedAt: data.startedAt,
       completedAt: data.completedAt,
       durationMs: data.durationMs,
-      summary: data.summary as unknown as Prisma.InputJsonValue,
-      issues: data.issues as unknown as Prisma.InputJsonValue,
+      summary: jsonColumn(data.summary),
+      issues: jsonColumn(data.issues),
       warnings: data.warnings,
       error: data.error,
-    },
-  });
+    })
+    .execute();
   await pruneOldLibraryHealthLogs();
 }
 

@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 
 const dir = mkdtempSync(join(tmpdir(), "grab-existing-"));
@@ -11,29 +11,26 @@ writeFileSync(onDisk, "x");
 
 let mediaType = "movie";
 let files: { filePath: string }[] = [];
-const historyCreate = mock(async (..._: unknown[]) => ({ id: 7 }));
-const mediaUpdate = mock(async (..._: unknown[]) => ({}));
+const historyCreate = mock((_q: FakeQuery) => undefined);
+const mediaUpdate = mock((_q: FakeQuery) => undefined);
 const mediaFileFindMany = mock(async (..._: unknown[]) => files);
+const { db } = fakeTables({
+  "select media_files": () => mediaFileFindMany(),
+  "select library_media": () => ({ type: mediaType }),
+  "insert download_history": (q) => {
+    historyCreate(q);
+    return { id: 7 };
+  },
+  "update library_media": (q) => {
+    mediaUpdate(q);
+    return { id: 1 };
+  },
+  "update download_history": () => ({ id: 7 }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 mock.module("@rawkoon/api/workers/notifyLibraryEvents", () =>
   makeNotifyLibraryEventsMock(),
-);
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      libraryMedia: {
-        findUnique: async () => ({ id: 1, type: mediaType }),
-        update: mediaUpdate,
-      },
-      libraryEpisode: { update: async () => ({}) },
-      mediaFile: { findMany: mediaFileFindMany },
-      downloadHistory: {
-        findFirst: async () => null,
-        create: historyCreate,
-        update: async () => ({}),
-      },
-    },
-  }),
 );
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
@@ -75,13 +72,9 @@ async function grab(extra: Record<string, unknown> = {}) {
     ...extra,
   });
   expect(result.grabbed).toBe(true);
-  const data = (
-    historyCreate.mock.calls[0]?.[0] as { data: { isUpgrade: boolean } }
-  ).data;
-  const status = (
-    mediaUpdate.mock.calls.at(-1)?.[0] as { data: { status: string } }
-  )?.data.status;
-  return { isUpgrade: data.isUpgrade, status };
+  const isUpgrade = historyCreate.mock.calls[0]?.[0]?.values.is_upgrade;
+  const status = mediaUpdate.mock.calls.at(-1)?.[0]?.values.status;
+  return { isUpgrade, status };
 }
 
 describe("grabRelease over an existing library file", () => {

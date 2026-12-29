@@ -1,16 +1,19 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 
-export const getStoredMetadataSourceOrder = async () => {
-  const settings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { bookMetadataSourceOrder: true },
-  });
-  return settings?.bookMetadataSourceOrder;
-};
+export const getStoredMetadataSourceOrder = async () =>
+  (
+    await db
+      .selectFrom("mediaSettings")
+      .select("bookMetadataSourceOrder")
+      .where("id", "=", 1)
+      .executeTakeFirst()
+  )?.bookMetadataSourceOrder;
 
 export const saveMetadataSourceOrder = async (order: string[]) => {
-  await prisma.mediaSettings.update({
-    where: { id: 1 },
-    data: { bookMetadataSourceOrder: order },
-  });
+  await touch(db, "mediaSettings")
+    .set({ bookMetadataSourceOrder: order })
+    .where("id", "=", 1)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 };

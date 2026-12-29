@@ -1,4 +1,5 @@
 import { beforeEach, mock, afterAll } from "bun:test";
+import { fakeTables, type FakeQuery } from "./mocks/kysely";
 
 export type Req = {
   id: number;
@@ -22,23 +23,17 @@ export type EpisodeRow = {
   status: string;
 };
 
-type EpisodeWhere = {
-  mediaId: number;
-  season?: { gt: number };
-  monitored?: boolean;
-  airDate?: { lte: Date };
-  status?: { notIn: string[] };
-};
-
-/** Evaluates the subset of the episode filter that showAvailability uses. */
-function countEpisodes(where: EpisodeWhere): number {
-  return (state.episodesByMediaId[where.mediaId] ?? []).filter(
+/** Counts episodes for showAvailability's Kysely query, which filters on `air_date <=`. */
+function countKyselyEpisodes(where: FakeQuery["where"]): number {
+  const mediaId = where.media_id as number;
+  const notIn = where["status not in"] as string[] | undefined;
+  return (state.episodesByMediaId[mediaId] ?? []).filter(
     (e) =>
-      (where.season == null || e.season > where.season.gt) &&
+      (where["season >"] == null || e.season > (where["season >"] as number)) &&
       (where.monitored == null || e.monitored === where.monitored) &&
-      (where.airDate == null ||
-        (e.airDate != null && e.airDate <= where.airDate.lte)) &&
-      (where.status == null || !where.status.notIn.includes(e.status)),
+      e.airDate != null &&
+      e.airDate <= (where["air_date <="] as Date) &&
+      (notIn == null || !notIn.includes(e.status)),
   ).length;
 }
 
@@ -90,221 +85,150 @@ export const state: {
   settingsExtra: {},
 };
 
-function installMediaRequestDbMock() {
-  mock.module("@rawkoon/api/db", () => ({
-    prisma: {
-      libraryMedia: {
-        findUnique: ({
-          where,
-        }: {
-          where: {
-            tmdbId_type?: { tmdbId: number; type: string };
-            id?: number;
-          };
-        }) => {
-          if (where.id != null)
-            return Promise.resolve(
-              state.mediaStatusById[where.id] != null
-                ? {
-                    id: where.id,
-                    status: state.mediaStatusById[where.id],
-                    type:
-                      state.mediaTmdbStatusById[where.id] != null ||
-                      state.episodesByMediaId[where.id] != null
-                        ? "show"
-                        : "movie",
-                    tmdbStatus: state.mediaTmdbStatusById[where.id] ?? null,
-                  }
-                : null,
-            );
-          return Promise.resolve(
-            state.library.find(
-              (m) =>
-                m.tmdbId === where.tmdbId_type?.tmdbId &&
-                m.type === where.tmdbId_type?.type,
-            ) ?? null,
-          );
-        },
-        update: () => Promise.resolve({}),
-        delete: ({ where }: { where: { id: number } }) => {
-          state.deletedLibrary.push(`media:${where.id}`);
-          return Promise.resolve({});
-        },
-      },
-      libraryEpisode: {
-        count: ({ where }: { where: EpisodeWhere }) =>
-          Promise.resolve(countEpisodes(where)),
-      },
-      libraryBook: {
-        delete: ({ where }: { where: { id: number } }) => {
-          state.deletedLibrary.push(`book:${where.id}`);
-          return Promise.resolve({});
-        },
-        findUnique: ({ where }: { where: { googleVolumeId: string } }) =>
-          Promise.resolve(
-            state.libraryBooks.find(
-              (b) => b.googleVolumeId === where.googleVolumeId,
-            ) ?? null,
-          ),
-      },
-      qualityProfile: {
-        findUnique: ({ where }: { where: { id: number } }) =>
-          Promise.resolve(
-            state.profiles.includes(where.id) ? { id: where.id } : null,
-          ),
-      },
-      bookQualityProfile: {
-        findUnique: ({ where }: { where: { id: number } }) =>
-          Promise.resolve(
-            state.bookProfiles.includes(where.id) ? { id: where.id } : null,
-          ),
-      },
-      mediaRequest: {
-        findUnique: ({
-          where,
-        }: {
-          where: {
-            tmdbId_type?: { tmdbId: number; type: string };
-            googleVolumeId?: string;
-            id?: number;
-          };
-        }) => {
-          if (where.id != null)
-            return Promise.resolve(
-              state.requests.find((r) => r.id === where.id) ?? null,
-            );
-          if (where.googleVolumeId != null)
-            return Promise.resolve(
-              state.requests.find(
-                (r) => r.googleVolumeId === where.googleVolumeId,
-              ) ?? null,
-            );
-          const k = where.tmdbId_type!;
-          return Promise.resolve(
-            state.requests.find(
-              (r) => r.tmdbId === k.tmdbId && r.type === k.type,
-            ) ?? null,
-          );
-        },
-        findFirst: ({
-          where,
-        }: {
-          where: {
-            libraryMediaId?: number;
-            libraryBookId?: number;
-            status: string;
-          };
-        }) =>
-          Promise.resolve(
-            state.requests.find((r) => {
-              if (where.status !== r.status) return false;
-              if (where.libraryMediaId != null)
-                return r.libraryMediaId === where.libraryMediaId;
-              if (where.libraryBookId != null)
-                return r.libraryBookId === where.libraryBookId;
-              return false;
-            }) ?? null,
-          ),
-        create: ({ data }: { data: Req }) => {
-          const row = { ...data, id: state.requests.length + 1 };
-          state.requests.push(row);
-          state.created.push(row);
-          return Promise.resolve(row);
-        },
-        update: ({
-          where,
-          data,
-        }: {
-          where: { id: number };
-          data: Partial<Req>;
-        }) => {
-          const row = state.requests.find((r) => r.id === where.id)!;
-          Object.assign(row, data);
-          return Promise.resolve(row);
-        },
-        updateMany: ({
-          where,
-          data,
-        }: {
-          where: { id: number; status: string };
-          data: Partial<Req>;
-        }) => {
-          const rows = state.requests.filter(
-            (r) => r.id === where.id && r.status === where.status,
-          );
-          for (const r of rows) Object.assign(r, data);
-          return Promise.resolve({ count: rows.length });
-        },
-        deleteMany: ({
-          where,
-        }: {
-          where: {
-            id?: number;
-            status?: { in: string[] };
-            libraryMediaId?: number;
-            libraryBookId?: number;
-          };
-        }) => {
-          state.beforeDeleteMany?.();
-          if (where.libraryMediaId != null || where.libraryBookId != null)
-            state.deletedLibrary.push("requests");
-          const before = state.requests.length;
-          state.requests = state.requests.filter(
-            (r) =>
-              !(
-                (where.id == null || r.id === where.id) &&
-                (where.status == null || where.status.in.includes(r.status)) &&
-                (where.libraryMediaId == null ||
-                  r.libraryMediaId === where.libraryMediaId) &&
-                (where.libraryBookId == null ||
-                  r.libraryBookId === where.libraryBookId)
-              ),
-          );
-          return Promise.resolve({ count: before - state.requests.length });
-        },
-      },
-      bookEdition: {
-        findFirst: ({ where }: { where: { bookId: number; status: string } }) =>
-          Promise.resolve(
-            state.bookEditionStatusByBookId[where.bookId] === where.status
-              ? { id: where.bookId }
-              : null,
-          ),
-      },
-      user: {
-        findMany: ({ where }: { where?: { isAdmin?: boolean } } = {}) => {
-          if (where?.isAdmin) {
-            return Promise.resolve(
-              state.admins.map((a) => ({
-                id: a.id,
-                locale: a.locale ?? null,
-                notificationPreferences: a.notificationPreferences ?? null,
-              })),
-            );
-          }
-          return Promise.resolve(state.admins);
-        },
-        findUnique: ({ where }: { where: { id: string } }) =>
-          Promise.resolve({
-            id: where.id,
-            locale: null,
-            notificationPreferences: null,
-          }),
-      },
-      mediaSettings: {
-        findUnique: () =>
-          Promise.resolve({
-            defaultMovieQualityProfileId: state.defaultProfiles.movie,
-            defaultShowQualityProfileId: state.defaultProfiles.show,
-            ...state.settingsExtra,
-          }),
-      },
-      $transaction: (promises: Promise<any>[]) => {
+const camel = (key: string) =>
+  key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+
+const camelize = (values: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [camel(key), value]),
+  );
+
+/** The rows matching the query's conditions; keys are snake_case columns, with an operator after a space. */
+function matching<T extends object>(
+  rows: T[],
+  where: Record<string, unknown>,
+): T[] {
+  return rows.filter((row) =>
+    Object.entries(where).every(([key, value]) => {
+      const [column = "", ...op] = key.split(" ");
+      const actual = (row as Record<string, unknown>)[camel(column)];
+      switch (op.join(" ")) {
+        case "in":
+          return (value as unknown[]).includes(actual);
+        case "not in":
+          return !(value as unknown[]).includes(actual);
+        case "is":
+          return actual == null;
+        case "is not":
+          return actual != null;
+        default:
+          return actual === value;
+      }
+    }),
+  );
+}
+
+/** Kysely queries for the request tables, answered from `state`. */
+const { db: kyselyDb } = fakeTables({
+  "select users": ({ where }) => {
+    if (where.is_admin)
+      return state.admins.map((a) => ({
+        id: a.id,
+        locale: a.locale ?? null,
+        notification_preferences: a.notificationPreferences ?? null,
+      }));
+    if ("id" in where)
+      return { id: where.id, locale: null, notification_preferences: null };
+    return state.admins.map((a) => ({ id: a.id, locale: a.locale ?? null }));
+  },
+  "select media_requests": ({ where }) => matching(state.requests, where)[0],
+  "insert media_requests": ({ values }) => {
+    const row = {
+      ...camelize(values),
+      id: state.requests.length + 1,
+    } as Req;
+    state.requests.push(row);
+    state.created.push(row);
+    return row;
+  },
+  "update media_requests": ({ values, where }) => {
+    const rows = matching(state.requests, where);
+    for (const row of rows) Object.assign(row, camelize(values));
+    return rows;
+  },
+  "delete media_requests": ({ where }) => {
+    state.beforeDeleteMany?.();
+    if (
+      where.library_media_id !== undefined ||
+      where.library_book_id !== undefined
+    )
+      state.deletedLibrary.push("requests");
+    const gone = matching(state.requests, where);
+    state.requests = state.requests.filter((r) => !gone.includes(r));
+    return gone;
+  },
+  "select library_media": ({ where }) => {
+    if (where.id == null) {
+      return (
+        state.library.find(
+          (m) => m.tmdbId === where.tmdb_id && m.type === where.type,
+        ) ?? null
+      );
+    }
+    return state.mediaStatusById[where.id] != null
+      ? {
+          id: where.id,
+          status: state.mediaStatusById[where.id],
+          type:
+            state.mediaTmdbStatusById[where.id] != null ||
+            state.episodesByMediaId[where.id] != null
+              ? "show"
+              : "movie",
+          tmdbStatus: state.mediaTmdbStatusById[where.id] ?? null,
+        }
+      : null;
+  },
+  "update library_media": ({ where }) => ({ id: where.id }),
+  "delete library_media": ({ where }) => {
+    state.deletedLibrary.push(`media:${where.id}`);
+    return { id: where.id };
+  },
+  "select library_books": ({ where }) =>
+    state.libraryBooks.find(
+      (b) => b.googleVolumeId === where.google_volume_id,
+    ) ?? null,
+  "delete library_books": ({ where }) => {
+    state.deletedLibrary.push(`book:${where.id}`);
+    return { id: where.id };
+  },
+  "select quality_profiles": ({ where }) =>
+    state.profiles.includes(where.id) ? { id: where.id } : null,
+  "select book_quality_profiles": ({ where }) =>
+    state.bookProfiles.includes(where.id) ? { id: where.id } : null,
+  "select book_editions": ({ where }) =>
+    state.bookEditionStatusByBookId[where.book_id] === where.status
+      ? { id: where.book_id }
+      : null,
+  "select media_settings": () => ({
+    defaultMovieQualityProfileId: state.defaultProfiles.movie,
+    defaultShowQualityProfileId: state.defaultProfiles.show,
+    ...state.settingsExtra,
+  }),
+  "select library_episodes": ({ where }) =>
+    where["air_date <="] === undefined
+      ? undefined
+      : { n: countKyselyEpisodes(where) },
+});
+
+/** Marks each transaction as finished after its statements, as the old $transaction mock did. */
+const transactionDb = new Proxy(kyselyDb, {
+  get(target, prop) {
+    if (prop !== "transaction") {
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+    return () => ({
+      execute: async <T>(work: (trx: typeof target) => Promise<T>) => {
+        const result = await target.transaction().execute(work);
         state.deletedLibrary.push("transaction");
-        return Promise.all(promises);
+        return result;
       },
-    },
-  }));
+    });
+  },
+});
+
+function installMediaRequestDbMock() {
+  mock.module("@rawkoon/api/db/kysely", () => ({ db: transactionDb }));
 }
 
 const realSearchOnAdd = {

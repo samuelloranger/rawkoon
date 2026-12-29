@@ -16,11 +16,10 @@
     "e2e:server": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/server.ts",
     "e2e:manifest": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/genManifest.ts",
     "e2e:endpoints": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/run.ts",
-    "db:generate": "set -a && . ../../.env && set +a && bunx prisma generate",
-    "db:migrate:dev": "set -a && . ../../.env && set +a && bunx prisma migrate dev && bunx prisma generate",
-    "db:migrate": "set -a && . ../../.env && set +a && bunx prisma migrate deploy",
-    "db:push": "set -a && . ../../.env && set +a && bunx prisma db push && bunx prisma generate",
-    "db:studio": "set -a && . ../../.env && set +a && bunx prisma studio",
+    "db:types": "set -a && . ../../.env && set +a && bun run db:types:generate",
+    "db:types:generate": "kysely-codegen --dialect postgres --camel-case --out-file src/db/types.ts --exclude-pattern _prisma_migrations --type-mapping '{\"int8\":\"bigint\"}'",
+    "db:migrate": "bun --env-file=../../.env src/db/migrate.ts",
+    "db:migrate:new": "bun src/db/migrate.ts new",
     "qbittorrent:client-debug": "bun src/scripts/qbittorrentClientDebug.ts",
     "qbittorrent:request-logs": "bun src/scripts/qbittorrentRequestLogs.ts",
     "library:check-integrity": "bun --env-file=../../.env src/scripts/checkLibraryIntegrity.ts",
@@ -32,7 +31,6 @@
     "doctor": "bun src/scripts/doctor.ts",
     "doctor:dev": "bun --env-file=../../.env src/scripts/doctor.ts",
     "rotate-secret": "bun --env-file=../../.env src/scripts/rotateSecret.ts",
-    "postinstall": "prisma generate",
     "format": "biome format --write .",
     "formatCheck": "biome format .",
     "typecheck": "tsc --noEmit",
@@ -45,8 +43,6 @@
     "@better-auth/passkey": "1.7.30",
     "@hono/bun": "^1.0.2",
     "@hono/standard-validator": "^0.4.2",
-    "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1",
     "@rawkoon/shared": "workspace:*",
     "ai": "^7.1.7",
     "better-auth": "1.7.30",
@@ -56,14 +52,17 @@
     "hono-rate-limiter": "^0.5.4",
     "ioredis": "^6.2.0",
     "ipaddr.js": "^2.5.0",
-    "prisma": "7.10.1",
+    "kysely": "0.29.10",
+    "pg": "8.23.1",
     "sharp": "^0.35.6",
     "ua-parser-js": "^2.0.11",
     "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "@types/web-push": "^3.6.4",
-    "bun-types": "^1.4.5"
+    "bun-types": "^1.4.5",
+    "kysely-codegen": "0.20.0"
   }
 }

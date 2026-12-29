@@ -1,6 +1,8 @@
 import type { Job } from "bullmq";
 import { stat } from "node:fs/promises";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
+import type { Json } from "@rawkoon/api/db/types";
 import {
   fileUnchanged,
   fingerprintDbFields,
@@ -46,7 +48,14 @@ const DB_PAGE_SIZE = 500;
 export async function processLibraryReindexLanguagesJob(
   job: Job,
 ): Promise<LibraryReindexLanguagesResult> {
-  const total = await prisma.mediaFile.count();
+  const total = Number(
+    (
+      await db
+        .selectFrom("mediaFiles")
+        .select((eb) => eb.fn.countAll().as("n"))
+        .executeTakeFirstOrThrow()
+    ).n,
+  );
 
   const progress: LibraryReindexLanguagesProgress = {
     current: 0,
@@ -58,9 +67,30 @@ export async function processLibraryReindexLanguagesJob(
   };
   await job.updateProgress(progress as unknown as object);
 
+  type FileData = {
+    sizeBytes?: bigint;
+    fileMtimeMs?: bigint;
+    fileDev?: string | null;
+    fileIno?: string | null;
+    audioTracks?: object[];
+    subtitleTracks?: object[];
+    languageTags?: string[];
+    audioFormat?: string | null;
+    scannedAt?: Date;
+  };
+  // An undefined field is left out of the write.
+  const columnsOf = ({ audioTracks, subtitleTracks, ...rest }: FileData) => ({
+    ...rest,
+    ...(audioTracks === undefined
+      ? {}
+      : { audioTracks: jsonb(audioTracks as Json) }),
+    ...(subtitleTracks === undefined
+      ? {}
+      : { subtitleTracks: jsonb(subtitleTracks as Json) }),
+  });
   type PendingWrite = {
     id: number;
-    data: Record<string, unknown>;
+    data: FileData;
   };
   const pendingWrites: PendingWrite[] = [];
 
@@ -68,7 +98,12 @@ export async function processLibraryReindexLanguagesJob(
     if (pendingWrites.length === 0) return;
     const batch = pendingWrites.splice(0, pendingWrites.length);
     await mapPool(batch, DB_WRITE_CONCURRENCY, (w) =>
-      prisma.mediaFile.update({ where: { id: w.id }, data: w.data }),
+      db
+        .updateTable("mediaFiles")
+        .set(columnsOf(w.data))
+        .where("id", "=", w.id)
+        .returning("id")
+        .executeTakeFirstOrThrow(),
     );
   };
 
@@ -165,20 +200,21 @@ export async function processLibraryReindexLanguagesJob(
   // for the lifetime of the job.
   let cursor: { id: number } | undefined;
   for (;;) {
-    const batch = await prisma.mediaFile.findMany({
-      take: DB_PAGE_SIZE,
-      ...(cursor ? { cursor, skip: 1 } : {}),
-      select: {
-        id: true,
-        filePath: true,
-        sizeBytes: true,
-        fileMtimeMs: true,
-        audioTracks: true,
-        languageTags: true,
-        audioFormat: true,
-      },
-      orderBy: { id: "asc" },
-    });
+    let query = db
+      .selectFrom("mediaFiles")
+      .select([
+        "id",
+        "filePath",
+        "sizeBytes",
+        "fileMtimeMs",
+        "audioTracks",
+        "languageTags",
+        "audioFormat",
+      ])
+      .orderBy("id", "asc")
+      .limit(DB_PAGE_SIZE);
+    if (cursor) query = query.where("id", ">", cursor.id);
+    const batch = await query.execute();
     if (batch.length === 0) break;
 
     await mapPool(batch, SCAN_CONCURRENCY, scanFile);

@@ -6,7 +6,8 @@
 import { realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 import { clipsRoot } from "@rawkoon/api/services/clips/clipStore";
 
 export class ClipSafetyError extends Error {}
@@ -78,7 +79,11 @@ function envRoots(): string[] {
 
 /** Every string column of media settings whose name contains `Path` is a root the clips must stay out of. */
 export async function libraryRoots(): Promise<string[]> {
-  const row = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const row = await db
+    .selectFrom("mediaSettings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
   const fromDb = Object.entries(row ?? {})
     .filter(
       ([k, v]) =>
@@ -112,10 +117,13 @@ export async function assertClipsRootSafe(): Promise<void> {
   // A tracked media file inside the clips folder, or directly in a directory above it.
   const prefixes = new Set([r0, resolve(clipsRoot())]);
   for (const prefix of prefixes) {
-    const hit = await prisma.mediaFile.findFirst({
-      where: { filePath: { startsWith: `${prefix}/` } },
-      select: { id: true },
-    });
+    const hit = await db
+      .selectFrom("mediaFiles")
+      .select("id")
+      // An underscore or percent in the path still acts as a wildcard.
+      .where("filePath", "like", `${prefix}/%`)
+      .limit(1)
+      .executeTakeFirst();
     if (hit)
       throw new ClipSafetyError(
         "A tracked media file lives inside the clips folder",
@@ -125,11 +133,11 @@ export async function assertClipsRootSafe(): Promise<void> {
     if (ancestor.path === "/") continue;
     // Only files directly in the ancestor: media deeper in other branches is not a conflict.
     const prefix = `${ancestor.path}/`;
-    const hit = await prisma.$queryRaw<{ id: number }[]>`
+    const { rows: hit } = await sql<{ id: number }>`
       SELECT id FROM media_files
       WHERE starts_with(file_path, ${prefix})
         AND position('/' in substr(file_path, ${prefix.length + 1})) = 0
-      LIMIT 1`;
+      LIMIT 1`.execute(db);
     if (hit.length > 0)
       throw new ClipSafetyError(
         "A tracked media file lives in a directory above the clips folder",

@@ -3,7 +3,10 @@
  */
 
 import { getBaseUrl } from "@rawkoon/api/config";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
+import type { JsonObject } from "@rawkoon/api/db/types";
 import { nowUtc } from "@rawkoon/api/utils";
 import { addJob, QUEUE_NAMES } from "@rawkoon/api/services/queueService";
 import { emitUserNotification } from "@rawkoon/api/services/notification/notificationEvents";
@@ -68,17 +71,19 @@ export async function createAndQueueNotification(
     }
 
     const lifecycleRow = options?.lifecycleKey
-      ? await prisma.notification.findFirst({
-          where: {
-            userId,
-            notificationMetadata: {
-              path: ["lifecycle_key"],
-              equals: options.lifecycleKey,
-            },
-          },
-          orderBy: { id: "desc" },
-        })
-      : null;
+      ? await db
+          .selectFrom("notifications")
+          .selectAll()
+          .where("userId", "=", userId)
+          .where(
+            sql`notification_metadata #> '{lifecycle_key}'`,
+            "=",
+            sql`${JSON.stringify(options.lifecycleKey)}::jsonb`,
+          )
+          .orderBy("id", "desc")
+          .limit(1)
+          .executeTakeFirst()
+      : undefined;
     const plan = planLifecycleWrite({
       hasRow: lifecycleRow != null,
       enabled,
@@ -100,20 +105,22 @@ export async function createAndQueueNotification(
     }
 
     const lifecycleUpdate = lifecycleRow
-      ? await prisma.notification.update({
-          where: { id: lifecycleRow.id },
-          data: {
+      ? await db
+          .updateTable("notifications")
+          .set({
             title,
             body,
             type: notificationType,
             url: normalizedUrl,
             imageUrl: imageUrl ?? lifecycleRow.imageUrl,
-            notificationMetadata: JSON.parse(JSON.stringify(meta)),
+            notificationMetadata: jsonb(meta as JsonObject),
             read: false,
             readAt: null,
             createdAt: nowUtc(),
-          },
-        })
+          })
+          .where("id", "=", lifecycleRow.id)
+          .returningAll()
+          .executeTakeFirstOrThrow()
       : null;
 
     const grouped = lifecycleUpdate
@@ -134,19 +141,21 @@ export async function createAndQueueNotification(
     const notification =
       lifecycleUpdate ??
       grouped ??
-      (await prisma.notification.create({
-        data: {
+      (await db
+        .insertInto("notifications")
+        .values({
           userId,
           title,
           body,
           type: notificationType,
           url: normalizedUrl,
           imageUrl,
-          notificationMetadata: JSON.parse(JSON.stringify(meta)),
+          notificationMetadata: jsonb(meta as JsonObject),
           read: false,
           createdAt: nowUtc(),
-        },
-      }));
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow());
 
     console.log(
       `[NotificationService] Created notification ${notification.id} for user ${userId}. Enqueuing push job.`,
@@ -205,15 +214,16 @@ async function tryMergeGroupedNotification(opts: {
   metadata: NotificationMetadata;
 }) {
   const since = new Date(Date.now() - GROUP_WINDOW_MS);
-  const recent = await prisma.notification.findFirst({
-    where: {
-      userId: opts.userId,
-      type: opts.notificationType,
-      read: false,
-      createdAt: { gte: since },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const recent = await db
+    .selectFrom("notifications")
+    .selectAll()
+    .where("userId", "=", opts.userId)
+    .where("type", "=", opts.notificationType)
+    .where("read", "=", false)
+    .where("createdAt", ">=", since)
+    .orderBy("createdAt", "desc")
+    .limit(1)
+    .executeTakeFirst();
   if (!recent?.notificationMetadata) return null;
 
   const meta = recent.notificationMetadata as Record<string, unknown>;
@@ -240,18 +250,20 @@ async function tryMergeGroupedNotification(opts: {
         })
       : opts.body;
 
-  return prisma.notification.update({
-    where: { id: recent.id },
-    data: {
+  return await db
+    .updateTable("notifications")
+    .set({
       title: mergedTitle,
       body: mergedBody,
       url: opts.url,
       imageUrl: opts.imageUrl ?? recent.imageUrl,
-      notificationMetadata: JSON.parse(JSON.stringify(merged)) as object,
+      notificationMetadata: jsonb(merged as JsonObject),
       createdAt: nowUtc(),
       read: false,
-    },
-  });
+    })
+    .where("id", "=", recent.id)
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
 
 /**
@@ -260,7 +272,5 @@ async function tryMergeGroupedNotification(opts: {
 export async function getAllUsers(): Promise<
   Array<{ id: string; locale: string | null }>
 > {
-  return prisma.user.findMany({
-    select: { id: true, locale: true },
-  });
+  return db.selectFrom("users").select(["id", "locale"]).execute();
 }

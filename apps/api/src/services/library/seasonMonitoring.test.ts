@@ -1,20 +1,17 @@
 import { describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
-const updates: Array<{ where: unknown; data: unknown }> = [];
+const updates: FakeQuery[] = [];
 let rows: Array<{ id: number; season: number; airDate: Date | null }> = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryEpisode: {
-      findMany: async () => rows,
-      updateMany: async (a: { where: unknown; data: unknown }) => {
-        updates.push(a);
-        return { count: 0 };
-      },
-    },
-    libraryMedia: { update: async () => ({}) },
+const { db } = fakeTables({
+  "select library_episodes": () => rows,
+  "update library_episodes": (q) => {
+    updates.push(q);
+    return [];
   },
-}));
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const {
   applySeasonChoice,
@@ -107,9 +104,9 @@ describe("applySeasonChoice", () => {
     // The helper reads the real clock; "all" is clock-independent.
     await applySeasonChoice(9, { seasonMode: "all" });
     expect(updates).toHaveLength(2);
-    expect(updates[0]?.data).toEqual({ monitored: true });
-    expect(updates[1]?.data).toEqual({ monitored: false });
-    expect(JSON.stringify(updates[0]?.where)).toContain("[1,2,3,4,5,6,7]");
+    expect(updates[0]?.values).toEqual({ monitored: true });
+    expect(updates[1]?.values).toEqual({ monitored: false });
+    expect(updates[0]?.where["id in"]).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 });
 

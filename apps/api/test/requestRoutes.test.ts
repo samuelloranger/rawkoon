@@ -1,8 +1,8 @@
 /**
- * Route tests for /api/requests — isolated prisma + auth stubs (see custom-formats).
+ * Route tests for /api/requests — isolated db + auth stubs (see custom-formats).
  */
 import { describe, it, expect, beforeEach, mock, afterAll } from "bun:test";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 const EPOCH = new Date("2026-06-19T00:00:00Z");
 
@@ -22,13 +22,16 @@ type FakeUser = {
 } | null;
 
 let injectedDbUser: FakeUser = null;
-let requestRows: Array<{
+type RequestRow = {
   id: number;
   tmdbId: number;
   type: string;
   title: string;
+  author?: string | null;
   posterUrl: string | null;
   year: number | null;
+  seasonMode?: string | null;
+  seasons?: number[];
   status: string;
   requestedById: string;
   qualityProfileId: number | null;
@@ -37,53 +40,95 @@ let requestRows: Array<{
   createdAt: Date;
   decidedAt: Date | null;
   requestedBy?: { id: string; name: string | null };
-}> = [];
+};
+let requestRows: RequestRow[] = [];
 let libraryRows: Array<{ tmdbId: number }> = [];
 let nextRequestId = 1;
 let requestersChooseSeasons = true;
 let lastFindManyWhere: unknown;
 
-const prismaStub = {
-  libraryMedia: {
-    findUnique: async ({ where }: { where: { tmdbId: number } }) =>
-      libraryRows.find((m) => m.tmdbId === where.tmdbId) ?? null,
-    update: async () => ({}),
-  },
-  mediaRequest: {
-    findMany: async ({ where }: { where?: unknown } = {}) => {
-      lastFindManyWhere = where;
-      return requestRows;
+const camel = (key: string) =>
+  key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+const camelize = (values: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [camel(key), value]),
+  );
+
+const requestDbRow = (r: RequestRow) => ({
+  id: r.id,
+  tmdb_id: r.tmdbId,
+  type: r.type,
+  title: r.title,
+  author: r.author ?? null,
+  poster_url: r.posterUrl,
+  year: r.year,
+  season_mode: r.seasonMode ?? null,
+  seasons: r.seasons ?? [],
+  requested_by_id: r.requestedById,
+  requestedById: r.requestedById,
+  status: r.status,
+  quality_profile_id: r.qualityProfileId,
+  library_media_id: r.libraryMediaId,
+  google_volume_id: null,
+  book_quality_profile_id: null,
+  library_book_id: null,
+  deny_reason: r.denyReason,
+  decided_by_id: null,
+  created_at: r.createdAt,
+  decided_at: r.decidedAt,
+  requesterId: r.requestedBy?.id ?? r.requestedById,
+  requesterName: r.requestedBy?.name ?? null,
+});
+
+function matches(
+  row: Record<string, unknown>,
+  where: Record<string, unknown>,
+): boolean {
+  return Object.entries(where).every(([key, value]) => {
+    const [column = "", ...op] = key.split(" ");
+    const actual = row[column];
+    switch (op.join(" ")) {
+      case "in":
+        return (value as unknown[]).includes(actual);
+      case "not in":
+        return !(value as unknown[]).includes(actual);
+      case "is":
+        return actual == null;
+      case "is not":
+        return actual != null;
+      default:
+        return actual === value;
+    }
+  });
+}
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": async () => injectedDbUser,
+    "select media_requests": (query) => {
+      if (query.sql.includes('order by "media_requests"."created_at" desc')) {
+        lastFindManyWhere =
+          query.where.requested_by_id !== undefined
+            ? { requestedById: query.where.requested_by_id }
+            : {};
+      }
+      return requestRows
+        .map(requestDbRow)
+        .filter((row) => matches(row, query.where));
     },
-    findUnique: async ({
-      where,
-    }: {
-      where: { id?: number; tmdbId_type?: { tmdbId: number; type: string } };
-    }) => {
-      if (where.id != null)
-        return requestRows.find((r) => r.id === where.id) ?? null;
-      const k = where.tmdbId_type!;
-      return (
-        requestRows.find((r) => r.tmdbId === k.tmdbId && r.type === k.type) ??
-        null
-      );
-    },
-    findFirst: async () => null,
-    create: async ({
-      data,
-    }: {
-      data: {
-        tmdbId: number;
-        type: string;
-        title: string;
-        posterUrl: string | null;
-        year: number | null;
-        requestedById: string;
-        status: string;
-      };
-    }) => {
-      const row = {
+    "insert media_requests": ({ values }) => {
+      const row: RequestRow = {
         id: nextRequestId++,
-        ...data,
+        tmdbId: (values.tmdb_id as number | null) ?? 0,
+        type: values.type as string,
+        title: values.title as string,
+        author: (values.author as string | null) ?? null,
+        posterUrl: (values.poster_url as string | null) ?? null,
+        year: (values.year as number | null) ?? null,
+        seasonMode: (values.season_mode as string | null) ?? null,
+        seasons: (values.seasons as number[] | null) ?? [],
+        status: values.status as string,
+        requestedById: values.requested_by_id as string,
         qualityProfileId: null,
         libraryMediaId: null,
         denyReason: null,
@@ -91,42 +136,25 @@ const prismaStub = {
         decidedAt: null,
       };
       requestRows.push(row);
-      return row;
+      return { id: row.id };
     },
-    update: async ({
-      where,
-      data,
-    }: {
-      where: { id: number };
-      data: Record<string, unknown>;
-    }) => {
-      const row = requestRows.find((r) => r.id === where.id)!;
-      Object.assign(row, data);
-      return row;
+    "update media_requests": ({ values, where }) => {
+      const rows = requestRows.filter((r) => matches(requestDbRow(r), where));
+      for (const row of rows) Object.assign(row, camelize(values));
+      return rows.map(requestDbRow);
     },
-    deleteMany: async ({
-      where,
-    }: {
-      where: { id: number; status: { in: string[] } };
-    }) => {
-      const before = requestRows.length;
-      requestRows = requestRows.filter(
-        (r) => r.id !== where.id || !where.status.in.includes(r.status),
-      );
-      return { count: before - requestRows.length };
+    "delete media_requests": ({ where }) => {
+      const gone = requestRows.filter((r) => matches(requestDbRow(r), where));
+      requestRows = requestRows.filter((r) => !gone.includes(r));
+      return gone.map((r) => ({ id: r.id }));
     },
-  },
-  mediaSettings: {
-    findUnique: async () => ({ requestersChooseSeasons }),
-  },
-  user: {
-    findUnique: async () => injectedDbUser,
-    findMany: async () =>
-      injectedDbUser?.isAdmin ? [{ id: injectedDbUser.id }] : [],
-  },
-};
-
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
+    "select library_media": ({ where }) =>
+      libraryRows
+        .filter((m) => where.tmdb_id === m.tmdbId)
+        .map((m) => ({ id: m.tmdbId, tmdb_id: m.tmdbId })),
+    "select media_settings": async () => ({ requestersChooseSeasons }),
+  }).db,
+}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {

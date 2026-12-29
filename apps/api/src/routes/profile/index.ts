@@ -21,9 +21,11 @@ import {
   listJellyfinUsers,
 } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
 import {
-  canUnlink,
-  findUserByJellyfinId,
   findUserById,
+  findUserByJellyfinId,
+} from "@rawkoon/api/services/account/users";
+import {
+  canUnlink,
   linkJellyfinUser,
   unlinkJellyfinUser,
 } from "@rawkoon/api/services/jellyfin/jellyfinProfileLink";

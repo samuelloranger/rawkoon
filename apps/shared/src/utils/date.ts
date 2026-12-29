@@ -93,7 +93,7 @@ export function sameMonth(date1: MaybeDate, date2: MaybeDate): boolean {
 }
 
 /**
- * IANA timezone used to interpret calendar-date (`@db.Date`) values. Prisma
+ * IANA timezone used to interpret calendar-date (`date`) values. The database
  * reads `DATE` columns as UTC midnight, but logically an air/release date is
  * a local calendar date. The zone is taken from the standard `TZ` env var so
  * the backend runtime TZ is the single source of truth; falls back to
@@ -122,7 +122,7 @@ export function localDateYmd(
 }
 
 /**
- * Build the `Date` value that Prisma produces for a `@db.Date` column with
+ * Build the `Date` value the database client produces for a `date` column with
  * the given `YYYY-MM-DD` calendar day — a UTC-midnight anchor. Use this when
  * building a cutoff to compare against a DATE column.
  */

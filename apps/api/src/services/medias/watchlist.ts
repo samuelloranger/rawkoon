@@ -1,13 +1,17 @@
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
 
-export function listWatchlistItems(userId: string) {
-  return prisma.watchlistItem.findMany({
-    where: { userId },
-    orderBy: { addedAt: "desc" },
-  });
+export async function listWatchlistItems(userId: string) {
+  const rows = await db
+    .selectFrom("watchlistItems")
+    .selectAll()
+    .where("userId", "=", userId)
+    .orderBy("addedAt", "desc")
+    .execute();
+  return rows;
 }
 
-export function upsertWatchlistItem(input: {
+export async function upsertWatchlistItem(input: {
   userId: string;
   tmdbId: number;
   mediaType: string;
@@ -21,9 +25,14 @@ export function upsertWatchlistItem(input: {
   releaseDateProvided: boolean;
 }) {
   const { userId, tmdbId, mediaType, isMovie, movieDate } = input;
-  return prisma.watchlistItem.upsert({
-    where: { userId_tmdbId_mediaType: { userId, tmdbId, mediaType } },
-    create: {
+  // Without a provided date the conflict row is kept as it is (self-assigned), and still returned.
+  const update =
+    isMovie && input.releaseDateProvided
+      ? { movieReleaseDate: movieDate, releaseReminderSentFor: null }
+      : { tmdbId: sql.ref<number>("watchlistItems.tmdbId") };
+  const row = await db
+    .insertInto("watchlistItems")
+    .values({
       userId,
       tmdbId,
       mediaType,
@@ -34,23 +43,27 @@ export function upsertWatchlistItem(input: {
       voteAverage: input.voteAverage,
       movieReleaseDate: isMovie ? movieDate : null,
       releaseReminderSentFor: null,
-    },
-    update: {
-      ...(isMovie && input.releaseDateProvided
-        ? { movieReleaseDate: movieDate, releaseReminderSentFor: null }
-        : {}),
-    },
-  });
+    })
+    .onConflict((oc) =>
+      oc.columns(["userId", "tmdbId", "mediaType"]).doUpdateSet(update),
+    )
+    .returningAll()
+    .executeTakeFirstOrThrow();
+  return row;
 }
 
-export function deleteWatchlistItems(
+export async function deleteWatchlistItems(
   userId: string,
   tmdbId: number,
   mediaType: string,
 ) {
-  return prisma.watchlistItem.deleteMany({
-    where: { userId, tmdbId, mediaType },
-  });
+  const { numDeletedRows } = await db
+    .deleteFrom("watchlistItems")
+    .where("userId", "=", userId)
+    .where("tmdbId", "=", tmdbId)
+    .where("mediaType", "=", mediaType)
+    .executeTakeFirstOrThrow();
+  return { count: Number(numDeletedRows) };
 }
 
 export async function findWatchlistItemId(
@@ -58,9 +71,12 @@ export async function findWatchlistItemId(
   tmdbId: number,
   mediaType: string,
 ): Promise<number | null> {
-  const item = await prisma.watchlistItem.findUnique({
-    where: { userId_tmdbId_mediaType: { userId, tmdbId, mediaType } },
-    select: { id: true },
-  });
+  const item = await db
+    .selectFrom("watchlistItems")
+    .select("id")
+    .where("userId", "=", userId)
+    .where("tmdbId", "=", tmdbId)
+    .where("mediaType", "=", mediaType)
+    .executeTakeFirst();
   return item?.id ?? null;
 }

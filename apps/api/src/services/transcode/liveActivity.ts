@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import {
   type ReencodeLiveState,
   sendLiveActivityViaRelay,
@@ -7,6 +8,8 @@ import type {
   TranscodeLiveProgress,
   TranscodeStep,
 } from "@rawkoon/shared/types";
+import type { ExpressionBuilder } from "kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import type { ClaimedJob } from "./repo";
 
 const MIN_UPDATE_MS = 30_000;
@@ -50,25 +53,35 @@ function state(
   };
 }
 
+/** Devices whose installation is an admin's: the only ones that get Live Activities. */
+const adminDevice = (eb: ExpressionBuilder<DB, "liveActivityDevices">) =>
+  eb.exists(
+    eb
+      .selectFrom("users")
+      .select("users.id")
+      .whereRef("users.id", "=", "liveActivityDevices.userId")
+      .where("users.isAdmin", "=", true),
+  );
+
 async function startOnDevice(
   device: { id: number; startToken: string },
   job: ClaimedJob,
 ): Promise<void> {
   // One atomic claim, so concurrent registrations never start two activities for one job.
-  const claimed = await prisma.liveActivityDevice.updateMany({
-    where: {
-      id: device.id,
-      OR: [{ currentJobId: null }, { currentJobId: { not: job.id } }],
-    },
-    data: {
+  const claimed = await touch(db, "liveActivityDevices")
+    .set({
       currentJobId: job.id,
       activityToken: null,
       lastProgress: null,
       lastStep: null,
       lastSentAt: null,
-    },
-  });
-  if (!claimed.count) return;
+    })
+    .where("id", "=", device.id)
+    .where((eb) =>
+      eb.or([eb("currentJobId", "is", null), eb("currentJobId", "<>", job.id)]),
+    )
+    .executeTakeFirstOrThrow();
+  if (!Number(claimed.numUpdatedRows)) return;
   const result = await sendLiveActivityViaRelay({
     event: "start",
     token: device.startToken,
@@ -80,12 +93,17 @@ async function startOnDevice(
     },
   });
   if (result.expired) {
-    await prisma.liveActivityDevice.delete({ where: { id: device.id } });
+    await db
+      .deleteFrom("liveActivityDevices")
+      .where("id", "=", device.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   } else if (!result.success) {
-    await prisma.liveActivityDevice.updateMany({
-      where: { id: device.id, currentJobId: job.id },
-      data: { currentJobId: null },
-    });
+    await touch(db, "liveActivityDevices")
+      .set({ currentJobId: null })
+      .where("id", "=", device.id)
+      .where("currentJobId", "=", job.id)
+      .executeTakeFirstOrThrow();
     console.warn(
       `[transcode] Live Activity start failed on ${device.id}: ${result.error}`,
     );
@@ -94,13 +112,17 @@ async function startOnDevice(
 
 export const transcodeLiveActivity = {
   async start(job: ClaimedJob): Promise<void> {
-    const devices = await prisma.liveActivityDevice.findMany({
-      where: {
-        user: { isAdmin: true },
-        OR: [{ currentJobId: null }, { currentJobId: { not: job.id } }],
-      },
-      select: { id: true, startToken: true },
-    });
+    const devices = await db
+      .selectFrom("liveActivityDevices")
+      .select(["id", "startToken"])
+      .where(adminDevice)
+      .where((eb) =>
+        eb.or([
+          eb("currentJobId", "is", null),
+          eb("currentJobId", "<>", job.id),
+        ]),
+      )
+      .execute();
     await Promise.allSettled(
       devices.map((device) => startOnDevice(device, job)),
     );
@@ -110,10 +132,11 @@ export const transcodeLiveActivity = {
     installationId: string,
     job: ClaimedJob,
   ): Promise<void> {
-    const device = await prisma.liveActivityDevice.findUnique({
-      where: { installationId },
-      select: { id: true, startToken: true },
-    });
+    const device = await db
+      .selectFrom("liveActivityDevices")
+      .select(["id", "startToken"])
+      .where("installationId", "=", installationId)
+      .executeTakeFirst();
     if (device) await startOnDevice(device, job);
   },
 
@@ -124,13 +147,13 @@ export const transcodeLiveActivity = {
   ): Promise<void> {
     const now = Date.now();
     const value = state(step, progress);
-    const devices = await prisma.liveActivityDevice.findMany({
-      where: {
-        currentJobId: job.id,
-        activityToken: { not: null },
-        user: { isAdmin: true },
-      },
-    });
+    const devices = await db
+      .selectFrom("liveActivityDevices")
+      .selectAll()
+      .where("currentJobId", "=", job.id)
+      .where("activityToken", "is not", null)
+      .where(adminDevice)
+      .execute();
     await Promise.allSettled(
       devices.map(async (device) => {
         if (!device.activityToken) return;
@@ -141,19 +164,21 @@ export const transcodeLiveActivity = {
           state: value,
         });
         if (result.success) {
-          await prisma.liveActivityDevice.update({
-            where: { id: device.id },
-            data: {
+          await touch(db, "liveActivityDevices")
+            .set({
               lastStep: step,
               lastProgress: value.progress,
               lastSentAt: new Date(now),
-            },
-          });
+            })
+            .where("id", "=", device.id)
+            .returning("id")
+            .executeTakeFirstOrThrow();
         } else if (result.expired) {
-          await prisma.liveActivityDevice.update({
-            where: { id: device.id },
-            data: { activityToken: null },
-          });
+          await touch(db, "liveActivityDevices")
+            .set({ activityToken: null })
+            .where("id", "=", device.id)
+            .returning("id")
+            .executeTakeFirstOrThrow();
         }
       }),
     );
@@ -163,9 +188,11 @@ export const transcodeLiveActivity = {
     job: ClaimedJob,
     status: "done" | "failed" | "cancelled",
   ): Promise<void> {
-    const devices = await prisma.liveActivityDevice.findMany({
-      where: { currentJobId: job.id },
-    });
+    const devices = await db
+      .selectFrom("liveActivityDevices")
+      .selectAll()
+      .where("currentJobId", "=", job.id)
+      .execute();
     await Promise.allSettled(
       devices.map(async (device) => {
         if (device.activityToken) {
@@ -185,16 +212,17 @@ export const transcodeLiveActivity = {
             ),
           });
         }
-        await prisma.liveActivityDevice.update({
-          where: { id: device.id },
-          data: {
+        await touch(db, "liveActivityDevices")
+          .set({
             currentJobId: null,
             activityToken: null,
             lastProgress: null,
             lastStep: null,
             lastSentAt: null,
-          },
-        });
+          })
+          .where("id", "=", device.id)
+          .returning("id")
+          .executeTakeFirstOrThrow();
       }),
     );
   },

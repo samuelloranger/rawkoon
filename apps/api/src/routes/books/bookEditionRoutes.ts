@@ -1,3 +1,4 @@
+import { findBookQualityProfile } from "@rawkoon/api/services/books/bookQualityProfileStore";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -16,7 +17,6 @@ import {
   createEdition,
   deleteEditionFile,
   EDITION_STATUSES,
-  findBookQualityProfile,
   findEditionIdByKind,
   findEditionWithFiles,
   updateEdition,

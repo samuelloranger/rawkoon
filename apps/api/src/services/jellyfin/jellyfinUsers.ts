@@ -46,23 +46,8 @@ export interface JellyfinUser {
   hasPicture?: boolean;
 }
 
-/**
- * Sessions minted from Jellyfin credentials or a Jellyfin token. Used
- * everywhere those sessions are revoked, so the two marks stay in step.
- */
+/** Marks sessions minted from Jellyfin credentials; see revokeJellyfinSessions. */
 export const JELLYFIN_PROVIDER_ID = "jellyfin";
-
-export function jellyfinSessionWhere(userIds?: string | string[]) {
-  const marked = [
-    { providerId: JELLYFIN_PROVIDER_ID },
-    { userAgent: { startsWith: JELLYFIN_SESSION_AGENT_PREFIX } },
-  ];
-  if (userIds === undefined) return { OR: marked };
-  return {
-    userId: Array.isArray(userIds) ? { in: userIds } : userIds,
-    OR: marked,
-  };
-}
 
 export async function getJellyfinConfig(): Promise<JellyfinIntegrationConfig | null> {
   const integration = await getIntegrationConfigRecord("jellyfin");

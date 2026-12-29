@@ -1,4 +1,3 @@
-import { prisma } from "@rawkoon/api/db";
 import { getActiveIndexerManager } from "@rawkoon/api/services/indexerManager/factory";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import type { RssRunStats } from "@rawkoon/api/services/rss/rssRunStatus";
@@ -6,7 +5,6 @@ import { grabRelease } from "@rawkoon/api/services/mediaGrabber/mediaGrabberGrab
 import { loadEnabledAiProviderConfig } from "@rawkoon/api/services/aiProvider/client";
 import {
   clearPending,
-  delaySettingsOf,
   evaluateDelay,
   toDelayCandidate,
 } from "@rawkoon/api/services/grab/grabDelay";
@@ -19,10 +17,6 @@ import { mapPool } from "@rawkoon/api/utils/medias/fileFingerprint";
  * call at once. A hosted provider rate-limits that; bound the burst instead.
  */
 const GRAB_CONCURRENCY = 3;
-import {
-  profileToScoreInput,
-  qualityProfileFormatsInclude,
-} from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import type { AiPickMediaContext } from "@rawkoon/api/utils/medias/buildAiPickPrompt";
 import {
   extractTitleFromRelease,
@@ -35,6 +29,12 @@ import {
   titleMatches,
   tvMediaContext,
 } from "@rawkoon/api/workers/rssReleaseMatching";
+import {
+  grabProfiles,
+  rssIndexerIds,
+  wantedEpisodes as findWantedEpisodes,
+  wantedMovies as findWantedMovies,
+} from "@rawkoon/api/workers/pollIndexerRssQueries";
 import { pollIndexerRssBooks } from "@rawkoon/api/workers/pollIndexerRssBooks";
 import {
   APP_DISPLAY_TIMEZONE,
@@ -46,18 +46,7 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
   const adapter = await getActiveIndexerManager();
   if (!adapter) return null;
 
-  const integration = await prisma.integration.findFirst({
-    where: { type: adapter.name, enabled: true },
-  });
-  if (!integration) return null;
-
-  const rawConfig = integration.config as Record<string, unknown>;
-  const rssIndexers = Array.isArray(rawConfig?.rss_indexers)
-    ? (rawConfig.rss_indexers as unknown[]).filter(
-        (v): v is string => typeof v === "string",
-      )
-    : [];
-
+  const rssIndexers = await rssIndexerIds(adapter.name);
   if (!rssIndexers.length) return null;
 
   console.log(
@@ -103,127 +92,38 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
   );
 
   const [wantedMovies, wantedEpisodes] = await Promise.all([
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        status: "wanted",
-        monitored: true,
-        files: { none: {} },
-        digitalReleaseDate: { lte: earlyMovieCutoff },
-      },
-      select: {
-        id: true,
-        digitalReleaseDate: true,
-        title: true,
-        searchTitle: true,
-        originalTitle: true,
-        year: true,
-        qualityProfileId: true,
-      },
-    }),
-    prisma.libraryEpisode.findMany({
-      where: {
-        status: "wanted",
-        monitored: true,
-        airDate: { lte: episodeCutoff },
-        files: { none: {} },
-        media: { type: "show", monitored: true },
-      },
-      include: {
-        media: {
-          select: {
-            id: true,
-            title: true,
-            searchTitle: true,
-            originalTitle: true,
-            qualityProfileId: true,
-          },
-        },
-      },
-    }),
+    findWantedMovies(earlyMovieCutoff),
+    findWantedEpisodes(episodeCutoff),
   ]);
 
   const normalizedMovies = wantedMovies.map((m) => ({
     ...m,
-    normalizedTitles: normalizedTitleSet({
-      title: m.title,
-      searchTitle: m.searchTitle,
-      originalTitle: m.originalTitle,
-    }),
+    normalizedTitles: normalizedTitleSet(m),
   }));
   const normalizedEpisodes = wantedEpisodes.map((ep) => ({
     ...ep,
-    normalizedTitles: normalizedTitleSet({
-      title: ep.media.title,
-      searchTitle: ep.media.searchTitle,
-      originalTitle: ep.media.originalTitle,
-    }),
+    normalizedTitles: normalizedTitleSet(ep),
   }));
 
-  // Build season-pack eligibility map: seasons where every monitored episode
-  // is wanted + aired + no files (same invariant as checkEpisodeReleases).
-  type PackEligibleSeason = {
-    mediaId: number;
-    season: number;
-    media: {
-      id: number;
-      title: string;
-      qualityProfileId: number | null;
-    };
-    normalizedTitles: Set<string>;
-  };
-  const packEligibleSeasons = new Map<string, PackEligibleSeason>();
-  {
-    const seasonGroups = new Map<
-      string,
-      (typeof normalizedEpisodes)[number][]
-    >();
-    for (const ep of normalizedEpisodes) {
-      const key = `${ep.mediaId}:${ep.season}`;
-      const list = seasonGroups.get(key) ?? [];
-      list.push(ep);
-      seasonGroups.set(key, list);
-    }
-    if (seasonGroups.size > 0) {
-      const pairs = [...seasonGroups.values()].map((eps) => ({
-        mediaId: eps[0]!.mediaId,
-        season: eps[0]!.season,
-      }));
-      const monitoredEps = await prisma.libraryEpisode.findMany({
-        where: { OR: pairs, monitored: true },
-        select: { mediaId: true, season: true },
-      });
-      const monitoredCountMap = new Map<string, number>();
-      for (const ep of monitoredEps) {
-        const key = `${ep.mediaId}:${ep.season}`;
-        monitoredCountMap.set(key, (monitoredCountMap.get(key) ?? 0) + 1);
-      }
-      for (const [, groupEps] of seasonGroups) {
-        const ep0 = groupEps[0]!;
-        const totalMonitored =
-          monitoredCountMap.get(`${ep0.mediaId}:${ep0.season}`) ?? 0;
-        if (groupEps.length === totalMonitored) {
-          packEligibleSeasons.set(`${ep0.mediaId}:${ep0.season}`, {
-            mediaId: ep0.mediaId,
-            season: ep0.season,
-            media: ep0.media,
-            normalizedTitles: ep0.normalizedTitles,
-          });
-        }
-      }
-    }
+  type WantedEpisode = (typeof normalizedEpisodes)[number];
+  // One entry per season whose monitored episodes are all wanted.
+  const packEligibleSeasons = new Map<string, WantedEpisode>();
+  for (const ep of normalizedEpisodes) {
+    const key = `${ep.mediaId}:${ep.season}`;
+    if (ep.seasonComplete && !packEligibleSeasons.has(key))
+      packEligibleSeasons.set(key, ep);
   }
 
   // Collect all matching RSS releases per episode/movie/season-pack before scoring.
   // Multiple releases across indexers may match the same item.
   const seasonPackCandidates = new Map<
     string,
-    { match: PackEligibleSeason; releases: NormalizedRelease[] }
+    { match: WantedEpisode; releases: NormalizedRelease[] }
   >();
   const episodeCandidates = new Map<
     number,
     {
-      match: (typeof normalizedEpisodes)[number];
+      match: WantedEpisode;
       releases: NormalizedRelease[];
     }
   >();
@@ -241,7 +141,7 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
 
     if (parsed.season !== null && parsed.episode === null) {
       // Season pack — match against pack-eligible seasons
-      let pack: PackEligibleSeason | undefined;
+      let pack: WantedEpisode | undefined;
       for (const candidate of packEligibleSeasons.values()) {
         if (
           candidate.season === parsed.season &&
@@ -299,22 +199,16 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
   // Batch-load all quality profiles needed across episodes, movies, and season packs.
   const profileIds = new Set<number>();
   for (const { match } of episodeCandidates.values()) {
-    if (match.media.qualityProfileId != null)
-      profileIds.add(match.media.qualityProfileId);
+    if (match.qualityProfileId != null) profileIds.add(match.qualityProfileId);
   }
   for (const { match } of movieCandidates.values()) {
     if (match.qualityProfileId != null) profileIds.add(match.qualityProfileId);
   }
   for (const { match } of seasonPackCandidates.values()) {
-    if (match.media.qualityProfileId != null)
-      profileIds.add(match.media.qualityProfileId);
+    if (match.qualityProfileId != null) profileIds.add(match.qualityProfileId);
   }
 
-  const profiles = await prisma.qualityProfile.findMany({
-    where: { id: { in: [...profileIds] } },
-    include: qualityProfileFormatsInclude,
-  });
-  const profileMap = new Map(profiles.map((p) => [p.id, p]));
+  const profileMap = await grabProfiles([...profileIds]);
 
   type GrabResult = { grabbed: boolean; ai: boolean };
 
@@ -334,11 +228,14 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
     >,
     warnTag: string,
   ): Promise<GrabResult> {
-    const profile = profileId ? profileMap.get(profileId) : null;
-    const profileInput = profile ? profileToScoreInput(profile) : null;
+    const profile = profileId ? profileMap.get(profileId) : undefined;
+    const profileInput = profile?.scoring ?? null;
 
     // Decide before the AI pick so a held-back match doesn't spend a judge call every poll.
-    const delaySettings = delaySettingsOf(profile);
+    const delaySettings = profile?.delay ?? {
+      minutes: 0,
+      bypassIfCutoffMet: true,
+    };
     if (profileInput && delaySettings.minutes > 0) {
       try {
         const decision = await evaluateDelay({
@@ -438,10 +335,10 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
         () =>
           processGrabMatch(
             candidates,
-            match.media.qualityProfileId,
-            tvMediaContext(match.media.title, match.season, match.episode),
-            `${match.media.title} S${match.season}E${match.episode}`,
-            { mediaId: match.media.id, episodeId: match.id },
+            match.qualityProfileId,
+            tvMediaContext(match.title, match.season, match.episode),
+            `${match.title} S${match.season}E${match.episode}`,
+            { mediaId: match.mediaId, episodeId: match.id },
             `episode ${match.id}`,
           ),
     ),
@@ -462,10 +359,10 @@ export async function pollIndexerRss(): Promise<RssRunStats | null> {
         () =>
           processGrabMatch(
             candidates,
-            match.media.qualityProfileId,
-            tvMediaContext(match.media.title, match.season),
-            `season pack ${match.media.title} S${match.season}`,
-            { mediaId: match.media.id, season: match.season },
+            match.qualityProfileId,
+            tvMediaContext(match.title, match.season),
+            `season pack ${match.title} S${match.season}`,
+            { mediaId: match.mediaId, season: match.season },
             `season pack ${match.mediaId} S${match.season}`,
           ),
     ),

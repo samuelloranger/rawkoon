@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 let rows: { id: number; filePath: string }[] = [];
-const del = mock(async (_a: unknown) => undefined);
+const del = mock(async (_q: FakeQuery) => ({ id: 1 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { bookFile: { findMany: async () => rows, delete: del } },
-}));
-
+const { db } = fakeTables({
+  "select book_files": () => rows,
+  "delete book_files": del,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const { dropMissingRows, isUnchanged } = await import(
   "./postProcessorBookRescan"
 );

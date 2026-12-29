@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { db as kysely } from "@rawkoon/api/db/kysely";
 import { valkey } from "@rawkoon/api/db/valkey";
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -23,9 +24,9 @@ export type HealthPayload = {
   valkey: boolean;
 };
 
-/** Prisma SELECT 1 + valkey.ping, each bounded so a hung dependency cannot stall probes. */
+/** SELECT 1 + valkey.ping, each bounded so a hung dependency cannot stall probes. */
 export async function checkHealth(timeoutMs = 2000): Promise<HealthPayload> {
-  const pingDb = Promise.resolve().then(() => prisma.$queryRaw`SELECT 1`);
+  const pingDb = Promise.resolve().then(() => sql`SELECT 1`.execute(kysely));
   const pingValkey = Promise.resolve().then(() => valkey.ping());
 
   const [db, valkeyOk] = await Promise.all([

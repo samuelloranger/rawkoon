@@ -1,21 +1,35 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 
 /** Deletes a library title with its request, so the title can be requested again. */
 export async function deleteLibraryMediaWithRequests(
   id: number,
 ): Promise<void> {
-  await prisma.$transaction([
-    prisma.mediaRequest.deleteMany({ where: { libraryMediaId: id } }),
-    prisma.libraryMedia.delete({ where: { id } }),
-  ]);
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom("mediaRequests")
+      .where("libraryMediaId", "=", id)
+      .execute();
+    await trx
+      .deleteFrom("libraryMedia")
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
+  });
 }
 
 /** Deletes a library book with its request, so the book can be requested again. */
 export async function deleteLibraryBookWithRequests(id: number): Promise<void> {
-  await prisma.$transaction([
-    prisma.mediaRequest.deleteMany({ where: { libraryBookId: id } }),
-    prisma.libraryBook.delete({ where: { id } }),
-  ]);
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom("mediaRequests")
+      .where("libraryBookId", "=", id)
+      .execute();
+    await trx
+      .deleteFrom("libraryBooks")
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
+  });
 }
 
 const DELETABLE_STATUSES = ["pending", "denied"] as const;
@@ -28,7 +42,11 @@ export async function deleteRequest(
 ): Promise<
   { ok: true } | { ok: false; reason: "not_found" | "not_deletable" }
 > {
-  const req = await prisma.mediaRequest.findUnique({ where: { id } });
+  const req = await db
+    .selectFrom("mediaRequests")
+    .select(["requestedById", "status"])
+    .where("id", "=", id)
+    .executeTakeFirst();
   if (!req || (!isAdmin && req.requestedById !== userId)) {
     return { ok: false, reason: "not_found" };
   }
@@ -36,10 +54,16 @@ export async function deleteRequest(
     return { ok: false, reason: "not_deletable" };
   }
   // Conditional so an approval landing after the read isn't deleted.
-  const { count } = await prisma.mediaRequest.deleteMany({
-    where: { id, status: { in: [...DELETABLE_STATUSES] } },
-  });
-  if (count > 0) return { ok: true };
-  const current = await prisma.mediaRequest.findUnique({ where: { id } });
+  const { numDeletedRows } = await db
+    .deleteFrom("mediaRequests")
+    .where("id", "=", id)
+    .where("status", "in", [...DELETABLE_STATUSES])
+    .executeTakeFirstOrThrow();
+  if (Number(numDeletedRows) > 0) return { ok: true };
+  const current = await db
+    .selectFrom("mediaRequests")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst();
   return { ok: false, reason: current ? "not_deletable" : "not_found" };
 }

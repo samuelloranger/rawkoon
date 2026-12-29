@@ -12,7 +12,7 @@ import { libraryMediaAdminRoutes } from "./libraryMediaAdmin";
 import { libraryDownloadsRoutes } from "./downloads";
 
 // Re-export helpers consumed by other parts of the codebase
-export { mapLibraryMedia, libraryMediaInclude } from "./libraryHelpers";
+export { mapLibraryMedia } from "./libraryHelpers";
 
 /**
  * Main library router — one Hono app mounted at /api/library by the edge. All

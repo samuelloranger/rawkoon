@@ -1,40 +1,60 @@
-import { prisma } from "@rawkoon/api/db";
-import { inFlightGrabWhere } from "@rawkoon/api/services/activeShowGrab";
+import { db } from "@rawkoon/api/db/kysely";
+import {
+  importWindowMs,
+  inFlightGrab,
+} from "@rawkoon/api/services/activeShowGrab";
 import { parseReleaseSeasonSpan } from "@rawkoon/shared/utils/releaseStructure";
 
 export type SeasonsInUse = { seasons: number[]; all: boolean };
 
 /** Seasons already downloaded, grabbed or carried by a grab in flight; `all` when a series-wide pack is. */
 export async function loadSeasonsInUse(mediaId: number): Promise<SeasonsInUse> {
+  const windowMs = await importWindowMs();
   const [eps, grabs] = await Promise.all([
-    prisma.libraryEpisode.findMany({
-      where: { mediaId, season: { gt: 0 } },
-      select: {
-        season: true,
-        status: true,
-        _count: { select: { files: true } },
-      },
-    }),
-    prisma.downloadHistory.findMany({
-      where: { ...(await inFlightGrabWhere()), mediaId },
-      select: {
-        season: true,
-        episodeId: true,
-        releaseTitle: true,
-        episode: { select: { season: true } },
-      },
-    }),
+    db
+      .selectFrom("libraryEpisodes")
+      .select((eb) => [
+        "season",
+        "status",
+        eb
+          .exists(
+            eb
+              .selectFrom("mediaFiles")
+              .select("id")
+              .whereRef("mediaFiles.episodeId", "=", "libraryEpisodes.id"),
+          )
+          .as("hasFiles"),
+      ])
+      .where("mediaId", "=", mediaId)
+      .where("season", ">", 0)
+      .execute(),
+    db
+      .selectFrom("downloadHistory")
+      .leftJoin(
+        "libraryEpisodes",
+        "libraryEpisodes.id",
+        "downloadHistory.episodeId",
+      )
+      .select([
+        "downloadHistory.season",
+        "downloadHistory.episodeId",
+        "downloadHistory.releaseTitle",
+        "libraryEpisodes.season as episodeSeason",
+      ])
+      .where((eb) => inFlightGrab(eb, windowMs))
+      .where("downloadHistory.mediaId", "=", mediaId)
+      .execute(),
   ]);
   const seasons = eps
     .filter(
       (e) =>
-        e._count.files > 0 ||
+        e.hasFiles ||
         ["downloaded", "downloading", "upgrading"].includes(e.status),
     )
     .map((e) => e.season);
   let all = false;
   for (const g of grabs) {
-    const s = g.season ?? g.episode?.season;
+    const s = g.season ?? g.episodeSeason;
     if (s != null) {
       seasons.push(s);
       continue;

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
-const realDb = { ...(await import("@rawkoon/api/db")) };
 const realIndexer = {
   ...(await import("@rawkoon/api/services/indexerManager")),
 };
@@ -12,28 +12,30 @@ const realGrab = {
 };
 const realAi = { ...(await import("@rawkoon/api/services/aiProvider/client")) };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: {
-      findUnique: mock(async () => ({
-        title: "Show Name",
-        year: 2020,
-        type: "show",
-        tmdbId: 4242,
-        searchTitle: null,
-        originalTitle: null,
-      })),
-    },
-    libraryEpisode: {
-      findUnique: mock(async () => null),
-      findMany: mock(async () => episodeRows),
-    },
-    qualityProfile: { findUnique: mock(async () => null) },
-    grabBlocklist: { findMany: mock(async () => []) },
-    downloadHistory: { findMany: mock(async () => inFlightRows) },
-  },
-}));
-
+const { db } = fakeTables({
+  "select library_media": () => ({
+    title: "Show Name",
+    year: 2020,
+    type: "show",
+    tmdb_id: 4242,
+    searchTitle: null,
+    originalTitle: null,
+  }),
+  "select library_episodes": () =>
+    episodeRows.map((e) => ({
+      season: e.season,
+      status: e.status,
+      has_files: e.has_files,
+    })),
+  "select download_history": () =>
+    inFlightRows.map((r) => ({
+      season: r.season,
+      episode_id: r.episodeId,
+      release_title: r.releaseTitle,
+      episode_season: r.episode?.season ?? null,
+    })),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const release = (title: string) => ({
   guid: title,
   title,
@@ -57,7 +59,7 @@ let inFlightRows: Array<{
 let episodeRows: Array<{
   season: number;
   status: string;
-  _count: { files: number };
+  has_files: boolean;
 }> = [];
 const tiered = mock(async (_adapter: unknown, _opts: unknown) => ({
   releases: titles.map(release),
@@ -95,7 +97,6 @@ mock.module("@rawkoon/api/services/aiProvider/client", () => ({
 const { searchAndGrabWithTitleFallback } = await import("./mediaGrabberSearch");
 
 afterAll(() => {
-  mock.module("@rawkoon/api/db", () => realDb);
   mock.module("@rawkoon/api/services/indexerManager", () => realIndexer);
   mock.module(
     "@rawkoon/api/services/indexerManager/searchStrategy",
@@ -242,8 +243,8 @@ describe("searchAndGrab for one season", () => {
   ])("rejects %s when a season it covers already has files", async (title) => {
     freeTitles = [title];
     episodeRows = [
-      { season: 1, status: "downloaded", _count: { files: 1 } },
-      { season: 2, status: "wanted", _count: { files: 0 } },
+      { season: 1, status: "downloaded", has_files: true },
+      { season: 2, status: "wanted", has_files: false },
     ];
     expect((await seasonSearch(2)).grabbed).toBe(false);
     expect(grabRelease).not.toHaveBeenCalled();
@@ -251,13 +252,13 @@ describe("searchAndGrab for one season", () => {
 
   it("accepts a ranged pack when only seasons outside it have files", async () => {
     freeTitles = ["Show.Name.S02-S03.1080p.WEB-DL"];
-    episodeRows = [{ season: 1, status: "downloaded", _count: { files: 1 } }];
+    episodeRows = [{ season: 1, status: "downloaded", has_files: true }];
     expect((await seasonSearch(2)).grabbed).toBe(true);
   });
 
   it("rejects a multi-season pack when a covered season is mid-download", async () => {
     freeTitles = ["Show.Name.S01-S03.1080p.WEB-DL"];
-    episodeRows = [{ season: 3, status: "downloading", _count: { files: 0 } }];
+    episodeRows = [{ season: 3, status: "downloading", has_files: false }];
     expect((await seasonSearch(2)).grabbed).toBe(false);
   });
 

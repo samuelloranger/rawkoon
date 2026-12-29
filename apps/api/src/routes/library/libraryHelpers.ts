@@ -13,17 +13,18 @@ import type { SearchOutcome } from "@rawkoon/shared/types";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 
 export function computeTotalSizeBytes(
-  files: { sizeBytes: bigint }[],
+  files: { sizeBytes?: bigint }[],
   episodes: { files: { sizeBytes: bigint }[] }[],
 ): string | null {
   let total = 0n;
-  for (const f of files) total += f.sizeBytes;
+  for (const f of files) total += f.sizeBytes ?? 0n;
   for (const ep of episodes) for (const f of ep.files) total += f.sizeBytes;
   return total === 0n ? null : total.toString();
 }
 
 type MappableFile = {
-  sizeBytes: bigint;
+  /** Only needed when the item carries no totalSizeBytes. */
+  sizeBytes?: bigint;
   resolution: number | null;
   videoCodec: string | null;
   hdrFormat: string | null;
@@ -88,7 +89,7 @@ export function mapLibraryMedia(
   const files = item.files ?? [];
   const episodes = item.episodes ?? [];
 
-  // Parse the overrides JSON (Prisma returns it as unknown)
+  // Parse the overrides JSON (stored as unknown)
   const ov = (item.overrides ?? {}) as Record<string, unknown>;
 
   // English is the stored column, so it needs no lookup; a missing row for any
@@ -182,26 +183,3 @@ export function mapLibraryMedia(
       : {}),
   };
 }
-
-/**
- * Deliberately does NOT include `episodes`. Episode/season counts come from the
- * persisted rollup columns (library_media.episode_count / …), and the sizes come
- * from library_media.total_size_bytes — both maintained by DB triggers. Adding
- * `episodes` back here re-introduces a per-row fan-out over every episode and
- * every episode file on the library list endpoint.
- */
-export const libraryMediaInclude = {
-  qualityProfile: { select: { id: true, name: true } },
-  titles: { select: { language: true, title: true } },
-  files: {
-    select: {
-      sizeBytes: true,
-      resolution: true,
-      videoCodec: true,
-      hdrFormat: true,
-      audioFormat: true,
-      durationSecs: true,
-      languageTags: true,
-    },
-  },
-} as const;

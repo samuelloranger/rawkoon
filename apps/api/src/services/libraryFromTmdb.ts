@@ -1,5 +1,6 @@
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@rawkoon/api/db";
+import { sql } from "kysely";
+import { jsonObjectFrom } from "@rawkoon/api/db/nested";
+import { db } from "@rawkoon/api/db/kysely";
 import { resolveDefaultQualityProfileId } from "@rawkoon/api/lib/defaultQualityProfile";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import {
@@ -22,13 +23,33 @@ import { toStringOrNull } from "@rawkoon/api/utils/medias/mappers";
 
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
 
-export const libraryMediaInclude = {
-  qualityProfile: { select: { id: true, name: true } },
-} as const;
+/** The row in camelCase, with its profile (or null). */
+export async function findLibraryMediaWithProfile(id: number) {
+  const row = await db
+    .selectFrom("libraryMedia")
+    .selectAll()
+    .select((eb) => [
+      jsonObjectFrom(
+        eb
+          .selectFrom("qualityProfiles as p")
+          .select(["p.id", "p.name"])
+          .whereRef("p.id", "=", "libraryMedia.qualityProfileId"),
+      ).as("qualityProfile"),
+    ])
+    .where("id", "=", id)
+    .executeTakeFirst();
+  return row ?? null;
+}
 
-export type LibraryMediaWithProfile = Prisma.LibraryMediaGetPayload<{
-  include: typeof libraryMediaInclude;
-}>;
+type LibraryMediaRecord = NonNullable<
+  Awaited<ReturnType<typeof findLibraryMediaWithProfile>>
+>;
+
+async function mustFindLibraryMedia(id: number): Promise<LibraryMediaRecord> {
+  const row = await findLibraryMediaWithProfile(id);
+  if (!row) throw new Error(`library_media ${id} is missing after an upsert`);
+  return row;
+}
 
 type SearchTitleFields = {
   originalTitle: string | null;
@@ -41,10 +62,11 @@ async function loadPreferredSearchLanguage(
   qualityProfileId: number | null,
 ): Promise<string | null> {
   if (qualityProfileId == null) return null;
-  const row = await prisma.qualityProfile.findUnique({
-    where: { id: qualityProfileId },
-    select: { preferredSearchLanguage: true },
-  });
+  const row = await db
+    .selectFrom("qualityProfiles")
+    .select("preferredSearchLanguage")
+    .where("id", "=", qualityProfileId)
+    .executeTakeFirst();
   return row?.preferredSearchLanguage ?? null;
 }
 
@@ -101,13 +123,15 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
   qualityProfileId?: number | null;
   /** Shows only: which episodes a newly created row monitors; an existing row keeps its monitoring. */
   seasonChoice?: ResolvedSeasonChoice;
-}): Promise<NonNullable<LibraryMediaWithProfile>> {
+}): Promise<LibraryMediaRecord> {
   const key = await getLibraryTmdbApiKey();
   if (!key) throw new Error("TMDB is not configured");
 
-  const mediaSettings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-  });
+  const mediaSettings = await db
+    .selectFrom("mediaSettings")
+    .select(["defaultMovieQualityProfileId", "defaultShowQualityProfileId"])
+    .where("id", "=", 1)
+    .executeTakeFirst();
   const qualityProfileId =
     opts.qualityProfileId !== undefined
       ? opts.qualityProfileId
@@ -150,10 +174,12 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
       ? `${TMDB_IMAGE_BASE}${details.poster_path}`
       : null;
 
-    const existingMovie = await prisma.libraryMedia.findUnique({
-      where: { tmdbId_type: { tmdbId: tmdb_id, type: "movie" } },
-      select: { overrides: true },
-    });
+    const existingMovie = await db
+      .selectFrom("libraryMedia")
+      .select("overrides")
+      .where("tmdbId", "=", tmdb_id)
+      .where("type", "=", "movie")
+      .executeTakeFirst();
     const movieOv = (existingMovie?.overrides ?? {}) as Record<string, unknown>;
     const movieLocked = (field: string) => field in movieOv;
 
@@ -166,9 +192,10 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
       mediaType: "movie",
     });
 
-    const movie = await prisma.libraryMedia.upsert({
-      where: { tmdbId_type: { tmdbId: tmdb_id, type: "movie" } },
-      create: {
+    const now = new Date();
+    const { id: movieId } = await db
+      .insertInto("libraryMedia")
+      .values({
         tmdbId: tmdb_id,
         type: "movie",
         title: details.title,
@@ -181,28 +208,33 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
           releaseDatesData.results,
           region,
         ),
-        digitalReleaseCheckedAt: new Date(),
+        digitalReleaseCheckedAt: now,
         ...searchFields,
         ...(qualityProfileId != null ? { qualityProfileId } : {}),
-      },
-      update: {
-        ...(!movieLocked("title") ? { title: details.title } : {}),
-        ...(!movieLocked("sort_title")
-          ? { sortTitle: sortTitleFromName(details.title) }
-          : {}),
-        ...(!movieLocked("year") ? { year } : {}),
-        ...(!movieLocked("poster_url") ? { posterUrl } : {}),
-        ...(!movieLocked("overview")
-          ? { overview: details.overview || null }
-          : {}),
-        digitalReleaseDate: pickDigitalRelease(
-          releaseDatesData.results,
-          region,
-        ),
-        digitalReleaseCheckedAt: new Date(),
-      },
-      include: libraryMediaInclude,
-    });
+        updatedAt: now,
+      })
+      .onConflict((oc) =>
+        oc.columns(["tmdbId", "type"]).doUpdateSet({
+          ...(!movieLocked("title") ? { title: details.title } : {}),
+          ...(!movieLocked("sort_title")
+            ? { sortTitle: sortTitleFromName(details.title) }
+            : {}),
+          ...(!movieLocked("year") ? { year } : {}),
+          ...(!movieLocked("poster_url") ? { posterUrl } : {}),
+          ...(!movieLocked("overview")
+            ? { overview: details.overview || null }
+            : {}),
+          digitalReleaseDate: pickDigitalRelease(
+            releaseDatesData.results,
+            region,
+          ),
+          digitalReleaseCheckedAt: now,
+          updatedAt: now,
+        }),
+      )
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const movie = await mustFindLibraryMedia(movieId);
 
     await writeLocalizedTitles(movie.id, {
       englishTitle: details.title,
@@ -234,10 +266,12 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
     ? `${TMDB_IMAGE_BASE}${details.poster_path}`
     : null;
 
-  const existingShow = await prisma.libraryMedia.findUnique({
-    where: { tmdbId_type: { tmdbId: tmdb_id, type: "show" } },
-    select: { overrides: true },
-  });
+  const existingShow = await db
+    .selectFrom("libraryMedia")
+    .select("overrides")
+    .where("tmdbId", "=", tmdb_id)
+    .where("type", "=", "show")
+    .executeTakeFirst();
   const showCreated = !existingShow;
   const showOv = (existingShow?.overrides ?? {}) as Record<string, unknown>;
   const showLocked = (field: string) => field in showOv;
@@ -253,9 +287,10 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
     mediaType: "tv",
   });
 
-  const media = await prisma.libraryMedia.upsert({
-    where: { tmdbId_type: { tmdbId: tmdb_id, type: "show" } },
-    create: {
+  const showNow = new Date();
+  const { id: showId } = await db
+    .insertInto("libraryMedia")
+    .values({
       tmdbId: tmdb_id,
       type: "show",
       title: details.name,
@@ -270,28 +305,33 @@ export async function addOrUpdateLibraryFromTmdb(opts: {
       ...(opts.seasonChoice
         ? { monitorNewSeasons: opts.seasonChoice.monitorNewSeasons }
         : {}),
-    },
-    update: {
-      ...(!showLocked("title") ? { title: details.name } : {}),
-      ...(!showLocked("sort_title")
-        ? { sortTitle: sortTitleFromName(details.name) }
-        : {}),
-      ...(!showLocked("year") ? { year } : {}),
-      tmdbStatus: details.status ?? null,
-      ...(!showLocked("poster_url") ? { posterUrl } : {}),
-      ...(!showLocked("overview")
-        ? { overview: details.overview || null }
-        : {}),
-    },
-    include: libraryMediaInclude,
-  });
+      updatedAt: showNow,
+    })
+    .onConflict((oc) =>
+      oc.columns(["tmdbId", "type"]).doUpdateSet({
+        ...(!showLocked("title") ? { title: details.name } : {}),
+        ...(!showLocked("sort_title")
+          ? { sortTitle: sortTitleFromName(details.name) }
+          : {}),
+        ...(!showLocked("year") ? { year } : {}),
+        tmdbStatus: details.status ?? null,
+        ...(!showLocked("poster_url") ? { posterUrl } : {}),
+        ...(!showLocked("overview")
+          ? { overview: details.overview || null }
+          : {}),
+        updatedAt: showNow,
+      }),
+    )
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const media = await mustFindLibraryMedia(showId);
 
-  await prisma.$executeRaw`
+  await sql`
     UPDATE "library_media"
     SET "tmdb_status_refreshed_at" = NOW()
     WHERE "id" = ${media.id}
       AND "type" = 'show'
-  `;
+  `.execute(db);
 
   await upsertLibraryShowEpisodesFromTmdb({
     mediaId: media.id,

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 // The book half of the RSS sweep grabs without anyone asking, so its filters are
 // what stand between a feed and a wrong file in the library: the categories it
@@ -35,19 +35,11 @@ const state: {
   grabCalls: [],
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      appSettings: {
-        findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
-      },
-      bookEdition: {
-        findMany: () => Promise.resolve(state.wanted),
-      },
-    },
-  }),
-);
-
+const { db } = fakeTables({
+  "select app_settings": () => ({ books_enabled: state.booksEnabled }),
+  "select book_editions": () => state.wanted,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const realGrabber = await import("@rawkoon/api/services/books/bookGrabber");
 mock.module("@rawkoon/api/services/books/bookGrabber", () => ({
   ...realGrabber,

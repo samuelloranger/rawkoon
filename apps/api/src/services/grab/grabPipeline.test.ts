@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 // The shared grab pipeline, driven through both adapters (media and book).
 // mock.module leaks across files, so each fake delegates to the real module
@@ -29,51 +30,43 @@ const s = {
   announced: 0,
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    grabBlocklist: { findFirst: async () => null },
-    mediaSettings: { findUnique: async () => null },
-    libraryMedia: {
-      findUnique: async () => ({ id: 7, type: "movie" }),
-      update: async () => {
-        if (s.mediaStatusError) throw s.mediaStatusError;
-        return {};
-      },
-    },
-    libraryEpisode: { update: async () => ({}) },
-    mediaFile: { findMany: async () => [] },
-    bookEdition: {
-      findUnique: async () => ({
-        kind: "ebook",
-        book: {
-          title: "T",
-          authors: [],
-          language: "en",
-          seriesName: null,
-          seriesPosition: null,
-        },
-        bookQualityProfile: null,
-      }),
-      update: async (a: Call) => {
-        s.dhUpdates.push({ where: "edition", data: a.data });
-        return { bookId: 1 };
-      },
-    },
-    downloadHistory: {
-      findFirst: async () => s.activeBookGrab,
-      create: async (a: Call) => {
-        if (s.createError) throw s.createError;
-        s.dhCreates.push(a);
-        return { id: 99 };
-      },
-      update: async (a: Call) => {
-        if (a.data?.torrentHash && s.hashWriteError) throw s.hashWriteError;
-        s.dhUpdates.push(a);
-        return {};
-      },
-    },
+const { db } = fakeTables({
+  "select book_editions": () => ({
+    id: 3,
+    kind: "ebook",
+    book_id: 1,
+    book_quality_profile_id: null,
+  }),
+  "select library_books": () => ({
+    title: "T",
+    authors: [],
+    language: "en",
+    overrides: null,
+    series_name: null,
+    series_position: null,
+  }),
+  "select download_history": () => s.activeBookGrab,
+  "update book_editions": (q) => {
+    s.dhUpdates.push({ where: "edition", data: q.values });
+    return { bookId: 1 };
   },
-}));
+  "select library_media": () => ({ type: "movie" }),
+  "update library_media": () => {
+    if (s.mediaStatusError) throw s.mediaStatusError;
+    return { id: 7 };
+  },
+  "insert download_history": (q) => {
+    if (s.createError) throw s.createError;
+    s.dhCreates.push({ data: q.values });
+    return { id: 99 };
+  },
+  "update download_history": (q) => {
+    if (q.values.torrent_hash && s.hashWriteError) throw s.hashWriteError;
+    s.dhUpdates.push({ where: q.where, data: q.values });
+    return { id: 99 };
+  },
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const registry = await import("@rawkoon/api/services/downloadClient/registry");
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
@@ -229,7 +222,7 @@ for (const [kind, grab] of Object.entries(kinds)) {
     });
 
     it("reports a lost unique-index race without failing a row", async () => {
-      s.createError = Object.assign(new Error("dup"), { code: "P2002" });
+      s.createError = Object.assign(new Error("dup"), { code: "23505" });
       const res = await grab();
       expect(res).toMatchObject({ grabbed: false });
       expect((res as { reason: string }).reason).toMatch(/already/i);
@@ -257,7 +250,9 @@ for (const [kind, grab] of Object.entries(kinds)) {
       s.notifyError = new Error("notify failed");
       expect(await grab()).toEqual({ grabbed: true, releaseTitle: "Rel" });
       expect(s.dhUpdates.some((u) => u.data?.failed)).toBe(false);
-      expect(s.dhUpdates.some((u) => u.data?.torrentHash === "abc")).toBe(true);
+      expect(s.dhUpdates.some((u) => u.data?.torrent_hash === "abc")).toBe(
+        true,
+      );
       expect(s.announced).toBe(1);
     });
 

@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import type { LibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 
@@ -9,16 +10,17 @@ export async function upgradeMediaSearch({
   mediaId: number;
   episodeId?: number | null;
 }): Promise<void> {
-  const media = await prisma.libraryMedia.findUnique({
-    where: { id: mediaId },
-    select: {
-      title: true,
-      searchTitle: true,
-      originalTitle: true,
-      type: true,
-      qualityProfileId: true,
-    },
-  });
+  const media = await db
+    .selectFrom("libraryMedia")
+    .select([
+      "title",
+      "searchTitle",
+      "originalTitle",
+      "type",
+      "qualityProfileId",
+    ])
+    .where("id", "=", mediaId)
+    .executeTakeFirst();
 
   if (!media) {
     console.warn(`[upgradeMediaSearch] LibraryMedia ${mediaId} not found`);
@@ -30,10 +32,11 @@ export async function upgradeMediaSearch({
     media.type === "movie" ? { kind: "movie" } : { kind: "show" };
 
   if (episodeId != null) {
-    const ep = await prisma.libraryEpisode.findUnique({
-      where: { id: episodeId },
-      select: { season: true, episode: true },
-    });
+    const ep = await db
+      .selectFrom("libraryEpisodes")
+      .select(["season", "episode"])
+      .where("id", "=", episodeId)
+      .executeTakeFirst();
 
     if (!ep) {
       console.warn(
@@ -63,15 +66,19 @@ export async function upgradeMediaSearch({
     );
 
     if (episodeId != null) {
-      await prisma.libraryEpisode.update({
-        where: { id: episodeId },
-        data: { status: "downloaded" },
-      });
+      // library_episodes has no updated_at, so a plain update.
+      await db
+        .updateTable("libraryEpisodes")
+        .set({ status: "downloaded" })
+        .where("id", "=", episodeId)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     } else {
-      await prisma.libraryMedia.update({
-        where: { id: mediaId },
-        data: { status: "downloaded" },
-      });
+      await touch(db, "libraryMedia")
+        .set({ status: "downloaded" })
+        .where("id", "=", mediaId)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     }
   }
 }

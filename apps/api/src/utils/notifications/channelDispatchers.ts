@@ -395,7 +395,7 @@ export async function dispatchWebhook(
 }
 
 // Routes a channel to its provider-specific dispatcher and parses the raw
-// config at the boundary. Accepts raw Prisma rows (config is unknown).
+// config at the boundary. Accepts raw database rows (config is unknown).
 //
 // To add a new provider: add a `case` that parses + dispatches. The
 // `never` in the default branch forces a compile error when a new

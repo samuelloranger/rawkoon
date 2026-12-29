@@ -18,7 +18,7 @@ CI runs the sweep in the `test` job against a `postgres:17` service container
 (`.github/workflows/ci.yml`), so a new route without a fixture fails the PR.
 
 Prerequisites: `dev:services` up (Postgres on :5433) and a dedicated **`rawkoon_e2e`**
-database (`createdb rawkoon_e2e` + `prisma migrate deploy` against it).
+database (`createdb rawkoon_e2e` + `bun src/db/migrate.ts` against it).
 
 ```bash
 cd apps/api
@@ -45,7 +45,7 @@ failed check or any uncovered/extra route.
   fixtures, assertions, manifest loader, mocks, seed — speaks HTTP/JSON only.
 - **External services are mocked** in `mocks/externals.ts`: `ioredis` + `bullmq`
   stubs (no Redis/queue connection), `web-push` stub, and a `globalThis.fetch`
-  shim for the ~14 HTTP providers. Prisma uses the real disposable `rawkoon_e2e` DB.
+  shim for the ~14 HTTP providers. Kysely uses the real disposable `rawkoon_e2e` DB.
 - **Coverage gate:** every route in `routes.manifest.json` must have a fixture; a
   missing fixture fails the run. This keeps "each and every endpoint" honest.
 

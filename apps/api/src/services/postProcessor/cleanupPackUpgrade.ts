@@ -1,6 +1,6 @@
 import { unlink } from "node:fs/promises";
 import { resolve } from "node:path";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 
 /** Include configured host-path aliases when checking who still owns a disk file. */
@@ -26,22 +26,22 @@ export async function cleanupPackUpgrade(opts: {
   episodeId: number;
   destinationPath: string;
 }): Promise<void> {
-  const oldFiles = await prisma.mediaFile.findMany({
-    where: {
-      mediaId: opts.mediaId,
-      episodeId: opts.episodeId,
-      filePath: { not: opts.destinationPath },
-    },
-    select: { id: true, filePath: true },
-  });
+  const oldFiles = await db
+    .selectFrom("mediaFiles")
+    .select(["id", "filePath"])
+    .where("mediaId", "=", opts.mediaId)
+    .where("episodeId", "=", opts.episodeId)
+    .where("filePath", "<>", opts.destinationPath)
+    .execute();
   const removed: number[] = [];
   const destination = resolve(remapPath(opts.destinationPath));
   for (const old of oldFiles) {
     const diskPath = resolve(remapPath(old.filePath));
-    const owners = await prisma.mediaFile.findMany({
-      where: { filePath: { in: pathAliases(old.filePath, diskPath) } },
-      select: { mediaId: true, episodeId: true },
-    });
+    const owners = await db
+      .selectFrom("mediaFiles")
+      .select(["mediaId", "episodeId"])
+      .where("filePath", "in", pathAliases(old.filePath, diskPath))
+      .execute();
     const shared = owners.some(
       (owner) =>
         owner.mediaId !== opts.mediaId || owner.episodeId !== opts.episodeId,
@@ -63,6 +63,6 @@ export async function cleanupPackUpgrade(opts: {
     removed.push(old.id);
   }
   if (removed.length) {
-    await prisma.mediaFile.deleteMany({ where: { id: { in: removed } } });
+    await db.deleteFrom("mediaFiles").where("id", "in", removed).execute();
   }
 }

@@ -169,9 +169,9 @@ race-closing fallback.
 ### Consequences
 
 Completion, adoption, seeding and attention logic are written once and every
-target kind gets them. The cost is nullable target columns and indexes that
-Prisma cannot express, which live only in hand-written migrations and are
-invisible in the schema file, so a fresh reader must look there. The two
+target kind gets them. The cost is nullable target columns and partial
+indexes that live only in the migrations and do not show in the generated
+types, so a fresh reader must look there. The two
 unique indexes are deliberately disjoint so the media rule and its error
 handling were not changed when books arrived. A row may end up with no target
 at all when its title is deleted, because the references are nulled rather than

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { detectCapabilities } from "@rawkoon/api/services/transcode/capabilities";
 import { probeFile } from "@rawkoon/api/services/transcode/probe";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
@@ -36,18 +37,29 @@ export async function pickSource(clip: {
   mediaId: number;
   seasonNumber: number;
 }): Promise<ClipSource | null> {
+  const query = db
+    .selectFrom("mediaFiles")
+    .select([
+      "mediaFiles.id",
+      "mediaFiles.filePath",
+      "mediaFiles.durationSecs",
+    ]);
   const file =
     clip.kind === "movie"
-      ? await prisma.mediaFile.findFirst({
-          where: { mediaId: clip.mediaId, episodeId: null },
-          orderBy: { id: "asc" },
-        })
-      : await prisma.mediaFile.findFirst({
-          where: {
-            episode: { mediaId: clip.mediaId, season: clip.seasonNumber },
-          },
-          orderBy: [{ episode: { episode: "asc" } }, { id: "asc" }],
-        });
+      ? await query
+          .where("mediaFiles.mediaId", "=", clip.mediaId)
+          .where("mediaFiles.episodeId", "is", null)
+          .orderBy("mediaFiles.id", "asc")
+          .limit(1)
+          .executeTakeFirst()
+      : await query
+          .innerJoin("libraryEpisodes as e", "e.id", "mediaFiles.episodeId")
+          .where("e.mediaId", "=", clip.mediaId)
+          .where("e.season", "=", clip.seasonNumber)
+          .orderBy("e.episode", "asc")
+          .orderBy("mediaFiles.id", "asc")
+          .limit(1)
+          .executeTakeFirst();
   return file
     ? {
         mediaFileId: file.id,
@@ -109,18 +121,28 @@ export async function cutClip(
   clipId: number,
   deps: ClipDeps = defaultDeps,
 ): Promise<void> {
-  const clip = await prisma.previewClip.findUnique({ where: { id: clipId } });
+  const row = await db
+    .selectFrom("previewClips")
+    .selectAll()
+    .where("id", "=", clipId)
+    .executeTakeFirst();
+  const clip = row ? row : undefined;
   if (!clip || clip.status === "done" || clip.status === "running") return;
 
-  const settings = await prisma.clipSettings.findUnique({ where: { id: 1 } });
+  const settings = await db
+    .selectFrom("clipSettings")
+    .select("enabled")
+    .where("id", "=", 1)
+    .executeTakeFirst();
   // Left queued: enabling again re-enqueues every queued row.
   if (!settings?.enabled) return;
 
-  const fail = (error: string) =>
-    prisma.previewClip.updateMany({
-      where: { id: clipId },
-      data: { status: "failed", error, finishedAt: new Date() },
-    });
+  const fail = async (error: string) => {
+    await touch(db, "previewClips")
+      .set({ status: "failed", error, finishedAt: new Date() })
+      .where("id", "=", clipId)
+      .executeTakeFirstOrThrow();
+  };
 
   try {
     await assertClipsRootSafe();
@@ -135,15 +157,15 @@ export async function cutClip(
     return;
   }
 
-  await prisma.previewClip.updateMany({
-    where: { id: clipId },
-    data: {
+  await touch(db, "previewClips")
+    .set({
       status: "running",
       error: null,
       startedAt: new Date(),
       finishedAt: null,
-    },
-  });
+    })
+    .where("id", "=", clipId)
+    .executeTakeFirstOrThrow();
 
   let tempName: string | null = null;
   try {
@@ -179,9 +201,8 @@ export async function cutClip(
 
     const bytes = await publish(clipId, temp.name);
     tempName = null;
-    await prisma.previewClip.updateMany({
-      where: { id: clipId },
-      data: {
+    await touch(db, "previewClips")
+      .set({
         status: "done",
         startSec,
         bytes,
@@ -189,8 +210,9 @@ export async function cutClip(
         sourceMediaFileId: source.mediaFileId,
         sourceKey: sourceKeyFor(source.filePath),
         finishedAt: new Date(),
-      },
-    });
+      })
+      .where("id", "=", clipId)
+      .executeTakeFirstOrThrow();
   } catch (e) {
     if (tempName) await discardTemp(clipId, tempName).catch(() => undefined);
     await fail(errMsg(e));

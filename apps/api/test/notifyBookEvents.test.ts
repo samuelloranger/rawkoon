@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 // An upgrade grab must not read like a first grab of a book already owned.
 
@@ -12,27 +13,20 @@ const state: {
   }>;
 } = { locale: "en", notifications: [] };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    bookEdition: {
-      findUnique: async () => ({
-        kind: "audiobook",
-        book: {
-          id: 9,
-          title: "The Example",
-          publishedYear: 2024,
-          authors: ["A. Writer"],
-          coverUrl: null,
-        },
-      }),
-    },
-    user: {
-      findMany: async () => [
-        { id: "admin-1", locale: state.locale, notificationPreferences: null },
-      ],
-    },
-  },
-}));
+const { db } = fakeTables({
+  "select users": () => [
+    { id: "admin-1", locale: state.locale, notification_preferences: null },
+  ],
+  "select book_editions": () => ({
+    kind: "audiobook",
+    bookId: 9,
+    title: "The Example",
+    publishedYear: 2024,
+    authors: ["A. Writer"],
+    coverUrl: null,
+  }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 mock.module("@rawkoon/api/workers/notificationService", () => ({
   getAllUsers: () => Promise.resolve([]),

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const findMedia = mock(async () => ({ id: 5 }));
 const findHistory = mock(
@@ -12,12 +13,11 @@ const findHistory = mock(
     }>,
 );
 const listTorrents = mock(async () => [] as NormalizedTorrent[]);
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: findMedia },
-    downloadHistory: { findMany: findHistory },
-  },
-}));
+const { db } = fakeTables({
+  "select library_media": () => findMedia(),
+  "select download_history": () => findHistory(),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({ adapter: { listTorrents } }),
 }));

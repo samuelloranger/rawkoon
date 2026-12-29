@@ -1,5 +1,8 @@
-import { prisma } from "@rawkoon/api/db";
-import { qualityProfileFormatsInclude } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
+import type { Kysely } from "kysely";
+import type { DB } from "@rawkoon/api/db/types";
+import { profilesWithFormats } from "@rawkoon/api/services/qualityProfiles/profileRows";
 
 export type QualityProfileInput = {
   name: string;
@@ -26,7 +29,7 @@ export type QualityProfileInput = {
 
 // Dedupe by custom_format_id so a repeated id doesn't trip the
 // (quality_profile_id, custom_format_id) unique constraint, which surfaces as
-// a P2002 that would otherwise be misreported as a profile-name conflict.
+// a unique violation that would otherwise be misreported as a profile-name conflict.
 function dedupeCustomFormats<T extends { custom_format_id: number }>(
   formats: T[],
 ): T[] {
@@ -47,19 +50,23 @@ const linkRows = (
     forbidden: a.forbidden ?? false,
   }));
 
-export const listQualityProfiles = () =>
-  prisma.qualityProfile.findMany({
-    orderBy: { name: "asc" },
-    include: qualityProfileFormatsInclude,
-  });
+export const listQualityProfiles = () => profilesWithFormats();
+
+/** The profile with its custom formats, read inside the caller's transaction. */
+async function readProfile(client: Kysely<DB>, id: number) {
+  const [profile] = await profilesWithFormats({ id, client });
+  if (!profile) throw new Error(`quality profile ${id} not found`);
+  return profile;
+}
 
 export const createQualityProfile = (
   body: QualityProfileInput,
   preferredSearchLanguage: string | null,
 ) =>
-  prisma.$transaction(async (tx) => {
-    const profile = await tx.qualityProfile.create({
-      data: {
+  db.transaction().execute(async (trx) => {
+    const profile = await trx
+      .insertInto("qualityProfiles")
+      .values({
         name: body.name.trim(),
         minResolution: body.min_resolution,
         preferredSources: body.preferred_sources,
@@ -75,17 +82,17 @@ export const createQualityProfile = (
         minSeeders: body.min_seeders ?? 0,
         grabDelayMinutes: body.grab_delay_minutes ?? 0,
         bypassDelayIfCutoffMet: body.bypass_delay_if_cutoff_met ?? true,
-      },
-    });
+        updatedAt: new Date(),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
     if (body.custom_formats !== undefined && body.custom_formats.length > 0) {
-      await tx.qualityProfileCustomFormat.createMany({
-        data: linkRows(profile.id, body.custom_formats),
-      });
+      await trx
+        .insertInto("qualityProfileCustomFormats")
+        .values(linkRows(profile.id, body.custom_formats))
+        .execute();
     }
-    return tx.qualityProfile.findUniqueOrThrow({
-      where: { id: profile.id },
-      include: qualityProfileFormatsInclude,
-    });
+    return readProfile(trx, profile.id);
   });
 
 /** Null when the profile does not exist. */
@@ -94,12 +101,15 @@ export const updateQualityProfile = (
   body: QualityProfileInput,
   preferredSearchLanguage: string | null,
 ) =>
-  prisma.$transaction(async (tx) => {
-    const existing = await tx.qualityProfile.findUnique({ where: { id } });
+  db.transaction().execute(async (trx) => {
+    const existing = await trx
+      .selectFrom("qualityProfiles")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirst();
     if (!existing) return null;
-    await tx.qualityProfile.update({
-      where: { id },
-      data: {
+    await touch(trx, "qualityProfiles")
+      .set({
         name: body.name.trim(),
         minResolution: body.min_resolution,
         preferredSources: body.preferred_sources,
@@ -116,22 +126,23 @@ export const updateQualityProfile = (
         grabDelayMinutes: body.grab_delay_minutes ?? existing.grabDelayMinutes,
         bypassDelayIfCutoffMet:
           body.bypass_delay_if_cutoff_met ?? existing.bypassDelayIfCutoffMet,
-      },
-    });
+      })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
     if (body.custom_formats !== undefined) {
-      await tx.qualityProfileCustomFormat.deleteMany({
-        where: { qualityProfileId: id },
-      });
+      await trx
+        .deleteFrom("qualityProfileCustomFormats")
+        .where("qualityProfileId", "=", id)
+        .execute();
       if (body.custom_formats.length > 0) {
-        await tx.qualityProfileCustomFormat.createMany({
-          data: linkRows(id, body.custom_formats),
-        });
+        await trx
+          .insertInto("qualityProfileCustomFormats")
+          .values(linkRows(id, body.custom_formats))
+          .execute();
       }
     }
-    return tx.qualityProfile.findUniqueOrThrow({
-      where: { id },
-      include: qualityProfileFormatsInclude,
-    });
+    return readProfile(trx, id);
   });
 
 export type DeleteQualityProfileResult =
@@ -140,12 +151,22 @@ export type DeleteQualityProfileResult =
 export async function deleteQualityProfile(
   id: number,
 ): Promise<DeleteQualityProfileResult> {
-  const existing = await prisma.qualityProfile.findUnique({ where: { id } });
+  const existing = await db
+    .selectFrom("qualityProfiles")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst();
   if (!existing) return { status: "not_found" };
-  const inUse = await prisma.libraryMedia.count({
-    where: { qualityProfileId: id },
-  });
-  if (inUse > 0) return { status: "in_use" };
-  await prisma.qualityProfile.delete({ where: { id } });
+  const { n } = await db
+    .selectFrom("libraryMedia")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("qualityProfileId", "=", id)
+    .executeTakeFirstOrThrow();
+  if (Number(n) > 0) return { status: "in_use" };
+  await db
+    .deleteFrom("qualityProfiles")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return { status: "deleted" };
 }

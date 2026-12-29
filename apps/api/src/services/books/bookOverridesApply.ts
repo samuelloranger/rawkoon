@@ -1,20 +1,25 @@
-import { prisma } from "@rawkoon/api/db";
-import { bookInclude } from "@rawkoon/api/routes/books/bookHelpers";
+import { sql } from "kysely";
+import type { JsonObject } from "@rawkoon/api/db/types";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
+import { findBookDetail } from "@rawkoon/api/services/books/bookListQueries";
 import { refreshBookMetadata } from "@rawkoon/api/services/books/refreshBookMetadata";
 import { serializePerBook } from "@rawkoon/api/services/books/refreshQueue";
 import { loadReadAtByBookId } from "@rawkoon/api/services/books/setBookRead";
 
 export const bookIdExists = async (id: number): Promise<boolean> =>
-  !!(await prisma.libraryBook.findUnique({
-    where: { id },
-    select: { id: true },
-  }));
+  (await db
+    .selectFrom("libraryBooks")
+    .select("id")
+    .where("id", "=", id)
+    .executeTakeFirst()) !== undefined;
 
 export const loadReadAtForBook = async (
   userId: string,
   bookId: number,
 ): Promise<Date | null> =>
-  (await loadReadAtByBookId(prisma, userId, [bookId])).get(bookId) ?? null;
+  (await loadReadAtByBookId(db, userId, [bookId])).get(bookId) ?? null;
 
 export async function applyBookOverrides(
   id: number,
@@ -29,15 +34,16 @@ export async function applyBookOverrides(
      * request that has already been applied — a revert would then restore a
      * value that is no longer the one it is reverting.
      */
-    const before = await prisma.libraryBook.findUnique({
-      where: { id },
-      select: { overrides: true },
-    });
+    const before = await db
+      .selectFrom("libraryBooks")
+      .select("overrides")
+      .where("id", "=", id)
+      .executeTakeFirst();
     const priorOverrides =
       before?.overrides &&
       typeof before.overrides === "object" &&
       !Array.isArray(before.overrides)
-        ? (before.overrides as Record<string, unknown>)
+        ? (before.overrides as JsonObject)
         : {};
 
     /**
@@ -49,13 +55,13 @@ export async function applyBookOverrides(
      * same snapshot. `||` adds and replaces keys, `-` removes them, both
      * inside the one statement.
      */
-    await prisma.$executeRaw`
+    await sql`
       UPDATE library_books
       SET overrides =
         (COALESCE(overrides, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)
         - ${removed}::text[]
       WHERE id = ${id}
-    `;
+    `.execute(db);
 
     // Recompute so the columns reflect the change: an override has to win,
     // a cleared field has to fall back to the sources, and a cleared field
@@ -72,10 +78,11 @@ export async function applyBookOverrides(
        * shows the old value — a request reported as failed that changed
        * something anyway. Put the previous state back before rethrowing.
        */
-      await prisma.libraryBook.update({
-        where: { id },
-        data: { overrides: priorOverrides as object },
-      });
+      await touch(db, "libraryBooks")
+        .set({ overrides: jsonb(priorOverrides) })
+        .where("id", "=", id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       throw error;
     }
 
@@ -97,19 +104,16 @@ export async function applyBookOverrides(
         }
       }
       if (Object.keys(restore).length > 0) {
-        await prisma.$executeRaw`
+        await sql`
           UPDATE library_books
           SET overrides =
             COALESCE(overrides, '{}'::jsonb) || ${JSON.stringify(restore)}::jsonb
           WHERE id = ${id}
-        `;
+        `.execute(db);
       }
     }
 
-    const item = await prisma.libraryBook.findUnique({
-      where: { id },
-      include: bookInclude,
-    });
+    const item = await findBookDetail(id);
     return { item, unrestored };
   });
 }

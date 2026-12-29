@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { activeShowGrabCover } from "@rawkoon/api/services/activeShowGrab";
 import type { AddToLibraryResponse } from "@rawkoon/shared/types";
 import {
@@ -47,15 +47,23 @@ export async function completeSeriesSeasons(
 ): Promise<number[] | null> {
   if (await activeShowGrabCover(mediaId)) return null;
   const cutoff = airedEpisodeCutoff();
-  const episodes = await prisma.libraryEpisode.findMany({
-    where: { mediaId, monitored: true, season: { gt: 0 } },
-    select: {
-      season: true,
-      status: true,
-      airDate: true,
-      _count: { select: { files: true } },
-    },
-  });
+  const episodes = await db
+    .selectFrom("libraryEpisodes as e")
+    .select([
+      "e.season",
+      "e.status",
+      "e.airDate",
+      (eb) =>
+        eb
+          .selectFrom("mediaFiles")
+          .select((f) => f.fn.countAll().as("n"))
+          .whereRef("mediaFiles.episodeId", "=", "e.id")
+          .as("fileCount"),
+    ])
+    .where("e.mediaId", "=", mediaId)
+    .where("e.monitored", "=", true)
+    .where("e.season", ">", 0)
+    .execute();
   const bySeason = new Map<number, typeof episodes>();
   for (const ep of episodes) {
     bySeason.set(ep.season, [...(bySeason.get(ep.season) ?? []), ep]);
@@ -65,7 +73,7 @@ export async function completeSeriesSeasons(
     const aired = list.filter((e) => e.airDate != null && e.airDate <= cutoff);
     if (aired.length === 0) continue;
     const untouched = list.every(
-      (e) => e.status === "wanted" && e._count.files === 0,
+      (e) => e.status === "wanted" && Number(e.fileCount) === 0,
     );
     if (aired.length !== list.length || !untouched) return null;
     seasons.push(season);
@@ -77,19 +85,26 @@ export async function completeSeriesSeasons(
 async function airedWantedSeasons(mediaId: number): Promise<number[]> {
   // Seasons a show-level pack in flight already carries are left to it.
   const cover = await activeShowGrabCover(mediaId);
-  const rows = await prisma.libraryEpisode.findMany({
-    where: {
-      mediaId,
-      monitored: true,
-      status: "wanted",
-      season: { gt: 0 },
-      airDate: { lte: airedEpisodeCutoff() },
-      files: { none: {} },
-    },
-    select: { season: true },
-    distinct: ["season"],
-    orderBy: { season: "asc" },
-  });
+  const rows = await db
+    .selectFrom("libraryEpisodes")
+    .select("season")
+    .distinct()
+    .where("mediaId", "=", mediaId)
+    .where("monitored", "=", true)
+    .where("status", "=", "wanted")
+    .where("season", ">", 0)
+    .where("airDate", "<=", airedEpisodeCutoff())
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom("mediaFiles")
+            .select("mediaFiles.id")
+            .whereRef("mediaFiles.episodeId", "=", "libraryEpisodes.id"),
+        ),
+      ),
+    )
+    .orderBy("season", "asc")
+    .execute();
   return rows.map((r) => r.season).filter((s) => !cover?.(s));
 }
 
@@ -119,10 +134,11 @@ async function enqueueSearch(
 }
 
 async function searchOnAddEnabled(): Promise<boolean> {
-  const row = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { searchOnAdd: true },
-  });
+  const row = await db
+    .selectFrom("mediaSettings")
+    .select("searchOnAdd")
+    .where("id", "=", 1)
+    .executeTakeFirst();
   return row?.searchOnAdd ?? true;
 }
 

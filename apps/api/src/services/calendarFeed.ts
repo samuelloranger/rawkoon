@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   DEFAULT_TITLE_LANGUAGE,
   type TitleLanguage,
@@ -219,13 +219,106 @@ export function renderCalendar(
   return `${lines.map(foldLine).join("\r\n")}\r\n`;
 }
 
-const mediaSelect = {
-  id: true,
-  title: true,
-  overview: true,
-  overrides: true,
-  titles: { select: { language: true, title: true } },
-} as const;
+async function titlesByMedia(ids: number[]) {
+  const byMedia = new Map<number, { language: string; title: string }[]>();
+  if (ids.length === 0) return byMedia;
+  const rows = await db
+    .selectFrom("libraryMediaTitles")
+    .select(["mediaId", "language", "title"])
+    .where("mediaId", "in", ids)
+    .execute();
+  for (const row of rows) {
+    byMedia.set(row.mediaId, [
+      ...(byMedia.get(row.mediaId) ?? []),
+      { language: row.language, title: row.title },
+    ]);
+  }
+  return byMedia;
+}
+
+async function episodeRows(from: Date, to: Date): Promise<EpisodeRow[]> {
+  const rows = await db
+    .selectFrom("libraryEpisodes")
+    .select(["season", "episode", "title", "status", "airDate", "mediaId"])
+    .where("airDate", ">=", from)
+    .where("airDate", "<=", to)
+    .where("monitored", "=", true)
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("libraryMedia")
+          .select("libraryMedia.id")
+          .whereRef("libraryMedia.id", "=", "libraryEpisodes.mediaId")
+          .where("libraryMedia.type", "=", "show")
+          .where("libraryMedia.monitored", "=", true),
+      ),
+    )
+    .execute();
+  const mediaIds = [...new Set(rows.map((row) => row.mediaId))];
+  const media = mediaIds.length
+    ? await db
+        .selectFrom("libraryMedia")
+        .select(["id", "title", "overview", "overrides"])
+        .where("id", "in", mediaIds)
+        .execute()
+    : [];
+  const titles = await titlesByMedia(mediaIds);
+  const mediaById = new Map(
+    media.map((m) => [
+      m.id,
+      {
+        id: m.id,
+        title: m.title,
+        overview: m.overview,
+        overrides: m.overrides,
+        titles: titles.get(m.id) ?? [],
+      },
+    ]),
+  );
+  return rows.flatMap((row) => {
+    const mediaRow = mediaById.get(row.mediaId);
+    return mediaRow
+      ? [
+          {
+            season: row.season,
+            episode: row.episode,
+            title: row.title,
+            status: row.status,
+            airDate: row.airDate,
+            media: mediaRow,
+          },
+        ]
+      : [];
+  });
+}
+
+async function movieRows(from: Date, to: Date): Promise<MovieRow[]> {
+  const rows = await db
+    .selectFrom("libraryMedia")
+    .select([
+      "id",
+      "title",
+      "overview",
+      "overrides",
+      "status",
+      "digitalReleaseDate",
+    ])
+    .where("type", "=", "movie")
+    .where("monitored", "=", true)
+    .where("digitalReleaseDate", ">=", from)
+    .where("digitalReleaseDate", "<=", to)
+    .execute();
+  const titles = await titlesByMedia(rows.map((row) => row.id));
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    overview: row.overview,
+    overrides: row.overrides,
+    titles: titles.get(row.id) ?? [],
+    status: row.status,
+    digitalReleaseDate: row.digitalReleaseDate,
+  }));
+}
 
 /** The whole monitored library from 30 days ago to 180 days ahead, as an .ics document. */
 export async function buildLibraryCalendar(
@@ -238,29 +331,8 @@ export async function buildLibraryCalendar(
   const to = new Date(today + (FUTURE_DAYS + 1) * DAY_MS - 1);
 
   const [episodes, movies] = await Promise.all([
-    prisma.libraryEpisode.findMany({
-      where: {
-        airDate: { gte: from, lte: to },
-        monitored: true,
-        media: { type: "show", monitored: true },
-      },
-      select: {
-        season: true,
-        episode: true,
-        title: true,
-        status: true,
-        airDate: true,
-        media: { select: mediaSelect },
-      },
-    }),
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        monitored: true,
-        digitalReleaseDate: { gte: from, lte: to },
-      },
-      select: { ...mediaSelect, status: true, digitalReleaseDate: true },
-    }),
+    episodeRows(from, to),
+    movieRows(from, to),
   ]);
 
   return renderCalendar(

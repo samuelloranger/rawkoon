@@ -1,31 +1,29 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../test/mocks/kysely";
 
 // getSession resolves nothing: without actAs the guards must see no user, so
 // the proof of actAs is the difference between 401 and 200 on the same app.
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": async () => ({
+      id: "u1",
+      email: "u@example.test",
+      firstName: "First",
+      lastName: "Last",
+      isAdmin: true,
+      locale: "en",
+      lastLogin: null,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+  }).db,
+}));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {
       getSession: async () => null,
-    },
-  },
-}));
-
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "u@example.test",
-        firstName: "First",
-        lastName: "Last",
-        isAdmin: true,
-        locale: "en",
-        lastLogin: null,
-        createdAt: new Date("2026-01-01T00:00:00Z"),
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
     },
   },
 }));

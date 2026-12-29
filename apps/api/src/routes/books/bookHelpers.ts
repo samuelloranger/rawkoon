@@ -6,20 +6,6 @@ import type {
   BookMetadataSource,
 } from "@rawkoon/shared/types";
 
-/** Prisma include shape used by every route that returns a full book. */
-export const bookInclude = {
-  editions: {
-    include: {
-      bookQualityProfile: { select: { id: true, name: true } },
-      files: {
-        select: { id: true, format: true },
-      },
-    },
-    orderBy: { kind: "asc" as const },
-  },
-  metadataFields: { select: { field: true, source: true } },
-} as const;
-
 type MappableEdition = {
   id: number;
   kind: string;

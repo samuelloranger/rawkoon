@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 let media: { id: number; type: string; status: string } | null = null;
 const grabRelease = mock(async () => ({
@@ -25,12 +26,11 @@ const searchLibraryTarget = mock(async (..._args: unknown[]) => ({
   payload: {},
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    libraryMedia: { findUnique: async () => media },
-    libraryEpisode: { findFirst: async () => null, findMany: async () => [] },
-  },
-}));
+const { db } = fakeTables({
+  "select library_media": () => media,
+  "select library_episodes": () => null,
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireAdmin: async (_c: unknown, next: () => Promise<void>) => next(),
 }));

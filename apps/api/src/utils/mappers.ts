@@ -27,7 +27,7 @@ export const mapUser = (
     email: string;
     firstName: string | null;
     lastName: string | null;
-    // Prisma rows carry `name`; optional so test doubles without it still map.
+    // User rows carry `name`; optional so test doubles without it still map.
     name?: string | null;
     isAdmin: boolean | null;
     locale: string | null;

@@ -3,7 +3,7 @@
  * Runs daily at midnight (SCHEDULED_JOB_NAMES.CLEANUP_NOTIFICATIONS).
  */
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 
 const NOTIFICATION_RETENTION_DAYS = 30;
 
@@ -29,13 +29,12 @@ export async function cleanupOldNotifications(): Promise<number> {
   console.log("[CRON] Running cleanupOldNotifications...");
 
   try {
-    const result = await prisma.notification.deleteMany({
-      where: {
-        createdAt: { lt: daysAgo(NOTIFICATION_RETENTION_DAYS).toISOString() },
-      },
-    });
+    const result = await db
+      .deleteFrom("notifications")
+      .where("createdAt", "<", daysAgo(NOTIFICATION_RETENTION_DAYS))
+      .executeTakeFirstOrThrow();
 
-    const deletedCount = result.count;
+    const deletedCount = Number(result.numDeletedRows);
 
     console.log(
       `[CRON] Cleaned up ${deletedCount} notifications older than ${NOTIFICATION_RETENTION_DAYS} days`,
@@ -52,16 +51,16 @@ export async function cleanupOldActivityLogs(): Promise<number> {
   console.log("[CRON] Running cleanupOldActivityLogs...");
 
   try {
-    const result = await prisma.activityLog.deleteMany({
-      where: {
-        createdAt: { lt: daysAgo(ACTIVITY_LOG_RETENTION_DAYS) },
-      },
-    });
+    const result = await db
+      .deleteFrom("activityLogs")
+      .where("createdAt", "<", daysAgo(ACTIVITY_LOG_RETENTION_DAYS))
+      .executeTakeFirstOrThrow();
+    const deletedCount = Number(result.numDeletedRows);
 
     console.log(
-      `[CRON] Cleaned up ${result.count} activity logs older than ${ACTIVITY_LOG_RETENTION_DAYS} days`,
+      `[CRON] Cleaned up ${deletedCount} activity logs older than ${ACTIVITY_LOG_RETENTION_DAYS} days`,
     );
-    return result.count;
+    return deletedCount;
   } catch (error) {
     console.error("[CRON] Error cleaning up old activity logs:", error);
     return 0;
@@ -75,23 +74,23 @@ export async function cleanupQbittorrentRequestLogs(): Promise<number> {
   try {
     // Two statements rather than one OR: each is a plain range delete the
     // planner can serve from ix_qbittorrent_request_logs_ok_created_at.
-    const successes = await prisma.qbittorrentRequestLog.deleteMany({
-      where: {
-        ok: true,
-        createdAt: { lt: daysAgo(QBITTORRENT_LOG_SUCCESS_RETENTION_DAYS) },
-      },
-    });
-    const rest = await prisma.qbittorrentRequestLog.deleteMany({
-      where: {
-        createdAt: { lt: daysAgo(QBITTORRENT_LOG_FAILURE_RETENTION_DAYS) },
-      },
-    });
+    const successes = await db
+      .deleteFrom("qbittorrentRequestLogs")
+      .where("ok", "=", true)
+      .where("createdAt", "<", daysAgo(QBITTORRENT_LOG_SUCCESS_RETENTION_DAYS))
+      .executeTakeFirstOrThrow();
+    const rest = await db
+      .deleteFrom("qbittorrentRequestLogs")
+      .where("createdAt", "<", daysAgo(QBITTORRENT_LOG_FAILURE_RETENTION_DAYS))
+      .executeTakeFirstOrThrow();
 
-    const deletedCount = successes.count + rest.count;
+    const successCount = Number(successes.numDeletedRows);
+    const restCount = Number(rest.numDeletedRows);
+    const deletedCount = successCount + restCount;
     console.log(
       `[CRON] Cleaned up ${deletedCount} qBittorrent request logs ` +
-        `(${successes.count} successes older than ${QBITTORRENT_LOG_SUCCESS_RETENTION_DAYS}d, ` +
-        `${rest.count} older than ${QBITTORRENT_LOG_FAILURE_RETENTION_DAYS}d)`,
+        `(${successCount} successes older than ${QBITTORRENT_LOG_SUCCESS_RETENTION_DAYS}d, ` +
+        `${restCount} older than ${QBITTORRENT_LOG_FAILURE_RETENTION_DAYS}d)`,
     );
     return deletedCount;
   } catch (error) {

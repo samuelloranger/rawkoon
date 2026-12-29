@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import { Hono } from "hono";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 mock.module("@rawkoon/api/middleware/hono/auth", () => ({
   requireAdmin: async (
@@ -46,18 +47,16 @@ mock.module("@rawkoon/api/services/transcode/capabilities", () => ({
 }));
 mock.module("@rawkoon/api/services/transcode/repo", () => ({
   loadQueueSettings: async () => ({ paused: false }),
-  prismaTranscodeRepo: { runningJobs: async () => [] },
+  transcodeRepo: { runningJobs: async () => [] },
 }));
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    liveActivityDevice: {
-      findUnique: async () => null,
-      upsert: async () => ({}),
-      updateMany: async () => ({ count: 1 }),
-      deleteMany: async () => ({ count: 1 }),
-    },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select live_activity_devices": () => null,
+    "insert live_activity_devices": () => null,
+    "update live_activity_devices": () => ({ id: 1 }),
+    "delete live_activity_devices": () => null,
+  }).db,
 }));
 
 mock.module("@rawkoon/api/services/transcode/liveActivity", () => ({

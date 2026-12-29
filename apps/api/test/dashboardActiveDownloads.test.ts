@@ -1,40 +1,40 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 let clientEnabled = true;
 let clientReachable = true;
 let isAdmin = true;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
-    downloadHistory: {
-      findMany: async () => [
-        {
-          id: 4,
-          releaseTitle: "Some.Movie.2020.1080p",
-          torrentHash: "AAA",
-          season: null,
-          episodeId: null,
-          media: { id: 9, title: "Some Movie", type: "movie", posterUrl: null },
-          episode: null,
-        },
-      ],
-    },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select download_history": () => [
+      {
+        id: 4,
+        releaseTitle: "Some.Movie.2020.1080p",
+        torrentHash: "AAA",
+        season: null,
+        episodeId: null,
+        mediaId: 9,
+      },
+    ],
+    "select library_media": () => [
+      { id: 9, title: "Some Movie", type: "movie", posterUrl: null },
+    ],
+    "select library_episodes": () => [],
+    "select users": async () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+  }).db,
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {

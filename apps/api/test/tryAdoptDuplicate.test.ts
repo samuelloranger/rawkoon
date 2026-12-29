@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { fakeAdapter } from "./mocks/downloadClientAdapter";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
 
 // Regression test for the load-bearing fix: when mediaGrabber adopts an
 // already-complete qBittorrent torrent (re-grab path), it must enqueue
@@ -45,70 +45,65 @@ const state: {
   mediaStatus: "downloaded",
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      downloadHistory: {
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.dhUpdates.push(args);
-          return Promise.resolve({});
-        },
-      },
-      libraryEpisode: {
-        // Availability counts aired episodes (total) and those still missing:
-        // the one aired episode of this show is downloaded.
-        count: ({ where }: { where: { status?: unknown } }) =>
-          Promise.resolve(where.status ? 0 : 1),
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.episodeUpdates.push(args);
-          return Promise.resolve({});
-        },
-      },
-      libraryMedia: {
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.mediaUpdates.push(args);
-          return Promise.resolve({});
-        },
-        findUnique: () =>
-          Promise.resolve({
-            type: "show",
-            tmdbStatus: null,
-            status: state.mediaStatus,
-          }),
-      },
-      grabBlocklist: { findFirst: () => Promise.resolve(null) },
-      mediaSettings: {
-        findUnique: () => Promise.resolve({ postProcessingEnabled: true }),
-      },
-      mediaRequest: {
-        findFirst: () => Promise.resolve(state.approvedRequest),
-        updateMany: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.requestUpdates.push(args);
-          return Promise.resolve({ count: 1 });
-        },
-        update: (args: {
-          where: { id: number };
-          data: Record<string, unknown>;
-        }) => {
-          state.requestUpdates.push(args);
-          return Promise.resolve({});
-        },
-      },
+const camel = (key: string) =>
+  key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": () => ({ post_processing_enabled: true }),
+    "update download_history": (q) => {
+      state.dhUpdates.push({
+        where: { id: q.where.id as number },
+        data: q.values,
+      });
+      return { id: 1 };
     },
-  }),
-);
+    "update library_episodes": (q) => {
+      state.episodeUpdates.push({
+        where: { id: q.where.id as number },
+        data: q.values,
+      });
+      return { id: 1 };
+    },
+    "update library_media": (q) => {
+      state.mediaUpdates.push({
+        where: { id: q.where.id as number },
+        data: q.values,
+      });
+      return { id: 10 };
+    },
+    // Availability counts aired episodes (total) and those still missing.
+    "select library_episodes": (q) => ({
+      n: "status not in" in q.where ? 0 : 1,
+    }),
+    "select media_requests": ({ where }) =>
+      state.approvedRequest
+        ? [
+            {
+              id: state.approvedRequest.id,
+              requested_by_id: state.approvedRequest.requestedById,
+              title: state.approvedRequest.title,
+              year: null,
+              poster_url: null,
+              library_media_id: where.library_media_id ?? null,
+              status: "approved",
+            },
+          ]
+        : [],
+    "select library_media": () => [
+      { type: "show", status: state.mediaStatus, tmdb_status: null },
+    ],
+    "update media_requests": ({ values, where }) => {
+      state.requestUpdates.push({
+        where: { id: where.id as number },
+        data: Object.fromEntries(
+          Object.entries(values).map(([key, value]) => [camel(key), value]),
+        ),
+      });
+      return { id: where.id };
+    },
+  }).db,
+}));
 
 mock.module("@rawkoon/api/workers/notificationService", () => ({
   createAndQueueNotification: () => Promise.resolve(undefined),
@@ -119,7 +114,7 @@ mock.module("@rawkoon/api/utils/activityLogs", () => ({
 }));
 
 // Stubbed so these tests never reach redis. Not asserted on: enqueuePostProcess
-// gates on mediaSettings read through the module-level prisma, and Bun's
+// gates on settings read through the module-level db, and Bun's
 // process-global mock.module means the winning db mock depends on test file
 // order, which differs between a dev checkout and CI. Adoption's completion
 // path is asserted through its DB effects below instead.

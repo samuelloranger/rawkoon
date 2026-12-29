@@ -1,4 +1,5 @@
 import { describe, it, expect, mock } from "bun:test";
+import { fakeKysely } from "../../../test/mocks/kysely";
 
 const metric = {
   calls: 4,
@@ -17,8 +18,7 @@ const metric = {
   p95_duration_ms: 900,
 };
 
-const queryRaw = mock(async (strings: TemplateStringsArray) => {
-  const sql = strings.join("?");
+function answer({ sql }: { sql: string }): unknown[] {
   if (sql.includes("FROM download_history")) {
     return [
       { ai_picked: true, total: 10, completed: 7, failed: 1, active: 2 },
@@ -43,42 +43,38 @@ const queryRaw = mock(async (strings: TemplateStringsArray) => {
     return [{ feature: "release_pick_rss", ...metric }];
   if (sql.includes("GROUP BY trigger")) return [{ trigger: "rss", ...metric }];
   if (sql.includes("GROUP BY model")) return [{ model: "m", ...metric }];
+  if (sql.includes('from "library_media"'))
+    return [{ id: 9, title: "A Movie", type: "movie" }];
+  if (sql.includes('from "book_editions"')) return [];
+  if (sql.includes('from "ai_calls"') && sql.includes("count(*)"))
+    return [{ n: 1 }];
+  if (sql.includes('from "ai_calls"')) return [listRow];
   return [metric];
-});
+}
 
-const findMany = mock(async () => [
-  {
-    id: 2,
-    feature: "release_pick_interactive",
-    model: "m",
-    structured: true,
-    status: "ok",
-    error: null,
-    inputTokens: 1_000_000,
-    outputTokens: 0,
-    totalTokens: 1_000_000,
-    durationMs: 120,
-    mediaId: 9,
-    bookEditionId: null,
-    trigger: "interactive",
-    classicTitle: "Other",
-    agreedWithClassic: false,
-    pickedTitle: "Release",
-    reasoning: "why",
-    createdAt: new Date("2026-10-06T12:00:00Z"),
-  },
-]);
+const listRow = {
+  id: 2,
+  feature: "release_pick_interactive",
+  model: "m",
+  structured: true,
+  status: "ok",
+  error: null,
+  input_tokens: 1_000_000,
+  output_tokens: 0,
+  total_tokens: 1_000_000,
+  duration_ms: 120,
+  media_id: 9,
+  book_edition_id: null,
+  trigger: "interactive",
+  classic_title: "Other",
+  agreed_with_classic: false,
+  picked_title: "Release",
+  reasoning: "why",
+  created_at: new Date("2026-10-06T12:00:00Z"),
+};
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    $queryRaw: queryRaw,
-    aiCall: { count: mock(async () => 1), findMany },
-    libraryMedia: {
-      findMany: mock(async () => [{ id: 9, title: "A Movie", type: "movie" }]),
-    },
-    bookEdition: { findMany: mock(async () => []) },
-  },
-}));
+const { db } = fakeKysely(answer);
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const { getAiStats, listAiCalls, estimateCost, METRIC_COLUMNS } = await import(
   "@rawkoon/api/services/aiProvider/usageStats"
@@ -145,7 +141,7 @@ describe("getAiStats", () => {
   });
 
   it("keeps budget_skipped rows out of calls, success rate and latency", () => {
-    const sql = METRIC_COLUMNS.sql;
+    const sql = METRIC_COLUMNS.compile(db).sql;
     expect(sql).toContain(
       "FILTER (WHERE status <> 'budget_skipped'))::float8 AS calls",
     );

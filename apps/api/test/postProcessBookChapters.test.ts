@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterAll, mock } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbModule } from "./mocks/prisma";
+import { fakeTables } from "./mocks/kysely";
+import { toColumns } from "./mocks/rows";
 
 // Registering the chapter timeline is what makes an audiobook offline-ready.
 // If the download import skips it, every manifest request 400s until someone
@@ -19,43 +20,37 @@ const state: { kind: string; registered: number[]; renamed: number[] } = {
   renamed: [],
 };
 
-mock.module("@rawkoon/api/db", () =>
-  dbModule({
-    prisma: {
-      bookEdition: {
-        findUnique: () =>
-          Promise.resolve({
-            id: 7,
-            bookId: 3,
-            kind: state.kind,
-            book: {
-              title: "A Quiet Harbour",
-              authors: ["Camille Rousseau"],
-              language: "fr",
-              publishedYear: 2019,
-            },
-            bookQualityProfile: { allowedFormats: ["mp3", "m4b", "epub"] },
-          }),
-        update: () => Promise.resolve({ bookId: 3 }),
-      },
-      mediaSettings: {
-        upsert: () =>
-          Promise.resolve({
-            booksLibraryPath: booksRoot,
-            audiobooksLibraryPath: audiobooksRoot,
-            bookTemplate: "{author}/{title} ({year})/{title} ({year})",
-            audiobookTemplate: "{author}/{title} ({year})/{title}",
-          }),
-      },
-      bookFile: {
-        findMany: () => Promise.resolve([]),
-        deleteMany: () => Promise.resolve({ count: 0 }),
-        create: (args: { data: Record<string, unknown> }) =>
-          Promise.resolve({ id: 1, ...args.data }),
-      },
-    },
+const { db } = fakeTables({
+  "select book_editions": () => ({
+    id: 7,
+    book_id: 3,
+    kind: state.kind,
+    book_quality_profile_id: 1,
+    offline_ready: false,
   }),
-);
+  "select library_books": () => ({
+    title: "A Quiet Harbour",
+    authors: ["Camille Rousseau"],
+    language: "fr",
+    publishedYear: 2019,
+  }),
+  "select book_quality_profiles": () => ({
+    allowedFormats: ["mp3", "m4b", "epub"],
+  }),
+  "insert media_settings": () =>
+    toColumns({
+      id: 1,
+      booksLibraryPath: booksRoot,
+      audiobooksLibraryPath: audiobooksRoot,
+      bookTemplate: "{author}/{title} ({year})/{title} ({year})",
+      audiobookTemplate: "{author}/{title} ({year})/{title}",
+    }),
+  "select book_files": () => [],
+  "delete book_files": () => ({}),
+  "insert book_files": () => ({ id: 1 }),
+  "update book_editions": () => ({ id: 3 }),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
 const realRegister = await import(
   "@rawkoon/api/services/books/registerBookChapters"

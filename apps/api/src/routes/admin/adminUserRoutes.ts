@@ -26,10 +26,10 @@ import {
   getJellyfinConfig,
   listJellyfinUsers,
 } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
+import { findUserByEmail } from "@rawkoon/api/services/account/users";
 import {
   createUserWithCredential,
   deleteUser,
-  findUserByEmail,
   findUsersLinkedToJellyfin,
   isJellyfinUserLinked,
   listUsers,

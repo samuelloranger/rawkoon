@@ -1,4 +1,5 @@
 import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 let heldCount = 0;
 let isAdmin = true;
@@ -9,73 +10,64 @@ mock.module("@rawkoon/api/services/mediaGrabber/mediaGrabberGrab", () => ({
   grabRelease,
 }));
 
-const updateMany = mock(
-  async (_a: { where: { targetKey: string }; data: { grabAfter: Date } }) => ({
-    count: heldCount,
-  }),
-);
+// Every hold-window update; the rows it answers with are the held candidates.
+const pendingUpdates: FakeQuery[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    user: {
-      findUnique: async () => ({
-        id: "u1",
-        email: "test@example.com",
-        firstName: "Test",
-        lastName: "User",
-        isAdmin,
-        locale: null,
-        lastLogin: null,
-        createdAt: null,
-        lastActivity: null,
-        avatarUrl: null,
-        navPosition: null,
-      }),
-    },
-    // The real worker runs against this: nothing is due, so nothing is grabbed.
-    pendingRelease: {
-      updateMany,
-      deleteMany: async () => ({ count: 0 }),
-      findMany: async (a: { distinct?: string[] }) => {
-        if (!due) return [];
-        if (a.distinct) return [{ targetKey: "m:5" }];
-        return [
-          {
-            id: 1,
-            targetKey: "m:5",
-            source: null,
-            mediaId: 5,
-            episodeId: null,
-            season: null,
-            score: 1,
-            release: {
-              guid: "g",
-              title: "Movie.2020.1080p",
-              magnetUrl: "magnet:?xt=urn:btih:g",
-              downloadUrl: null,
-              indexer: "idx",
-              sizeBytes: 1e9,
-              seeders: 5,
-              freeleech: false,
-            },
-          },
-        ];
-      },
-    },
-    libraryMedia: {
-      update: async () => ({}),
-      findUnique: async () => ({
-        id: 5,
-        searchAttempts: 0,
-        monitored: true,
-        status: "wanted",
-        qualityProfileId: null,
-        _count: { files: 0 },
-      }),
-    },
-    qualityProfile: { findUnique: async () => null },
-    grabBlocklist: { findMany: async () => [] },
+const heldRow = {
+  id: 1,
+  targetKey: "m:5",
+  source: null,
+  mediaId: 5,
+  episodeId: null,
+  season: null,
+  score: 1,
+  release: {
+    guid: "g",
+    title: "Movie.2020.1080p",
+    magnetUrl: "magnet:?xt=urn:btih:g",
+    downloadUrl: null,
+    indexer: "idx",
+    sizeBytes: 1e9,
+    seeders: 5,
+    freeleech: false,
   },
+};
+
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "update pending_releases": (q) => {
+      pendingUpdates.push(q);
+      return Array.from({ length: heldCount }, () => ({}));
+    },
+    "select users": async () => ({
+      id: "u1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+      isAdmin,
+      locale: null,
+      lastLogin: null,
+      createdAt: null,
+      lastActivity: null,
+      avatarUrl: null,
+      navPosition: null,
+    }),
+    // The real worker runs against this: nothing is due, so nothing is grabbed.
+    "select pending_releases": (q) => {
+      if (!due) return [];
+      return q.sql.includes("group by") ? [{ targetKey: "m:5" }] : [heldRow];
+    },
+    "delete pending_releases": () => undefined,
+    "select library_media": () => ({
+      id: 5,
+      searchAttempts: 0,
+      monitored: true,
+      status: "wanted",
+      hasFiles: false,
+      qualityProfileId: null,
+    }),
+    "update library_media": () => ({ id: 5 }),
+  }).db,
 }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
@@ -95,7 +87,7 @@ beforeEach(() => {
   due = false;
   grabResult = { grabbed: true };
   grabRelease.mockClear();
-  updateMany.mockClear();
+  pendingUpdates.length = 0;
 });
 
 const post = (body: unknown) =>
@@ -111,7 +103,7 @@ describe("POST /pending-releases/grab-now", () => {
   it("rejects a target key that grabDelay would never produce", async () => {
     const res = await post({ target_key: "x:1; drop" });
     expect(res.status).toBe(400);
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(pendingUpdates).toHaveLength(0);
   });
 
   it("answers 404 when nothing is held for the target", async () => {
@@ -123,8 +115,8 @@ describe("POST /pending-releases/grab-now", () => {
     heldCount = 2;
     const res = await post({ target_key: "s:5:2" });
     expect(res.status).toBe(200);
-    expect(updateMany).toHaveBeenCalledTimes(1);
-    expect(updateMany.mock.calls[0]![0].where).toEqual({ targetKey: "s:5:2" });
+    expect(pendingUpdates).toHaveLength(1);
+    expect(pendingUpdates[0]!.where).toEqual({ target_key: "s:5:2" });
     expect(await res.json()).toEqual({ grabbed: false, reason: null });
   });
 
@@ -132,7 +124,7 @@ describe("POST /pending-releases/grab-now", () => {
     isAdmin = false;
     const res = await post({ target_key: "m:5" });
     expect(res.status).toBe(403);
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(pendingUpdates).toHaveLength(0);
   });
 
   it("reports grabbed: true when the due release is grabbed", async () => {

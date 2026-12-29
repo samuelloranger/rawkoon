@@ -1,4 +1,6 @@
-import { prisma } from "@rawkoon/api/db";
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import type { BookMetadataSource } from "@rawkoon/shared/types";
 import { normalizeSourceOrder } from "@rawkoon/shared/utils";
 import { getAudnexusProvider } from "./audnexusProvider";
@@ -56,13 +58,12 @@ async function rebindIdentityFromIsbn(
   }
   if (!resolved || resolved.volumeId === book.googleVolumeId) return null;
 
-  const clash = await prisma.libraryBook.findFirst({
-    where: {
-      googleVolumeId: resolved.volumeId,
-      NOT: { id: book.id },
-    },
-    select: { id: true },
-  });
+  const clash = await db
+    .selectFrom("libraryBooks")
+    .select("id")
+    .where("googleVolumeId", "=", resolved.volumeId)
+    .where("id", "!=", book.id)
+    .executeTakeFirst();
   if (clash) {
     console.warn(
       `[books] ISBN ${isbn} resolves to volume ${resolved.volumeId}, already used by book ${clash.id} — keeping current identity`,
@@ -78,7 +79,7 @@ const OVERRIDE_ONLY_COLUMNS = new Set<string>(["title", "language"]);
 /** A book needs a title and language is NOT NULL, so clearing these keeps the current value. */
 const NEVER_EMPTIED_COLUMNS = new Set<string>(["title", "language"]);
 
-/** List columns are required by Prisma even though Postgres accepts null, so they empty to []. */
+/** List columns refuse null, so they empty to []. */
 const EMPTY_VALUE: Record<string, unknown> = {
   narrators: [],
   genres: [],
@@ -109,7 +110,7 @@ function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((v, i) => v === b[i]);
   }
-  // Prisma returns null for an empty column; a provider may offer undefined.
+  // An empty column is null; a provider may offer undefined.
   if (a == null && b == null) return true;
   return false;
 }
@@ -143,41 +144,36 @@ export async function refreshBookMetadata(
     clearedOverrides?: string[];
   },
 ): Promise<RefreshMetadataOutcome> {
-  const book = await prisma.libraryBook.findUnique({
-    where: { id: bookId },
-    select: {
-      id: true,
-      googleVolumeId: true,
-      title: true,
-      authors: true,
-      language: true,
-      overrides: true,
-      externalIds: { select: { source: true, externalId: true } },
-      // Provenance owners, to protect a failing source's fields.
-      metadataFields: { select: { field: true, source: true } },
-      // Current values, so only real differences are written.
-      subtitle: true,
-      narrators: true,
-      genres: true,
-      publisher: true,
-      pageCount: true,
-      publishedDate: true,
-      publishedYear: true,
-      isbn13: true,
-      coverUrl: true,
-      overview: true,
-      seriesName: true,
-      seriesPosition: true,
-      rating: true,
-      ratingCount: true,
-    },
-  });
-  if (!book) return { ok: false, reason: "Book not found" };
+  const row = await db
+    .selectFrom("libraryBooks")
+    .selectAll()
+    .where("id", "=", bookId)
+    .executeTakeFirst();
+  if (!row) return { ok: false, reason: "Book not found" };
+  // Provenance owners, to protect a failing source's fields.
+  const [externalRows, fieldRows] = await Promise.all([
+    db
+      .selectFrom("bookExternalIds")
+      .select(["source", "externalId"])
+      .where("bookId", "=", bookId)
+      .execute(),
+    db
+      .selectFrom("bookMetadataFields")
+      .select(["field", "source"])
+      .where("bookId", "=", bookId)
+      .execute(),
+  ]);
+  const book = {
+    ...row,
+    externalIds: externalRows,
+    metadataFields: fieldRows,
+  };
 
-  const settings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-    select: { bookMetadataSourceOrder: true },
-  });
+  const settings = await db
+    .selectFrom("mediaSettings")
+    .select("bookMetadataSourceOrder")
+    .where("id", "=", 1)
+    .executeTakeFirst();
   const order = normalizeSourceOrder(settings?.bookMetadataSourceOrder);
 
   const overrides =
@@ -285,7 +281,7 @@ export async function refreshBookMetadata(
       .map(([field]) => field),
   );
 
-  const current = book as unknown as Record<string, unknown>;
+  const current: Record<string, unknown> = book;
 
   const unrestoredFields: string[] = [];
   const data: Record<string, unknown> = {};
@@ -366,49 +362,69 @@ export async function refreshBookMetadata(
     reb: ProviderBook | null,
   ): Promise<Record<string, unknown>> => {
     const write = reb ? { ...data, ...identityWrites(reb) } : data;
-    await prisma.$transaction(async (tx) => {
+    await db.transaction().execute(async (trx) => {
       if (Object.keys(write).length > 0) {
-        await tx.libraryBook.update({ where: { id: book.id }, data: write });
+        await touch(trx, "libraryBooks")
+          .set(write)
+          .where("id", "=", book.id)
+          .returning("id")
+          .executeTakeFirstOrThrow();
       }
       if (reb) {
         // The previous edition's ASIN must not keep winning narrators/series.
-        await tx.bookExternalId.deleteMany({
-          where: { bookId: book.id, source: "audnexus" },
-        });
-        await tx.bookExternalId.upsert({
-          where: {
-            bookId_source: { bookId: book.id, source: "googlebooks" },
-          },
-          create: {
+        await trx
+          .deleteFrom("bookExternalIds")
+          .where("bookId", "=", book.id)
+          .where("source", "=", "audnexus")
+          .execute();
+        await trx
+          .insertInto("bookExternalIds")
+          .values({
             bookId: book.id,
             source: "googlebooks",
             externalId: reb.volumeId,
-          },
-          update: { externalId: reb.volumeId, fetchedAt: new Date() },
-        });
+          })
+          .onConflict((oc) =>
+            oc.columns(["bookId", "source"]).doUpdateSet({
+              externalId: reb.volumeId,
+              fetchedAt: new Date(),
+            }),
+          )
+          .execute();
       }
       for (const { source, externalId } of resolvedIds) {
-        await tx.bookExternalId.upsert({
-          where: { bookId_source: { bookId: book.id, source } },
-          create: { bookId: book.id, source, externalId },
-          update: { externalId, fetchedAt: new Date() },
-        });
+        await trx
+          .insertInto("bookExternalIds")
+          .values({ bookId: book.id, source, externalId })
+          .onConflict((oc) =>
+            oc.columns(["bookId", "source"]).doUpdateSet({
+              externalId,
+              fetchedAt: new Date(),
+            }),
+          )
+          .execute();
       }
       // Replaced wholesale so a field that no longer resolves loses its stale provenance row.
-      await tx.bookMetadataField.deleteMany({ where: { bookId: book.id } });
+      await trx
+        .deleteFrom("bookMetadataFields")
+        .where("bookId", "=", book.id)
+        .execute();
       if (provenanceRows.length > 0) {
-        await tx.bookMetadataField.createMany({ data: provenanceRows });
+        await trx
+          .insertInto("bookMetadataFields")
+          .values(provenanceRows)
+          .execute();
       }
     });
     return write;
   };
 
-  // googleVolumeId is unique and the clash check is advisory, so a lost race raises P2002; retry without the identity change.
+  // googleVolumeId is unique and the clash check is advisory, so a lost race is a unique violation; retry without the identity change.
   let written: Record<string, unknown>;
   try {
     written = await runWrites(rebound);
   } catch (e) {
-    if (!rebound || (e as { code?: string }).code !== "P2002") throw e;
+    if (!rebound || !isUniqueViolation(e)) throw e;
     console.warn(
       `[books] volume ${rebound.volumeId} was claimed by another book while refreshing book ${book.id} — keeping current identity`,
     );
@@ -435,10 +451,11 @@ async function enrichPrimaryAuthor(
   const name = authors[0];
   if (!name) return;
 
-  const author = await prisma.author.findUnique({
-    where: { googleAuthorName: name },
-    select: { id: true, bio: true, imageUrl: true },
-  });
+  const author = await db
+    .selectFrom("authors")
+    .select(["id", "bio", "imageUrl"])
+    .where("googleAuthorName", "=", name)
+    .executeTakeFirst();
   if (!author) return;
   if (author.bio && author.imageUrl) return;
 
@@ -459,5 +476,9 @@ async function enrichPrimaryAuthor(
     imageUrl: fields.authorImageUrl,
   });
   if (Object.keys(patch).length === 0) return;
-  await prisma.author.update({ where: { id: author.id }, data: patch });
+  await touch(db, "authors")
+    .set(patch)
+    .where("id", "=", author.id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
 }

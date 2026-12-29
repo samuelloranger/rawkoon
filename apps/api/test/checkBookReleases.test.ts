@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { checkBookReleasesDb } from "./mocks/checkBookReleasesDb";
 
 // The scheduled book sweep. Two behaviours carry the weight: the failed-search
 // counter (without it an unavailable title is searched forever) and the cutoff
@@ -49,27 +50,8 @@ const state: {
   skippedNotices: [],
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: {
-      findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
-    },
-    bookEdition: {
-      findMany: (args: { where: Record<string, unknown> }) =>
-        Promise.resolve(
-          args.where.status === "downloaded" ? state.upgradable : state.wanted,
-        ),
-      update: (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        state.editionUpdates.push(args);
-        return Promise.resolve({ bookId: 1 });
-      },
-    },
-  },
-}));
-
+const { db } = checkBookReleasesDb(state);
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const realGrabber = await import("@rawkoon/api/services/books/bookGrabber");
 mock.module("@rawkoon/api/services/books/bookGrabber", () => ({
   ...realGrabber,

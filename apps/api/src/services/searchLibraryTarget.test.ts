@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables, type FakeQuery } from "../../test/mocks/kysely";
 
-const updateMedia = mock(async (_args: unknown) => ({}));
-mock.module("@rawkoon/api/db", () => ({
-  prisma: { libraryMedia: { update: updateMedia } },
+const updateMedia = mock(async (_query: FakeQuery) => ({ id: 7 }));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({ "update library_media": (query) => updateMedia(query) }).db,
 }));
 
 type Outcome = Record<string, unknown>;

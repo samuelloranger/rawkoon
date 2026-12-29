@@ -1,20 +1,32 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 
-export const listWebPushDevices = (userId: string) =>
-  prisma.userSubscription.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-  });
+export async function listWebPushDevices(userId: string) {
+  const rows = await db
+    .selectFrom("userSubscriptions")
+    .selectAll()
+    .where("userId", "=", userId)
+    .orderBy("createdAt", "desc")
+    .execute();
+  return rows;
+}
 
 export async function deleteWebPushDevice(
   userId: string,
   id: number,
 ): Promise<"not_found" | "ok"> {
-  const device = await prisma.userSubscription.findFirst({
-    where: { id, userId },
-  });
+  const device = await db
+    .selectFrom("userSubscriptions")
+    .select("id")
+    .where("id", "=", id)
+    .where("userId", "=", userId)
+    .limit(1)
+    .executeTakeFirst();
   if (!device) return "not_found";
-  await prisma.userSubscription.delete({ where: { id } });
+  await db
+    .deleteFrom("userSubscriptions")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return "ok";
 }
 
@@ -34,36 +46,56 @@ export async function saveWebPushSubscription(
   device: WebPushDeviceInfo,
 ): Promise<boolean> {
   const endpoint = subscription.endpoint;
-  const existing = await prisma.userSubscription.findFirst({
-    where: { userId, endpoint },
-  });
+  const existing = await db
+    .selectFrom("userSubscriptions")
+    .select("id")
+    .where("userId", "=", userId)
+    .where("endpoint", "=", endpoint)
+    .limit(1)
+    .executeTakeFirst();
 
   const now = new Date().toISOString();
   const subscriptionInfo = JSON.stringify(subscription);
 
   if (existing) {
-    await prisma.userSubscription.update({
-      where: { id: existing.id },
-      data: { subscriptionInfo, updatedAt: now, ...device },
-    });
+    await db
+      .updateTable("userSubscriptions")
+      .set({
+        subscriptionInfo,
+        updatedAt: now,
+        ...device,
+      })
+      .where("id", "=", existing.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
     return false;
   }
 
-  await prisma.userSubscription.create({
-    data: {
+  await db
+    .insertInto("userSubscriptions")
+    .values({
       userId,
       subscriptionInfo,
       endpoint,
       ...device,
       createdAt: now,
       updatedAt: now,
-    },
-  });
+    })
+    .execute();
   return true;
 }
 
-export const removeWebPushSubscription = (userId: string, endpoint: string) =>
-  prisma.userSubscription.deleteMany({ where: { userId, endpoint } });
+export async function removeWebPushSubscription(
+  userId: string,
+  endpoint: string,
+) {
+  const result = await db
+    .deleteFrom("userSubscriptions")
+    .where("userId", "=", userId)
+    .where("endpoint", "=", endpoint)
+    .executeTakeFirstOrThrow();
+  return { count: Number(result.numDeletedRows) };
+}
 
 export type ApnsRegistration = {
   deviceToken: string;
@@ -77,41 +109,69 @@ export async function registerApnsDevice(
   userId: string,
   device: ApnsRegistration,
 ): Promise<void> {
-  const data = { userId, ...device, updatedAt: new Date() };
+  const data = { userId, ...device };
+  const updatedAt = new Date();
   // An APNs token identifies an app installation, not an account, so it
   // must belong to exactly one user. Without the delete, signing out and
   // signing in as someone else leaves the previous user's row in place
   // and their notifications keep arriving on a device that now belongs to
   // somebody else.
-  await prisma.$transaction([
-    prisma.apnsDevice.deleteMany({
-      where: { deviceToken: device.deviceToken, userId: { not: userId } },
-    }),
-    prisma.apnsDevice.upsert({
-      where: {
-        userId_deviceToken: { userId, deviceToken: device.deviceToken },
-      },
-      update: data,
-      create: data,
-    }),
-  ]);
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .deleteFrom("apnsDevices")
+      .where("deviceToken", "=", device.deviceToken)
+      .where("userId", "!=", userId)
+      .execute();
+    await trx
+      .insertInto("apnsDevices")
+      .values({ ...data, updatedAt })
+      .onConflict((oc) =>
+        oc
+          .columns(["userId", "deviceToken"])
+          .doUpdateSet({ ...data, updatedAt }),
+      )
+      .execute();
+  });
 }
 
-export const unregisterApnsDevice = (userId: string, deviceToken: string) =>
-  prisma.apnsDevice.deleteMany({ where: { userId, deviceToken } });
+export async function unregisterApnsDevice(
+  userId: string,
+  deviceToken: string,
+) {
+  const result = await db
+    .deleteFrom("apnsDevices")
+    .where("userId", "=", userId)
+    .where("deviceToken", "=", deviceToken)
+    .executeTakeFirstOrThrow();
+  return { count: Number(result.numDeletedRows) };
+}
 
-export const listApnsDevices = (userId: string) =>
-  prisma.apnsDevice.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
-  });
+export async function listApnsDevices(userId: string) {
+  const rows = await db
+    .selectFrom("apnsDevices")
+    .selectAll()
+    .where("userId", "=", userId)
+    .orderBy("updatedAt", "desc")
+    .execute();
+  return rows;
+}
 
 export async function deleteApnsDevice(
   userId: string,
   id: number,
 ): Promise<"not_found" | "ok"> {
-  const device = await prisma.apnsDevice.findFirst({ where: { id, userId } });
+  const device = await db
+    .selectFrom("apnsDevices")
+    .select("id")
+    .where("id", "=", id)
+    .where("userId", "=", userId)
+    .limit(1)
+    .executeTakeFirst();
   if (!device) return "not_found";
-  await prisma.apnsDevice.delete({ where: { id } });
+  await db
+    .deleteFrom("apnsDevices")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return "ok";
 }

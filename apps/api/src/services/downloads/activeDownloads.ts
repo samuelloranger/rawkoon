@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import type {
@@ -74,27 +74,61 @@ export function buildProgressSummary(
   return items;
 }
 
+/** The ids a `where in` needs, without NULLs. */
+const idsOf = (xs: Array<number | null>) =>
+  xs.flatMap((x) => (x == null ? [] : [x]));
+
 /** Grabs still in flight for movies and shows, oldest first. */
-export function loadActiveGrabRows(): Promise<ActiveGrabRow[]> {
-  return prisma.downloadHistory.findMany({
-    where: {
-      completedAt: null,
-      failed: false,
-      torrentHash: { not: null },
-      mediaId: { not: null },
-    },
-    orderBy: { grabbedAt: "asc" },
-    select: {
-      id: true,
-      releaseTitle: true,
-      torrentHash: true,
-      season: true,
-      episodeId: true,
-      media: {
-        select: { id: true, title: true, type: true, posterUrl: true },
-      },
-      episode: { select: { season: true, episode: true } },
-    },
+export async function loadActiveGrabRows(): Promise<ActiveGrabRow[]> {
+  // One grab scan, then media and episodes by id: the order of ties on grabbed_at stays the scan's.
+  const rows = await db
+    .selectFrom("downloadHistory")
+    .select([
+      "id",
+      "releaseTitle",
+      "torrentHash",
+      "season",
+      "episodeId",
+      "mediaId",
+    ])
+    .where("completedAt", "is", null)
+    .where("failed", "=", false)
+    .where("torrentHash", "is not", null)
+    .where("mediaId", "is not", null)
+    .orderBy("grabbedAt", "asc")
+    .execute();
+  const media = new Map(
+    (
+      await db
+        .selectFrom("libraryMedia")
+        .select(["id", "title", "type", "posterUrl"])
+        .where("id", "in", idsOf(rows.map((r) => r.mediaId)))
+        .execute()
+    ).map((m) => [m.id, m]),
+  );
+  const episodes = new Map(
+    (
+      await db
+        .selectFrom("libraryEpisodes")
+        .select(["id", "season", "episode"])
+        .where("id", "in", idsOf(rows.map((r) => r.episodeId)))
+        .execute()
+    ).map((e) => [e.id, e]),
+  );
+  return rows.map((r) => {
+    const m = r.mediaId != null ? media.get(r.mediaId) : undefined;
+    const e = r.episodeId != null ? episodes.get(r.episodeId) : undefined;
+    return {
+      id: r.id,
+      releaseTitle: r.releaseTitle,
+      torrentHash: r.torrentHash,
+      season: r.season,
+      episodeId: r.episodeId,
+      media: m
+        ? { id: m.id, title: m.title, type: m.type, posterUrl: m.posterUrl }
+        : null,
+      episode: e ? { season: e.season, episode: e.episode } : null,
+    };
   });
 }
 
@@ -105,19 +139,33 @@ export interface ActiveBookGrabRow {
 }
 
 /** Book grabs still in flight, oldest first. */
-export function loadActiveBookGrabRows(): Promise<ActiveBookGrabRow[]> {
-  return prisma.downloadHistory.findMany({
-    where: {
-      completedAt: null,
-      failed: false,
-      torrentHash: { not: null },
-      bookEditionId: { not: null },
-    },
-    orderBy: { grabbedAt: "asc" },
-    select: {
-      id: true,
-      torrentHash: true,
-      bookEdition: { select: { book: { select: { id: true, title: true } } } },
-    },
+export async function loadActiveBookGrabRows(): Promise<ActiveBookGrabRow[]> {
+  const rows = await db
+    .selectFrom("downloadHistory")
+    .select(["id", "torrentHash", "bookEditionId"])
+    .where("completedAt", "is", null)
+    .where("failed", "=", false)
+    .where("torrentHash", "is not", null)
+    .where("bookEditionId", "is not", null)
+    .orderBy("grabbedAt", "asc")
+    .execute();
+  const editions = new Map(
+    (
+      await db
+        .selectFrom("bookEditions as be")
+        .innerJoin("libraryBooks as lb", "lb.id", "be.bookId")
+        .select(["be.id", "lb.id as bookId", "lb.title as bookTitle"])
+        .where("be.id", "in", idsOf(rows.map((r) => r.bookEditionId)))
+        .execute()
+    ).map((e) => [e.id, e]),
+  );
+  return rows.map((r) => {
+    const e =
+      r.bookEditionId != null ? editions.get(r.bookEditionId) : undefined;
+    return {
+      id: r.id,
+      torrentHash: r.torrentHash,
+      bookEdition: e ? { book: { id: e.bookId, title: e.bookTitle } } : null,
+    };
   });
 }

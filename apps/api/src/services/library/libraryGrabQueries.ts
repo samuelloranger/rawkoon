@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import {
   episodeMapKey,
   resolveGrabEpisodeId,
@@ -15,42 +16,60 @@ import {
 import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import { downloadedEpisodesFailingProfile } from "@rawkoon/api/services/upgradeTargets";
 
-export function findLibraryMediaRow(id: number) {
-  return prisma.libraryMedia.findUnique({ where: { id } });
+export async function findLibraryMediaRow(id: number) {
+  const row = await db
+    .selectFrom("libraryMedia")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  return row ?? null;
 }
 
 // An in-flight grab keeps its status; only the search counter is reset.
 const IN_FLIGHT = ["downloading", "upgrading"];
 
 export async function resetMovieForManualSearch(id: number) {
-  await prisma.libraryMedia.update({
-    where: { id },
-    data: { searchAttempts: 0 },
-  });
-  return prisma.libraryMedia.updateMany({
-    where: { id, status: { notIn: IN_FLIGHT } },
-    data: { status: await reopenedStatus({ mediaId: id, episodeId: null }) },
-  });
+  await touch(db, "libraryMedia")
+    .set({ searchAttempts: 0 })
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const result = await touch(db, "libraryMedia")
+    .set({ status: await reopenedStatus({ mediaId: id, episodeId: null }) })
+    .where("id", "=", id)
+    .where("status", "not in", IN_FLIGHT)
+    .executeTakeFirstOrThrow();
+  return { count: Number(result.numUpdatedRows) };
 }
 
-export function findEpisodeOfMedia(mediaId: number, episodeId: number) {
-  return prisma.libraryEpisode.findFirst({
-    where: { id: episodeId, mediaId },
-  });
+export async function findEpisodeOfMedia(mediaId: number, episodeId: number) {
+  const row = await db
+    .selectFrom("libraryEpisodes")
+    .selectAll()
+    .where("id", "=", episodeId)
+    .where("mediaId", "=", mediaId)
+    .limit(1)
+    .executeTakeFirst();
+  return row ?? null;
 }
 
 export async function resetEpisodeForManualSearch(
   mediaId: number,
   episodeId: number,
 ) {
-  await prisma.libraryEpisode.update({
-    where: { id: episodeId },
-    data: { searchAttempts: 0 },
-  });
-  return prisma.libraryEpisode.updateMany({
-    where: { id: episodeId, status: { notIn: IN_FLIGHT } },
-    data: { status: await reopenedStatus({ mediaId, episodeId }) },
-  });
+  await db
+    .updateTable("libraryEpisodes")
+    .set({ searchAttempts: 0 })
+    .where("id", "=", episodeId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const result = await db
+    .updateTable("libraryEpisodes")
+    .set({ status: await reopenedStatus({ mediaId, episodeId }) })
+    .where("id", "=", episodeId)
+    .where("status", "not in", IN_FLIGHT)
+    .executeTakeFirstOrThrow();
+  return { count: Number(result.numUpdatedRows) };
 }
 
 export async function retrySkippedEpisodes(
@@ -58,30 +77,53 @@ export async function retrySkippedEpisodes(
   season: number,
 ): Promise<number> {
   // An episode that already has a file goes back to downloaded, not the search queue.
-  const where = { mediaId, season, status: "skipped" };
+  const skipped = (hasFile: boolean) =>
+    db
+      .updateTable("libraryEpisodes")
+      .where("mediaId", "=", mediaId)
+      .where("season", "=", season)
+      .where("status", "=", "skipped")
+      .where((eb) => {
+        const file = eb
+          .selectFrom("mediaFiles as f")
+          .select("f.id")
+          .whereRef("f.episodeId", "=", "libraryEpisodes.id");
+        return hasFile ? eb.exists(file) : eb.not(eb.exists(file));
+      });
   const [missing, kept] = await Promise.all([
-    prisma.libraryEpisode.updateMany({
-      where: { ...where, files: { none: {} } },
-      data: { status: "wanted", searchAttempts: 0 },
-    }),
-    prisma.libraryEpisode.updateMany({
-      where: { ...where, files: { some: {} } },
-      data: { status: "downloaded", searchAttempts: 0 },
-    }),
+    skipped(false)
+      .set({ status: "wanted", searchAttempts: 0 })
+      .executeTakeFirstOrThrow(),
+    skipped(true)
+      .set({ status: "downloaded", searchAttempts: 0 })
+      .executeTakeFirstOrThrow(),
   ]);
-  return missing.count + kept.count;
+  return Number(missing.numUpdatedRows) + Number(kept.numUpdatedRows);
 }
 
-export function countDownloadingEpisodes(mediaId: number, season: number) {
-  return prisma.libraryEpisode.count({
-    where: { mediaId, season, status: "downloading" },
-  });
+export async function countDownloadingEpisodes(
+  mediaId: number,
+  season: number,
+): Promise<number> {
+  const { n } = await db
+    .selectFrom("libraryEpisodes")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("mediaId", "=", mediaId)
+    .where("season", "=", season)
+    .where("status", "=", "downloading")
+    .executeTakeFirstOrThrow();
+  return Number(n);
 }
 
-export function listWantedEpisodes(mediaId: number, season: number) {
-  return prisma.libraryEpisode.findMany({
-    where: { mediaId, season, status: "wanted" },
-  });
+export async function listWantedEpisodes(mediaId: number, season: number) {
+  const rows = await db
+    .selectFrom("libraryEpisodes")
+    .selectAll()
+    .where("mediaId", "=", mediaId)
+    .where("season", "=", season)
+    .where("status", "=", "wanted")
+    .execute();
+  return rows;
 }
 
 /**
@@ -102,15 +144,20 @@ export async function resolveShowGrabEpisode(
 > {
   const [requested, allEpisodes] = await Promise.all([
     episodeId != null
-      ? prisma.libraryEpisode.findFirst({
-          where: { id: episodeId, mediaId },
-          select: { id: true, season: true, episode: true },
-        })
+      ? db
+          .selectFrom("libraryEpisodes")
+          .select(["id", "season", "episode"])
+          .where("id", "=", episodeId)
+          .where("mediaId", "=", mediaId)
+          .limit(1)
+          .executeTakeFirst()
+          .then((row) => row ?? null)
       : null,
-    prisma.libraryEpisode.findMany({
-      where: { mediaId },
-      select: { id: true, season: true, episode: true },
-    }),
+    db
+      .selectFrom("libraryEpisodes")
+      .select(["id", "season", "episode"])
+      .where("mediaId", "=", mediaId)
+      .execute(),
   ]);
   // A provided episode id that no longer belongs to this item is a
   // stale context — reject rather than silently degrade to a
@@ -129,11 +176,14 @@ export async function resolveShowGrabEpisode(
   return { ok: true, episodeId: resolved.episodeId ?? undefined };
 }
 
-export function findLibraryMediaForUpgrade(id: number) {
-  return prisma.libraryMedia.findUnique({
-    where: { id },
-    select: { id: true, type: true, status: true, qualityProfileId: true },
-  });
+export async function findLibraryMediaForUpgrade(id: number) {
+  return (
+    (await db
+      .selectFrom("libraryMedia")
+      .select(["id", "type", "status", "qualityProfileId"])
+      .where("id", "=", id)
+      .executeTakeFirst()) ?? null
+  );
 }
 
 type UpgradeTarget = {
@@ -148,10 +198,11 @@ export async function enqueueAutoUpgrade(
 ): Promise<number> {
   const id = media.id;
   if (media.type === "movie") {
-    await prisma.libraryMedia.update({
-      where: { id },
-      data: { status: "upgrading" },
-    });
+    await touch(db, "libraryMedia")
+      .set({ status: "upgrading" })
+      .where("id", "=", id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
     await addJob(
       QUEUE_NAMES.SCHEDULED_TASKS,
       SCHEDULED_JOB_NAMES.UPGRADE_MEDIA_SEARCH,
@@ -169,15 +220,22 @@ export async function enqueueAutoUpgrade(
     ? (
         await downloadedEpisodesFailingProfile(id, profileToScoreInput(profile))
       ).map((epId) => ({ id: epId }))
-    : await prisma.libraryEpisode.findMany({
-        where: { mediaId: id, status: "downloaded" },
-        select: { id: true },
-      });
+    : await db
+        .selectFrom("libraryEpisodes")
+        .select("id")
+        .where("mediaId", "=", id)
+        .where("status", "=", "downloaded")
+        .execute();
 
-  await prisma.libraryEpisode.updateMany({
-    where: { id: { in: episodes.map((ep) => ep.id) } },
-    data: { status: "upgrading" },
-  });
+  await db
+    .updateTable("libraryEpisodes")
+    .set({ status: "upgrading" })
+    .where(
+      "id",
+      "in",
+      episodes.map((ep) => ep.id),
+    )
+    .executeTakeFirstOrThrow();
 
   await Promise.all(
     episodes.map((ep) =>

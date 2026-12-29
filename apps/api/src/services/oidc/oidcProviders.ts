@@ -1,14 +1,30 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { nowUtc } from "@rawkoon/api/utils";
 
+const columns = [
+  "id",
+  "slug",
+  "name",
+  "discoveryUrl",
+  "clientId",
+  "clientSecret",
+  "enabled",
+  "iconUrl",
+] as const;
+
+const selectProviders = () => db.selectFrom("oidcProviders").select(columns);
+
 export const listOidcProviders = () =>
-  prisma.oidcProvider.findMany({ orderBy: { createdAt: "asc" } });
+  selectProviders().orderBy("createdAt").execute();
+
+export const listEnabledOidcProviders = () =>
+  selectProviders().where("enabled", "=", true).orderBy("createdAt").execute();
 
 export const findOidcProviderBySlug = (slug: string) =>
-  prisma.oidcProvider.findUnique({ where: { slug } });
+  selectProviders().where("slug", "=", slug).executeTakeFirst();
 
 export const findOidcProviderById = (id: string) =>
-  prisma.oidcProvider.findUnique({ where: { id } });
+  selectProviders().where("id", "=", id).executeTakeFirst();
 
 export function createOidcProvider(data: {
   slug: string;
@@ -20,9 +36,22 @@ export function createOidcProvider(data: {
   iconUrl: string | null;
 }) {
   const now = nowUtc();
-  return prisma.oidcProvider.create({
-    data: { ...data, createdAt: now, updatedAt: now },
-  });
+  return db
+    .insertInto("oidcProviders")
+    .values({
+      id: crypto.randomUUID(),
+      slug: data.slug,
+      name: data.name,
+      discoveryUrl: data.discoveryUrl,
+      clientId: data.clientId,
+      clientSecret: data.clientSecret,
+      enabled: data.enabled,
+      iconUrl: data.iconUrl,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning(columns)
+    .executeTakeFirstOrThrow();
 }
 
 export function updateOidcProvider(
@@ -36,11 +65,25 @@ export function updateOidcProvider(
     iconUrl?: string | null;
   },
 ) {
-  return prisma.oidcProvider.update({
-    where: { id },
-    data: { ...data, updatedAt: nowUtc() },
-  });
+  return db
+    .updateTable("oidcProviders")
+    .set({
+      name: data.name,
+      discoveryUrl: data.discoveryUrl,
+      clientId: data.clientId,
+      clientSecret: data.clientSecret,
+      enabled: data.enabled,
+      iconUrl: data.iconUrl,
+      updatedAt: nowUtc(),
+    })
+    .where("id", "=", id)
+    .returning(columns)
+    .executeTakeFirstOrThrow();
 }
 
 export const deleteOidcProvider = (id: string) =>
-  prisma.oidcProvider.delete({ where: { id } });
+  db
+    .deleteFrom("oidcProviders")
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();

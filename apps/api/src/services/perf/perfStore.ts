@@ -51,7 +51,7 @@ const requestTimings = new RingBuffer<RequestTimingSample>(
 );
 const jobDurations = new RingBuffer<JobDurationSample>(2000);
 
-// Prisma query accumulator (count + total ms). Cheap counters, no per-query row.
+// Database query accumulator (count + total ms). Cheap counters, no per-query row.
 const dbQueryStats = { count: 0, totalMs: 0 };
 
 export function recordRequestTiming(sample: RequestTimingSample): void {

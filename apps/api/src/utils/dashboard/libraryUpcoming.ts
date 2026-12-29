@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { libraryKey } from "@rawkoon/api/services/medias/tmdbLibraryLookup";
 import type { DashboardUpcomingItem } from "@rawkoon/api/types/dashboardUpcoming";
 import { toIsoDate } from "@rawkoon/api/utils/dashboard/tmdbUpcoming";
@@ -89,42 +89,52 @@ export const collectLibraryUpcoming = async (
   const fromDate = new Date(`${fromDateIso}T00:00:00.000Z`);
   const toDate = new Date(`${toDateIso}T23:59:59.999Z`);
 
-  const [episodes, movies] = await Promise.all([
-    prisma.libraryEpisode.findMany({
-      where: {
-        airDate: { gte: fromDate, lte: toDate },
-        monitored: true,
-        media: { type: "show", monitored: true },
-      },
-      orderBy: { airDate: "asc" },
-      include: {
-        media: {
-          select: {
-            tmdbId: true,
-            id: true,
-            title: true,
-            posterUrl: true,
-            overview: true,
-          },
-        },
-      },
-    }),
-    prisma.libraryMedia.findMany({
-      where: {
-        type: "movie",
-        monitored: true,
-        digitalReleaseDate: { gte: fromDate, lte: toDate },
-      },
-      select: {
-        tmdbId: true,
-        id: true,
-        title: true,
-        posterUrl: true,
-        overview: true,
-        digitalReleaseDate: true,
-      },
-    }),
+  const [episodeRows, movies] = await Promise.all([
+    db
+      .selectFrom("libraryEpisodes as ep")
+      .innerJoin("libraryMedia as m", "m.id", "ep.mediaId")
+      .select([
+        "ep.airDate",
+        "ep.season",
+        "ep.episode",
+        "ep.mediaId",
+        "m.tmdbId",
+        "m.title",
+        "m.posterUrl",
+        "m.overview",
+      ])
+      .where("ep.airDate", ">=", fromDate)
+      .where("ep.airDate", "<=", toDate)
+      .where("ep.monitored", "=", true)
+      .where("m.type", "=", "show")
+      .where("m.monitored", "=", true)
+      .orderBy("ep.airDate", "asc")
+      .execute(),
+    db
+      .selectFrom("libraryMedia")
+      .select([
+        "tmdbId",
+        "id",
+        "title",
+        "posterUrl",
+        "overview",
+        "digitalReleaseDate",
+      ])
+      .where("type", "=", "movie")
+      .where("monitored", "=", true)
+      .where("digitalReleaseDate", ">=", fromDate)
+      .where("digitalReleaseDate", "<=", toDate)
+      .execute(),
   ]);
+  const episodes = episodeRows.map(
+    ({ airDate, season, episode, mediaId, ...media }) => ({
+      airDate,
+      season,
+      episode,
+      mediaId,
+      media: { ...media, id: mediaId },
+    }),
+  );
 
   const byMediaDate = new Map<
     string,
@@ -215,10 +225,11 @@ export const attachLibraryIds = async (
 
   if (tmdbIds.length === 0) return items;
 
-  const libraryRows = await prisma.libraryMedia.findMany({
-    where: { tmdbId: { in: tmdbIds } },
-    select: { id: true, tmdbId: true, type: true },
-  });
+  const libraryRows = await db
+    .selectFrom("libraryMedia")
+    .select(["id", "tmdbId", "type"])
+    .where("tmdbId", "in", tmdbIds)
+    .execute();
   const libraryIdByKey = new Map(
     libraryRows.map((row) => [
       libraryKey(row.tmdbId, row.type === "movie" ? "movie" : "show"),

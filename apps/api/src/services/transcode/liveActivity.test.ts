@@ -1,29 +1,25 @@
 import { describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 let claimedJob: number | null = null;
 const sent: string[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    liveActivityDevice: {
-      findUnique: async () => ({ id: 1, startToken: "a".repeat(64) }),
-      // Mirrors the SQL claim: only a device not already on this job is updated.
-      updateMany: async ({
-        where,
-        data,
-      }: {
-        where: { currentJobId?: number };
-        data: { currentJobId: number | null };
-      }) => {
-        if (where.currentJobId !== undefined) {
-          if (claimedJob !== where.currentJobId) return { count: 0 };
-        } else if (claimedJob === data.currentJobId) return { count: 0 };
-        claimedJob = data.currentJobId;
-        return { count: 1 };
-      },
-      delete: async () => ({}),
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select live_activity_devices": () => ({
+      id: 1,
+      start_token: "a".repeat(64),
+    }),
+    // Mirrors the SQL claim: only a device not already on this job is updated.
+    "update live_activity_devices": (q) => {
+      if (q.where.current_job_id !== undefined) {
+        if (claimedJob !== q.where.current_job_id) return null;
+      } else if (claimedJob === q.values.current_job_id) return null;
+      claimedJob = q.values.current_job_id as number | null;
+      return { id: 1 };
     },
-  },
+    "delete live_activity_devices": () => ({ id: 1 }),
+  }).db,
 }));
 
 mock.module("@rawkoon/api/utils/apns", () => ({

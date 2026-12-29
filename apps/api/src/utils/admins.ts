@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 
 /**
  * Single source for the admin fan-out list (grab skipped, media downloaded,
@@ -8,9 +8,10 @@ import { prisma } from "@rawkoon/api/db";
  * invites.
  */
 export async function getAdminUserIds(): Promise<string[]> {
-  const admins = await prisma.user.findMany({
-    where: { isAdmin: true },
-    select: { id: true },
-  });
+  const admins = await db
+    .selectFrom("users")
+    .select("id")
+    .where("isAdmin", "=", true)
+    .execute();
   return admins.map((u) => u.id);
 }

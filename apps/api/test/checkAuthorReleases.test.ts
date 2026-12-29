@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 // Author monitoring adds new titles by itself, so the guards matter more than
 // the happy path: the monitorFrom cutoff (otherwise switching monitoring on
@@ -39,30 +40,20 @@ const state: {
   notices: [],
 };
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    appSettings: {
-      findUnique: () => Promise.resolve({ booksEnabled: state.booksEnabled }),
-    },
-    author: {
-      findMany: () => Promise.resolve(state.authors),
-      update: (args: {
-        where: { id: number };
-        data: Record<string, unknown>;
-      }) => {
-        state.authorUpdates.push(args);
-        return Promise.resolve({});
-      },
-    },
-    libraryBook: {
-      findMany: () =>
-        Promise.resolve(
-          state.knownVolumeIds.map((googleVolumeId) => ({ googleVolumeId })),
-        ),
-    },
+const { db } = fakeTables({
+  "select app_settings": () => ({ books_enabled: state.booksEnabled }),
+  "select authors": () => state.authors,
+  "update authors": (q) => {
+    state.authorUpdates.push({
+      where: { id: Number(q.where.id) },
+      data: { lastCheckedAt: q.values.last_checked_at },
+    });
+    return { id: Number(q.where.id) };
   },
-}));
-
+  "select library_books": () =>
+    state.knownVolumeIds.map((googleVolumeId) => ({ googleVolumeId })),
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const realBooks = await import("@rawkoon/api/services/books");
 mock.module("@rawkoon/api/services/books", () => ({
   ...realBooks,

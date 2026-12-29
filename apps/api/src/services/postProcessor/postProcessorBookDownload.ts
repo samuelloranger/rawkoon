@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { applyAfterImportAction } from "@rawkoon/api/services/downloadClient/afterImport";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -37,10 +38,11 @@ async function adoptExistingFiles(
   downloadHistoryId: number,
   editionId: number,
 ): Promise<PostProcessOutcome | null> {
-  const existing = await prisma.bookFile.findMany({
-    where: { editionId },
-    select: { filePath: true },
-  });
+  const existing = await db
+    .selectFrom("bookFiles")
+    .select("filePath")
+    .where("editionId", "=", editionId)
+    .execute();
   for (const file of existing) {
     try {
       await stat(file.filePath);
@@ -53,22 +55,26 @@ async function adoptExistingFiles(
     // notification is suppressed. The rescan branch below, which registers
     // genuinely new files, stays a real import. Written here rather than by
     // finishPostProcess because the request notice below can throw first.
-    await prisma.bookEdition.update({
-      where: { id: editionId },
-      data: { status: "downloaded" },
-    });
-    await prisma.downloadHistory.update({
-      where: { id: downloadHistoryId },
-      data: {
+    await touch(db, "bookEditions")
+      .set({ status: "downloaded" })
+      .where("id", "=", editionId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable("downloadHistory")
+      .set({
         postProcessDestinationPath: file.filePath,
         postProcessError: null,
         postProcessSkipReason: "duplicate-already-imported",
-      },
-    });
-    const ed = await prisma.bookEdition.findUnique({
-      where: { id: editionId },
-      select: { bookId: true },
-    });
+      })
+      .where("id", "=", downloadHistoryId)
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const ed = await db
+      .selectFrom("bookEditions")
+      .select("bookId")
+      .where("id", "=", editionId)
+      .executeTakeFirst();
     if (ed) {
       emitBookUpdate(ed.bookId);
       await notifyBookRequestAvailable(ed.bookId);
@@ -104,7 +110,11 @@ export async function postProcessBookDownload(
   dh: BookPostProcessRow,
 ): Promise<PostProcessOutcome> {
   const downloadHistoryId = dh.id;
-  const settings = await prisma.mediaSettings.findUnique({ where: { id: 1 } });
+  const settings = await db
+    .selectFrom("mediaSettings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
 
   if (!dh.bookEditionId) {
     return {

@@ -83,7 +83,7 @@ export function fileUnchanged(
   );
 }
 
-/** Prisma write fields for fingerprint columns (+ sizeBytes). */
+/** Write fields for fingerprint columns (+ sizeBytes). */
 export function fingerprintDbFields(fp: FileFingerprint): {
   sizeBytes: bigint;
   fileMtimeMs: bigint;

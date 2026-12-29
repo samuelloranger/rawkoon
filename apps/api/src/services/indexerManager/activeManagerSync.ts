@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 
 type IndexerManagerType = "jackett" | "prowlarr";
 
@@ -11,26 +12,39 @@ export async function syncActiveIndexerManager(
   type: IndexerManagerType,
   enabled: boolean,
 ): Promise<void> {
-  const settings = await prisma.mediaSettings.findUnique({
-    where: { id: 1 },
-  });
+  const settings = await db
+    .selectFrom("mediaSettings")
+    .selectAll()
+    .where("id", "=", 1)
+    .executeTakeFirst();
   if (enabled && !settings?.activeIndexerManager) {
-    await prisma.mediaSettings.upsert({
-      where: { id: 1 },
-      update: { activeIndexerManager: type },
-      create: { id: 1, activeIndexerManager: type },
-    });
+    const now = new Date();
+    await db
+      .insertInto("mediaSettings")
+      .values({ id: 1, activeIndexerManager: type, updatedAt: now })
+      .onConflict((oc) =>
+        oc.column("id").doUpdateSet({
+          activeIndexerManager: type,
+          updatedAt: now,
+        }),
+      )
+      .execute();
   }
 
   if (!enabled && settings?.activeIndexerManager === type) {
     const otherType: IndexerManagerType =
       type === "jackett" ? "prowlarr" : "jackett";
-    const other = await prisma.integration.findFirst({
-      where: { type: otherType, enabled: true },
-    });
-    await prisma.mediaSettings.update({
-      where: { id: 1 },
-      data: { activeIndexerManager: other ? otherType : null },
-    });
+    const other = await db
+      .selectFrom("integrations")
+      .select("id")
+      .where("type", "=", otherType)
+      .where("enabled", "=", true)
+      .limit(1)
+      .executeTakeFirst();
+    await touch(db, "mediaSettings")
+      .set({ activeIndexerManager: other ? otherType : null })
+      .where("id", "=", 1)
+      .returning("id")
+      .executeTakeFirstOrThrow();
   }
 }

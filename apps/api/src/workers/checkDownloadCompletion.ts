@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
 import {
@@ -173,10 +173,12 @@ export async function reconcilePendingDownloads(
 
       if (!dh.torrentHash) {
         const torrentHash = match.hash.toLowerCase();
-        await prisma.downloadHistory.update({
-          where: { id: dh.id },
-          data: { torrentHash },
-        });
+        await db
+          .updateTable("downloadHistory")
+          .set({ torrentHash })
+          .where("id", "=", dh.id)
+          .returning("id")
+          .executeTakeFirstOrThrow();
         dh = { ...dh, torrentHash };
       }
 
@@ -322,26 +324,33 @@ export async function checkDownloadCompletion(): Promise<void> {
 const PENDING_RECONCILE_WARN_AT = 500;
 
 async function runDownloadCompletionPass(): Promise<void> {
-  const [pending, settings] = await Promise.all([
-    prisma.downloadHistory.findMany({
-      // Served by partial index ix_download_history_active_grabbed_at (filter and sort).
-      where: { completedAt: null, failed: false },
-      select: {
-        id: true,
-        mediaId: true,
-        episodeId: true,
+  const [pending, settingsRow] = await Promise.all([
+    db
+      .selectFrom("downloadHistory")
+      .select([
+        "id",
+        "mediaId",
+        "episodeId",
         // Without bookEditionId a failed book grab never reverted its edition.
-        bookEditionId: true,
-        isUpgrade: true,
-        torrentHash: true,
-        grabbedAt: true,
-        releaseTitle: true,
-        indexer: true,
-      },
-      orderBy: { grabbedAt: "asc" },
-    }),
-    prisma.mediaSettings.findUnique({ where: { id: 1 } }),
+        "bookEditionId",
+        "isUpgrade",
+        "torrentHash",
+        "grabbedAt",
+        "releaseTitle",
+        "indexer",
+      ])
+      // Served by partial index ix_download_history_active_grabbed_at (filter and sort).
+      .where("completedAt", "is", null)
+      .where("failed", "=", false)
+      .orderBy("grabbedAt", "asc")
+      .execute(),
+    db
+      .selectFrom("mediaSettings")
+      .selectAll()
+      .where("id", "=", 1)
+      .executeTakeFirst(),
   ]);
+  const settings = settingsRow ?? null;
   if (pending.length >= PENDING_RECONCILE_WARN_AT) {
     console.warn(
       `[checkDownloadCompletion] ${pending.length} pending downloads in one pass — expected a handful. Rows whose torrent no longer exists in the client stay pending indefinitely; check for orphans.`,

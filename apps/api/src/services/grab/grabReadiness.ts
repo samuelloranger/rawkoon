@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import { getActiveIndexerManager } from "@rawkoon/api/services/indexerManager/factory";
 import type { NormalizedIndexer } from "@rawkoon/api/services/indexerManager/types";
 import { getDownloadClientIntegrationConfig } from "@rawkoon/api/services/downloadClient/config";
@@ -186,20 +186,31 @@ export async function getGrabReadiness(
     resetGrabReadinessProbeCache();
   const [probes, settings, profiles] = await Promise.all([
     getProbes(),
-    prisma.mediaSettings.findUnique({ where: { id: 1 } }),
-    prisma.qualityProfile.findMany({
-      select: { id: true, name: true, cutoffResolution: true },
-      orderBy: { name: "asc" },
-    }),
+    db
+      .selectFrom("mediaSettings")
+      .select([
+        "defaultMovieQualityProfileId",
+        "defaultShowQualityProfileId",
+        "searchOnAdd",
+      ])
+      .where("id", "=", 1)
+      .executeTakeFirst(),
+    db
+      .selectFrom("qualityProfiles")
+      .select(["id", "name", "cutoffResolution"])
+      .orderBy("name", "asc")
+      .execute(),
   ]);
 
   let rssIndexers: string[] = [];
   if (probes.indexer.state === "ok") {
     // Read the DB, not the integration cache: a "Watch all" save must show at once.
-    const row = await prisma.integration.findFirst({
-      where: { type: probes.indexer.manager },
-      select: { config: true },
-    });
+    const row = await db
+      .selectFrom("integrations")
+      .select("config")
+      .where("type", "=", probes.indexer.manager)
+      .limit(1)
+      .executeTakeFirst();
     const raw = (row?.config as Record<string, unknown> | null)?.rss_indexers;
     rssIndexers = Array.isArray(raw)
       ? raw.filter((v): v is string => typeof v === "string")

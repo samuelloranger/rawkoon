@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { NoResultError } from "kysely";
 import { z } from "zod";
 import { honoOnError } from "@rawkoon/api/honoEnv";
 import { jsonV } from "@rawkoon/api/middleware/validate";
@@ -20,8 +21,8 @@ const app = new Hono()
       res: Response.json({ error: "Too large" }, { status: 413 }),
     });
   })
-  .get("/p2025", () => {
-    throw Object.assign(new Error("not found"), { code: "P2025" });
+  .get("/no-row", () => {
+    throw new NoResultError({} as never);
   })
   .onError(honoOnError);
 
@@ -61,8 +62,8 @@ describe("honoOnError", () => {
     expect(await res.json()).toEqual({ error: "short and stout" });
   });
 
-  test("Prisma P2025 maps to 404", async () => {
-    const res = await app.request("/p2025");
+  test("a missing Kysely row maps to 404", async () => {
+    const res = await app.request("/no-row");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Not found" });
   });

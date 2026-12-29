@@ -1,8 +1,8 @@
 // Seeds the database with a demo admin + a realistic media library for README
 // screenshots. Mock data only — never point DATABASE_URL at a real deployment.
-// Run AFTER `prisma migrate deploy`, BEFORE starting the API:
+// Run AFTER the migrations (`src/db/migrate.ts`), BEFORE starting the API:
 //   DATABASE_URL=... bun scripts/screenshot/seed.ts
-import { prisma } from "../../apps/api/src/db";
+import { db } from "../../apps/api/src/db/kysely";
 import { DEMO_USER } from "./demoUser";
 
 const IMG = "https://image.tmdb.org/t/p/w500";
@@ -36,71 +36,85 @@ const LIBRARY: Array<{
 ];
 
 // ── Demo admin (credential account; public sign-up is disabled) ────────────
-const user = await prisma.user.create({
-  data: {
+const userId = crypto.randomUUID();
+await db
+  .insertInto("users")
+  .values({
+    id: userId,
     email: DEMO_USER.email,
     name: DEMO_USER.name,
-    emailVerified: true,
-    isAdmin: true,
-    createdAt: new Date(),
-  },
-});
-await prisma.baAccount.create({
-  data: {
-    accountId: user.id,
-    providerId: "credential",
-    userId: user.id,
+    email_verified: true,
+    is_admin: true,
+    created_at: new Date(),
+    updated_at: new Date(),
+  })
+  .execute();
+await db
+  .insertInto("ba_accounts")
+  .values({
+    id: crypto.randomUUID(),
+    account_id: userId,
+    provider_id: "credential",
+    user_id: userId,
     password: await Bun.password.hash(DEMO_USER.password),
-  },
-});
+    updated_at: new Date(),
+  })
+  .execute();
 
 // ── Quality profile ─────────────────────────────────────────────────────────
-const profile = await prisma.qualityProfile.create({
-  data: {
+const profile = await db
+  .insertInto("quality_profiles")
+  .values({
     name: "HD-1080p+",
-    minResolution: 1080,
-    preferredSources: ["bluray", "web"],
-    preferredCodecs: ["x265", "x264"],
-    cutoffResolution: 2160,
-  },
-});
+    min_resolution: 1080,
+    preferred_sources: ["bluray", "web"],
+    preferred_codecs: ["x265", "x264"],
+    cutoff_resolution: 2160,
+    updated_at: new Date(),
+  })
+  .returning("id")
+  .executeTakeFirstOrThrow();
 
 // ── Library ─────────────────────────────────────────────────────────────────
 const idByTmdb = new Map<number, number>();
 for (const m of LIBRARY) {
-  const row = await prisma.libraryMedia.create({
-    data: {
-      tmdbId: m.tmdbId,
+  const row = await db
+    .insertInto("library_media")
+    .values({
+      tmdb_id: m.tmdbId,
       type: m.type,
       title: m.title,
-      sortTitle: m.title.toLowerCase(),
+      sort_title: m.title.toLowerCase(),
       year: m.year,
       status: m.status,
       monitored: true,
-      posterUrl: `${IMG}${m.poster}`,
-      digitalReleaseDate: m.digitalReleaseDate,
-      qualityProfileId: profile.id,
-      addedAt: hoursAgo(Math.floor(Math.random() * 24 * 30)),
-    },
-  });
+      poster_url: `${IMG}${m.poster}`,
+      digital_release_date: m.digitalReleaseDate,
+      quality_profile_id: profile.id,
+      added_at: hoursAgo(Math.floor(Math.random() * 24 * 30)),
+      updated_at: new Date(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
   idByTmdb.set(m.tmdbId, row.id);
 }
 
 // Files for a couple of downloaded movies (quality chips on cards)
 const file = (mediaId: number, name: string, res: number, codec: string) =>
-  prisma.mediaFile.create({
-    data: {
-      mediaId,
-      filePath: `/data/movies/${name}`,
-      fileName: name,
-      sizeBytes: BigInt(Math.floor(8 + Math.random() * 40) * 1024 ** 3),
-      videoCodec: codec,
+  db
+    .insertInto("media_files")
+    .values({
+      media_id: mediaId,
+      file_path: `/data/movies/${name}`,
+      file_name: name,
+      size_bytes: BigInt(Math.floor(8 + Math.random() * 40) * 1024 ** 3),
+      video_codec: codec,
       resolution: res,
       source: "bluray",
-      audioFormat: "TrueHD Atmos",
-      languageTags: ["en"],
-    },
-  });
+      audio_format: "TrueHD Atmos",
+      language_tags: ["en"],
+    })
+    .execute();
 await file(idByTmdb.get(872585)!, "Oppenheimer.2023.2160p.BluRay.x265-GROUP.mkv", 2160, "x265");
 await file(idByTmdb.get(157336)!, "Interstellar.2014.2160p.BluRay.x265-GROUP.mkv", 2160, "x265");
 await file(idByTmdb.get(414906)!, "The.Batman.2022.1080p.BluRay.x264-GROUP.mkv", 1080, "x264");
@@ -111,36 +125,39 @@ await file(idByTmdb.get(414906)!, "The.Batman.2022.1080p.BluRay.x264-GROUP.mkv",
 // demo content for README shots.
 const severance = idByTmdb.get(95396)!;
 for (let e = 1; e <= 3; e++) {
-  await prisma.libraryEpisode.create({
-    data: {
-      mediaId: severance,
+  await db
+    .insertInto("library_episodes")
+    .values({
+      media_id: severance,
       season: 1,
       episode: e,
       title: `Episode ${e}`,
       status: "downloaded",
-      airDate: daysFromNow(-(30 - e)),
-      downloadedAt: daysFromNow(-(29 - e)),
-    },
-  });
+      air_date: daysFromNow(-(30 - e)),
+      downloaded_at: daysFromNow(-(29 - e)),
+    })
+    .execute();
 }
 
 // Recent grab activity (dashboard feed)
 const grab = (mediaId: number, releaseTitle: string, agoH: number, opts: Partial<{ completed: boolean; aiPicked: boolean }> = {}) =>
-  prisma.downloadHistory.create({
-    data: {
-      mediaId,
-      releaseTitle,
+  db
+    .insertInto("download_history")
+    .values({
+      media_id: mediaId,
+      release_title: releaseTitle,
       indexer: "demo-indexer",
-      torrentHash: `demo${mediaId}${agoH}`,
-      grabbedAt: hoursAgo(agoH),
-      completedAt: opts.completed ? hoursAgo(agoH - 1) : null,
-      aiPicked: opts.aiPicked ?? false,
-    },
-  });
+      torrent_hash: `demo${mediaId}${agoH}`,
+      grabbed_at: hoursAgo(agoH),
+      completed_at: opts.completed ? hoursAgo(agoH - 1) : null,
+      ai_picked: opts.aiPicked ?? false,
+    })
+    .execute();
 await grab(idByTmdb.get(693134)!, "Dune.Part.Two.2024.2160p.WEB-DL.DV.HDR.x265-GROUP", 2);
 await grab(idByTmdb.get(106379)!, "Fallout.S02E01.1080p.WEB.h264-GROUP", 5, { aiPicked: true });
 await grab(idByTmdb.get(872585)!, "Oppenheimer.2023.2160p.BluRay.x265-GROUP", 26, { completed: true });
 await grab(idByTmdb.get(414906)!, "The.Batman.2022.1080p.BluRay.x264-GROUP", 49, { completed: true });
 
 console.log(`[seed] demo user ${DEMO_USER.email} + ${LIBRARY.length} titles seeded`);
+await db.destroy();
 process.exit(0);

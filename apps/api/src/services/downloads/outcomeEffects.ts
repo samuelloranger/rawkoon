@@ -1,4 +1,4 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 import {
   emitBookUpdate,
   emitLibraryLanded,
@@ -73,17 +73,19 @@ async function landed(p: {
 }): Promise<void> {
   const { mediaId, episodeId, season, episodeCount } = p;
   try {
-    const media = await prisma.libraryMedia.findUnique({
-      where: { id: mediaId },
-      select: { title: true, type: true, posterUrl: true, overrides: true },
-    });
+    const media = await db
+      .selectFrom("libraryMedia")
+      .select(["title", "type", "posterUrl", "overrides"])
+      .where("id", "=", mediaId)
+      .executeTakeFirst();
     if (!media) return;
     const episode =
       episodeId != null
-        ? await prisma.libraryEpisode.findUnique({
-            where: { id: episodeId },
-            select: { season: true, episode: true },
-          })
+        ? await db
+            .selectFrom("libraryEpisodes")
+            .select(["season", "episode"])
+            .where("id", "=", episodeId)
+            .executeTakeFirst()
         : null;
     const ov = (media.overrides ?? {}) as Record<string, unknown>;
     emitLibraryLanded({

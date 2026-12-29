@@ -8,7 +8,7 @@ import { runFfmpeg } from "@rawkoon/api/services/transcode/ffmpegRunner";
 import { transcodeNotifier } from "@rawkoon/api/services/transcode/notify";
 import type { PipelineDeps } from "@rawkoon/api/services/transcode/pipeline";
 import { probeFile } from "@rawkoon/api/services/transcode/probe";
-import { prismaTranscodeRepo } from "@rawkoon/api/services/transcode/repo";
+import { transcodeRepo } from "@rawkoon/api/services/transcode/repo";
 import { rescanTranscodedFile } from "@rawkoon/api/services/transcode/rescanFile";
 import { nodeSwapFs } from "@rawkoon/api/services/transcode/swap";
 
@@ -31,7 +31,7 @@ export const transcodeDeps: PipelineDeps = {
 };
 
 export const transcodeDispatcher = new TranscodeDispatcher(
-  prismaTranscodeRepo,
+  transcodeRepo,
   transcodeDeps,
   transcodeNotifier,
   undefined,

@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { MAX_CRON_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
 import {
   describeBookRelease,
@@ -33,28 +34,38 @@ import type { BookFormat } from "@rawkoon/shared/types";
  */
 
 async function booksEnabled(): Promise<boolean> {
-  const settings = await prisma.appSettings.findUnique({
-    where: { id: 1 },
-    select: { booksEnabled: true },
-  });
+  const settings = await db
+    .selectFrom("appSettings")
+    .select("booksEnabled")
+    .where("id", "=", 1)
+    .executeTakeFirst();
   return settings?.booksEnabled === true;
 }
 
 /** Pass 1: search every monitored wanted edition. */
 export async function searchWantedBookEditions(): Promise<void> {
-  const editions = await prisma.bookEdition.findMany({
-    where: {
-      monitored: true,
-      status: "wanted",
-      files: { none: {} },
-      searchAttempts: { lt: MAX_CRON_GRAB_ATTEMPTS },
-    },
-    select: {
-      id: true,
-      searchAttempts: true,
-      book: { select: { title: true } },
-    },
-  });
+  const editions = await db
+    .selectFrom("bookEditions")
+    .innerJoin("libraryBooks", "libraryBooks.id", "bookEditions.bookId")
+    .select([
+      "bookEditions.id",
+      "bookEditions.searchAttempts",
+      "libraryBooks.title as bookTitle",
+    ])
+    .where("bookEditions.monitored", "=", true)
+    .where("bookEditions.status", "=", "wanted")
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("bookFiles")
+            .select("bookFiles.id")
+            .whereRef("bookFiles.editionId", "=", "bookEditions.id"),
+        ),
+      ),
+    )
+    .where("bookEditions.searchAttempts", "<", MAX_CRON_GRAB_ATTEMPTS)
+    .execute();
 
   for (const edition of editions) {
     try {
@@ -66,13 +77,14 @@ export async function searchWantedBookEditions(): Promise<void> {
       // permanently unavailable title would be searched forever.
       const next = edition.searchAttempts + 1;
       const reachedCap = next >= MAX_CRON_GRAB_ATTEMPTS;
-      await prisma.bookEdition.update({
-        where: { id: edition.id },
-        data: {
+      await touch(db, "bookEditions")
+        .set({
           searchAttempts: next,
           ...(reachedCap ? { status: "skipped" } : {}),
-        },
-      });
+        })
+        .where("id", "=", edition.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
 
       if (reachedCap) {
         await notifyAdminsBookSearchSkipped(
@@ -106,16 +118,40 @@ const upgradeCooldownKey = (editionId: number) =>
  * having one — otherwise every downloaded book would be re-searched forever.
  */
 export async function searchBookUpgrades(): Promise<void> {
-  const editions = await prisma.bookEdition.findMany({
-    where: { monitored: true, status: "downloaded" },
-    select: {
-      id: true,
-      files: { select: { format: true, audioBitrate: true } },
-      bookQualityProfile: {
-        select: { allowedFormats: true, cutoffFormat: true },
-      },
-    },
-  });
+  const editionRows = await db
+    .selectFrom("bookEditions")
+    .select(["id", "bookQualityProfileId"])
+    .where("monitored", "=", true)
+    .where("status", "=", "downloaded")
+    .execute();
+  const files = await db
+    .selectFrom("bookFiles")
+    .select(["editionId", "format", "audioBitrate"])
+    .where(
+      "editionId",
+      "in",
+      editionRows.map((e) => e.id),
+    )
+    .execute();
+  const profileRows = await db
+    .selectFrom("bookQualityProfiles")
+    .select(["id", "allowedFormats", "cutoffFormat"])
+    .where(
+      "id",
+      "in",
+      editionRows.flatMap((e) =>
+        e.bookQualityProfileId == null ? [] : [e.bookQualityProfileId],
+      ),
+    )
+    .execute();
+  const editions = editionRows.map((e) => ({
+    id: e.id,
+    files: files
+      .filter((f) => f.editionId === e.id)
+      .map((f) => ({ format: f.format, audioBitrate: f.audioBitrate })),
+    bookQualityProfile:
+      profileRows.find((p) => p.id === e.bookQualityProfileId) ?? null,
+  }));
 
   for (const edition of editions) {
     const profile = edition.bookQualityProfile;

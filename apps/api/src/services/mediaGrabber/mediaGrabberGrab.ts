@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { targetHasFileOnDisk } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
 import {
@@ -57,9 +58,11 @@ export async function grabRelease(opts: {
     if (!releaseTitle)
       return { grabbed: false, reason: "Missing release title" };
 
-    const media = await prisma.libraryMedia.findUnique({
-      where: { id: mediaId },
-    });
+    const media = await db
+      .selectFrom("libraryMedia")
+      .select("type")
+      .where("id", "=", mediaId)
+      .executeTakeFirst();
     if (!media) return { grabbed: false, reason: "Library item not found" };
 
     // One active grab per target. Two scheduled jobs can fire on the same tick
@@ -111,15 +114,18 @@ export async function grabRelease(opts: {
         markGrabbed: async () => {
           const status = isUpgrade ? "upgrading" : "downloading";
           if (episodeId != null) {
-            await prisma.libraryEpisode.update({
-              where: { id: episodeId },
-              data: { status, searchAttempts: 0 },
-            });
+            await db
+              .updateTable("libraryEpisodes")
+              .set({ status, searchAttempts: 0 })
+              .where("id", "=", episodeId)
+              .returning("id")
+              .executeTakeFirstOrThrow();
           } else {
-            await prisma.libraryMedia.update({
-              where: { id: mediaId },
-              data: { status, searchAttempts: 0 },
-            });
+            await touch(db, "libraryMedia")
+              .set({ status, searchAttempts: 0 })
+              .where("id", "=", mediaId)
+              .returning("id")
+              .executeTakeFirstOrThrow();
           }
         },
         announce: async (dhRowId) => {

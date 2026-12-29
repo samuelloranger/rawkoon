@@ -1,9 +1,12 @@
+import { equals } from "@rawkoon/api/db/rows";
 import type {
   ShelfEntryView,
   ShelfMediaType,
   ShelfMembership,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { type ExpressionBuilder, sql } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { DB } from "@rawkoon/api/db/types";
 import {
   libraryArtwork,
   loadLibraryRefs,
@@ -14,7 +17,7 @@ import {
   type ShelfRow,
 } from "./shelfMapping";
 import { fetchShelfTitle, fetchShelfTmdbKey } from "./shelfTmdb";
-import { shelfRowSelect, entryRowSelect, key } from "./shelfRows";
+import { shelfColumns, entryColumns, key } from "./shelfRows";
 
 export type AddEntryInput = {
   tmdbId: number;
@@ -43,24 +46,32 @@ export async function addShelfEntry(
     return { ok: false, reason: "invalid_season" };
   }
   const season = input.season ?? null;
-  const shelf = (await prisma.shelf.findUnique({
-    where: { id: shelfId },
-    select: shelfRowSelect,
-  })) as ShelfRow | null;
+  const shelf = await db
+    .selectFrom("shelves")
+    .select(shelfColumns)
+    .where("id", "=", shelfId)
+    .executeTakeFirst();
   if (!shelf) return { ok: false, reason: "shelf_not_found" };
 
   // An existing entry is returned as-is, so the add is idempotent; a title a
   // rule excluded comes back when added by hand.
-  const existing = (await prisma.shelfEntry.findFirst({
-    where: { shelfId, tmdbId: input.tmdbId, type: input.type, season },
-    select: entryRowSelect,
-  })) as ShelfEntryRow | null;
+  const existing = await db
+    .selectFrom("shelfEntries")
+    .select(entryColumns)
+    .where("shelfId", "=", shelfId)
+    .where("tmdbId", "=", input.tmdbId)
+    .where("type", "=", input.type)
+    .where("season", equals(season), season)
+    .limit(1)
+    .executeTakeFirst();
   if (existing) {
     if (existing.excluded) {
-      await prisma.shelfEntry.update({
-        where: { id: existing.id },
-        data: { excluded: false, source: "manual" },
-      });
+      await db
+        .updateTable("shelfEntries")
+        .set({ excluded: false, source: "manual" })
+        .where("id", "=", existing.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       existing.excluded = false;
     }
     const refs = await loadLibraryRefs([existing]);
@@ -101,36 +112,48 @@ export async function addShelfEntry(
   // treats two NULL seasons as distinct), so the write re-checks under a lock:
   // concurrent adds of one title end with one entry, not two.
   const lock = `shelf-entry:${shelfId}:${input.type}:${input.tmdbId}:${season ?? 0}`;
-  const created = (await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lock}))`;
-    const raced = (await tx.shelfEntry.findFirst({
-      where: { shelfId, tmdbId: input.tmdbId, type: input.type, season },
-      select: entryRowSelect,
-    })) as ShelfEntryRow | null;
+  const created = await db.transaction().execute(async (trx) => {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${lock}))`.execute(trx);
+    const raced = await trx
+      .selectFrom("shelfEntries")
+      .select(entryColumns)
+      .where("shelfId", "=", shelfId)
+      .where("tmdbId", "=", input.tmdbId)
+      .where("type", "=", input.type)
+      .where("season", equals(season), season)
+      .limit(1)
+      .executeTakeFirst();
     if (raced) {
       if (raced.excluded) {
-        await tx.shelfEntry.update({
-          where: { id: raced.id },
-          data: { excluded: false, source: "manual" },
-        });
+        await trx
+          .updateTable("shelfEntries")
+          .set({ excluded: false, source: "manual" })
+          .where("id", "=", raced.id)
+          .returning("id")
+          .executeTakeFirstOrThrow();
         raced.excluded = false;
       }
       return raced;
     }
-    const last = await tx.shelfEntry.findFirst({
-      where: { shelfId },
-      orderBy: { position: "desc" },
-      select: { position: true },
-    });
+    const last = await trx
+      .selectFrom("shelfEntries")
+      .select("position")
+      .where("shelfId", "=", shelfId)
+      .orderBy("position", "desc")
+      .limit(1)
+      .executeTakeFirst();
     // An explicit position inserts there, pushing the titles at or after it down
     if (input.position != null) {
-      await tx.shelfEntry.updateMany({
-        where: { shelfId, position: { gte: input.position } },
-        data: { position: { increment: 1 } },
-      });
+      await trx
+        .updateTable("shelfEntries")
+        .set((eb) => ({ position: eb("position", "+", 1) }))
+        .where("shelfId", "=", shelfId)
+        .where("position", ">=", input.position)
+        .execute();
     }
-    return (await tx.shelfEntry.create({
-      data: {
+    const row = await trx
+      .insertInto("shelfEntries")
+      .values({
         shelfId,
         tmdbId: input.tmdbId,
         type: input.type,
@@ -141,10 +164,11 @@ export async function addShelfEntry(
         title,
         year,
         posterPath,
-      },
-      select: entryRowSelect,
-    })) as ShelfEntryRow;
-  })) as ShelfEntryRow;
+      })
+      .returning(entryColumns)
+      .executeTakeFirstOrThrow();
+    return row;
+  });
   const createdRefs = await loadLibraryRefs([created]);
   const createdSeasons = await loadLibrarySeasons([created]);
   return {
@@ -164,19 +188,27 @@ export async function reorderShelfEntries(
   moves: Array<{ id: number; position: number; groupLabel: string | null }>,
 ): Promise<boolean> {
   if (!moves.length) return true;
-  const owned = await prisma.shelfEntry.findMany({
-    where: { shelfId, id: { in: moves.map((m) => m.id) } },
-    select: { id: true },
-  });
+  const owned = await db
+    .selectFrom("shelfEntries")
+    .select("id")
+    .where("shelfId", "=", shelfId)
+    .where(
+      "id",
+      "in",
+      moves.map((m) => m.id),
+    )
+    .execute();
   if (owned.length !== new Set(moves.map((m) => m.id)).size) return false;
-  await prisma.$transaction(
-    moves.map((move) =>
-      prisma.shelfEntry.update({
-        where: { id: move.id },
-        data: { position: move.position, groupLabel: move.groupLabel },
-      }),
-    ),
-  );
+  await db.transaction().execute(async (trx) => {
+    for (const move of moves) {
+      await trx
+        .updateTable("shelfEntries")
+        .set({ position: move.position, groupLabel: move.groupLabel })
+        .where("id", "=", move.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
+    }
+  });
   return true;
 }
 
@@ -185,19 +217,28 @@ export async function removeShelfEntry(
   shelfId: number,
   entryId: number,
 ): Promise<"deleted" | "excluded" | "not_found"> {
-  const entry = await prisma.shelfEntry.findFirst({
-    where: { id: entryId, shelfId },
-    select: { id: true, source: true },
-  });
+  const entry = await db
+    .selectFrom("shelfEntries")
+    .select(["id", "source"])
+    .where("id", "=", entryId)
+    .where("shelfId", "=", shelfId)
+    .limit(1)
+    .executeTakeFirst();
   if (!entry) return "not_found";
   if (entry.source === "rule") {
-    await prisma.shelfEntry.update({
-      where: { id: entry.id },
-      data: { excluded: true },
-    });
+    await db
+      .updateTable("shelfEntries")
+      .set({ excluded: true })
+      .where("id", "=", entry.id)
+      .returning("id")
+      .executeTakeFirstOrThrow();
     return "excluded";
   }
-  await prisma.shelfEntry.delete({ where: { id: entry.id } });
+  await db
+    .deleteFrom("shelfEntries")
+    .where("id", "=", entry.id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return "deleted";
 }
 
@@ -206,14 +247,19 @@ export async function shelvesForTitle(
   tmdbId: number,
   type: ShelfMediaType,
 ): Promise<ShelfMembership[]> {
-  const shelves = await prisma.shelf.findMany({
-    orderBy: [{ position: "asc" }, { id: "asc" }],
-    select: { id: true, name: true, orderMode: true },
-  });
-  const entries = await prisma.shelfEntry.findMany({
-    where: { tmdbId, type, season: null },
-    select: { id: true, shelfId: true, excluded: true },
-  });
+  const shelves = await db
+    .selectFrom("shelves")
+    .select(["id", "name", "orderMode"])
+    .orderBy("position", "asc")
+    .orderBy("id", "asc")
+    .execute();
+  const entries = await db
+    .selectFrom("shelfEntries")
+    .select(["id", "shelfId", "excluded"])
+    .where("tmdbId", "=", tmdbId)
+    .where("type", "=", type)
+    .where("season", "is", null)
+    .execute();
   const byShelf = new Map(entries.map((entry) => [entry.shelfId, entry]));
   return shelves.map((shelf) => {
     const entry = byShelf.get(shelf.id);

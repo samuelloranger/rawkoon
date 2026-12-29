@@ -1,16 +1,18 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
 
 const WINDOW_DAYS = 30;
 
 export async function loadJanitorStats() {
   const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000);
-  const groups = await prisma.grabBlocklist.groupBy({
-    by: ["kind"],
-    where: { blockedAt: { gte: since }, kind: { not: null } },
-    _count: { _all: true },
-  });
+  const groups = await db
+    .selectFrom("grabBlocklist")
+    .select((eb) => ["kind", eb.fn.countAll().as("count")])
+    .where("blockedAt", ">=", since)
+    .where("kind", "is not", null)
+    .groupBy("kind")
+    .execute();
   const count = (kind: string) =>
-    groups.find((g) => g.kind === kind)?._count._all ?? 0;
+    Number(groups.find((g) => g.kind === kind)?.count ?? 0);
   return {
     days: WINDOW_DAYS,
     stalled: count("stalled"),

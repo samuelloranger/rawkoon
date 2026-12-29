@@ -1,5 +1,7 @@
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
+import type { Json } from "@rawkoon/api/db/types";
 import {
   scanMediaInfo,
   remapPath,
@@ -91,14 +93,16 @@ export async function migrateFromSonarr(
           (s) => (s.statistics?.episodeFileCount ?? 0) > 0,
         );
 
-        const existing = await prisma.libraryMedia.findUnique({
-          where: { tmdbId_type: { tmdbId, type: "show" } },
-          select: { id: true, status: true },
-        });
+        const existing = await db
+          .selectFrom("libraryMedia")
+          .select(["id", "status"])
+          .where("tmdbId", "=", tmdbId)
+          .where("type", "=", "show")
+          .executeTakeFirst();
 
-        const mediaRow = await prisma.libraryMedia.upsert({
-          where: { tmdbId_type: { tmdbId, type: "show" } },
-          create: {
+        const mediaRow = await db
+          .insertInto("libraryMedia")
+          .values({
             tmdbId,
             type: "show",
             title: series.title,
@@ -111,22 +115,28 @@ export async function migrateFromSonarr(
             ...(defaultShowQualityProfileId != null
               ? { qualityProfileId: defaultShowQualityProfileId }
               : {}),
-          },
-          update: {
-            title: series.title,
-            year: series.year || null,
-            posterUrl: poster,
-            status: existing
-              ? existing.status === "wanted" || existing.status === "downloaded"
-                ? hasAnyFile
+            updatedAt: new Date(),
+          })
+          .onConflict((oc) =>
+            oc.columns(["tmdbId", "type"]).doUpdateSet({
+              title: series.title,
+              year: series.year || null,
+              posterUrl: poster,
+              status: existing
+                ? existing.status === "wanted" ||
+                  existing.status === "downloaded"
+                  ? hasAnyFile
+                    ? "downloaded"
+                    : "wanted"
+                  : existing.status
+                : hasAnyFile
                   ? "downloaded"
-                  : "wanted"
-                : existing.status
-              : hasAnyFile
-                ? "downloaded"
-                : "wanted",
-          },
-        });
+                  : "wanted",
+              updatedAt: new Date(),
+            }),
+          )
+          .returning("id")
+          .executeTakeFirstOrThrow();
 
         progress.sonarr.imported_shows++;
         result.sonarr!.imported_shows++;
@@ -147,10 +157,11 @@ export async function migrateFromSonarr(
             fileIdToEpNum.set(ep.episodeFileId, ep.episodeNumber);
         }
 
-        const existingEpisodes = await prisma.libraryEpisode.findMany({
-          where: { mediaId: mediaRow.id },
-          select: { season: true, episode: true, status: true },
-        });
+        const existingEpisodes = await db
+          .selectFrom("libraryEpisodes")
+          .select(["season", "episode", "status"])
+          .where("mediaId", "=", mediaRow.id)
+          .execute();
         const existingEpisodesMap = new Map<string, string>();
         for (const exEp of existingEpisodes) {
           existingEpisodesMap.set(
@@ -176,15 +187,9 @@ export async function migrateFromSonarr(
               : existingEpStatus
             : newEpStatus;
 
-          await prisma.libraryEpisode.upsert({
-            where: {
-              mediaId_season_episode: {
-                mediaId: mediaRow.id,
-                season: ep.seasonNumber,
-                episode: ep.episodeNumber,
-              },
-            },
-            create: {
+          await db
+            .insertInto("libraryEpisodes")
+            .values({
               mediaId: mediaRow.id,
               season: ep.seasonNumber,
               episode: ep.episodeNumber,
@@ -192,13 +197,15 @@ export async function migrateFromSonarr(
               airDate: ep.airDate ? new Date(ep.airDate) : null,
               status: epStatusToSet,
               monitored,
-            },
-            update: {
-              title: ep.title || null,
-              airDate: ep.airDate ? new Date(ep.airDate) : null,
-              status: epStatusToSet,
-            },
-          });
+            })
+            .onConflict((oc) =>
+              oc.columns(["mediaId", "season", "episode"]).doUpdateSet({
+                title: ep.title || null,
+                airDate: ep.airDate ? new Date(ep.airDate) : null,
+                status: epStatusToSet,
+              }),
+            )
+            .execute();
           progress.sonarr.imported_episodes++;
           result.sonarr!.imported_episodes++;
         }
@@ -222,26 +229,26 @@ export async function migrateFromSonarr(
               ? parseInt(epMatch[1], 10)
               : (fileIdToEpNum.get(file.id) ?? null);
 
-            const epRow = await prisma.libraryEpisode.findFirst({
-              where: {
-                mediaId: mediaRow.id,
-                season: file.seasonNumber,
-                ...(epNumber != null ? { episode: epNumber } : {}),
-              },
-              select: { id: true },
-            });
+            // An undefined season means no season filter.
+            let epQuery = db
+              .selectFrom("libraryEpisodes")
+              .select("id")
+              .where("mediaId", "=", mediaRow.id);
+            if (file.seasonNumber !== undefined)
+              epQuery = epQuery.where("season", "=", file.seasonNumber);
+            if (epNumber != null)
+              epQuery = epQuery.where("episode", "=", epNumber);
+            const epRow = await epQuery.limit(1).executeTakeFirst();
 
             const fnData = parseFilenameMetadata(fileName);
 
-            const existingFile = await prisma.mediaFile.findFirst({
-              where: epRow ? { episodeId: epRow.id } : { filePath },
-              select: {
-                id: true,
-                resolution: true,
-                hdrFormat: true,
-                bitDepth: true,
-              },
-            });
+            let fileQuery = db
+              .selectFrom("mediaFiles")
+              .select(["id", "resolution", "hdrFormat", "bitDepth"]);
+            fileQuery = epRow
+              ? fileQuery.where("episodeId", "=", epRow.id)
+              : fileQuery.where("filePath", "=", filePath);
+            const existingFile = await fileQuery.limit(1).executeTakeFirst();
 
             const mi = filePath ? await scanMediaInfo(filePath) : null;
 
@@ -273,17 +280,24 @@ export async function migrateFromSonarr(
                   null,
                 ),
               };
+              const columns = {
+                ...miData,
+                audioTracks: jsonb(miData.audioTracks as Json),
+                subtitleTracks: jsonb(miData.subtitleTracks as Json),
+              };
               if (existingFile) {
                 if (
                   fileQualityScore(miData) >= fileQualityScore(existingFile)
                 ) {
-                  await prisma.mediaFile.update({
-                    where: { id: existingFile.id },
-                    data: miData,
-                  });
+                  await db
+                    .updateTable("mediaFiles")
+                    .set(columns)
+                    .where("id", "=", existingFile.id)
+                    .returning("id")
+                    .executeTakeFirstOrThrow();
                 }
               } else {
-                await prisma.mediaFile.create({ data: miData });
+                await db.insertInto("mediaFiles").values(columns).execute();
               }
             } else {
               const arrMi = file.mediaInfo ?? {};
@@ -315,17 +329,24 @@ export async function migrateFromSonarr(
                   null,
                 ),
               };
+              const columns = {
+                ...arrData,
+                audioTracks: jsonb(arrData.audioTracks as Json),
+                subtitleTracks: jsonb(arrData.subtitleTracks as Json),
+              };
               if (existingFile) {
                 if (
                   fileQualityScore(arrData) >= fileQualityScore(existingFile)
                 ) {
-                  await prisma.mediaFile.update({
-                    where: { id: existingFile.id },
-                    data: arrData,
-                  });
+                  await db
+                    .updateTable("mediaFiles")
+                    .set(columns)
+                    .where("id", "=", existingFile.id)
+                    .returning("id")
+                    .executeTakeFirstOrThrow();
                 }
               } else {
-                await prisma.mediaFile.create({ data: arrData });
+                await db.insertInto("mediaFiles").values(columns).execute();
               }
             }
             progress.sonarr.imported_files++;

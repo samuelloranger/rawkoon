@@ -1,4 +1,5 @@
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { touch } from "@rawkoon/api/db/touch";
 import { LIBRARY_ATTENTION_MAX_ITEMS } from "@rawkoon/api/constants/libraryGrab";
 import type { LibraryAttentionKind } from "@rawkoon/shared/types";
 import {
@@ -6,8 +7,13 @@ import {
   type LibraryAttentionScopeType,
 } from "@rawkoon/api/services/libraryAttention/libraryAttentionTypes";
 
-export function countOpenLibraryAttention(): Promise<number> {
-  return prisma.libraryAttentionAlert.count({ where: { status: "open" } });
+export async function countOpenLibraryAttention(): Promise<number> {
+  const { n } = await db
+    .selectFrom("libraryAttentionAlerts")
+    .select((eb) => eb.fn.countAll().as("n"))
+    .where("status", "=", "open")
+    .executeTakeFirstOrThrow();
+  return Number(n);
 }
 
 export async function listOpenLibraryAttentionForApi(): Promise<{
@@ -29,15 +35,32 @@ export async function listOpenLibraryAttentionForApi(): Promise<{
     updated_at: string;
   }>;
 }> {
-  const rows = await prisma.libraryAttentionAlert.findMany({
-    where: { status: "open" },
-    include: {
-      media: { select: { title: true, type: true } },
-      episode: { select: { season: true, episode: true } },
-    },
-    orderBy: { updatedAt: "desc" },
-    take: 200,
-  });
+  const rows = await db
+    .selectFrom("libraryAttentionAlerts as a")
+    .leftJoin("libraryMedia as m", "m.id", "a.mediaId")
+    .leftJoin("libraryEpisodes as e", "e.id", "a.episodeId")
+    .select([
+      "a.id",
+      "a.kind",
+      "a.scopeType",
+      "a.mediaId",
+      "a.episodeId",
+      "a.season",
+      "a.detail",
+      "a.searchAttempts",
+      "a.libraryStatusSnapshot",
+      "a.downloadHistoryId",
+      "a.grabbedAt",
+      "a.updatedAt",
+      "m.title as mediaTitle",
+      "m.type as mediaType",
+      "e.season as episodeSeason",
+      "e.episode as episodeNumber",
+    ])
+    .where("a.status", "=", "open")
+    .orderBy("a.updatedAt", "desc")
+    .limit(200)
+    .execute();
 
   const items = rows
     .map((r) => {
@@ -46,19 +69,18 @@ export async function listOpenLibraryAttentionForApi(): Promise<{
         scope === "season_pack"
           ? r.season
           : scope === "episode"
-            ? (r.episode?.season ?? r.season)
+            ? (r.episodeSeason ?? r.season)
             : null;
       return {
         id: r.id,
         kind: r.kind as LibraryAttentionKind,
         scope_type: scope,
         media_id: r.mediaId,
-        media_title: r.media?.title ?? "?",
-        media_type: (r.media?.type ?? "movie") as "movie" | "show",
+        media_title: r.mediaTitle ?? "?",
+        media_type: (r.mediaType ?? "movie") as "movie" | "show",
         episode_id: r.episodeId,
         season,
-        episode_number:
-          scope === "episode" ? (r.episode?.episode ?? null) : null,
+        episode_number: scope === "episode" ? (r.episodeNumber ?? null) : null,
         detail: r.detail,
         search_attempts: r.searchAttempts,
         library_status: r.libraryStatusSnapshot,
@@ -81,17 +103,16 @@ export async function listOpenLibraryAttentionForApi(): Promise<{
 export async function dismissLibraryAttentionAlert(
   alertId: number,
 ): Promise<boolean> {
-  const row = await prisma.libraryAttentionAlert.findUnique({
-    where: { id: alertId },
-    select: { id: true, status: true },
-  });
+  const row = await db
+    .selectFrom("libraryAttentionAlerts")
+    .select(["id", "status"])
+    .where("id", "=", alertId)
+    .executeTakeFirst();
   if (!row || row.status !== "open") return false;
-  await prisma.libraryAttentionAlert.update({
-    where: { id: alertId },
-    data: {
-      status: "dismissed",
-      dismissedAt: new Date(),
-    },
-  });
+  await touch(db, "libraryAttentionAlerts")
+    .set({ status: "dismissed", dismissedAt: new Date() })
+    .where("id", "=", alertId)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   return true;
 }

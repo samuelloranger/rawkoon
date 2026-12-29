@@ -7,7 +7,7 @@
  */
 import { describe, expect, mock, test, beforeEach } from "bun:test";
 import { Hono } from "hono";
-import { dbModule } from "../../../test/mocks/prisma";
+import { fakeTables } from "../../../test/mocks/kysely";
 
 const EPOCH = new Date(0);
 
@@ -33,39 +33,40 @@ let existingProgress: {
 } | null = null;
 let creditThrows = false;
 const dailyUpserts: Array<{
-  create: { seconds: number };
-  update: { seconds: { increment: number } };
+  values: Record<string, unknown>;
+  sql: string;
+  parameters: readonly unknown[];
 }> = [];
 let progressUpsertCount = 0;
 
-const prismaStub = {
-  oidcProvider: { findMany: async () => [] },
-  user: {
-    findUnique: mock(async () => injectedDbUser),
+const dbState = fakeTables({
+  "select users": async () => injectedDbUser,
+  "select book_editions": async (query) =>
+    query.where.id === 1 ? { id: 1, bookId: 1 } : null,
+  "select book_listening_progress": async () =>
+    existingProgress
+      ? {
+          updated_at: existingProgress.updatedAt,
+          position_secs: existingProgress.positionSecs,
+          received_at: existingProgress.receivedAt,
+        }
+      : null,
+  "insert book_listening_progress": async () => {
+    progressUpsertCount += 1;
+    return {};
   },
-  bookEdition: {
-    findUnique: mock(async (args: { where: { id: number } }) =>
-      args.where.id === 1 ? { id: 1 } : null,
-    ),
+  "insert book_listening_daily": async (query) => {
+    dailyUpserts.push({
+      values: query.values,
+      sql: query.sql,
+      parameters: query.parameters,
+    });
+    if (creditThrows) throw new Error("disk full");
+    return {};
   },
-  bookListeningProgress: {
-    findUnique: mock(async () => existingProgress),
-    upsert: mock(async () => {
-      progressUpsertCount += 1;
-      return {};
-    }),
-  },
-  bookListeningDaily: {
-    upsert: mock(async (args: (typeof dailyUpserts)[number]) => {
-      dailyUpserts.push(args);
-      if (creditThrows) throw new Error("disk full");
-      return {};
-    }),
-  },
-};
+});
 
-mock.module("@rawkoon/api/db", () => dbModule({ prisma: prismaStub }));
-
+mock.module("@rawkoon/api/db/kysely", () => ({ db: dbState.db }));
 mock.module("@rawkoon/api/lib/auth", () => ({
   auth: {
     api: {
@@ -117,10 +118,6 @@ describe.serial("PUT /api/books/editions/:id/progress listening credit", () => {
     creditThrows = false;
     dailyUpserts.length = 0;
     progressUpsertCount = 0;
-    prismaStub.bookListeningProgress.findUnique.mockClear();
-    prismaStub.bookListeningProgress.upsert.mockClear();
-    prismaStub.bookListeningDaily.upsert.mockClear();
-    prismaStub.user.findUnique.mockClear();
   });
 
   test("applied forward PUT credits today", async () => {
@@ -140,8 +137,11 @@ describe.serial("PUT /api/books/editions/:id/progress listening credit", () => {
     expect(await res.json()).toEqual({ applied: true });
     expect(progressUpsertCount).toBe(1);
     expect(dailyUpserts).toHaveLength(1);
-    expect(dailyUpserts[0].create.seconds).toBe(12);
-    expect(dailyUpserts[0].update.seconds.increment).toBe(12);
+    expect(dailyUpserts[0]?.values.seconds).toBe(12);
+    expect(dailyUpserts[0]?.sql).toContain(
+      '"book_listening_daily"."seconds" + $',
+    );
+    expect(dailyUpserts[0]?.parameters.at(-1)).toBe(12);
   });
 
   test("LWW loser returns applied false and does not credit", async () => {

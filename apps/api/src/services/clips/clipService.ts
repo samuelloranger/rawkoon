@@ -5,7 +5,9 @@ import type {
   ClipSettings,
   ClipSummary,
 } from "@rawkoon/shared/types";
-import { prisma } from "@rawkoon/api/db";
+import { db } from "@rawkoon/api/db/kysely";
+import { chunks } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
 import { assertClipsRootSafe } from "@rawkoon/api/services/clips/clipGuard";
 import {
   clampStart,
@@ -27,11 +29,17 @@ const STALE_RUNNING_MS = 30 * 60_000;
 const STALE_TEMP_MS = 60 * 60_000;
 
 export async function loadClipSettings(): Promise<ClipSettings> {
-  const s = await prisma.clipSettings.upsert({
-    where: { id: 1 },
-    create: { id: 1 },
-    update: {},
-  });
+  const s = await db
+    .insertInto("clipSettings")
+    .values({ id: 1, updatedAt: new Date() })
+    .onConflict((oc) =>
+      oc.column("id").doUpdateSet({
+        id: 1,
+        updatedAt: (eb) => eb.ref("clipSettings.updatedAt"),
+      }),
+    )
+    .returning(["enabled", "paused"])
+    .executeTakeFirstOrThrow();
   return { enabled: s.enabled, paused: s.paused };
 }
 
@@ -51,10 +59,12 @@ export async function syncQueuePause(): Promise<void> {
 export async function requeueInterruptedClips(
   processStart = new Date(Date.now() - process.uptime() * 1000),
 ): Promise<number> {
-  const { count } = await prisma.previewClip.updateMany({
-    where: { status: "running", updatedAt: { lt: processStart } },
-    data: { status: "queued" },
-  });
+  const { numUpdatedRows } = await touch(db, "previewClips")
+    .set({ status: "queued" })
+    .where("status", "=", "running")
+    .where("updatedAt", "<", processStart)
+    .executeTakeFirstOrThrow();
+  const count = Number(numUpdatedRows);
   if (count > 0 && (await loadClipSettings()).enabled) await enqueueQueued();
   return count;
 }
@@ -66,7 +76,11 @@ export async function updateClipSettings(patch: {
 }): Promise<ClipSettings> {
   const before = await loadClipSettings();
   if (patch.enabled && !before.enabled) await assertClipsRootSafe();
-  const s = await prisma.clipSettings.update({ where: { id: 1 }, data: patch });
+  const s = await touch(db, "clipSettings")
+    .set(patch)
+    .where("id", "=", 1)
+    .returning(["enabled", "paused"])
+    .executeTakeFirstOrThrow();
   await syncQueuePause();
   if (s.enabled && !before.enabled) await reconcileClips();
   return { enabled: s.enabled, paused: s.paused };
@@ -77,11 +91,12 @@ export async function enqueueClip(clipId: number): Promise<void> {
 }
 
 async function enqueueQueued(): Promise<void> {
-  const rows = await prisma.previewClip.findMany({
-    where: { status: "queued" },
-    select: { id: true },
-    orderBy: { id: "asc" },
-  });
+  const rows = await db
+    .selectFrom("previewClips")
+    .select("id")
+    .where("status", "=", "queued")
+    .orderBy("id", "asc")
+    .execute();
   for (const r of rows) await enqueueClip(r.id);
 }
 
@@ -95,11 +110,14 @@ type Wanted = {
 
 async function wantedClips(): Promise<Wanted[]> {
   const out: Wanted[] = [];
-  const movieFiles = await prisma.mediaFile.findMany({
-    where: { episodeId: null, media: { type: "movie" } },
-    select: { id: true, mediaId: true, filePath: true },
-    orderBy: { id: "asc" },
-  });
+  const movieFiles = await db
+    .selectFrom("mediaFiles")
+    .innerJoin("libraryMedia as m", "m.id", "mediaFiles.mediaId")
+    .select(["mediaFiles.id", "mediaFiles.mediaId", "mediaFiles.filePath"])
+    .where("mediaFiles.episodeId", "is", null)
+    .where("m.type", "=", "movie")
+    .orderBy("mediaFiles.id", "asc")
+    .execute();
   const seenMovies = new Set<number>();
   for (const f of movieFiles) {
     if (f.mediaId === null || seenMovies.has(f.mediaId)) continue;
@@ -112,25 +130,23 @@ async function wantedClips(): Promise<Wanted[]> {
       sourceKey: sourceKeyFor(f.filePath),
     });
   }
-  const seasonFiles = await prisma.mediaFile.findMany({
-    where: { episode: { season: { gte: 1 } } },
-    select: {
-      id: true,
-      filePath: true,
-      episode: { select: { mediaId: true, season: true, episode: true } },
-    },
-    orderBy: [{ episode: { episode: "asc" } }, { id: "asc" }],
-  });
+  const seasonFiles = await db
+    .selectFrom("mediaFiles")
+    .innerJoin("libraryEpisodes as e", "e.id", "mediaFiles.episodeId")
+    .select(["mediaFiles.id", "mediaFiles.filePath", "e.mediaId", "e.season"])
+    .where("e.season", ">=", 1)
+    .orderBy("e.episode", "asc")
+    .orderBy("mediaFiles.id", "asc")
+    .execute();
   const seen = new Set<string>();
   for (const f of seasonFiles) {
-    if (!f.episode) continue;
-    const k = `${f.episode.mediaId}:${f.episode.season}`;
+    const k = `${f.mediaId}:${f.season}`;
     if (seen.has(k)) continue;
     seen.add(k);
     out.push({
       kind: "season",
-      mediaId: f.episode.mediaId,
-      seasonNumber: f.episode.season,
+      mediaId: f.mediaId,
+      seasonNumber: f.season,
       sourceMediaFileId: f.id,
       sourceKey: sourceKeyFor(f.filePath),
     });
@@ -149,7 +165,7 @@ export async function reconcileClips(): Promise<void> {
   await assertClipsRootSafe();
 
   const wanted = await wantedClips();
-  const existing = await prisma.previewClip.findMany();
+  const existing = await db.selectFrom("previewClips").selectAll().execute();
   const have = new Map(
     existing.map((c) => [`${c.mediaId}:${c.seasonNumber}`, c]),
   );
@@ -158,16 +174,22 @@ export async function reconcileClips(): Promise<void> {
     (w) => !have.has(`${w.mediaId}:${w.seasonNumber}`),
   );
   if (fresh.length > 0) {
-    await prisma.previewClip.createMany({
-      data: fresh.map((w) => ({
-        kind: w.kind,
-        mediaId: w.mediaId,
-        seasonNumber: w.seasonNumber,
-        sourceMediaFileId: w.sourceMediaFileId,
-        sourceKey: w.sourceKey,
-      })),
-      skipDuplicates: true,
-    });
+    const now = new Date();
+    const rows = fresh.map((w) => ({
+      kind: w.kind,
+      mediaId: w.mediaId,
+      seasonNumber: w.seasonNumber,
+      sourceMediaFileId: w.sourceMediaFileId,
+      sourceKey: w.sourceKey,
+      updatedAt: now,
+    }));
+    for (const part of chunks(rows)) {
+      await db
+        .insertInto("previewClips")
+        .values(part)
+        .onConflict((oc) => oc.doNothing())
+        .execute();
+    }
   }
 
   const wantedByKey = new Map(
@@ -177,11 +199,12 @@ export async function reconcileClips(): Promise<void> {
   // a season clip goes once the season has no episodes left in the library.
   const seasonsLeft = new Set(
     (
-      await prisma.libraryEpisode.findMany({
-        where: { season: { gte: 1 } },
-        distinct: ["mediaId", "season"],
-        select: { mediaId: true, season: true },
-      })
+      await db
+        .selectFrom("libraryEpisodes")
+        .select(["mediaId", "season"])
+        .distinct()
+        .where("season", ">=", 1)
+        .execute()
     ).map((e) => `${e.mediaId}:${e.season}`),
   );
   for (const c of existing) {
@@ -201,21 +224,22 @@ export async function reconcileClips(): Promise<void> {
           `[clips] left a non-plain file for clip ${c.id}: ${e.message}`,
         );
       }
-      await prisma.previewClip.deleteMany({ where: { id: c.id } });
+      await db.deleteFrom("previewClips").where("id", "=", c.id).execute();
     }
   }
 
   // Upgrade rule: re-cut at the stored start only when the source row is gone or its path changed.
-  const sources = await prisma.mediaFile.findMany({
-    where: {
-      id: {
-        in: existing.flatMap((c) =>
-          c.sourceMediaFileId ? [c.sourceMediaFileId] : [],
-        ),
-      },
-    },
-    select: { id: true, filePath: true },
-  });
+  const sources = await db
+    .selectFrom("mediaFiles")
+    .select(["id", "filePath"])
+    .where(
+      "id",
+      "in",
+      existing.flatMap((c) =>
+        c.sourceMediaFileId ? [c.sourceMediaFileId] : [],
+      ),
+    )
+    .execute();
   const sourceById = new Map(sources.map((s) => [s.id, s.filePath]));
   for (const c of existing) {
     if (
@@ -228,25 +252,24 @@ export async function reconcileClips(): Promise<void> {
         ? undefined
         : sourceById.get(c.sourceMediaFileId);
     if (path === undefined || sourceKeyFor(path) !== c.sourceKey) {
-      await prisma.previewClip.update({
-        where: { id: c.id },
-        data: { status: "queued" },
-      });
+      await touch(db, "previewClips")
+        .set({ status: "queued" })
+        .where("id", "=", c.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
     }
   }
 
-  await prisma.previewClip.updateMany({
-    where: {
-      status: "running",
-      updatedAt: { lt: new Date(Date.now() - STALE_RUNNING_MS) },
-    },
-    data: { status: "queued" },
-  });
+  await touch(db, "previewClips")
+    .set({ status: "queued" })
+    .where("status", "=", "running")
+    .where("updatedAt", "<", new Date(Date.now() - STALE_RUNNING_MS))
+    .executeTakeFirstOrThrow();
 
   await sweepOrphans(
     async () =>
       new Set(
-        (await prisma.previewClip.findMany({ select: { id: true } })).map(
+        (await db.selectFrom("previewClips").select("id").execute()).map(
           (r) => r.id,
         ),
       ),
@@ -256,12 +279,12 @@ export async function reconcileClips(): Promise<void> {
 }
 
 export async function retryFailed(): Promise<number> {
-  const { count } = await prisma.previewClip.updateMany({
-    where: { status: "failed" },
-    data: { status: "queued", error: null },
-  });
+  const { numUpdatedRows } = await touch(db, "previewClips")
+    .set({ status: "queued", error: null })
+    .where("status", "=", "failed")
+    .executeTakeFirstOrThrow();
   if ((await loadClipSettings()).enabled) await enqueueQueued();
-  return count;
+  return Number(numUpdatedRows);
 }
 
 /** Only while disabled, so no encode can be writing into the folder being emptied. */
@@ -272,12 +295,17 @@ export async function deleteAllClips(): Promise<
   if ((await loadClipSettings()).enabled)
     return { ok: false, reason: "enabled" };
   // A job started before disabling may still be encoding into the folder.
-  if ((await prisma.previewClip.count({ where: { status: "running" } })) > 0) {
+  const { count } = await db
+    .selectFrom("previewClips")
+    .select((eb) => eb.fn.countAll().as("count"))
+    .where("status", "=", "running")
+    .executeTakeFirstOrThrow();
+  if (Number(count) > 0) {
     return { ok: false, reason: "running" };
   }
   await assertClipsRootSafe();
   const removed = await deleteAllClipFiles();
-  await prisma.previewClip.deleteMany();
+  await db.deleteFrom("previewClips").execute();
   return { ok: true, files: removed.files, bytes: removed.bytes };
 }
 
@@ -286,26 +314,33 @@ export async function recutClip(
   startSec: number,
 ): Promise<"ok" | "not_found" | "running" | "disabled"> {
   if (!(await loadClipSettings()).enabled) return "disabled";
-  const clip = await prisma.previewClip.findUnique({ where: { id } });
-  if (!clip) return "not_found";
+  const row = await db
+    .selectFrom("previewClips")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!row) return "not_found";
+  const clip = row;
   if (clip.status === "running") return "running";
   const source = clip.sourceMediaFileId
-    ? await prisma.mediaFile.findUnique({
-        where: { id: clip.sourceMediaFileId },
-        select: { durationSecs: true },
-      })
+    ? await db
+        .selectFrom("mediaFiles")
+        .select("durationSecs")
+        .where("id", "=", clip.sourceMediaFileId)
+        .executeTakeFirst()
     : null;
-  await prisma.previewClip.update({
-    where: { id },
-    data: {
+  await touch(db, "previewClips")
+    .set({
       status: "queued",
       error: null,
       manualStart: true,
       startSec: source?.durationSecs
         ? clampStart(startSec, source.durationSecs)
         : startSec,
-    },
-  });
+    })
+    .where("id", "=", id)
+    .returning("id")
+    .executeTakeFirstOrThrow();
   await enqueueClip(id);
   return "ok";
 }
@@ -335,11 +370,13 @@ const toSummary = (c: {
 });
 
 export async function clipsForMedia(mediaId: number): Promise<ClipSummary[]> {
-  const rows = await prisma.previewClip.findMany({
-    where: { mediaId },
-    orderBy: { seasonNumber: "asc" },
-  });
-  return rows.map(toSummary);
+  const rows = await db
+    .selectFrom("previewClips")
+    .selectAll()
+    .where("mediaId", "=", mediaId)
+    .orderBy("seasonNumber", "asc")
+    .execute();
+  return rows.map((row) => toSummary(row));
 }
 
 /** The clip a TV card maps to; a show without a season gets season 1. */
@@ -348,44 +385,72 @@ export async function findClipByTmdb(
   type: "movie" | "show",
   season: number | undefined,
 ) {
-  return prisma.previewClip.findFirst({
-    where: {
-      kind: type === "movie" ? "movie" : "season",
-      seasonNumber: type === "movie" ? 0 : (season ?? 1),
-      bytes: { not: null },
-      media: { tmdbId, type },
-    },
-    select: { id: true },
-  });
+  const clip = await db
+    .selectFrom("previewClips")
+    .innerJoin("libraryMedia as m", "m.id", "previewClips.mediaId")
+    .select("previewClips.id")
+    .where("previewClips.kind", "=", type === "movie" ? "movie" : "season")
+    .where(
+      "previewClips.seasonNumber",
+      "=",
+      type === "movie" ? 0 : (season ?? 1),
+    )
+    .where("previewClips.bytes", "is not", null)
+    .where("m.tmdbId", "=", tmdbId)
+    .where("m.type", "=", type)
+    .limit(1)
+    .executeTakeFirst();
+  return clip ?? null;
 }
+
+/** Clips with their media title, for the progress view. */
+const clipWithTitle = () =>
+  db
+    .selectFrom("previewClips")
+    .innerJoin("libraryMedia as m", "m.id", "previewClips.mediaId")
+    .select([
+      "previewClips.id",
+      "previewClips.kind",
+      "previewClips.seasonNumber",
+      "previewClips.error",
+      "m.title as mediaTitle",
+    ]);
 
 export async function getClipProgress(): Promise<ClipProgress> {
   const [settings, groups, sum, running, failed, recent] = await Promise.all([
     loadClipSettings(),
-    prisma.previewClip.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.previewClip.aggregate({ _sum: { bytes: true } }),
-    prisma.previewClip.findFirst({
-      where: { status: "running" },
-      include: { media: { select: { title: true } } },
-    }),
-    prisma.previewClip.findMany({
-      where: { status: "failed" },
-      include: { media: { select: { title: true } } },
-      orderBy: { updatedAt: "desc" },
-      take: 20,
-    }),
-    prisma.previewClip.findMany({
-      where: {
-        status: "done",
-        startedAt: { not: null },
-        finishedAt: { not: null },
-      },
-      select: { startedAt: true, finishedAt: true },
-      orderBy: { finishedAt: "desc" },
-      take: 20,
-    }),
+    db
+      .selectFrom("previewClips")
+      .select(["status"])
+      .select((eb) => eb.fn.countAll().as("count"))
+      .groupBy("status")
+      .execute(),
+    db
+      .selectFrom("previewClips")
+      .select((eb) => eb.fn.sum("bytes").as("total"))
+      .executeTakeFirstOrThrow(),
+    clipWithTitle()
+      .where("previewClips.status", "=", "running")
+      .orderBy("previewClips.id", "asc")
+      .limit(1)
+      .executeTakeFirst(),
+    clipWithTitle()
+      .where("previewClips.status", "=", "failed")
+      .orderBy("previewClips.updatedAt", "desc")
+      .limit(20)
+      .execute(),
+    db
+      .selectFrom("previewClips")
+      .select(["startedAt", "finishedAt"])
+      .where("status", "=", "done")
+      .where("startedAt", "is not", null)
+      .where("finishedAt", "is not", null)
+      .orderBy("finishedAt", "desc")
+      .limit(20)
+      .execute(),
   ]);
-  const n = (s: string) => groups.find((g) => g.status === s)?._count._all ?? 0;
+  const n = (s: string) =>
+    Number(groups.find((g) => g.status === s)?.count ?? 0);
   const left = n("queued") + n("running");
   const durations = recent.map(
     (r) => (r.finishedAt!.getTime() - r.startedAt!.getTime()) / 1000,
@@ -393,10 +458,15 @@ export async function getClipProgress(): Promise<ClipProgress> {
   const avg = durations.length
     ? durations.reduce((a, b) => a + b, 0) / durations.length
     : null;
-  const item = (c: NonNullable<typeof running>) => ({
+  const item = (c: {
+    id: number;
+    kind: string;
+    seasonNumber: number;
+    mediaTitle: string;
+  }) => ({
     clip_id: c.id,
     kind: c.kind as ClipKind,
-    title: c.media.title,
+    title: c.mediaTitle,
     season_number: c.kind === "season" ? c.seasonNumber : null,
   });
   return {
@@ -404,7 +474,7 @@ export async function getClipProgress(): Promise<ClipProgress> {
     done: n("done"),
     left,
     failed: n("failed"),
-    total_bytes: sum._sum.bytes ?? 0,
+    total_bytes: Number(sum.total ?? 0),
     running: running ? item(running) : null,
     eta_seconds: avg === null || left === 0 ? null : Math.round(avg * left),
     failed_items: failed.map(

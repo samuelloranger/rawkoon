@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { mkdir, mkdtemp, open, rm, link, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeTables } from "./mocks/kysely";
+import { toColumns } from "./mocks/rows";
 
 type Settings = {
   moviesLibraryPath: string | null;
@@ -15,36 +17,26 @@ type Settings = {
 let settingsRow: Settings | null;
 let mediaFiles: Array<{ filePath: string; id: number }>;
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    mediaSettings: { findUnique: async () => settingsRow },
-    bookFile: { findMany: async () => [] },
-    mediaFile: {
-      findMany: async () => mediaFiles,
-      findFirst: async () => null,
-      create: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-      update: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-    },
-    libraryEpisode: {
-      findUnique: async () => null,
-      update: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-    },
-    libraryMedia: {
-      update: async ({ data }: { data: object }) => ({
-        id: 1,
-        ...(data as object),
-      }),
-    },
-  },
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": () =>
+      settingsRow ? toColumns(settingsRow) : undefined,
+    // The inode scan lists every file; the per-episode and per-movie lookups find nothing.
+    "select media_files": (q) =>
+      "episode_id" in q.where || "episode_id is null" in q.where
+        ? null
+        : mediaFiles.map((m) => ({
+            id: m.id,
+            filePath: m.filePath,
+            fileIno: null,
+          })),
+    "select book_files": () => [],
+    "select library_episodes": () => null,
+    "insert media_files": () => ({ id: 1 }),
+    "update media_files": () => ({ id: 1 }),
+    "update library_episodes": () => ({ id: 1 }),
+    "update library_media": () => ({ id: 1 }),
+  }).db,
 }));
 
 mock.module("@rawkoon/api/utils/medias/mediainfoScanner", () => ({

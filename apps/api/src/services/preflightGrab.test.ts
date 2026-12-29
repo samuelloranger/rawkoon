@@ -1,20 +1,18 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "../../test/mocks/kysely";
 
 let blocklistEntry: { reason: string | null } | null = null;
 let clientConfigured = true;
 let urlAllowed = true;
 const order: string[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    grabBlocklist: {
-      findFirst: async () => {
-        order.push("blocklist");
-        return blocklistEntry;
-      },
-    },
+const { db } = fakeTables({
+  "select grab_blocklist": () => {
+    order.push("blocklist");
+    return blocklistEntry && { reason: blocklistEntry.reason };
   },
-}));
+});
+mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => {
     order.push("client");

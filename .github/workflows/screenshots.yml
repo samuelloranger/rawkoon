@@ -62,8 +62,8 @@ jobs:
       - name: Serve SPA from the API (auto-detected ./public)
         run: cp -r apps/web/dist apps/api/public
 
-      - name: Migrate + generate Prisma client
-        run: bunx prisma migrate deploy && bunx prisma generate
+      - name: Migrate the database
+        run: bun src/db/migrate.ts
         working-directory: apps/api
 
       - name: Seed demo data

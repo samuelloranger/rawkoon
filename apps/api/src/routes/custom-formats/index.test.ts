@@ -1,17 +1,18 @@
 /**
  * Route tests for /api/custom-formats.
  *
- * Uses an in-memory stub prisma (not a real PrismaClient) so the suite is
+ * Uses an in-memory stub Kysely client (no database) so the suite is
  * fully isolated and never needs DATABASE_URL. Mirrors the downloadsScanner
  * pattern: top-level mock.module() + describe.serial().
  *
  * Auth is controlled by mocking @rawkoon/api/lib/auth (BetterAuth) and
- * prisma.user.findUnique — so the REAL requireUser middleware runs but
+ * the "select users" query — so the REAL requireUser middleware runs but
  * resolves to our injected fake user. This survives test/index.test.ts
  * pre-loading the entire app because mock.module updates live ESM bindings.
  */
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { Hono } from "hono";
+import { type FakeQuery, fakeTables } from "../../../test/mocks/kysely";
 
 // ── In-memory stub state ──────────────────────────────────────────────────────
 
@@ -54,83 +55,93 @@ type FakeUser = {
 // The currently-injected user. Set to null to simulate unauthenticated.
 let injectedDbUser: FakeUser = null;
 
-// ── Prisma stub ───────────────────────────────────────────────────────────────
+// ── Kysely stub ───────────────────────────────────────────────────────────────
 
-const prismaCfStub = {
-  customFormat: {
-    findMany: mock(async (args?: { orderBy?: { name?: string } }) => {
-      const rows = [...formatRows.values()];
-      if (args?.orderBy && "name" in args.orderBy) {
-        const dir = args.orderBy.name === "asc" ? 1 : -1;
-        rows.sort((a, b) => dir * a.name.localeCompare(b.name));
-      }
-      return rows;
-    }),
-    findUnique: mock(async (args: { where: { id: number } }) => {
-      return formatRows.get(args.where.id) ?? null;
-    }),
-    create: mock(
-      async (args: { data: { name: string; conditions: unknown } }) => {
-        if (simulateDuplicate) {
-          simulateDuplicate = false;
-          throw Object.assign(new Error("Unique constraint failed"), {
-            code: "P2002",
-          });
-        }
-        const id = nextId++;
-        const row = {
-          id,
-          name: args.data.name,
-          conditions: args.data.conditions as unknown[],
-          createdAt: EPOCH,
-          updatedAt: EPOCH,
-        };
-        formatRows.set(id, row);
-        return row;
-      },
-    ),
-    update: mock(
-      async (args: {
-        where: { id: number };
-        data: { name: string; conditions: unknown };
-      }) => {
-        const row = formatRows.get(args.where.id);
-        if (!row)
-          throw Object.assign(new Error("Not found"), { code: "P2025" });
-        const updated = {
-          ...row,
-          name: args.data.name,
-          conditions: args.data.conditions as unknown[],
-          updatedAt: new Date(),
-        };
-        formatRows.set(args.where.id, updated);
-        return updated;
-      },
-    ),
-    delete: mock(async (args: { where: { id: number } }) => {
-      const row = formatRows.get(args.where.id);
-      if (!row) throw Object.assign(new Error("Not found"), { code: "P2025" });
-      formatRows.delete(args.where.id);
-      return row;
-    }),
+type StoredFormat = {
+  id: number;
+  name: string;
+  conditions: unknown[];
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+/** A stored format as the store reads it: snake_case columns. */
+const asColumns = (row: StoredFormat) => ({
+  id: row.id,
+  name: row.name,
+  conditions: row.conditions,
+  created_at: row.createdAt,
+  updated_at: row.updatedAt,
+});
+
+/** The conditions parameter of a jsonb write: the one bound as a JSON string. */
+const conditionsParam = (q: FakeQuery, index: number) =>
+  JSON.parse(String(q.parameters[index])) as unknown[];
+
+const customFormatTables = {
+  "select custom_formats": (q: FakeQuery) => {
+    if ("id" in q.where) {
+      const row = formatRows.get(Number(q.where.id));
+      return row ? asColumns(row) : null;
+    }
+    const rows = [...formatRows.values()];
+    if (q.sql.includes('order by "name" asc'))
+      rows.sort((a, b) => a.name.localeCompare(b.name));
+    return rows.map(asColumns);
   },
-  qualityProfileCustomFormat: {
-    count: mock(async (args?: { where?: { customFormatId?: number } }) => {
-      const formatId = args?.where?.customFormatId;
-      if (formatId === undefined) return 0;
-      return qualityProfileCustomFormatRows.filter(
-        (r) => r.customFormatId === formatId,
-      ).length;
-    }),
+  "insert custom_formats": (q: FakeQuery) => {
+    if (simulateDuplicate) {
+      simulateDuplicate = false;
+      throw Object.assign(new Error("Unique constraint failed"), {
+        code: "23505",
+      });
+    }
+    const id = nextId++;
+    const row = {
+      id,
+      name: String(q.values.name),
+      conditions: conditionsParam(q, 1),
+      createdAt: EPOCH,
+      updatedAt: EPOCH,
+    };
+    formatRows.set(id, row);
+    return asColumns(row);
   },
-  user: {
-    findUnique: mock(async () => injectedDbUser),
+  "update custom_formats": (q: FakeQuery) => {
+    const id = Number(q.where.id);
+    const row = formatRows.get(id);
+    if (!row) return null;
+    const updated = {
+      ...row,
+      name: String(q.values.name),
+      conditions: conditionsParam(q, 2),
+      updatedAt: new Date(),
+    };
+    formatRows.set(id, updated);
+    return asColumns(updated);
   },
+  "delete custom_formats": (q: FakeQuery) => {
+    const id = Number(q.where.id);
+    const row = formatRows.get(id);
+    if (!row) return null;
+    formatRows.delete(id);
+    return { id };
+  },
+  "select quality_profile_custom_formats": (q: FakeQuery) => ({
+    n: qualityProfileCustomFormatRows.filter(
+      (r) => r.customFormatId === Number(q.where.custom_format_id),
+    ).length,
+  }),
 };
 
 // ── Top-level mocks ───────────────────────────────────────────────────────────
 
-mock.module("@rawkoon/api/db", () => ({ prisma: prismaCfStub }));
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select users": async () => injectedDbUser,
+    ...customFormatTables,
+  }).db,
+}));
 
 // Stub Better Auth so requireUser's resolveUser reads from injectedDbUser.
 // auth.api.getSession returns a fake session when injectedDbUser is set, or
@@ -218,13 +229,6 @@ describe.serial("Custom Formats API", () => {
     formatRows = new Map();
     simulateDuplicate = false;
     qualityProfileCustomFormatRows = [];
-    prismaCfStub.customFormat.findMany.mockClear();
-    prismaCfStub.customFormat.findUnique.mockClear();
-    prismaCfStub.customFormat.create.mockClear();
-    prismaCfStub.customFormat.update.mockClear();
-    prismaCfStub.customFormat.delete.mockClear();
-    prismaCfStub.qualityProfileCustomFormat.count.mockClear();
-    prismaCfStub.user.findUnique.mockClear();
   });
 
   it("POST valid → 201 returns id and snake_case fields", async () => {

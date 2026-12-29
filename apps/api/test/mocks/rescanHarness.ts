@@ -1,4 +1,5 @@
 import { mock } from "bun:test";
+import { fakeTables } from "./kysely";
 import * as realFs from "node:fs/promises";
 import * as shared from "@rawkoon/shared";
 import * as realFilenameParser from "@rawkoon/api/utils/medias/filenameParser";
@@ -124,86 +125,65 @@ export const renameCaptures: Array<{ from: string; to: string }> = [];
 /** Registers the module mocks; must run before the module under test is imported. */
 export async function installRescanMocks(): Promise<void> {
   // Mock modules — MUST be registered before importing the module under test
-  mock.module("@rawkoon/api/db", () => ({
-    prisma: {
-      transcodeJob: {
-        findMany: () =>
-          Promise.resolve(
-            state.activeTranscodeFileIds.map((mediaFileId) => ({
-              mediaFileId,
-            })),
-          ),
-      },
-      libraryMedia: {
-        findUnique: () =>
-          Promise.resolve(
-            state.media
-              ? {
-                  ...state.media,
-                  downloadHistories: state.media.downloadHistories ?? [],
-                }
-              : null,
-          ),
-        update: (args: object) => {
-          state.mediaUpdateArgs = args;
-          state.allMediaUpdateArgs.push(args);
-          return Promise.resolve(state.media);
-        },
-      },
-      mediaFile: {
-        findMany: (args?: { where?: { filePath?: { in: string[] } } }) => {
-          const paths = args?.where?.filePath?.in;
-          if (paths)
-            return Promise.resolve(
-              state.otherOwnedPaths
-                .filter((p) => paths.includes(p))
-                .map((filePath) => ({ filePath })),
-            );
-          return Promise.resolve(state.files);
-        },
-        update: (args: { where: { id: number } }) => {
-          state.updatedFileIds.push(args.where.id);
-          return Promise.resolve({});
-        },
-        create: (args: object) => {
-          state.createdFiles.push(args);
-          return Promise.resolve({ id: 99 });
-        },
-        delete: (args: { where: { id: number } }) => {
-          state.deletedFileIds.push(args.where.id);
-          state.files = state.files.filter((f) => f.id !== args.where.id);
-          return Promise.resolve({});
-        },
-        deleteMany: (args: { where: { id: { in: number[] } } }) => {
-          const ids = args.where.id.in;
-          ids.forEach((id) => state.deletedFileIds.push(id));
-          state.files = state.files.filter((f) => !ids.includes(f.id));
-          return Promise.resolve({ count: ids.length });
-        },
-        count: () => {
-          const count =
+  const { db } = fakeTables({
+    "select transcode_jobs": () =>
+      state.activeTranscodeFileIds.map((mediaFileId) => ({ mediaFileId })),
+    "select library_media": () =>
+      state.media
+        ? {
+            ...state.media,
+            downloadHistories: state.media.downloadHistories ?? [],
+          }
+        : null,
+    "update library_media": (q) => {
+      const args = { where: q.where, data: q.values };
+      state.mediaUpdateArgs = args;
+      state.allMediaUpdateArgs.push(args);
+      return { id: 1 };
+    },
+    "select media_files": (q) => {
+      if (q.sql.includes("count(")) {
+        return {
+          n:
             state.remainingFileCount !== null
               ? state.remainingFileCount
-              : state.files.length;
-          return Promise.resolve(count);
-        },
-      },
-      mediaSettings: {
-        findUnique: () => Promise.resolve(state.mediaSettings),
-      },
-      libraryEpisode: {
-        updateMany: (args: object) => {
-          state.episodeUpdateManyArgs = args;
-          return Promise.resolve({ count: state.episodeUpdateManyCount });
-        },
-      },
-      downloadHistory: {
-        findMany: () => Promise.resolve([]),
-        count: () => Promise.resolve(state.activeDownloadCount),
-      },
+              : state.files.length,
+        };
+      }
+      const paths = q.where["file_path in"] as string[] | undefined;
+      if (paths)
+        return state.otherOwnedPaths
+          .filter((p) => paths.includes(p))
+          .map((filePath) => ({ filePath }));
+      return state.files;
     },
-  }));
-
+    "update media_files": (q) => {
+      state.updatedFileIds.push(q.where.id as number);
+      return { id: q.where.id };
+    },
+    "insert media_files": (q) => {
+      state.createdFiles.push({ data: q.values });
+      return { id: 99 };
+    },
+    "delete media_files": (q) => {
+      const ids = (q.where["id in"] as number[] | undefined) ?? [];
+      ids.forEach((id) => state.deletedFileIds.push(id));
+      state.files = state.files.filter((f) => !ids.includes(f.id));
+      return ids.map((id) => ({ id }));
+    },
+    "select media_settings": () => state.mediaSettings,
+    "update library_episodes": (q) => {
+      state.episodeUpdateManyArgs = { where: q.where, data: q.values };
+      return Array.from({ length: state.episodeUpdateManyCount }, () => ({}));
+    },
+    "select download_history": (q) => {
+      if (q.sql.includes("count(")) return { n: state.activeDownloadCount };
+      return "completed_at is not" in q.where
+        ? (state.media?.downloadHistories ?? [])
+        : [];
+    },
+  });
+  mock.module("@rawkoon/api/db/kysely", () => ({ db }));
   mock.module("node:fs/promises", () => ({
     ...realFs,
     stat: (filePath: string) => {

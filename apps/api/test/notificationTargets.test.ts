@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { fakeTables } from "./mocks/kysely";
 
 const state: {
   notifications: Array<{
@@ -29,18 +30,22 @@ const state: {
 };
 
 function installNotificationTargetMocks() {
-  mock.module("@rawkoon/api/db", () => ({
-    prisma: {
-      libraryMedia: { findUnique: async () => state.media },
-      libraryEpisode: { findUnique: async () => state.episode },
-      user: {
-        findMany: async () => [
-          { id: "admin-1", locale: "en", notificationPreferences: null },
-        ],
-      },
-    },
+  mock.module("@rawkoon/api/db/kysely", () => ({
+    db: fakeTables({
+      "select library_media": () =>
+        state.media && {
+          id: state.media.id,
+          title: state.media.title,
+          year: state.media.year,
+          type: state.media.type,
+          poster_url: state.media.posterUrl,
+        },
+      "select library_episodes": () => state.episode,
+      "select users": () => [
+        { id: "admin-1", locale: "en", notification_preferences: null },
+      ],
+    }).db,
   }));
-
   mock.module("@rawkoon/api/workers/notificationService", () => ({
     getAllUsers: () => Promise.resolve([]),
     createAndQueueNotification: async (

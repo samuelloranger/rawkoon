@@ -1,5 +1,9 @@
-import { prisma } from "@rawkoon/api/db";
-import { Prisma } from "@prisma/client";
+import type { ExpressionBuilder } from "kysely";
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
+import { db } from "@rawkoon/api/db/kysely";
+import { equals } from "@rawkoon/api/db/rows";
+import { touch } from "@rawkoon/api/db/touch";
+import type { DB } from "@rawkoon/api/db/types";
 import { buildAttentionCandidates } from "@rawkoon/api/services/libraryAttention/libraryAttentionCandidates";
 import type { AttentionCandidate } from "@rawkoon/api/services/libraryAttention/libraryAttentionTypes";
 import {
@@ -7,16 +11,33 @@ import {
   buildValidationContext,
 } from "@rawkoon/api/services/libraryAttention/libraryAttentionSyncValidation";
 
+type Alias = "libraryAttentionAlerts";
+
 function matchOpenAlertWhere(c: AttentionCandidate) {
-  return {
-    status: "open" as const,
-    mediaId: c.media_id,
-    kind: c.kind,
-    scopeType: c.scope_type,
-    episodeId: c.episode_id ?? null,
-    season: c.season ?? null,
-  };
+  return (eb: ExpressionBuilder<DB, Alias>) =>
+    eb.and([
+      eb("status", "=", "open"),
+      eb("mediaId", "=", c.media_id),
+      eb("kind", "=", c.kind),
+      eb("scopeType", "=", c.scope_type),
+      eb("episodeId", equals(c.episode_id), c.episode_id ?? null),
+      eb("season", equals(c.season), c.season ?? null),
+    ]);
 }
+
+const openAlertRows = () =>
+  db
+    .selectFrom("libraryAttentionAlerts")
+    .select([
+      "id",
+      "kind",
+      "scopeType",
+      "mediaId",
+      "episodeId",
+      "season",
+      "downloadHistoryId",
+    ])
+    .where("status", "=", "open");
 
 export async function syncLibraryAttentionAlerts(): Promise<{
   created: number;
@@ -25,18 +46,7 @@ export async function syncLibraryAttentionAlerts(): Promise<{
 }> {
   const [candidates, existingOpenAlerts] = await Promise.all([
     buildAttentionCandidates(),
-    prisma.libraryAttentionAlert.findMany({
-      where: { status: "open" },
-      select: {
-        id: true,
-        kind: true,
-        scopeType: true,
-        mediaId: true,
-        episodeId: true,
-        season: true,
-        downloadHistoryId: true,
-      },
-    }),
+    openAlertRows().execute(),
   ]);
 
   // Map for O(1) upsert lookups — eliminates N findFirst queries
@@ -72,15 +82,17 @@ export async function syncLibraryAttentionAlerts(): Promise<{
     };
 
     if (existing) {
-      await prisma.libraryAttentionAlert.update({
-        where: { id: existing.id },
-        data,
-      });
+      await touch(db, "libraryAttentionAlerts")
+        .set(data)
+        .where("id", "=", existing.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
       updated++;
     } else {
       try {
-        await prisma.libraryAttentionAlert.create({
-          data: {
+        await db
+          .insertInto("libraryAttentionAlerts")
+          .values({
             mediaId: c.media_id,
             episodeId: c.episode_id,
             season: c.season,
@@ -88,8 +100,9 @@ export async function syncLibraryAttentionAlerts(): Promise<{
             kind: c.kind,
             status: "open",
             ...data,
-          },
-        });
+            updatedAt: new Date(),
+          })
+          .execute();
         created++;
         try {
           const { notifyAdminsLibraryAttentionAlert } = await import(
@@ -105,10 +118,7 @@ export async function syncLibraryAttentionAlerts(): Promise<{
           console.warn("[libraryAttention] notification failed:", e);
         }
       } catch (e) {
-        const isUniqueViolation =
-          e instanceof Prisma.PrismaClientKnownRequestError &&
-          e.code === "P2002";
-        if (!isUniqueViolation) {
+        if (!isUniqueViolation(e)) {
           console.error(
             "[libraryAttention] create failed (non-unique-violation):",
             e,
@@ -116,15 +126,18 @@ export async function syncLibraryAttentionAlerts(): Promise<{
           throw e;
         }
         // Race condition: fell back to find + update
-        const where = matchOpenAlertWhere(c);
-        const existing2 = await prisma.libraryAttentionAlert.findFirst({
-          where,
-        });
+        const existing2 = await db
+          .selectFrom("libraryAttentionAlerts")
+          .select("id")
+          .where(matchOpenAlertWhere(c))
+          .limit(1)
+          .executeTakeFirst();
         if (existing2) {
-          await prisma.libraryAttentionAlert.update({
-            where: { id: existing2.id },
-            data,
-          });
+          await touch(db, "libraryAttentionAlerts")
+            .set(data)
+            .where("id", "=", existing2.id)
+            .returning("id")
+            .executeTakeFirstOrThrow();
           updated++;
         }
       }
@@ -132,18 +145,7 @@ export async function syncLibraryAttentionAlerts(): Promise<{
   }
 
   // Re-fetch open alerts so downloadHistoryId reflects any updates made in the upsert loop above
-  const currentOpenAlerts = await prisma.libraryAttentionAlert.findMany({
-    where: { status: "open" },
-    select: {
-      id: true,
-      kind: true,
-      scopeType: true,
-      mediaId: true,
-      episodeId: true,
-      season: true,
-      downloadHistoryId: true,
-    },
-  });
+  const currentOpenAlerts = await openAlertRows().execute();
 
   // Pre-fetch all referenced data in parallel, then check validity with no DB queries
   const ctx = await buildValidationContext(currentOpenAlerts);
@@ -152,10 +154,10 @@ export async function syncLibraryAttentionAlerts(): Promise<{
     .map((row) => row.id);
 
   if (toResolve.length > 0) {
-    await prisma.libraryAttentionAlert.updateMany({
-      where: { id: { in: toResolve } },
-      data: { status: "resolved_auto", resolvedAt: new Date() },
-    });
+    await touch(db, "libraryAttentionAlerts")
+      .set({ status: "resolved_auto", resolvedAt: new Date() })
+      .where("id", "in", toResolve)
+      .execute();
   }
 
   return { created, updated, resolved: toResolve.length };

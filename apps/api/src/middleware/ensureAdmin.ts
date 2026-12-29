@@ -6,7 +6,7 @@ import { forbidden, unauthorized } from "@rawkoon/api/errors";
  * null when the user is an admin and the handler should proceed.
  *
  * Kept free of DB/auth imports so it can be unit-tested in isolation without
- * pulling the better-auth/Prisma import chain.
+ * pulling the better-auth/database import chain.
  */
 export const ensureAdmin = (
   user: { is_admin: boolean } | null,

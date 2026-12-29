@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { camelRow, toColumns } from "./mocks/rows";
+import { type FakeQuery, fakeTables } from "./mocks/kysely";
 
 // POST /api/library must answer without waiting for the search: it only queues one.
 const realQueue = { ...(await import("@rawkoon/api/services/queueService")) };
@@ -59,51 +61,66 @@ const aired = (season: number, over: Record<string, unknown> = {}) => ({
 });
 let episodeRows: Record<string, unknown>[] = [];
 
-mock.module("@rawkoon/api/db", () => ({
-  prisma: {
-    downloadHistory: { findMany: async () => [] },
-    libraryEpisode: {
-      findMany: async (a: { where?: { status?: string } }) =>
-        a.where?.status
-          ? episodeRows.filter((r) => r.status === a.where?.status)
-          : episodeRows,
+mock.module("@rawkoon/api/db/kysely", () => ({
+  db: fakeTables({
+    "select media_settings": async () =>
+      searchOnAddSetting === null
+        ? null
+        : {
+            id: 1,
+            search_on_add: searchOnAddSetting,
+            searchOnAdd: searchOnAddSetting,
+            file_operation: "hardlink",
+            movie_template: "",
+            episode_template: "",
+            min_seed_ratio: 1,
+            post_processing_enabled: false,
+            movies_library_path: null,
+            shows_library_path: null,
+            downloads_path: null,
+            updated_at: new Date(),
+          },
+    "update media_settings": (q) => {
+      // updated_at is set by the write itself; the assertions cover the settings only.
+      const { updated_at: _updatedAt, ...changes } = q.values;
+      settingsUpdates.push(camelRow(changes));
+      return { id: 1, updated_at: new Date(), ...q.values };
     },
-    mediaSettings: {
-      findUnique: async () =>
-        searchOnAddSetting === null
-          ? null
-          : {
-              id: 1,
-              searchOnAdd: searchOnAddSetting,
-              fileOperation: "hardlink",
-              movieTemplate: "",
-              episodeTemplate: "",
-              minSeedRatio: 1,
-              postProcessingEnabled: false,
-              moviesLibraryPath: null,
-              showsLibraryPath: null,
-              downloadsPath: null,
-              updatedAt: new Date(),
-            },
-      create: async () => ({}),
-      update: async (a: { data: Record<string, unknown> }) => {
-        settingsUpdates.push(a.data);
-        return {
-          id: 1,
-          searchOnAdd: a.data.searchOnAdd,
-          fileOperation: "hardlink",
-          movieTemplate: "",
-          episodeTemplate: "",
-          minSeedRatio: 1,
-          postProcessingEnabled: false,
-          moviesLibraryPath: null,
-          showsLibraryPath: null,
-          downloadsPath: null,
-          updatedAt: new Date(),
-        };
-      },
+    "select library_episodes": (q: FakeQuery) => {
+      const rows = episodeRows
+        .map((r) => ({
+          season: r.season as number,
+          status: r.status as string,
+          monitored: (r.monitored as boolean | undefined) ?? true,
+          airDate: r.airDate as Date | null,
+          fileCount: (r._count as { files?: number } | undefined)?.files ?? 0,
+        }))
+        .filter(
+          (r) => q.where.status === undefined || r.status === q.where.status,
+        )
+        .filter(
+          (r) =>
+            q.where.monitored === undefined ||
+            r.monitored === q.where.monitored,
+        )
+        .filter(
+          (r) =>
+            q.where["season >"] === undefined ||
+            r.season > (q.where["season >"] as number),
+        )
+        .filter((r) => {
+          const cutoff = q.where["air_date <="];
+          if (cutoff === undefined) return true;
+          const cutoffDate =
+            cutoff instanceof Date ? cutoff : new Date(String(cutoff));
+          return r.airDate != null && r.airDate <= cutoffDate;
+        })
+        .filter((r) => !q.sql.includes("not exists") || r.fileCount === 0);
+      return q.sql.includes('select distinct "season"')
+        ? rows.map((r) => ({ season: r.season }))
+        : rows;
     },
-  },
+  }).db,
 }));
 
 const { libraryListRoutes } = await import(
