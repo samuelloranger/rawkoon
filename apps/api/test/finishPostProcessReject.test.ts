@@ -19,6 +19,9 @@ const state = {
   reverted: [] as Array<{ model: string; data: unknown }>,
   processed: 0,
   files: null as string[] | null,
+  mediaType: "movie",
+  showHasFile: false,
+  throws: false,
   result: {
     success: false,
     reason: "No video file found",
@@ -36,6 +39,8 @@ mock.module("@rawkoon/api/db/kysely", () => ({
   db: fakeTables({
     "select download_history": () => state.dh,
     "update download_history": () => ({ id: 1 }),
+    "select library_media": () => ({ id: 42, type: state.mediaType }),
+    "select media_files": () => (state.showHasFile ? { id: 7 } : null),
     "select media_settings": () => ({ blocked_extensions: ["exe"] }),
     "update library_media": revert("media"),
     "update library_episodes": revert("episode"),
@@ -45,6 +50,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
 mock.module("@rawkoon/api/services/postProcessor/postProcessorSingle", () => ({
   postProcess: async () => {
     state.processed += 1;
+    if (state.throws) throw new Error("disk full");
     return state.result;
   },
 }));
@@ -83,6 +89,9 @@ beforeEach(() => {
   state.rejected = [];
   state.reverted = [];
   state.processed = 0;
+  state.mediaType = "movie";
+  state.showHasFile = false;
+  state.throws = false;
   effects = recordingEffects();
   state.files = ["Some/Some.mkv"];
   state.result = {
@@ -145,5 +154,46 @@ describe("finishPostProcess rejects", () => {
     expect(state.processed).toBe(0);
     expect(effects.named("importFailed")).toHaveLength(0);
     expect(state.rejected).toEqual([]);
+  });
+});
+
+describe("finishPostProcess on a season pack that imports nothing", () => {
+  const refused = { success: false, reason: "Season pack numbering mismatch" };
+  const toWanted = { model: "media", data: { status: "wanted" } };
+
+  beforeEach(() => {
+    state.mediaType = "show";
+    state.result = refused;
+  });
+
+  it("takes a show with no file back to wanted", async () => {
+    await finishPostProcess(1, effects);
+    expect(state.reverted).toEqual([toWanted]);
+    expect(effects.named("importFailed")).toHaveLength(1);
+  });
+
+  it("does the same when the import throws", async () => {
+    state.throws = true;
+    await finishPostProcess(1, effects);
+    expect(state.reverted).toEqual([toWanted]);
+  });
+
+  it("keeps a show that already holds episodes downloaded", async () => {
+    state.showHasFile = true;
+    await finishPostProcess(1, effects);
+    expect(state.reverted).toEqual([]);
+  });
+
+  it("keeps it downloaded on a rejected release too", async () => {
+    state.showHasFile = true;
+    state.result = { ...refused, rejectKind: "no_content" };
+    await finishPostProcess(1, effects);
+    expect(state.reverted).toEqual([]);
+  });
+
+  it("leaves a movie alone on a retryable failure", async () => {
+    state.mediaType = "movie";
+    await finishPostProcess(1, effects);
+    expect(state.reverted).toEqual([]);
   });
 });
