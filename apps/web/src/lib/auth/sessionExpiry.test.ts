@@ -1,24 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const me = vi.hoisted(() => vi.fn());
-const auth = vi.hoisted(() => ({ signedIn: true, clearUser: vi.fn() }));
+const auth = vi.hoisted(() => ({ signedIn: true }));
 vi.mock("@/lib/auth/fetchAuthMeUser", () => ({ fetchAuthMeUser: me }));
 vi.mock("@/lib/api/fetcher", () => ({ webFetcher: vi.fn() }));
-vi.mock("@/lib/auth", () => ({
-  isSignedIn: () => auth.signedIn,
-  clearUser: auth.clearUser,
-}));
+vi.mock("@/lib/auth", () => ({ isSignedIn: () => auth.signedIn }));
 
 import { handleSessionExpiry } from "./sessionExpiry";
 
 const assign = vi.fn();
 const at = (pathname: string, search = "") =>
-  vi.stubGlobal("location", { pathname, search, assign });
+  vi.stubGlobal("location", { pathname, search, hash: "#b", assign });
 
 beforeEach(() => {
   auth.signedIn = true;
   me.mockReset().mockResolvedValue(null);
-  auth.clearUser.mockClear();
   assign.mockClear();
   at("/library", "?q=a");
 });
@@ -27,8 +23,9 @@ afterEach(() => vi.unstubAllGlobals());
 describe("handleSessionExpiry", () => {
   it("goes to sign-in and remembers the page", async () => {
     await handleSessionExpiry();
-    expect(auth.clearUser).toHaveBeenCalled();
-    expect(assign).toHaveBeenCalledWith("/login?redirect=%2Flibrary%3Fq%3Da");
+    expect(assign).toHaveBeenCalledWith(
+      "/login?redirect=%2Flibrary%3Fq%3Da%23b",
+    );
   });
 
   it("stays when the session is still good", async () => {
@@ -46,6 +43,21 @@ describe("handleSessionExpiry", () => {
 
   it("stays when the server cannot be asked", async () => {
     me.mockRejectedValue(new Error("offline"));
+    await handleSessionExpiry();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("asks again if the browser cancelled the last navigation", async () => {
+    await handleSessionExpiry();
+    await handleSessionExpiry();
+    expect(assign).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a deliberate sign-out to navigate itself", async () => {
+    me.mockImplementation(async () => {
+      auth.signedIn = false;
+      return null;
+    });
     await handleSessionExpiry();
     expect(assign).not.toHaveBeenCalled();
   });

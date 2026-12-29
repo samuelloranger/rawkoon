@@ -1,5 +1,5 @@
 import { webFetcher } from "@/lib/api/fetcher";
-import { clearUser, isSignedIn } from "@/lib/auth";
+import { isSignedIn } from "@/lib/auth";
 import { fetchAuthMeUser } from "@/lib/auth/fetchAuthMeUser";
 
 let checking = false;
@@ -15,9 +15,10 @@ export async function handleSessionExpiry(): Promise<void> {
     if (await fetchAuthMeUser(webFetcher)) return;
     // Signed out on purpose while we were asking: that flow navigates itself.
     if (!isSignedIn()) return;
-    clearUser();
-    const here = window.location.pathname + window.location.search;
-    // A full load, so no screen or stream of the old session survives.
+    const { pathname, search, hash } = window.location;
+    const here = pathname + search + hash;
+    // A full load drops the old session's state. Nothing is cleared first: a
+    // "Leave site?" prompt can cancel it, and the next 401 must ask again.
     window.location.assign(
       here === "/" ? "/login" : `/login?redirect=${encodeURIComponent(here)}`,
     );
