@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { SearchResultEvent } from "@rawkoon/shared/types";
 import { useAuth } from "@/lib/auth/useAuth";
 import { queryKeys } from "@/lib/queryKeys";
-import { applySearchResult } from "../lib/liveSearchToast";
+import { subscribeEventStream } from "@/lib/sharedEventStream";
+import { applySearchResult, hasTrackedSearch } from "../lib/liveSearchToast";
 
 /**
  * Feeds finished searches into their live toasts from any page, so an add on
@@ -16,14 +17,11 @@ export function useSearchResultStream() {
   const isAdmin = user?.is_admin === true;
 
   useEffect(() => {
-    if (!isAdmin || typeof globalThis.EventSource === "undefined") return;
-    const es = new EventSource("/api/library/events", {
-      withCredentials: true,
-    });
+    if (!isAdmin) return;
     let refresh: ReturnType<typeof setTimeout> | null = null;
-    es.onmessage = (e) => {
+    const onMessage = (data: string) => {
       try {
-        const payload = JSON.parse(e.data as string) as
+        const payload = JSON.parse(data) as
           | Partial<SearchResultEvent>
           | undefined;
         if (payload?.kind !== "search_result") return;
@@ -38,9 +36,13 @@ export function useSearchResultStream() {
         // malformed event — ignore
       }
     };
+    const unsubscribe = subscribeEventStream("/api/library/events", {
+      onMessage,
+      keepWhileHidden: hasTrackedSearch,
+    });
     return () => {
       if (refresh) clearTimeout(refresh);
-      es.close();
+      unsubscribe();
     };
   }, [isAdmin, queryClient]);
 }
