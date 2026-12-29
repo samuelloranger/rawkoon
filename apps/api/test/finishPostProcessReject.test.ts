@@ -40,7 +40,8 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     "select download_history": () => state.dh,
     "update download_history": () => ({ id: 1 }),
     "select library_media": () => ({ id: 42, type: state.mediaType }),
-    "select media_files": () => (state.showHasFile ? { id: 7 } : null),
+    "select media_files": ({ where }) =>
+      state.showHasFile && where.media_id === 42 ? { id: 7 } : null,
     "select media_settings": () => ({ blocked_extensions: ["exe"] }),
     "update library_media": revert("media"),
     "update library_episodes": revert("episode"),
@@ -189,6 +190,12 @@ describe("finishPostProcess on a season pack that imports nothing", () => {
     state.result = { ...refused, rejectKind: "no_content" };
     await finishPostProcess(1, effects);
     expect(state.reverted).toEqual([]);
+  });
+
+  it("applies to a show whose pack held a blocked file", async () => {
+    state.files = ["Some/setup.exe"];
+    await finishPostProcess(1, effects);
+    expect(state.reverted).toEqual([toWanted]);
   });
 
   it("leaves a movie alone on a retryable failure", async () => {

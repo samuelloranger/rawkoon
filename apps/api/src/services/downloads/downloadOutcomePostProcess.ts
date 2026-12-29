@@ -11,7 +11,8 @@ import type { MediaPostProcessRow } from "@rawkoon/api/services/postProcessor/po
 
 /**
  * A show-level grab that placed nothing must not leave the show downloaded.
- * Episode search never reads this status, so undoing it cannot cause a re-grab.
+ * Episode search never reads this status, and a show-level grab drops any held
+ * complete-series release, so undoing it cannot cause a second grab.
  */
 async function revertShowWithoutFiles(mediaId: number): Promise<void> {
   const file = await db

@@ -1,3 +1,4 @@
+import { clearPending } from "@rawkoon/api/services/grab/grabDelay";
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
 import { targetHasFileOnDisk } from "@rawkoon/api/services/library/targetHasFileOnDisk";
@@ -87,7 +88,7 @@ export async function grabRelease(opts: {
       ((media.type === "movie" || target.episodeId != null) &&
         (await targetHasFileOnDisk(target)));
 
-    return await grabTarget(
+    const result = await grabTarget(
       {
         logPrefix: "[mediaGrabber]",
         category: qbCategoryForLibraryType(media.type),
@@ -160,6 +161,13 @@ export async function grabRelease(opts: {
       },
       { ...opts, isUpgrade },
     );
+    // A pack for the whole show replaces a held one, which could otherwise be grabbed later.
+    const showLevel =
+      media.type === "show" &&
+      target.episodeId == null &&
+      target.season == null;
+    if (result.grabbed && showLevel) await clearPending(target).catch(() => {});
+    return result;
   } catch (e) {
     console.warn("[mediaGrabber] grabRelease failed:", e);
     return {
