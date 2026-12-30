@@ -106,6 +106,9 @@ jobs:
           mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/ || echo "no .debs kept to cache"
           ffprobe -version | head -1
       # One step per suite, each with its own timeout, so a hang fails fast and names its suite.
+      - name: Shared tests
+        timeout-minutes: 3
+        run: cd apps/shared && bun run test
       - name: Web tests
         timeout-minutes: 5
         run: cd apps/web && bun run test
