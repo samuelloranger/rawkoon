@@ -17,6 +17,7 @@ import { LibraryNavigationProvider } from "@/features/medias/context/LibraryNavi
 import { AddFlowProvider } from "@/features/add/useAddFlow";
 import { ConfirmProvider } from "@/components/confirm/ConfirmContext";
 import { useNavPosition } from "@/pages/settings/useNavPosition";
+import { isSignedOutPath } from "@/lib/routing/signedOutRoutes";
 import { MiniPlayer } from "@/features/player/MiniPlayer";
 import { PlayerProvider, usePlayer } from "@/features/player/PlayerProvider";
 
@@ -41,14 +42,7 @@ function RootLayout() {
   const { t } = useTranslation("common");
   const isSettings = router.location.pathname.startsWith("/settings");
   const isRead = /\/books\/[^/]+\/read\/?$/.test(router.location.pathname);
-  const signedOutRoutes = [
-    "/login",
-    "/accept-invitation",
-    "/reset-password",
-    "/forgot-password",
-  ];
-  const shouldShowNav =
-    !signedOutRoutes.includes(router.location.pathname) && !isRead;
+  const shouldShowNav = !isSignedOutPath(router.location.pathname) && !isRead;
 
   return (
     <ConfirmProvider>
