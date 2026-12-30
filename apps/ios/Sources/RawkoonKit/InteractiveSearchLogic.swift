@@ -106,7 +106,7 @@ public enum InteractiveSearchLogic {
 
     /// Port of the shared `releaseYearFits`: any year outside the title within one of the movie's fits,
     /// and so does a release naming no other year.
-    static func releaseYearFits(releaseTitle: String, movieYear: Int, movieTitles: [String]) -> Bool {
+    private static func releaseYearFits(releaseTitle: String, movieYear: Int, movieTitles: [String]) -> Bool {
         let titleYears = Set(movieTitles.flatMap(yearTokens))
         let years = yearTokens(releaseTitle).filter { !titleYears.contains($0) }
         return years.isEmpty || years.contains { abs($0 - movieYear) <= 1 }

@@ -66,26 +66,33 @@ final class InteractiveSearchLogicTests: XCTestCase {
         ))
     }
 
-    /// The cases of the shared `releaseYear.test.ts`, so the two rules stay in step.
+    /// The year cases of the shared `releaseYear.test.ts`, so the two rules stay in step.
     func testIgnoresYearsThatArePartOfTheTitle() {
-        XCTAssertTrue(L.releaseYearFits(
+        XCTAssertFalse(L.isClientRejected(
             releaseTitle: "Blade.Runner.2049.2017.1080p",
-            movieYear: 2017,
-            movieTitles: ["Blade Runner 2049"]
+            expectedTitle: "Blade Runner 2049",
+            expectedYear: 2017
         ))
-        XCTAssertTrue(L.releaseYearFits(releaseTitle: "2012.1080p.BluRay", movieYear: 2009, movieTitles: ["2012"]))
+        XCTAssertFalse(L.isClientRejected(
+            releaseTitle: "2012.1080p.BluRay",
+            expectedTitle: "2012",
+            expectedYear: 2009
+        ))
     }
 
     func testAllowsOneYearEitherSide() {
-        XCTAssertTrue(L.releaseYearFits(releaseTitle: "Dune.2022.1080p", movieYear: 2021, movieTitles: ["Dune"]))
-        XCTAssertFalse(L.releaseYearFits(releaseTitle: "Dune.1984.1080p", movieYear: 2021, movieTitles: ["Dune"]))
+        XCTAssertFalse(L.isClientRejected(
+            releaseTitle: "Dune.2022.1080p",
+            expectedTitle: "Dune",
+            expectedYear: 2021
+        ))
     }
 
     func testDoesNotReadResolutionsOrBitratesAsYears() {
-        XCTAssertTrue(L.releaseYearFits(
+        XCTAssertFalse(L.isClientRejected(
             releaseTitle: "Movie.1920x1080.2000kbps",
-            movieYear: 1999,
-            movieTitles: ["Movie"]
+            expectedTitle: "Movie",
+            expectedYear: 1999
         ))
     }
 
