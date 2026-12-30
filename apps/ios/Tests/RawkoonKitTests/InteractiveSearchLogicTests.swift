@@ -66,6 +66,29 @@ final class InteractiveSearchLogicTests: XCTestCase {
         ))
     }
 
+    /// The cases of the shared `releaseYear.test.ts`, so the two rules stay in step.
+    func testIgnoresYearsThatArePartOfTheTitle() {
+        XCTAssertTrue(L.releaseYearFits(
+            releaseTitle: "Blade.Runner.2049.2017.1080p",
+            movieYear: 2017,
+            movieTitles: ["Blade Runner 2049"]
+        ))
+        XCTAssertTrue(L.releaseYearFits(releaseTitle: "2012.1080p.BluRay", movieYear: 2009, movieTitles: ["2012"]))
+    }
+
+    func testAllowsOneYearEitherSide() {
+        XCTAssertTrue(L.releaseYearFits(releaseTitle: "Dune.2022.1080p", movieYear: 2021, movieTitles: ["Dune"]))
+        XCTAssertFalse(L.releaseYearFits(releaseTitle: "Dune.1984.1080p", movieYear: 2021, movieTitles: ["Dune"]))
+    }
+
+    func testDoesNotReadResolutionsOrBitratesAsYears() {
+        XCTAssertTrue(L.releaseYearFits(
+            releaseTitle: "Movie.1920x1080.2000kbps",
+            movieYear: 1999,
+            movieTitles: ["Movie"]
+        ))
+    }
+
     func testAcceptsMatchingYear() {
         XCTAssertFalse(L.isClientRejected(
             releaseTitle: "Dune 2021 2160p",

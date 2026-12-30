@@ -88,10 +88,10 @@ public enum InteractiveSearchLogic {
     ) -> Bool {
         let normalizedRelease = normalizeForMatch(releaseTitle)
 
-        if let expectedYear, expectedYear != 0 {
-            if let releaseYear = firstYear(in: normalizedRelease), releaseYear != expectedYear {
-                return true
-            }
+        if let expectedYear, expectedYear != 0,
+           !releaseYearFits(releaseTitle: releaseTitle, movieYear: expectedYear, movieTitles: [expectedTitle])
+        {
+            return true
         }
 
         let titleWords = distinctiveWords(expectedTitle)
@@ -104,15 +104,22 @@ public enum InteractiveSearchLogic {
         return matchCount < threshold
     }
 
-    /// First 4-digit `19xx`/`20xx` word boundary year in an already-normalized string.
-    private static func firstYear(in normalized: String) -> Int? {
-        guard let regex = try? NSRegularExpression(pattern: #"\b((?:19|20)\d{2})\b"#) else { return nil }
-        let range = NSRange(normalized.startIndex..., in: normalized)
-        guard
-            let match = regex.firstMatch(in: normalized, range: range),
-            let r = Range(match.range(at: 1), in: normalized)
-        else { return nil }
-        return Int(normalized[r])
+    /// Port of the shared `releaseYearFits`: any year outside the title within one of the movie's fits,
+    /// and so does a release naming no other year.
+    static func releaseYearFits(releaseTitle: String, movieYear: Int, movieTitles: [String]) -> Bool {
+        let titleYears = Set(movieTitles.flatMap(yearTokens))
+        let years = yearTokens(releaseTitle).filter { !titleYears.contains($0) }
+        return years.isEmpty || years.contains { abs($0 - movieYear) <= 1 }
+    }
+
+    /// Years bounded by non-alphanumerics, so "1920x1080" and "2000kbps" are not years.
+    private static func yearTokens(_ value: String) -> [Int] {
+        let pattern = #"(?<![0-9A-Za-z])(?:19|20)[0-9]{2}(?![0-9A-Za-z])"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(value.startIndex..., in: value)
+        return regex.matches(in: value, range: range).compactMap { match in
+            Range(match.range, in: value).flatMap { Int(value[$0]) }
+        }
     }
 
     // MARK: Sorting
