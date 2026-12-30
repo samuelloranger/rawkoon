@@ -54,8 +54,11 @@ export async function renameSubtitleSidecars({
   const newStem = stemOf(basename(videoTo));
   try {
     const entries = await readdir(dir, { withFileTypes: true });
+    // After a case-only rename the new name would otherwise claim its own subtitles.
+    const ownName =
+      newStem.toLowerCase() === oldStem.toLowerCase() ? basename(videoTo) : "";
     const otherVideoStems = [
-      ...entries.map((entry) => entry.name),
+      ...entries.map((entry) => entry.name).filter((name) => name !== ownName),
       ...trackedPaths
         .filter((path) => dirname(path) === dir && path !== videoFrom)
         .map((path) => basename(path)),

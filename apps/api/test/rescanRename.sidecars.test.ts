@@ -86,6 +86,14 @@ describe("rescan rename: subtitle sidecars", () => {
     );
   });
 
+  it("moves subtitles when only the letter case changes", async () => {
+    await seed("film (1999).mkv", "film (1999).en.srt");
+
+    await rename(["film (1999).mkv"]);
+
+    expect(await list()).toEqual(["Film (1999).en.srt", "Film (1999).mkv"]);
+  });
+
   it("leaves files that are not this video's subtitles", async () => {
     const others = [
       "film Part 2.mkv",
