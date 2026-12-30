@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { NotificationType } from "@rawkoon/shared/types";
 import { NotificationMenuRow } from "@/components/NotificationMenuRow";
 import { openNotificationTarget } from "@/lib/notifications/navigation";
@@ -26,6 +27,7 @@ const TOAST_DURATION = 8000;
 const EXIT_DURATION = 300;
 
 export function NotificationToastContainer() {
+  const { t } = useTranslation("common");
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   // Notification ids already shown, so a reconnect replay never double-banners.
   const seenIds = useRef(new Set<number>());
@@ -106,6 +108,8 @@ export function NotificationToastContainer() {
               Rawkoon
             </span>
             <button
+              type="button"
+              aria-label={t("settings.users.dismissLink")}
               onClick={() => dismiss(toast.id)}
               className="text-neutral-400 hover:text-neutral-200 transition-colors p-0.5 rounded"
             >

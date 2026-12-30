@@ -603,6 +603,7 @@
         "title": "Canaux de notification",
         "description": "Envoyer des notifications vers des services externes.",
         "enabled": "Canal activé.",
+        "enableNamed": "Activer {{label}}",
         "disabled": "Canal désactivé.",
         "updateError": "Échec de la mise à jour du canal.",
         "testSent": "Notification de test envoyée.",

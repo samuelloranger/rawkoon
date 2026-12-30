@@ -114,10 +114,10 @@ export function NotificationList({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start gap-2">
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <h4
                       className={cn(
-                        "text-sm font-medium",
+                        "text-sm font-medium break-words [overflow-wrap:anywhere]",
                         notification.read
                           ? "text-neutral-100"
                           : "text-neutral-100 font-semibold",
@@ -127,7 +127,7 @@ export function NotificationList({
                     </h4>
                     <p
                       className={cn(
-                        "text-sm mt-1",
+                        "text-sm mt-1 break-words [overflow-wrap:anywhere]",
                         !notification.read
                           ? "text-neutral-300"
                           : "text-neutral-400",

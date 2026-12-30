@@ -300,7 +300,7 @@ export function BooksPage() {
         onRefresh={() => void refetch()}
         isRefreshing={isRefetching}
         actions={
-          <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
             {/* A styled Link, not <Button asChild>: Button never implemented
                 asChild, so the prop reached the DOM and the anchor's icon and
                 label stacked on top of each other. */}
