@@ -1,3 +1,4 @@
+import { endUpgradeIfIdle } from "@rawkoon/api/services/library/endUpgradeIfIdle";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
 import { jsonb } from "@rawkoon/api/db/rows";
@@ -122,6 +123,8 @@ export async function grabTarget(
 ): Promise<GrabResult> {
   let dhId: number | null = null;
   let queuedTitle: string | null = null;
+  // A failed grab may be what kept an upgrade search from ending its upgrade.
+  let endUpgrade = async (): Promise<void> => {};
 
   try {
     const pre = await preflightGrab({
@@ -170,6 +173,13 @@ export async function grabTarget(
       throw e;
     }
     dhId = dhRow.id;
+    const { mediaId, episodeId } = target;
+    if (mediaId != null) {
+      endUpgrade = () =>
+        endUpgradeIfIdle({ mediaId, episodeId }).catch((e) =>
+          console.warn(`${a.logPrefix} failed to end the upgrade:`, e),
+        );
+    }
 
     const fail = async (reason: string): Promise<GrabResult> => {
       await db
@@ -178,6 +188,7 @@ export async function grabTarget(
         .where("id", "=", dhRow.id)
         .returning("id")
         .executeTakeFirstOrThrow();
+      await endUpgrade();
       return { grabbed: false, reason };
     };
 
@@ -255,6 +266,7 @@ export async function grabTarget(
         .catch((err) =>
           console.warn(`${a.logPrefix} failed to mark history failed:`, err),
         );
+      await endUpgrade();
     }
     return { grabbed: false, reason };
   }
