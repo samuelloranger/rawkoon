@@ -50,7 +50,7 @@ const isTaken = (path: string): Promise<boolean> =>
     (e: NodeJS.ErrnoException) => e.code !== "ENOENT",
   );
 
-type Sidecar = { from: string; to: string; group: string; isLink: boolean };
+type Sidecar = { from: string; to: string; group: string };
 
 /** Move every file of a group or none of them, never over an existing file. */
 async function moveGroup(group: Sidecar[]): Promise<void> {
@@ -135,16 +135,20 @@ export async function renameSubtitleSidecars({
         from,
         to: join(dir, newStem + suffix + ext),
         group: VOBSUB_EXTENSIONS.has(ext.toLowerCase()) ? suffix : from,
-        isLink: entry.isSymbolicLink(),
       };
     });
 
-    // A link to a subtitle that is moving too would dangle, so both stay.
+    // Any link in the folder to a moving subtitle would dangle, so that one stays.
     const kept = new Set<string>();
-    for (const link of sidecars.filter((s) => s.isLink)) {
-      const target = resolve(dir, await readlink(link.from));
-      const sibling = sidecars.find((s) => s.from === target);
-      if (sibling) kept.add(link.group).add(sibling.group);
+    for (const entry of entries.filter((e) => e.isSymbolicLink())) {
+      const from = join(dir, entry.name);
+      const target = resolve(dir, await readlink(from));
+      const linked = sidecars.find((s) => s.from === target);
+      if (!linked) continue;
+      kept.add(linked.group);
+      // A link that was going to move stays with its target.
+      const link = sidecars.find((s) => s.from === from);
+      if (link) kept.add(link.group);
     }
 
     const groups = new Map<string, Sidecar[]>();

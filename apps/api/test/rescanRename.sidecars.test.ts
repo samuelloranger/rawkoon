@@ -294,6 +294,33 @@ describe("rescan rename: subtitle sidecars", () => {
     );
   });
 
+  it.each([
+    ["another video's subtitle", ["film.fr.mkv"], "film.fr.srt", "film.en.srt"],
+    ["an unrelated subtitle", [], "film - Director.en.srt", "film.en.srt"],
+    ["a link to half of a VobSub pair", [], "other.sub", "film.sub"],
+  ])(
+    "leaves a subtitle that %s links to",
+    async (_case, videos, link, target) => {
+      const pair = target.endsWith(".sub") ? ["film.idx"] : [];
+      await seed("film.mkv", "film.de.srt", target, ...pair, ...videos);
+      await symlink(target, join(dir, link));
+
+      await rename();
+
+      expect(await list()).toEqual(
+        [
+          "Film (1999).mkv",
+          "Film (1999).de.srt",
+          link,
+          target,
+          ...pair,
+          ...videos,
+        ].sort(),
+      );
+      expect(await readFile(join(dir, link), "utf8")).toBe(target);
+    },
+  );
+
   // Two library items can share a folder and render to the same name.
   it.each([
     ["mp4", "subtitle"],
