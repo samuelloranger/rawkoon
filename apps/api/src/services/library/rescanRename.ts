@@ -4,6 +4,7 @@ import { db } from "@rawkoon/api/db/kysely";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 import { renderMovieTemplate } from "@rawkoon/api/utils/medias/fileTemplate";
 import { renameSubtitleSidecars } from "@rawkoon/api/services/library/renameSidecars";
+import { withKeyedLock } from "@rawkoon/api/utils/keyedLock";
 
 export type FreshFileMeta = {
   resolution: number | null;
@@ -82,25 +83,30 @@ export async function renameFilesToTemplate({
         const diskFrom = remapPath(file.filePath);
         const diskTo = join(dirname(diskFrom), newFileName);
 
-        // Skip if another file in this same rescan already claimed the
-        // target, or if a different file already exists on disk at it —
-        // fs.rename on POSIX silently overwrites and we'd lose data.
+        // Skip if another file in this same rescan already claimed the target.
         if (claimedTargets.has(diskTo)) continue;
-        try {
-          await statFile(diskTo);
-          // Target already exists on disk — refuse to overwrite.
-          continue;
-        } catch {
-          // ENOENT — safe to proceed.
-        }
-
-        await renameFile(diskFrom, diskTo);
+        // One folder at a time: another item's rescan could pass the same check.
+        const moved = await withKeyedLock(
+          `rename:${dirname(diskTo)}`,
+          async () => {
+            try {
+              await statFile(diskTo);
+              // fs.rename on POSIX silently overwrites and we'd lose data.
+              return false;
+            } catch {
+              // ENOENT — safe to proceed.
+            }
+            await renameFile(diskFrom, diskTo);
+            await renameSubtitleSidecars({
+              videoFrom: diskFrom,
+              videoTo: diskTo,
+              trackedPaths: files.map((f) => remapPath(f.filePath)),
+            });
+            return true;
+          },
+        );
+        if (!moved) continue;
         claimedTargets.add(diskTo);
-        await renameSubtitleSidecars({
-          videoFrom: diskFrom,
-          videoTo: diskTo,
-          trackedPaths: files.map((f) => remapPath(f.filePath)),
-        });
         await db
           .updateTable("mediaFiles")
           .set({

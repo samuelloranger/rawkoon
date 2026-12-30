@@ -4,11 +4,13 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  readlink,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fakeTables } from "./mocks/kysely";
 
 const { db } = fakeTables({
@@ -17,6 +19,24 @@ const { db } = fakeTables({
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
+// The real file system, plus injected rename failures and slow existence checks.
+const realFs = { ...(await import("node:fs/promises")) };
+const failRenames = new Set<string>();
+let probeDelayMs = 0;
+const slow =
+  <A extends unknown[], R>(probe: (...args: A) => Promise<R>) =>
+  (...args: A) =>
+    probe(...args).finally(() => Bun.sleep(probeDelayMs));
+mock.module("node:fs/promises", () => ({
+  ...realFs,
+  stat: slow(realFs.stat),
+  lstat: slow(realFs.lstat),
+  rename: (from: string, to: string) =>
+    failRenames.has(basename(from))
+      ? Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }))
+      : realFs.rename(from, to),
+}));
+
 const { renameFilesToTemplate } = await import(
   "../src/services/library/rescanRename"
 );
@@ -24,6 +44,8 @@ const { renameFilesToTemplate } = await import(
 let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "rawkoon-sidecars-"));
+  failRenames.clear();
+  probeDelayMs = 0;
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -68,6 +90,20 @@ describe("rescan rename: subtitle sidecars", () => {
       "film.english.vtt",
       "film.idx",
       "film.sub",
+      "film.nb.srt",
+      "film.nob.srt",
+      "film.et.srt",
+      "film.sl.srt",
+      "film.lt.srt",
+      "film.lv.srt",
+      "film.fa.srt",
+      "film.is.srt",
+      "film.en.2.srt",
+      "film.en-forced.srt",
+      "film.pt-BR-forced.srt",
+      "film_en.srt",
+      "film-en.srt",
+      "film_en_forced.srt",
     );
 
     expect(await rename()).toBe(1);
@@ -82,6 +118,20 @@ describe("rescan rename: subtitle sidecars", () => {
         "Film (1999).english.vtt",
         "Film (1999).idx",
         "Film (1999).sub",
+        "Film (1999).nb.srt",
+        "Film (1999).nob.srt",
+        "Film (1999).et.srt",
+        "Film (1999).sl.srt",
+        "Film (1999).lt.srt",
+        "Film (1999).lv.srt",
+        "Film (1999).fa.srt",
+        "Film (1999).is.srt",
+        "Film (1999).en.2.srt",
+        "Film (1999).en-forced.srt",
+        "Film (1999).pt-BR-forced.srt",
+        "Film (1999)_en.srt",
+        "Film (1999)-en.srt",
+        "Film (1999)_en_forced.srt",
       ].sort(),
     );
   });
@@ -100,6 +150,11 @@ describe("rescan rename: subtitle sidecars", () => {
       "film Part 2.srt",
       "film.Part.2.srt",
       "film.in.the.end.srt",
+      "film.2.srt",
+      "film.2019.srt",
+      "film-2.srt",
+      "film_trailer.srt",
+      "film-en-scene.srt",
       "film-trailer.srt",
       "filmed.srt",
       "FILM.srt",
@@ -128,6 +183,17 @@ describe("rescan rename: subtitle sidecars", () => {
         "film.fr.mkv",
         "film.fr.srt",
       ].sort(),
+    );
+  });
+
+  it("leaves _ and - subtitles when another video is named that way", async () => {
+    const others = ["film-it [1080p].mkv", "film-en.srt", "film_fr.srt"];
+    await seed("film.mkv", "film.de.srt", ...others);
+
+    await rename();
+
+    expect(await list()).toEqual(
+      ["Film (1999).mkv", "Film (1999).de.srt", ...others].sort(),
     );
   });
 
@@ -169,18 +235,82 @@ describe("rescan rename: subtitle sidecars", () => {
   });
 
   it("keeps the video rename when a subtitle cannot be moved", async () => {
-    // The new video name fits in 255 bytes; the longest subtitle name does not.
-    const title = "x".repeat(240);
-    await seed("film.mkv", "film.fr.forced.srt", "film.srt");
+    await seed("film.mkv", "film.en.srt", "film.srt");
+    failRenames.add("film.en.srt");
 
-    expect(await rename(["film.mkv"], title)).toBe(1);
+    expect(await rename()).toBe(1);
+
+    expect(await list()).toEqual(
+      ["Film (1999).mkv", "Film (1999).srt", "film.en.srt"].sort(),
+    );
+  });
+
+  // Whichever half is moved second, one of these fails after the other moved.
+  it.each(["film.idx", "film.sub"])(
+    "does not split a VobSub pair when %s cannot be moved",
+    async (failing) => {
+      await seed("film.mkv", "film.idx", "film.sub");
+      failRenames.add(failing);
+
+      await rename();
+
+      expect(await list()).toEqual(
+        ["Film (1999).mkv", "film.idx", "film.sub"].sort(),
+      );
+    },
+  );
+
+  it("moves a symlink itself and keeps its relative target", async () => {
+    await seed("film.mkv", "film.idx");
+    await mkdir(join(dir, "subs"));
+    await seed("subs/en.srt", "subs/data.sub");
+    await symlink("subs/en.srt", join(dir, "film.en.srt"));
+    await symlink("subs/data.sub", join(dir, "film.sub"));
+
+    await rename();
 
     expect(await list()).toEqual(
       [
-        `${title} (1999).mkv`,
-        `${title} (1999).srt`,
-        "film.fr.forced.srt",
+        "Film (1999).mkv",
+        "Film (1999).en.srt",
+        "Film (1999).idx",
+        "Film (1999).sub",
+        "subs",
       ].sort(),
     );
+    const moved = join(dir, "Film (1999).en.srt");
+    expect(await readlink(moved)).toBe("subs/en.srt");
+    expect(await readFile(moved, "utf8")).toBe("subs/en.srt");
   });
+
+  it("leaves a link and the sibling subtitle it points to", async () => {
+    await seed("film.mkv", "film.en.srt");
+    await symlink("film.en.srt", join(dir, "film.srt"));
+
+    await rename();
+
+    expect(await list()).toEqual(
+      ["Film (1999).mkv", "film.en.srt", "film.srt"].sort(),
+    );
+  });
+
+  // Two library items can share a folder and render to the same name.
+  it.each([
+    ["mp4", "subtitle"],
+    ["mkv", "video"],
+  ])(
+    "does not overwrite a %s neighbour's %s during concurrent rescans",
+    async (ext) => {
+      const names = ["a.mkv", "a.srt", `b.${ext}`, "b.srt"];
+      await seed(...names);
+      probeDelayMs = 20;
+
+      await Promise.all([rename(["a.mkv"]), rename([`b.${ext}`])]);
+
+      const contents = await Promise.all(
+        (await list()).map((name) => readFile(join(dir, name), "utf8")),
+      );
+      expect(contents.sort()).toEqual(names);
+    },
+  );
 });

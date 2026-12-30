@@ -1,5 +1,5 @@
-import { lstat, readdir, rename } from "node:fs/promises";
-import { basename, dirname, extname, join } from "node:path";
+import { lstat, readdir, readlink, rename } from "node:fs/promises";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { VIDEO_EXTENSIONS } from "@rawkoon/api/services/transcode/selection";
 import { isLanguageToken } from "@rawkoon/api/utils/medias/audioLanguageLabels";
 
@@ -11,21 +11,36 @@ const VOBSUB_EXTENSIONS = new Set([".idx", ".sub"]);
 const SUBTITLE_FLAGS = new Set(
   "forced sdh cc default foreign full vo vf vff vfq vfi vost vostfr".split(" "),
 );
+const REGION_OR_SCRIPT = /^([a-z]{2}|\d{3}|hans|hant|latn|cyrl)$/;
 
 const stemOf = (name: string) =>
   name.slice(0, name.length - extname(name).length);
 
-/** ".fr.forced" and ".pt-BR" describe a subtitle; ".Part.2" names another title. */
+/** Whether `name` is `stem`, or `stem` followed by a separator and more. */
+const follows = (name: string, stem: string) =>
+  name === stem ||
+  (name.startsWith(stem) && /^[._-]/.test(name.slice(stem.length)));
+
+/** A language or flag, such as "fr", "forced", "pt-BR" or "en-forced". */
+function isSubtitleToken(token: string): boolean {
+  const [first, ...rest] = token.toLowerCase().split(/[-_]/);
+  return (
+    (SUBTITLE_FLAGS.has(first) || isLanguageToken(first)) &&
+    rest.every((p) => SUBTITLE_FLAGS.has(p) || REGION_OR_SCRIPT.test(p))
+  );
+}
+
+/** ".fr.forced", "_en" and ".en.2" describe a subtitle; ".Part.2" names another title. */
 function isSubtitleSuffix(suffix: string): boolean {
   if (!suffix) return true;
-  return suffix
-    .slice(1)
-    .split(".")
-    .every((token) => {
-      if (SUBTITLE_FLAGS.has(token.toLowerCase())) return true;
-      const tag = token.match(/^([a-z]+)(?:[-_][a-z0-9]{2,4})?$/i);
-      return tag != null && isLanguageToken(tag[1]);
-    });
+  return (
+    /^[._-]/.test(suffix) &&
+    suffix
+      .slice(1)
+      .split(".")
+      // A number only tells copies apart, so it never comes first.
+      .every((t, i) => (i > 0 && /^\d{1,2}$/.test(t)) || isSubtitleToken(t))
+  );
 }
 
 const isTaken = (path: string): Promise<boolean> =>
@@ -34,6 +49,33 @@ const isTaken = (path: string): Promise<boolean> =>
     // Anything but "not there" counts as taken, so nothing is overwritten.
     (e: NodeJS.ErrnoException) => e.code !== "ENOENT",
   );
+
+type Sidecar = { from: string; to: string; group: string; isLink: boolean };
+
+/** Move every file of a group or none of them, never over an existing file. */
+async function moveGroup(group: Sidecar[]): Promise<void> {
+  const moved: Sidecar[] = [];
+  try {
+    for (const { from, to } of group) {
+      if (await isTaken(to)) {
+        console.warn(`[rescan] Subtitle left in place, target taken: ${from}`);
+        return;
+      }
+    }
+    for (const sidecar of group) {
+      await rename(sidecar.from, sidecar.to);
+      moved.push(sidecar);
+    }
+  } catch (e) {
+    console.warn(`[rescan] Could not rename subtitle ${group[0].from}:`, e);
+    for (const { from, to } of moved) {
+      if (await isTaken(from)) continue;
+      await rename(to, from).catch((undoError) =>
+        console.warn(`[rescan] Could not restore subtitle ${to}:`, undoError),
+      );
+    }
+  }
+}
 
 /**
  * Move the subtitle files named after a renamed video. A file another video
@@ -57,60 +99,63 @@ export async function renameSubtitleSidecars({
     // After a case-only rename the new name would otherwise claim its own subtitles.
     const ownName =
       newStem.toLowerCase() === oldStem.toLowerCase() ? basename(videoTo) : "";
-    const otherVideoStems = [
+    const otherVideos = [
       ...entries.map((entry) => entry.name).filter((name) => name !== ownName),
       ...trackedPaths
         .filter((path) => dirname(path) === dir && path !== videoFrom)
         .map((path) => basename(path)),
     ]
       .filter((name) => VIDEO_EXTENSIONS.has(extname(name).toLowerCase()))
-      .map((name) => stemOf(name).toLowerCase());
+      .map((name) => ({ name, stem: stemOf(name).toLowerCase() }));
 
-    const sidecars = entries.flatMap((entry) => {
+    const sidecars: Sidecar[] = entries.flatMap((entry) => {
       const ext = extname(entry.name);
       const stem = stemOf(entry.name);
       const suffix = stem.slice(oldStem.length);
       if (
-        !entry.isFile() ||
+        !(entry.isFile() || entry.isSymbolicLink()) ||
         !SUBTITLE_EXTENSIONS.has(ext.toLowerCase()) ||
-        (stem !== oldStem && !stem.startsWith(`${oldStem}.`)) ||
+        !stem.startsWith(oldStem) ||
         !isSubtitleSuffix(suffix)
       )
         return [];
       const lower = stem.toLowerCase();
-      const claimed = otherVideoStems.some(
+      // "_en" and "-en" also appear in video names, so any video named like that wins.
+      const loose = /^[_-]/.test(suffix);
+      const claimed = otherVideos.some(
         (other) =>
-          other.length >= oldStem.length &&
-          (lower === other || lower.startsWith(`${other}.`)),
+          (other.stem.length >= oldStem.length && follows(lower, other.stem)) ||
+          (loose &&
+            other.name !== basename(videoTo) &&
+            follows(other.stem, oldStem.toLowerCase())),
       );
       if (claimed) return [];
+      const from = join(dir, entry.name);
       return {
-        suffix,
-        vobsub: VOBSUB_EXTENSIONS.has(ext.toLowerCase()),
-        from: join(dir, entry.name),
+        from,
         to: join(dir, newStem + suffix + ext),
+        group: VOBSUB_EXTENSIONS.has(ext.toLowerCase()) ? suffix : from,
+        isLink: entry.isSymbolicLink(),
       };
     });
 
-    const blockedPairs = new Set<string>();
-    for (const sidecar of sidecars) {
-      if (sidecar.vobsub && (await isTaken(sidecar.to)))
-        blockedPairs.add(sidecar.suffix);
+    // A link to a subtitle that is moving too would dangle, so both stay.
+    const kept = new Set<string>();
+    for (const link of sidecars.filter((s) => s.isLink)) {
+      const target = resolve(dir, await readlink(link.from));
+      const sibling = sidecars.find((s) => s.from === target);
+      if (sibling) kept.add(link.group).add(sibling.group);
     }
 
-    for (const { from, to, suffix, vobsub } of sidecars) {
-      try {
-        if ((vobsub && blockedPairs.has(suffix)) || (await isTaken(to))) {
-          console.warn(
-            `[rescan] Subtitle left in place, target taken: ${from}`,
-          );
-          continue;
-        }
-        await rename(from, to);
-      } catch (e) {
-        console.warn(`[rescan] Could not rename subtitle ${from}:`, e);
-      }
+    const groups = new Map<string, Sidecar[]>();
+    for (const sidecar of sidecars) {
+      if (kept.has(sidecar.group)) continue;
+      groups.set(sidecar.group, [
+        ...(groups.get(sidecar.group) ?? []),
+        sidecar,
+      ]);
     }
+    for (const group of groups.values()) await moveGroup(group);
   } catch (e) {
     console.warn(`[rescan] Could not look for subtitles in ${dir}:`, e);
   }
