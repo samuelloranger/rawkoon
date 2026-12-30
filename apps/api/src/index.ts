@@ -1,3 +1,5 @@
+// First, so nothing logs before the console redacts.
+import "@rawkoon/api/utils/redactLogs";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
