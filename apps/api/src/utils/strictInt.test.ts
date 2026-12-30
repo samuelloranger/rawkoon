@@ -22,6 +22,10 @@ describe("strictInt", () => {
       expect(strictInt(raw)).toBeNaN();
     }
   });
+  it("rejects numbers no 32-bit column can hold", () => {
+    expect(strictInt("2147483647")).toBe(2147483647);
+    expect(strictInt("2147483648")).toBeNaN();
+  });
   it("honours a lower bound of zero", () => {
     expect(strictInt("0", 0)).toBe(0);
     expect(strictInt("-1", 0)).toBeNaN();

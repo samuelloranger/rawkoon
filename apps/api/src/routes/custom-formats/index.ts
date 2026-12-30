@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import type { Json } from "@rawkoon/api/db/types";
 import type { FormatCondition } from "@rawkoon/api/utils/medias/customFormatTypes";
@@ -72,7 +73,7 @@ export const customFormatsRoutes = new Hono<Env>()
   })
   .put("/:id", jsonV(upsertBody), async (c) => {
     if (!c.get("user").is_admin) return forbidden("Admin access required");
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (!Number.isFinite(id)) return badRequest("Invalid id");
     const body = c.req.valid("json");
     const v = validateFormatConditions(body.conditions);
@@ -95,7 +96,7 @@ export const customFormatsRoutes = new Hono<Env>()
   })
   .delete("/:id", async (c) => {
     if (!c.get("user").is_admin) return forbidden("Admin access required");
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (!Number.isFinite(id)) return badRequest("Invalid id");
     try {
       const result = await deleteCustomFormat(id);

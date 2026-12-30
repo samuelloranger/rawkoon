@@ -18,7 +18,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { jsonV, dbId } from "@rawkoon/api/middleware/validate";
 import { getGrabReadiness } from "@rawkoon/api/services/grab/grabReadiness";
 import { importScannedVideos } from "@rawkoon/api/services/library/importScannedVideos";
 import {
@@ -141,12 +141,8 @@ export const libraryMediaAdminRoutes = new Hono<Env>()
         episode_template: z.string().max(500).optional(),
         min_seed_ratio: z.number().min(0).max(100).optional(),
         post_processing_enabled: z.boolean().optional(),
-        default_movie_quality_profile_id: z
-          .union([z.number(), z.null()])
-          .optional(),
-        default_show_quality_profile_id: z
-          .union([z.number(), z.null()])
-          .optional(),
+        default_movie_quality_profile_id: dbId.nullable().optional(),
+        default_show_quality_profile_id: dbId.nullable().optional(),
         search_on_add: z.boolean().optional(),
         ask_before_adding: z.boolean().optional(),
         requesters_choose_seasons: z.boolean().optional(),
@@ -161,9 +157,7 @@ export const libraryMediaAdminRoutes = new Hono<Env>()
         audiobooks_library_path: z.union([z.string(), z.null()]).optional(),
         book_template: z.string().max(500).optional(),
         audiobook_template: z.string().max(500).optional(),
-        default_book_quality_profile_id: z
-          .union([z.number(), z.null()])
-          .optional(),
+        default_book_quality_profile_id: dbId.nullable().optional(),
         public_seed_time_mins: z
           .number()
           .int()

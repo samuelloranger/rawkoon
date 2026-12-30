@@ -1,9 +1,10 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 import { badRequest, ok, loggedServerError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { dbId, jsonV } from "@rawkoon/api/middleware/validate";
 import {
   deleteWatchlistItems,
   listWatchlistItems,
@@ -49,7 +50,7 @@ export const mediasWatchlistRoutes = new Hono<Env>()
     jsonV(
       // Zod strips unknown keys by default (no .strict()), so extra fields are ignored.
       z.object({
-        tmdb_id: z.number(),
+        tmdb_id: dbId,
         media_type: z.string(),
         title: z.string(),
         poster_url: z.union([z.string(), z.null()]).optional(),
@@ -88,7 +89,7 @@ export const mediasWatchlistRoutes = new Hono<Env>()
 
   // DELETE /api/medias/watchlist/:tmdbId?type=movie|tv
   .delete("/:tmdbId", requireUser, async (c) => {
-    const tmdbId = parseInt(c.req.param("tmdbId"), 10);
+    const tmdbId = strictInt(c.req.param("tmdbId"));
     if (isNaN(tmdbId)) return badRequest("Invalid tmdbId");
     const type = c.req.query("type");
     if (!type) return badRequest("Missing type query param");

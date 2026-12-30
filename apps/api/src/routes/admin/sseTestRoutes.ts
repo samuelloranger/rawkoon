@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { ok } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { jsonV, dbId } from "@rawkoon/api/middleware/validate";
 import {
   emitBookUpdate,
   emitLibraryUpdate,
@@ -10,7 +10,7 @@ import {
 
 const triggerBody = z.object({
   kind: z.union([z.literal("media"), z.literal("book")]),
-  id: z.number().int(),
+  id: dbId,
 });
 
 /**

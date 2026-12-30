@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -38,7 +39,7 @@ export const bookMetadataRoutes = new Hono<Env>()
   })
 
   .post("/:id/refresh-metadata", requireAdmin, async (c) => {
-    const id = Number(c.req.param("id"));
+    const id = strictInt(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return badRequest("Invalid book id");
 
     // Queued alongside override saves: an unqueued refresh could read the

@@ -12,7 +12,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { jsonV, dbId } from "@rawkoon/api/middleware/validate";
 import {
   findLibraryMedia,
   findLibraryMediaForSearchTitle,
@@ -112,7 +112,7 @@ export const libraryMetaRoutes = new Hono<Env>()
   .patch(
     "/:id/quality-profile",
     requireAdmin,
-    jsonV(z.object({ quality_profile_id: z.union([z.number(), z.null()]) })),
+    jsonV(z.object({ quality_profile_id: dbId.nullable() })),
     async (c) => {
       try {
         const id = strictInt(c.req.param("id"));

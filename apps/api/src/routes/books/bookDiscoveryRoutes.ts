@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { jsonV, dbIdParam } from "@rawkoon/api/middleware/validate";
 import { badRequest, ok, serviceUnavailable } from "@rawkoon/api/errors";
 import {
   getConfiguredSources,
@@ -27,7 +27,7 @@ const addBody = z.object({
   kinds: z
     .array(z.union([z.literal("ebook"), z.literal("audiobook")]))
     .optional(),
-  book_quality_profile_id: z.coerce.number().nullable().optional(),
+  book_quality_profile_id: dbIdParam.nullable().optional(),
 });
 
 /**

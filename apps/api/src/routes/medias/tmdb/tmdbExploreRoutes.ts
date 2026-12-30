@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import {
@@ -86,7 +87,7 @@ export const tmdbExploreRoutes = new Hono<Env>()
   })
 
   .get("/similar/:tmdbId", requireUser, async (c) => {
-    const tmdbId = parseInt(c.req.param("tmdbId"), 10);
+    const tmdbId = strictInt(c.req.param("tmdbId"));
     if (!Number.isFinite(tmdbId) || tmdbId <= 0) {
       return badRequest("Invalid TMDB ID");
     }

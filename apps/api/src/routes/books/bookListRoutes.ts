@@ -3,7 +3,12 @@ import { z } from "zod";
 
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV, queryV } from "@rawkoon/api/middleware/validate";
+import {
+  jsonV,
+  paramV,
+  queryV,
+  dbIdParam,
+} from "@rawkoon/api/middleware/validate";
 import {
   badRequest,
   notFound,
@@ -31,7 +36,7 @@ import type { BookEditionKind } from "@rawkoon/shared/types";
 import { mapBook } from "./bookHelpers";
 
 const KINDS: BookEditionKind[] = ["ebook", "audiobook"];
-const idParam = z.object({ id: z.coerce.number() });
+const idParam = z.object({ id: dbIdParam });
 
 /**
  * Books CRUD and provider search.
@@ -175,7 +180,7 @@ export const bookListRoutes = new Hono<Env>()
         kinds: z
           .array(z.union([z.literal("ebook"), z.literal("audiobook")]))
           .optional(),
-        book_quality_profile_id: z.coerce.number().nullable().optional(),
+        book_quality_profile_id: dbIdParam.nullable().optional(),
         monitored: z.boolean().optional(),
       }),
     ),

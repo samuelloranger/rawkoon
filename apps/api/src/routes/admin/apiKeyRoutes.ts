@@ -1,4 +1,4 @@
-import { isUniqueViolation } from "@rawkoon/api/db/errors";
+import { isRecordNotFound, isUniqueViolation } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
 import { MCP_SCOPES } from "@rawkoon/shared/types";
@@ -126,6 +126,7 @@ export const adminApiKeyRoutes = new Hono<Env>()
       await deleteApiKey(c.req.param("id"));
       return ok({ success: true });
     } catch (error) {
+      if (isRecordNotFound(error)) return notFound("API key not found");
       console.error("Error deleting API key:", error);
       return serverError("Failed to delete API key");
     }

@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import {
   isForeignKeyViolation,
   isUniqueViolation,
@@ -14,7 +15,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { jsonV, dbId } from "@rawkoon/api/middleware/validate";
 import type { ProfileWithFormats } from "@rawkoon/api/services/qualityProfiles/profileRows";
 import {
   createQualityProfile,
@@ -85,7 +86,7 @@ const profileBody = z.object({
   custom_formats: z
     .array(
       z.object({
-        custom_format_id: z.number().int(),
+        custom_format_id: dbId,
         score: z.number().int(),
         required: z.boolean().optional(),
         forbidden: z.boolean().optional(),
@@ -140,7 +141,7 @@ export const qualityProfilesRoutes = new Hono<Env>()
   })
   .put("/:id", jsonV(profileBody), async (c) => {
     if (!c.get("user").is_admin) return forbidden("Admin access required");
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (!Number.isFinite(id)) return badRequest("Invalid id");
     const body = c.req.valid("json");
     if (!RESOLUTIONS.has(body.min_resolution)) {
@@ -180,7 +181,7 @@ export const qualityProfilesRoutes = new Hono<Env>()
   })
   .delete("/:id", async (c) => {
     if (!c.get("user").is_admin) return forbidden("Admin access required");
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (!Number.isFinite(id)) return badRequest("Invalid id");
     try {
       const result = await deleteQualityProfile(id);

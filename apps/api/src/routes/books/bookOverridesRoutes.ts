@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -102,7 +103,7 @@ export const bookOverridesRoutes = new Hono<Env>().patch(
   async (c) => {
     const body = c.req.valid("json");
     const user = c.get("user");
-    const id = Number(c.req.param("id"));
+    const id = strictInt(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return badRequest("Invalid book id");
 
     if (!(await bookIdExists(id))) return notFound("Book not found");
