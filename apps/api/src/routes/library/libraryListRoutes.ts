@@ -8,6 +8,7 @@ import {
   ok,
   serverError,
   tmdbNotConfigured,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { ensureAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
@@ -86,8 +87,8 @@ export const libraryListRoutes = new Hono<Env>()
         show_count: result.show_count,
         has_more: result.has_more,
       });
-    } catch {
-      return serverError("Failed to fetch library");
+    } catch (error) {
+      return loggedServerError("Failed to fetch library", error);
     }
   })
 
@@ -106,8 +107,8 @@ export const libraryListRoutes = new Hono<Env>()
       return ok({
         items: rows.map((r) => mapLibraryMedia(r, titleLanguage, adminView(c))),
       });
-    } catch {
-      return serverError("Failed to fetch random library items");
+    } catch (error) {
+      return loggedServerError("Failed to fetch random library items", error);
     }
   })
 
@@ -123,8 +124,8 @@ export const libraryListRoutes = new Hono<Env>()
       return ok({
         item: mapLibraryMedia(item, itemTitleLanguage, adminView(c)),
       });
-    } catch {
-      return serverError("Failed to fetch library item");
+    } catch (error) {
+      return loggedServerError("Failed to fetch library item", error);
     }
   })
 
@@ -232,8 +233,8 @@ export const libraryListRoutes = new Hono<Env>()
         if (!result) return notFound("Library item not found");
 
         return ok({ success: true, released: result.released });
-      } catch {
-        return serverError("Failed to remove library item");
+      } catch (error) {
+        return loggedServerError("Failed to remove library item", error);
       }
     },
   );

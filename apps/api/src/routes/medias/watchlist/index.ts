@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { badRequest, ok, serverError } from "@rawkoon/api/errors";
+import { badRequest, ok, loggedServerError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV } from "@rawkoon/api/middleware/validate";
@@ -37,8 +37,8 @@ export const mediasWatchlistRoutes = new Hono<Env>()
             : null,
         })),
       });
-    } catch {
-      return serverError("Failed to fetch watchlist");
+    } catch (error) {
+      return loggedServerError("Failed to fetch watchlist", error);
     }
   })
 
@@ -80,8 +80,8 @@ export const mediasWatchlistRoutes = new Hono<Env>()
           releaseDateProvided: body.release_date !== undefined,
         });
         return ok({ id: item.id, added: true });
-      } catch {
-        return serverError("Failed to add to watchlist");
+      } catch (error) {
+        return loggedServerError("Failed to add to watchlist", error);
       }
     },
   )
@@ -97,7 +97,7 @@ export const mediasWatchlistRoutes = new Hono<Env>()
       await deleteWatchlistItems(c.get("user").id, tmdbId, type);
 
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to remove from watchlist");
+    } catch (error) {
+      return loggedServerError("Failed to remove from watchlist", error);
     }
   });

@@ -1,0 +1,47 @@
+import { describe, expect, it, spyOn } from "bun:test";
+import { Glob } from "bun";
+import { join } from "node:path";
+import { loggedServerError } from "@rawkoon/api/errors";
+
+const routes = join(import.meta.dir, "../src/routes");
+
+/** The text of the block opened just before `start`. */
+function blockAt(source: string, start: number): string {
+  let depth = 1;
+  let end = start;
+  while (depth > 0 && end < source.length) {
+    if (source[end] === "{") depth++;
+    if (source[end] === "}") depth--;
+    end++;
+  }
+  return source.slice(start, end);
+}
+
+describe("route error logging", () => {
+  it("logs the cause and answers with the message only", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    const cause = new Error("connection refused");
+
+    const res = loggedServerError("Failed to list things", cause);
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Failed to list things" });
+    expect(log).toHaveBeenCalledWith("[route] Failed to list things", cause);
+    log.mockRestore();
+  });
+
+  it("has no route that answers serverError from a catch block", async () => {
+    const silent: string[] = [];
+    for await (const file of new Glob("**/*.ts").scan(routes)) {
+      if (file.endsWith(".test.ts")) continue;
+      const source = await Bun.file(join(routes, file)).text();
+      for (const match of source.matchAll(/catch\s*(\([^)]*\))?\s*\{/g)) {
+        const body = blockAt(source, match.index + match[0].length);
+        if (/\bserverError\(/.test(body) && !body.includes("console.")) {
+          silent.push(file);
+        }
+      }
+    }
+    expect(silent).toEqual([]);
+  });
+});

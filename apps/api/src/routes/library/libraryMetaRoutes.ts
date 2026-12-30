@@ -8,6 +8,7 @@ import {
   ok,
   serverError,
   tmdbNotConfigured,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
@@ -89,8 +90,8 @@ export const libraryMetaRoutes = new Hono<Env>()
         item: mapLibraryMedia(item),
         status_adjusted: item.status !== body.status,
       });
-    } catch {
-      return serverError("Failed to update status");
+    } catch (error) {
+      return loggedServerError("Failed to update status", error);
     }
   })
 
@@ -103,8 +104,8 @@ export const libraryMetaRoutes = new Hono<Env>()
         c.req.valid("json").monitored,
       );
       return ok({ item: mapLibraryMedia(item) });
-    } catch {
-      return serverError("Failed to update monitored status");
+    } catch (error) {
+      return loggedServerError("Failed to update monitored status", error);
     }
   })
 
@@ -169,8 +170,8 @@ export const libraryMetaRoutes = new Hono<Env>()
             ...(affected_episodes !== undefined ? { affected_episodes } : {}),
           },
         });
-      } catch {
-        return serverError("Failed to update quality profile");
+      } catch (error) {
+        return loggedServerError("Failed to update quality profile", error);
       }
     },
   )
@@ -275,8 +276,11 @@ export const libraryMetaRoutes = new Hono<Env>()
         // Unmonitoring the last missing season can complete a show request.
         await recheckRequestAvailable(mediaId);
         return ok({ updated });
-      } catch {
-        return serverError("Failed to update season monitored status");
+      } catch (error) {
+        return loggedServerError(
+          "Failed to update season monitored status",
+          error,
+        );
       }
     },
   )
@@ -327,8 +331,8 @@ export const libraryMetaRoutes = new Hono<Env>()
         );
         await recheckRequestAvailable(id);
         return ok({ monitor_new_seasons: monitorNewSeasons });
-      } catch {
-        return serverError("Failed to update monitored seasons");
+      } catch (error) {
+        return loggedServerError("Failed to update monitored seasons", error);
       }
     },
   )
@@ -351,8 +355,11 @@ export const libraryMetaRoutes = new Hono<Env>()
         );
         await recheckRequestAvailable(mediaId);
         return ok({ episode: { id: ep.id, monitored: ep.monitored } });
-      } catch {
-        return serverError("Failed to update episode monitored status");
+      } catch (error) {
+        return loggedServerError(
+          "Failed to update episode monitored status",
+          error,
+        );
       }
     },
   )
@@ -414,8 +421,8 @@ export const libraryMetaRoutes = new Hono<Env>()
         const artwork_sync: Partial<Record<ArtworkKind, ArtworkSyncResult>> =
           Object.fromEntries(artworkResults);
         return ok({ item: mapLibraryMedia(item), artwork_sync, metadata_sync });
-      } catch {
-        return serverError("Failed to update overrides");
+      } catch (error) {
+        return loggedServerError("Failed to update overrides", error);
       }
     },
   )
@@ -442,8 +449,8 @@ export const libraryMetaRoutes = new Hono<Env>()
           },
           status_adjusted: ep.status !== body.status,
         });
-      } catch {
-        return serverError("Failed to update episode status");
+      } catch (error) {
+        return loggedServerError("Failed to update episode status", error);
       }
     },
   );

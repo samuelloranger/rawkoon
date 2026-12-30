@@ -35,6 +35,7 @@ import {
   serverError,
   tooManyRequests,
   unprocessable,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import { gateAiCall } from "@rawkoon/api/services/aiProvider/aiGate";
 import { grabRelease } from "@rawkoon/api/services/mediaGrabber/mediaGrabberGrab";
@@ -380,8 +381,8 @@ export const mediasSearchRoutes = new Hono<Env>()
       }
       const indexers = await adapter.getIndexers();
       return ok({ indexers });
-    } catch {
-      return serverError("Failed to fetch indexers");
+    } catch (error) {
+      return loggedServerError("Failed to fetch indexers", error);
     }
   })
   .post(

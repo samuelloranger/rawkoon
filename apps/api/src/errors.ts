@@ -67,6 +67,12 @@ export const tmdbNotConfigured = () =>
 
 export const serverError = (message: string) => errorResponse(500, message);
 
+/** A 500 for a caught error: the client gets `message`, the log gets the cause. */
+export const loggedServerError = (message: string, error: unknown) => {
+  console.error(`[route] ${message}`, error);
+  return serverError(message);
+};
+
 export const badGateway = (message: string) => errorResponse(502, message);
 
 export const serviceUnavailable = (message: string) =>

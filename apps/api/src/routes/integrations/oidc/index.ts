@@ -9,7 +9,12 @@ import {
   updateOidcProvider,
 } from "@rawkoon/api/services/oidc/oidcProviders";
 import { encrypt } from "@rawkoon/api/services/crypto";
-import { badRequest, notFound, ok, serverError } from "@rawkoon/api/errors";
+import {
+  badRequest,
+  notFound,
+  ok,
+  loggedServerError,
+} from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { jsonV } from "@rawkoon/api/middleware/validate";
 import { refreshOidcProviders } from "@rawkoon/api/lib/auth";
@@ -38,8 +43,8 @@ export const oidcIntegrationRoutes = new Hono<Env>()
           icon_url: p.iconUrl ?? null,
         })),
       });
-    } catch {
-      return serverError("Failed to fetch OIDC providers");
+    } catch (error) {
+      return loggedServerError("Failed to fetch OIDC providers", error);
     }
   })
   .post(
@@ -111,8 +116,8 @@ export const oidcIntegrationRoutes = new Hono<Env>()
             icon_url: provider.iconUrl ?? null,
           },
         });
-      } catch {
-        return serverError("Failed to create OIDC provider");
+      } catch (error) {
+        return loggedServerError("Failed to create OIDC provider", error);
       }
     },
   )
@@ -178,8 +183,8 @@ export const oidcIntegrationRoutes = new Hono<Env>()
             icon_url: updated.iconUrl ?? null,
           },
         });
-      } catch {
-        return serverError("Failed to update OIDC provider");
+      } catch (error) {
+        return loggedServerError("Failed to update OIDC provider", error);
       }
     },
   )
@@ -203,7 +208,7 @@ export const oidcIntegrationRoutes = new Hono<Env>()
       });
 
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to delete OIDC provider");
+    } catch (error) {
+      return loggedServerError("Failed to delete OIDC provider", error);
     }
   });

@@ -9,7 +9,7 @@ import {
   forbidden,
   notFound,
   ok,
-  serverError,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
@@ -49,8 +49,8 @@ export const customFormatsRoutes = new Hono<Env>()
     try {
       const rows = await listCustomFormats();
       return ok({ custom_formats: rows.map(mapCustomFormat) });
-    } catch {
-      return serverError("Failed to list custom formats");
+    } catch (error) {
+      return loggedServerError("Failed to list custom formats", error);
     }
   })
   .post("/", jsonV(upsertBody), async (c) => {
@@ -67,7 +67,7 @@ export const customFormatsRoutes = new Hono<Env>()
     } catch (e: unknown) {
       if (isUniqueViolation(e))
         return conflict("A custom format with this name already exists");
-      return serverError("Failed to create custom format");
+      return loggedServerError("Failed to create custom format", e);
     }
   })
   .put("/:id", jsonV(upsertBody), async (c) => {
@@ -90,7 +90,7 @@ export const customFormatsRoutes = new Hono<Env>()
     } catch (e: unknown) {
       if (isUniqueViolation(e))
         return conflict("A custom format with this name already exists");
-      return serverError("Failed to update custom format");
+      return loggedServerError("Failed to update custom format", e);
     }
   })
   .delete("/:id", async (c) => {
@@ -108,8 +108,8 @@ export const customFormatsRoutes = new Hono<Env>()
         );
       }
       return ok({ deleted: true });
-    } catch {
-      return serverError("Failed to delete custom format");
+    } catch (error) {
+      return loggedServerError("Failed to delete custom format", error);
     }
   })
   .notFound(() => notFound("Not found"));

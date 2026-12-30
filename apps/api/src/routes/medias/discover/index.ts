@@ -5,6 +5,7 @@ import {
   ok,
   serverError,
   tmdbNotConfigured,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
@@ -81,8 +82,8 @@ export const mediasDiscoverRoutes = new Hono<Env>()
       try {
         await dismissDiscoverTitle(c.get("user").id, body.tmdb_id, body.type);
         return ok({ dismissed: true });
-      } catch {
-        return serverError("Failed to dismiss media");
+      } catch (error) {
+        return loggedServerError("Failed to dismiss media", error);
       }
     },
   )
@@ -98,7 +99,7 @@ export const mediasDiscoverRoutes = new Hono<Env>()
     try {
       await undoDiscoverDismissal(c.get("user").id, tmdbId, type);
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to undo dismissal");
+    } catch (error) {
+      return loggedServerError("Failed to undo dismissal", error);
     }
   });
