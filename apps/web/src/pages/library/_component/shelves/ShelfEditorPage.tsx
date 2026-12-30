@@ -12,6 +12,9 @@ import { queryKeys } from "@/lib/queryKeys";
 import { PageLayout } from "@/components/PageLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { LoadingState } from "@/components/LoadingState";
+import { LoadError, isNotFoundError } from "@/components/LoadError";
+import { EmptyState } from "@/components/EmptyState";
+import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLiveReorder } from "./useLiveReorder";
 import { RemovedEntries } from "./RemovedEntries";
@@ -224,6 +227,35 @@ export function ShelfEditorPage({ shelfId }: { shelfId: number }) {
     const index = latest.findIndex((entry) => entry.id === entryId);
     if (index >= 0) regroup.mutate(setGroupFrom(latest, index, label));
   };
+
+  if (shelf.isError) {
+    return (
+      <PageLayout>
+        <Link
+          to="/library/shelves"
+          className="focus-ring mb-3 inline-flex items-center gap-1.5 text-sm text-neutral-400 hover:text-neutral-200"
+        >
+          <ArrowLeft size={15} />
+          {t("shelves.backToList")}
+        </Link>
+        {isNotFoundError(shelf.error) ? (
+          <EmptyState
+            icon={TriangleAlert}
+            title={t("shelves.notFound", "Shelf not found.")}
+            description={t(
+              "shelves.notFoundDescription",
+              "It may have been deleted.",
+            )}
+          />
+        ) : (
+          <LoadError
+            onRetry={() => void shelf.refetch()}
+            retrying={shelf.isRefetching}
+          />
+        )}
+      </PageLayout>
+    );
+  }
 
   if (shelf.isLoading || !detail || !draft) return <LoadingState />;
 

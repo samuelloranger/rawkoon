@@ -166,7 +166,7 @@ export function LibraryPage() {
             languageFilter !== "all" ||
             search !== ""
           }
-          onMovieSearch={handleMovieSearch}
+          onMovieSearch={user?.is_admin ? handleMovieSearch : undefined}
           movieSearchPending={searchMovie.isPending}
           movieSearchId={searchMovie.variables?.id ?? null}
           hasNextPage={hasNextPage}
