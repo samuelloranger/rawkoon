@@ -353,6 +353,15 @@ export const auth = betterAuth({
     session: {
       create: {
         after: async (session, ctx) => {
+          // Every sign-in method creates a session; record Last Login here
+          // so password, passkey and OIDC count, not just Jellyfin.
+          await touch(db, "users")
+            .set({ lastLogin: new Date() })
+            .where("id", "=", session.userId)
+            .execute()
+            .catch(() => {
+              // Non-fatal: the session already exists.
+            });
           if (!ctx?.path) return;
           const providerId = sessionProviderId(
             ctx.path,
