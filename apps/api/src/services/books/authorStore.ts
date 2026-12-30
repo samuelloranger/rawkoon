@@ -2,6 +2,7 @@ import type { ExpressionBuilder } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
 import type { DB } from "@rawkoon/api/db/types";
+import { containsLikePattern } from "@rawkoon/api/utils/likePattern";
 
 /** The book count is a correlated subquery; Postgres returns it as a bigint. */
 const bookLinkCount = (eb: ExpressionBuilder<DB, "authors">) =>
@@ -73,7 +74,11 @@ export const searchAuthorsByName = async (q: string): Promise<AuthorRecord[]> =>
     await db
       .selectFrom("authors")
       .select(authorSelection)
-      .where("authors.googleAuthorName", "ilike", `%${q}%`)
+      .where(
+        "authors.googleAuthorName",
+        "ilike",
+        containsLikePattern(q) ?? "%%",
+      )
       .orderBy("authors.monitored", "desc")
       .orderBy("authors.sortName", "asc")
       .limit(50)
