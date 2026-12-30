@@ -2,6 +2,7 @@ import type { Fetcher } from "@/lib/api/context";
 import { HttpError } from "@/lib/api/httpClient";
 import { AUTH_ENDPOINTS } from "@/lib/endpoints";
 import type { UserResponse } from "@rawkoon/shared/types";
+import { sleep } from "@rawkoon/shared/utils";
 
 /** Brief delay before retrying /me after 401 (cookie/session wake races). */
 const UNAUTHORIZED_RETRY_DELAY_MS = 300;
@@ -20,7 +21,7 @@ export async function fetchAuthMeUser(
     } catch (error: unknown) {
       if (error instanceof HttpError && error.status === 401) {
         if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, UNAUTHORIZED_RETRY_DELAY_MS));
+          await sleep(UNAUTHORIZED_RETRY_DELAY_MS);
           continue;
         }
         return null;

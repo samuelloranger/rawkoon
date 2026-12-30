@@ -14,6 +14,7 @@ import { db } from "@rawkoon/api/db/kysely";
 import { valkey } from "@rawkoon/api/db/valkey";
 import { closeAllQueues } from "@rawkoon/api/services/queueService";
 import { runDoctor } from "@rawkoon/api/services/doctor/runDoctor";
+import { sleep } from "@rawkoon/shared/utils";
 
 const LABELS: Record<DoctorReport["status"], string> = {
   ok: "OK  ",
@@ -48,10 +49,7 @@ async function main(): Promise<number> {
 
 // quit() can stall on a client that never connected; force-close after a beat.
 async function closeValkey(): Promise<void> {
-  await Promise.race([
-    valkey.quit(),
-    new Promise((resolve) => setTimeout(resolve, 2000)),
-  ]);
+  await Promise.race([valkey.quit(), sleep(2000)]);
   valkey.disconnect();
 }
 

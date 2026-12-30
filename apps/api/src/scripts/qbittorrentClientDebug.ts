@@ -9,6 +9,7 @@ import {
   qbFetchJson,
 } from "@rawkoon/api/services/qbittorrent/clientFetch";
 import { resetMaindataState } from "@rawkoon/api/services/qbittorrent/clientSession";
+import { sleep } from "@rawkoon/shared/utils";
 
 type Options = {
   iterations: number;
@@ -37,8 +38,6 @@ type LogRow = {
   responseBytes: number | null;
   errorMessage: string | null;
 };
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const parseArgs = (): Options => {
   const args = process.argv.slice(2);

@@ -21,6 +21,7 @@ import {
   pickDigitalRelease,
 } from "@rawkoon/api/utils/medias/libraryHelpers";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
+import { sleep } from "@rawkoon/shared/utils";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
@@ -32,10 +33,6 @@ function sameInstant(a: Date | null | undefined, b: Date | null): boolean {
 }
 
 const INTER_ITEM_DELAY_MS = 300;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 async function tmdbFetch<T>(
   path: string,

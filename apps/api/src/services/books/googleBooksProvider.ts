@@ -6,6 +6,7 @@ import {
   languageFromIsbn13,
   reconcileBookLanguage,
   sanitizeProviderHtml,
+  sleep,
 } from "@rawkoon/shared/utils";
 import {
   BookProviderUnavailableError,
@@ -31,8 +32,6 @@ const RETRY_BASE_MS = 250;
 /** Google chokes on quoted phrases, so strip quotes rather than pass them on. */
 const sanitizeTerm = (raw: string): string =>
   raw.replace(/["""]/g, " ").replace(/\s+/g, " ").trim();
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type GoogleVolume = {
   id?: unknown;
