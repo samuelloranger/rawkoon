@@ -1,5 +1,5 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
+import { endUpgradeIfIdle } from "@rawkoon/api/services/library/endUpgradeIfIdle";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import type { LibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 
@@ -64,21 +64,6 @@ export async function upgradeMediaSearch({
       `[upgradeMediaSearch] No upgrade found for media ${mediaId}:`,
       result.reason,
     );
-
-    if (episodeId != null) {
-      // library_episodes has no updated_at, so a plain update.
-      await db
-        .updateTable("libraryEpisodes")
-        .set({ status: "downloaded" })
-        .where("id", "=", episodeId)
-        .returning("id")
-        .executeTakeFirstOrThrow();
-    } else {
-      await touch(db, "libraryMedia")
-        .set({ status: "downloaded" })
-        .where("id", "=", mediaId)
-        .returning("id")
-        .executeTakeFirstOrThrow();
-    }
+    await endUpgradeIfIdle({ mediaId, episodeId });
   }
 }

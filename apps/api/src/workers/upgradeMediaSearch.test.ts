@@ -68,7 +68,7 @@ describe("upgradeMediaSearch", () => {
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateEpisode).toHaveBeenCalledTimes(1);
     const [episodeUpdate] = updateEpisode.mock.calls.map(([q]) => q);
-    expect(episodeUpdate?.where).toEqual({ id: 42 });
+    expect(episodeUpdate?.where).toEqual({ id: 42, status: "upgrading" });
     expect(episodeUpdate?.values).toMatchObject({ status: "downloaded" });
     expect(updateMedia).not.toHaveBeenCalled();
   });
@@ -92,7 +92,7 @@ describe("upgradeMediaSearch", () => {
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateMedia).toHaveBeenCalledTimes(1);
     const [mediaUpdate] = updateMedia.mock.calls.map(([q]) => q);
-    expect(mediaUpdate?.where).toEqual({ id: 7 });
+    expect(mediaUpdate?.where).toEqual({ id: 7, status: "upgrading" });
     expect(mediaUpdate?.values).toMatchObject({ status: "downloaded" });
     expect(updateEpisode).not.toHaveBeenCalled();
   });
