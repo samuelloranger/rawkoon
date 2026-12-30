@@ -1,3 +1,4 @@
+import { dbId } from "@rawkoon/api/middleware/validate";
 import { z } from "zod";
 
 export const jobSettingsSchema = z
@@ -18,8 +19,8 @@ export const jobSettingsSchema = z
 
 export const selectionSchema = z
   .object({
-    file_ids: z.array(z.number().int().positive()).min(1).max(2000).optional(),
-    media_id: z.number().int().positive().optional(),
+    file_ids: z.array(dbId).min(1).max(2000).optional(),
+    media_id: dbId.optional(),
     season: z.number().int().min(0).optional(),
   })
   .refine((s) => (s.file_ids?.length ?? 0) > 0 || s.media_id != null, {
@@ -52,8 +53,8 @@ export const queueSettingsPatchSchema = z.object({
 export const moveBodySchema = z
   .object({
     top: z.literal(true).optional(),
-    before_id: z.number().int().positive().optional(),
-    after_id: z.number().int().positive().optional(),
+    before_id: dbId.optional(),
+    after_id: dbId.optional(),
   })
   .refine(
     (b) =>

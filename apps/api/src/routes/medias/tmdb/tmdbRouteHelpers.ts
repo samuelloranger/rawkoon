@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import {
   type LibraryEntry,
   fetchModalLibraryEpisodes,
@@ -189,7 +190,7 @@ export function parseMediaTypeAndTmdbId(
   tmdbIdStr: string,
 ): { ok: true; mediaType: "movie" | "tv"; tmdbId: number } | { ok: false } {
   if (mediaType !== "movie" && mediaType !== "tv") return { ok: false };
-  const tmdbId = parseInt(tmdbIdStr, 10);
-  if (!Number.isFinite(tmdbId) || tmdbId <= 0) return { ok: false };
+  const tmdbId = strictInt(tmdbIdStr);
+  if (Number.isNaN(tmdbId)) return { ok: false };
   return { ok: true, mediaType, tmdbId };
 }

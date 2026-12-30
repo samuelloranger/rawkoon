@@ -11,7 +11,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV } from "@rawkoon/api/middleware/validate";
+import { jsonV, paramV, dbIdParam } from "@rawkoon/api/middleware/validate";
 import type {
   BookHandoffToAudiobookRequest,
   BookHandoffToEbookRequest,
@@ -35,7 +35,7 @@ const handoffRateLimit = rateLimiter<Env>({
   standardHeaders: true,
 });
 
-const bookIdParam = z.object({ bookId: z.coerce.number().int() });
+const bookIdParam = z.object({ bookId: dbIdParam });
 
 const toEbookBody: z.ZodType<BookHandoffToEbookRequest> = z.object({
   position_secs: z.number().finite().min(0),

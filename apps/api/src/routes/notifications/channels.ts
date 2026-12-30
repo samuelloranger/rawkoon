@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { connectionFailure } from "@rawkoon/api/utils/describeError";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -63,8 +64,8 @@ function mapChannel(row: {
 }
 
 function parseId(raw: string): number | null {
-  const id = parseInt(raw, 10);
-  return isNaN(id) ? null : id;
+  const id = strictInt(raw);
+  return Number.isNaN(id) ? null : id;
 }
 
 function validateConfig(type: string, config: unknown): string | null {

@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { TranscodeJobStatus } from "@rawkoon/shared/types";
@@ -11,7 +12,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV } from "@rawkoon/api/middleware/validate";
+import { jsonV, paramV, dbId } from "@rawkoon/api/middleware/validate";
 import { detectCapabilities } from "@rawkoon/api/services/transcode/capabilities";
 import { estimateSelection } from "@rawkoon/api/services/transcode/estimateService";
 import {
@@ -61,8 +62,8 @@ const installation = z.string().uuid();
 const batchParam = z.object({ batchId: z.string().uuid() });
 
 function idParam(raw: string): number | null {
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  const n = strictInt(raw);
+  return Number.isNaN(n) ? null : n;
 }
 
 /**
@@ -101,7 +102,7 @@ export const transcodeRoutes = new Hono<Env>()
     jsonV(
       z.object({
         installation_id: installation,
-        job_id: z.number().int().positive(),
+        job_id: dbId,
         activity_token: liveToken,
       }),
     ),

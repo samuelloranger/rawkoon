@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ok, serverError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, queryV } from "@rawkoon/api/middleware/validate";
+import { dbId, jsonV, queryV } from "@rawkoon/api/middleware/validate";
 import { assignDownloadFromDisk } from "@rawkoon/api/services/downloads/downloadsAssign";
 import { scanDownloads } from "@rawkoon/api/services/downloads/downloadsScanner";
 
@@ -65,7 +65,7 @@ export const libraryDownloadsRoutes = new Hono<Env>()
     jsonV(
       z.object({
         file_path: z.string().max(8192),
-        tmdb_id: z.number().min(1),
+        tmdb_id: dbId,
         kind: z.union([z.literal("movie"), z.literal("tv")]),
         season: z.number().int().min(0).optional(),
         episode: z.number().int().min(0).optional(),

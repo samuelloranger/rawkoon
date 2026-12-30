@@ -13,7 +13,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { jsonV, dbId } from "@rawkoon/api/middleware/validate";
 import { cancelActiveMovieDownloads } from "@rawkoon/api/services/replaceActiveDownload";
 import {
   grabRelease,
@@ -75,7 +75,7 @@ export const libraryGrabRoutes = new Hono<Env>()
         indexer: z.string().max(200).optional(),
         quality_parsed: z.any().optional(),
         size_bytes: z.union([z.number(), z.null()]).optional(),
-        episode_id: z.union([z.number(), z.null()]).optional(),
+        episode_id: dbId.nullable().optional(),
         season: z.union([z.number(), z.null()]).optional(),
         is_upgrade: z.boolean().optional(),
         replace: z.boolean().optional(),

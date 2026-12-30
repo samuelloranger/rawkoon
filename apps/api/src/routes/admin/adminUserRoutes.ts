@@ -1,3 +1,5 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -145,6 +147,10 @@ export const adminUserRoutes = new Hono<Env>()
           201,
         );
       } catch (error) {
+        // Another call can take the email between the lookup and the insert.
+        if (isUniqueViolation(error)) {
+          return badRequest("A user with this email already exists");
+        }
         console.error("Error creating user:", error);
         return serverError("Failed to create user");
       }
@@ -413,7 +419,7 @@ export const adminUserRoutes = new Hono<Env>()
   })
 
   .post("/invitations/:id/resend", async (c) => {
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (isNaN(id)) return badRequest("Invalid invitation ID");
 
     try {
@@ -438,7 +444,7 @@ export const adminUserRoutes = new Hono<Env>()
   })
 
   .delete("/invitations/:id", async (c) => {
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (isNaN(id)) return badRequest("Invalid invitation ID");
 
     try {

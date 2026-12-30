@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV } from "@rawkoon/api/middleware/validate";
+import { jsonV, paramV, dbIdParam } from "@rawkoon/api/middleware/validate";
 import {
   badGateway,
   badRequest,
@@ -20,7 +20,7 @@ import {
 } from "@rawkoon/api/services/books/bookGrabber";
 
 const editionParams = z.object({
-  id: z.coerce.number(),
+  id: dbIdParam,
   kind: z.union([z.literal("ebook"), z.literal("audiobook")]),
 });
 

@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -9,7 +10,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { dbId, jsonV } from "@rawkoon/api/middleware/validate";
 import {
   loadEnabledTmdbConfig,
   resolveLanguage,
@@ -73,7 +74,7 @@ export const mediasDiscoverRoutes = new Hono<Env>()
     requireUser,
     jsonV(
       z.object({
-        tmdb_id: z.number(),
+        tmdb_id: dbId,
         type: z.union([z.literal("movie"), z.literal("tv")]),
       }),
     ),
@@ -90,7 +91,7 @@ export const mediasDiscoverRoutes = new Hono<Env>()
 
   // DELETE /api/medias/discover/dismiss/:tmdbId?type=movie|tv
   .delete("/dismiss/:tmdbId", requireUser, async (c) => {
-    const tmdbId = parseInt(c.req.param("tmdbId"), 10);
+    const tmdbId = strictInt(c.req.param("tmdbId"));
     if (!Number.isFinite(tmdbId)) return badRequest("Invalid tmdbId");
     const type = c.req.query("type");
     if (type !== "movie" && type !== "tv") {

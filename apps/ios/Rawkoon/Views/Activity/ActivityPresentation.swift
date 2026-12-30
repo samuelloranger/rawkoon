@@ -1,3 +1,4 @@
+import RawkoonKit
 import SwiftUI
 
 /// How one activity record is shown in the History lane: an SF Symbol, a
@@ -5,8 +6,7 @@ import SwiftUI
 /// its service and type.
 ///
 /// Swift port of `apps/web/src/pages/activity/_component/activityPresentation.ts`,
-/// narrowed to the activity types Rawkoon actually emits (media grabs, app
-/// updates, scheduled/manual jobs, integrations) with a titleized fallback for
+/// narrowed to the types in `ActivityKind`, with a titleized fallback for
 /// anything else. Tints never use apricot — that lamp is reserved for the
 /// primary action (One Lamp).
 struct ActivityPresentation {
@@ -28,8 +28,8 @@ struct ActivityPresentation {
         let description: String
         let tint: Color
 
-        switch type {
-        case "app_updated":
+        switch ActivityKind(rawValue: type) {
+        case .appUpdated:
             symbol = "sparkles"
             if let from = record.fromVersion, let to = record.toVersion,
                !from.isEmpty, !to.isEmpty
@@ -40,24 +40,24 @@ struct ActivityPresentation {
             }
             tint = Theme.seed
 
-        case "admin_triggered_job":
+        case .adminTriggeredJob:
             symbol = "wrench.and.screwdriver"
             description = "Ran \(record.jobName ?? "a job")"
             tint = Theme.importing
 
-        case "cron_job_skipped":
+        case .cronJobSkipped:
             symbol = "forward.end"
             let job = record.jobName ?? "a job"
             let reason = record.reason ?? "no reason given"
             description = "Skipped \(job): \(reason)"
             tint = Theme.muted
 
-        case "integration_updated":
+        case .integrationUpdated:
             symbol = "powerplug"
             description = "Updated \(record.integrationType ?? "an integration") integration"
             tint = Theme.importing
 
-        case "cron_job_ended":
+        case .cronJobEnded:
             if record.success == false {
                 symbol = "xmark.circle"
                 description = "\(record.jobName ?? "A job") failed"
@@ -74,17 +74,17 @@ struct ActivityPresentation {
                 tint = Theme.seed
             }
 
-        case "media_grab":
+        case .mediaGrab, .bookGrab:
             symbol = "arrow.down.circle"
-            let title = record.releaseTitle ?? "a release"
+            let title = record.releaseTitle ?? String(localized: "a release")
             if record.grabSource == "rss", record.aiPicked == true {
-                description = "AI grabbed \(title) from RSS"
+                description = String(localized: "AI grabbed \(title) from RSS")
             } else {
-                description = "Grabbed \(title)"
+                description = String(localized: "Grabbed \(title)")
             }
             tint = Theme.importing
 
-        case "media_deleted", "book_deleted":
+        case .mediaDeleted, .bookDeleted:
             symbol = "trash"
             var title = record.title ?? "a title"
             if let year = record.year {
@@ -93,7 +93,17 @@ struct ActivityPresentation {
             description = "Removed \(title) from the library"
             tint = Theme.terracotta
 
-        default:
+        case .pushEnabled:
+            symbol = "bell.badge"
+            description = String(localized: "Push notifications turned on")
+            tint = Theme.seed
+
+        case .pushDisabled:
+            symbol = "bell.slash"
+            description = String(localized: "Push notifications turned off")
+            tint = Theme.muted
+
+        case nil:
             symbol = "checkmark.circle"
             description = record.message ?? record.releaseTitle ?? titleize(type)
             tint = Theme.muted
@@ -114,16 +124,19 @@ struct ActivityPresentation {
     // MARK: Labels (also used by the History filter chips)
 
     static func typeLabel(for type: String) -> String {
-        switch type {
-        case "media_grab": "Media Grab"
-        case "media_deleted": "Media Deleted"
-        case "book_deleted": "Book Deleted"
-        case "app_updated": "App Updated"
-        case "cron_job_ended": "Scheduled Job"
-        case "cron_job_skipped": "Job Skipped"
-        case "integration_updated": "Integration"
-        case "admin_triggered_job": "Manual Job"
-        default: titleize(type)
+        switch ActivityKind(rawValue: type) {
+        case .mediaGrab: "Media Grab"
+        case .bookGrab: String(localized: "Book Grab")
+        case .mediaDeleted: "Media Deleted"
+        case .bookDeleted: "Book Deleted"
+        case .appUpdated: "App Updated"
+        case .cronJobEnded: "Scheduled Job"
+        case .cronJobSkipped: "Job Skipped"
+        case .integrationUpdated: "Integration"
+        case .adminTriggeredJob: "Manual Job"
+        case .pushEnabled: String(localized: "Push Enabled")
+        case .pushDisabled: String(localized: "Push Disabled")
+        case nil: titleize(type)
         }
     }
 

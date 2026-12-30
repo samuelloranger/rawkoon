@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
 import { listEnabledOidcProviders } from "@rawkoon/api/services/oidc/oidcProviders";
 import {
@@ -79,7 +80,7 @@ export const publicAuthRoutes = new Hono<Env>()
       }
 
       const passwordHash = await hashPassword(password);
-      const newUser = await db.transaction().execute(async (trx) => {
+      const accept = db.transaction().execute(async (trx) => {
         const user = await createCredentialUser(trx, {
           email: invitation.email,
           passwordHash,
@@ -98,6 +99,15 @@ export const publicAuthRoutes = new Hono<Env>()
 
         return user;
       });
+
+      // A second accept of the same invitation loses on the unique email.
+      const newUser = await accept.catch((error: unknown) => {
+        if (isUniqueViolation(error)) return null;
+        throw error;
+      });
+      if (!newUser) {
+        return ok({ error: "An account with this email already exists" }, 400);
+      }
 
       // Auto-login: forward better-auth's session cookie on the 201 response.
       let setCookie: string | null = null;

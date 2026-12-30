@@ -1,3 +1,5 @@
+// Every process holding a provider key reads it from here, scripts included.
+import "@rawkoon/api/utils/redactLogs";
 import { loadConfig } from "@rawkoon/api/config";
 import { createKysely } from "@rawkoon/api/db/createKysely";
 import {

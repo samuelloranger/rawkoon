@@ -12,7 +12,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { ensureAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, queryV } from "@rawkoon/api/middleware/validate";
+import { dbId, jsonV, queryV } from "@rawkoon/api/middleware/validate";
 import { qualityProfileExists } from "@rawkoon/api/services/library/libraryMetaMutations";
 import {
   resolveSeasonChoiceWithSettings,
@@ -134,10 +134,10 @@ export const libraryListRoutes = new Hono<Env>()
     requireUser,
     jsonV(
       z.object({
-        tmdb_id: z.number(),
+        tmdb_id: dbId,
         type: z.union([z.literal("movie"), z.literal("show")]),
         search_on_add: z.boolean().optional(),
-        quality_profile_id: z.number().int().optional(),
+        quality_profile_id: dbId.optional(),
         season_mode: seasonModeSchema.optional(),
         seasons: z.array(z.number().int().positive()).optional(),
         monitor_new_seasons: z.boolean().optional(),

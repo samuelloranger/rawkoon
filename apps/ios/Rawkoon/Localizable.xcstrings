@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "AI grabbed %@ from RSS": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’IA a récupéré %@ depuis le RSS"
+          }
+        }
+      }
+    },
+    "Book Grab": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livre récupéré"
+          }
+        }
+      }
+    },
+    "Push Disabled": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push désactivé"
+          }
+        }
+      }
+    },
+    "Push Enabled": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push activé"
+          }
+        }
+      }
+    },
+    "Push notifications turned off": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications push désactivées"
+          }
+        }
+      }
+    },
+    "Push notifications turned on": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications push activées"
+          }
+        }
+      }
+    },
     "Notifications are off": {
       "localizations": {
         "fr": {

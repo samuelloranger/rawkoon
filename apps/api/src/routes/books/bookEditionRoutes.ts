@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV } from "@rawkoon/api/middleware/validate";
+import { jsonV, paramV, dbIdParam } from "@rawkoon/api/middleware/validate";
 import { badRequest, notFound, ok } from "@rawkoon/api/errors";
 import { loadConfig } from "@rawkoon/api/config";
 import type { BookEditionKind } from "@rawkoon/shared/types";
@@ -27,7 +27,7 @@ import { mapBookEdition } from "./bookHelpers";
 const EDITION_FILE_GRANT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const editionKindParams = z.object({
-  id: z.coerce.number(),
+  id: dbIdParam,
   kind: z.union([z.literal("ebook"), z.literal("audiobook")]),
 });
 
@@ -49,7 +49,7 @@ export const bookEditionRoutes = new Hono<Env>()
       z.object({
         monitored: z.boolean().optional(),
         status: z.string().optional(),
-        book_quality_profile_id: z.coerce.number().nullable().optional(),
+        book_quality_profile_id: dbIdParam.nullable().optional(),
       }),
     ),
     async (c) => {
@@ -91,12 +91,12 @@ export const bookEditionRoutes = new Hono<Env>()
   .post(
     "/:id/editions",
     requireAdmin,
-    paramV(z.object({ id: z.coerce.number() })),
+    paramV(z.object({ id: dbIdParam })),
     jsonV(
       z.object({
         kind: z.union([z.literal("ebook"), z.literal("audiobook")]),
         monitored: z.boolean().optional(),
-        book_quality_profile_id: z.coerce.number().nullable().optional(),
+        book_quality_profile_id: dbIdParam.nullable().optional(),
       }),
     ),
     async (c) => {
@@ -192,7 +192,7 @@ export const bookEditionRoutes = new Hono<Env>()
   .delete(
     "/:id/files/:fileId",
     requireAdmin,
-    paramV(z.object({ id: z.coerce.number(), fileId: z.coerce.number() })),
+    paramV(z.object({ id: dbIdParam, fileId: dbIdParam })),
     async (c) => {
       const params = c.req.valid("param");
       const deleted = await deleteEditionFile(params.id, params.fileId);
