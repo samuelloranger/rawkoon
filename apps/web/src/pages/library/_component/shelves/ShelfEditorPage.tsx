@@ -228,7 +228,8 @@ export function ShelfEditorPage({ shelfId }: { shelfId: number }) {
     if (index >= 0) regroup.mutate(setGroupFrom(latest, index, label));
   };
 
-  if (shelf.isError) {
+  // A failed refetch keeps the loaded editor; only a shelf that never loaded is an error.
+  if (shelf.isError && !detail) {
     return (
       <PageLayout>
         <Link
@@ -241,11 +242,8 @@ export function ShelfEditorPage({ shelfId }: { shelfId: number }) {
         {isNotFoundError(shelf.error) ? (
           <EmptyState
             icon={TriangleAlert}
-            title={t("shelves.notFound", "Shelf not found.")}
-            description={t(
-              "shelves.notFoundDescription",
-              "It may have been deleted.",
-            )}
+            title={t("shelves.notFound")}
+            description={t("shelves.notFoundDescription")}
           />
         ) : (
           <LoadError

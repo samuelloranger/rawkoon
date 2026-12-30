@@ -3533,6 +3533,8 @@
     "emptyUser": "Un administrateur n'a pas encore ajouté d'étagère.",
     "orderError": "Impossible d'enregistrer le nouvel ordre",
     "backToList": "Toutes les étagères",
+    "notFound": "Étagère introuvable.",
+    "notFoundDescription": "Elle a peut-être été supprimée.",
     "description": "Description",
     "orderMode": "Ordre",
     "order": {
