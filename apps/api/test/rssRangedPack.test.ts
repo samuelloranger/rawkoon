@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { inferSeasonFromReleaseTitle } from "@rawkoon/api/services/libraryAttention/libraryAttentionCandidatesSeason";
 import { matchableRssRelease } from "@rawkoon/api/workers/pollIndexerRss";
+import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
 import {
   extractTitleFromRelease,
   titleMatches,
@@ -58,5 +60,24 @@ describe("RSS matching of shows with tags before the season", () => {
     "Quiet.Harbor.US.MULTi.S01E01-GRP",
   ])("skips %s", (release) => {
     expect(matches(release)).toBe(false);
+  });
+});
+
+describe("French complete-series names", () => {
+  it.each([
+    "Quiet.Harbor.La.Serie.Complete.FRENCH",
+    "Quiet.Harbor.La.Serie.Integrale.FRENCH",
+    "Quiet.Harbor.L'Integrale.FRENCH",
+  ])("reads %s as the whole series", (release) => {
+    expect(parseReleaseStructure(release)).toMatchObject({
+      title: "Quiet Harbor",
+      completeSeries: true,
+    });
+  });
+
+  it("keeps the season an integrale release names", () => {
+    expect(
+      inferSeasonFromReleaseTitle("Quiet.Harbor.L'Integrale.Saison.2.FRENCH"),
+    ).toBe(2);
   });
 });

@@ -94,7 +94,7 @@ export function showTitleVariants(
     .replace(/ mini series\b/g, " miniseries")
     .replace(/ blu ray\b/g, " bluray")
     .replace(/ real proper\b/g, " proper")
-    .replace(/ (?:the complete|la serie complete)\b/g, " complete");
+    .replace(/ the complete\b/g, " complete");
   const variants = [normalizedTitle];
   const rest = words.split(" ");
   const isTag = (word: string) =>

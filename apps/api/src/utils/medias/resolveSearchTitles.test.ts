@@ -265,6 +265,7 @@ describe("strict title matching (#574)", () => {
       "Lost.L.Integrale.FRENCH.1080p",
       "Lost.L'Integrale.FRENCH.1080p",
       "Lost.La.Serie.Complete.FRENCH",
+      "Lost.La.Serie.Integrale.FRENCH",
       "Lost [2004] S01E01",
     ]) {
       expect([
