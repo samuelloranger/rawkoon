@@ -17,3 +17,4 @@ export * from "./languageFamily";
 export * from "./cron";
 export * from "./rssPoll";
 export * from "./userName";
+export * from "./sleep";

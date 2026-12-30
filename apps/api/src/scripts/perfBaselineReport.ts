@@ -21,6 +21,8 @@
  *       --paths=/api/health,/api/library?type=movie --token=<bearer> --json
  */
 
+import { sleep } from "@rawkoon/shared/utils";
+
 // Must be set BEFORE importing perfStore/app so the import-time flag reads true.
 process.env.PERF_TIMING_ENABLED = "true";
 
@@ -74,7 +76,7 @@ async function main(): Promise<void> {
   }
   // onAfterResponse is fire-and-forget relative to the fetch resolving; give
   // the last batch a beat to land in the ring buffer.
-  await new Promise((r) => setTimeout(r, 50));
+  await sleep(50);
   const wallMs = Date.now() - startedAt;
 
   const routes = summarizeRequestsByRoute();

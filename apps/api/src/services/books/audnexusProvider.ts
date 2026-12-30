@@ -4,7 +4,7 @@ import {
   normalizeAudnexusConfig,
 } from "@rawkoon/api/utils/integrations/normalizers";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
-import { sanitizeProviderHtml } from "@rawkoon/shared/utils";
+import { sanitizeProviderHtml, sleep } from "@rawkoon/shared/utils";
 import {
   normalizeSeriesName,
   parseSeriesPosition,
@@ -23,7 +23,6 @@ import {
 const CACHE_TTL_BOOK = 86_400; // 24h, matching Audnexus' own cache-control.
 const MAX_ATTEMPTS = 3;
 const RETRY_BASE_MS = 250;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const str = (v: unknown): string | null =>
   typeof v === "string" && v.trim() ? v.trim() : null;

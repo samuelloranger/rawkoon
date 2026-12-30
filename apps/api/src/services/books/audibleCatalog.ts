@@ -4,6 +4,7 @@ import {
   parseSeriesPosition,
 } from "@rawkoon/api/utils/books/seriesName";
 import { BookProviderUnavailableError, type AsinCandidate } from "./types";
+import { sleep } from "@rawkoon/shared/utils";
 
 /**
  * Audnexus has no book title search — GET /books/{asin} is ASIN-keyed only —
@@ -35,8 +36,6 @@ export const AUDIBLE_TLD_BY_REGION: Record<string, string> = {
 const CACHE_TTL_SEARCH = 3600; // 1h — same TTL the Google provider uses.
 const MAX_ATTEMPTS = 4;
 const RETRY_BASE_MS = 250;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const str = (v: unknown): string | null =>
   typeof v === "string" && v.trim() ? v.trim() : null;

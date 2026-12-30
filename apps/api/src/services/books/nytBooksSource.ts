@@ -7,6 +7,7 @@ import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationCon
 import { normalizeNytBooksConfig } from "@rawkoon/api/utils/integrations/normalizers";
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import { BookProviderUnavailableError } from "@rawkoon/api/services/books/types";
+import { sleep } from "@rawkoon/shared/utils";
 
 const BASE = "https://api.nytimes.com/svc/books/v3";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -25,8 +26,6 @@ const DEFAULT_LISTS: BookDiscoveryList[] = [
   { id: "combined-print-and-e-book-nonfiction", label: "Nonfiction" },
   { id: "young-adult-hardcover", label: "Young adult" },
 ];
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function loadKey(): Promise<string | null> {
   const row = await getIntegrationConfigRecord("nyt");

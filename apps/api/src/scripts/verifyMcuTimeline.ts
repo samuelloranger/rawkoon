@@ -12,6 +12,7 @@ import { db } from "@rawkoon/api/db/kysely";
 import { fetchShelfTitle } from "@rawkoon/api/services/shelves/shelfTmdb";
 import mcuTimeline from "@rawkoon/api/services/shelves/timelines/mcu.json";
 import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
+import { sleep } from "@rawkoon/shared/utils";
 
 const CONCURRENCY = 3;
 
@@ -35,8 +36,6 @@ function similar(a: string, b: string): boolean {
   for (const token of leftTokens) if (rightTokens.has(token)) shared++;
   return shared / Math.max(leftTokens.size, rightTokens.size) >= 0.6;
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
   const apiKey = process.env.TMDB_API_KEY || (await getLibraryTmdbApiKey());
