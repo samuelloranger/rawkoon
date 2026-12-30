@@ -62,16 +62,23 @@ export function resolvePreferredSearchTitle(input: {
   return { title: input.englishTitle, language: "en" };
 }
 
-// What releases put between a show title and its season marker: language,
-// edition and quality tags, and the country tag of "The Office US".
-const TITLE_SUFFIX_TAGS = new Set(
+// What releases put between a show title and its season marker.
+const RELEASE_TAGS = new Set(
   (
-    "french truefrench multi vf vff vfq vfi vf2 vof voq vostfr subfrench subbed english " +
-    "proper repack rerip final uncut unrated remastered extended miniseries doc anime " +
-    "2160p 1080p 1080i 720p 576p 480p 4k uhd web webrip webdl dl bluray bdrip hdtv dvdrip " +
-    "hdlight remux x264 x265 h264 h265 hevc av1 hdr dv " +
-    "us usa uk ca au nz fr de es it nl be ch ie in jp kr cn br mx ar se no dk fi pl tr ru ua za"
+    "french truefrench multi vf vff vfq vfi vf2 vof voq vq vost vostfr subfrench fastsub custom " +
+    "subbed english eng en german italian spanish nordic " +
+    "proper repack rerip internal readnfo dirfix final limited uncut uncensored unrated " +
+    "remastered extended miniseries complete doc anime " +
+    "2160p 1080p 1080i 720p 576p 480p 4k 4klight uhd web webrip webdl dl bluray bdrip hdtv " +
+    "dvdrip hdlight remux x264 x265 h264 h265 hevc av1 hdr hdr10 dv"
   ).split(" "),
+);
+
+// "The Office US". These name a different production, so RSS never drops them.
+const COUNTRY_TAGS = new Set(
+  "us usa uk ca au nz fr de es it nl be ch ie in jp kr cn br mx ar se no dk fi pl tr ru ua za".split(
+    " ",
+  ),
 );
 
 /**
@@ -79,11 +86,20 @@ const TITLE_SUFFIX_TAGS = new Set(
  * the year those tags were hiding). The full title comes first, so a show
  * whose name ends in one of these words still matches itself.
  */
-export function showTitleVariants(normalizedTitle: string): string[] {
-  const words = normalizedTitle.replace(/ mini series\b/g, " miniseries");
+export function showTitleVariants(
+  normalizedTitle: string,
+  opts: { countries?: boolean } = {},
+): string[] {
+  const words = normalizedTitle
+    .replace(/ mini series\b/g, " miniseries")
+    .replace(/ blu ray\b/g, " bluray")
+    .replace(/ real proper\b/g, " proper")
+    .replace(/ (?:the complete|la serie complete)\b/g, " complete");
   const variants = [normalizedTitle];
   const rest = words.split(" ");
-  while (rest.length > 1 && TITLE_SUFFIX_TAGS.has(rest[rest.length - 1])) {
+  const isTag = (word: string) =>
+    RELEASE_TAGS.has(word) || (!!opts.countries && COUNTRY_TAGS.has(word));
+  while (rest.length > 1 && isTag(rest[rest.length - 1])) {
     rest.pop();
     variants.push(rest.join(" "));
     if (rest.length > 1 && /^(?:19|20)\d{2}$/.test(rest[rest.length - 1])) {
@@ -121,7 +137,7 @@ export function releaseMatchesExpectedTitles(
       .filter((t): t is string => t != null)
       .map((t) => normalizeTitleForMatch(t))
       .filter((t) => t.length > 0)
-      .flatMap(showTitleVariants);
+      .flatMap((t) => showTitleVariants(t, { countries: true }));
     return candidates.some((candidate) => expected.includes(candidate));
   }
   const normalizedRelease = normalizeTitleForMatch(releaseTitle);

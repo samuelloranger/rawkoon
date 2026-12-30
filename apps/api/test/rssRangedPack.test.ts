@@ -50,7 +50,13 @@ describe("RSS matching of shows with tags before the season", () => {
     expect(matches(release)).toBe(true);
   });
 
-  it("still skips a longer title", () => {
-    expect(matches("Quiet.Harbor.Nights.FRENCH.S01E01-GRP")).toBe(false);
+  it.each([
+    "Quiet.Harbor.Nights.FRENCH.S01E01-GRP",
+    // Another country's version of the show.
+    "Quiet.Harbor.UK.S01E01-GRP",
+    "Quiet.Harbor.FR.S01E01-GRP",
+    "Quiet.Harbor.US.MULTi.S01E01-GRP",
+  ])("skips %s", (release) => {
+    expect(matches(release)).toBe(false);
   });
 });
