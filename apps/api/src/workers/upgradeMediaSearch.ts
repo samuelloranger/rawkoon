@@ -59,7 +59,8 @@ export async function upgradeMediaSearch({
     { trigger: "upgrade", isUpgrade: true, publish: false },
   );
 
-  if (!result.grabbed) {
+  // "already_active" means a download owns the status now; its outcome sets it.
+  if (!result.grabbed && result.refusal !== "already_active") {
     console.warn(
       `[upgradeMediaSearch] No upgrade found for media ${mediaId}:`,
       result.reason,
@@ -71,14 +72,14 @@ export async function upgradeMediaSearch({
         .updateTable("libraryEpisodes")
         .set({ status: "downloaded" })
         .where("id", "=", episodeId)
-        .returning("id")
-        .executeTakeFirstOrThrow();
+        .where("status", "=", "upgrading")
+        .execute();
     } else {
       await touch(db, "libraryMedia")
         .set({ status: "downloaded" })
         .where("id", "=", mediaId)
-        .returning("id")
-        .executeTakeFirstOrThrow();
+        .where("status", "=", "upgrading")
+        .execute();
     }
   }
 }
