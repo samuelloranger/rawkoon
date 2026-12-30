@@ -49,20 +49,20 @@ public enum InteractiveSearchLogic {
         return out
     }
 
-    /// Strip a trailing SxxExx / Sxx / year suffix from a search title before the
-    /// client rejection check (`useInteractiveSearchState.ts:214-222`).
-    public static func stripTitleSuffixes(_ value: String) -> String {
-        var result = value
-        let patterns = [
-            #"\s+[Ss]\d{1,2}[Ee]\d{1,3}\s*$"#,
-            #"\s+[Ss]\d{1,2}\s*$"#,
-            #"\s+(?:19|20)\d{2}\s*$"#,
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern) {
-                let range = NSRange(result.startIndex..., in: result)
-                result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
+    /// Port of the shared `searchQueryTitle`: drops an SxxExx / Sxx suffix, and a trailing year only
+    /// when it is the movie's own ("Blade Runner 2049" keeps its year).
+    public static func stripTitleSuffixes(_ value: String, movieYear: Int? = nil) -> String {
+        var result = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        for pattern in [#"\s+[Ss]\d{1,2}[Ee]\d{1,3}\s*$"#, #"\s+[Ss]\d{1,2}\s*$"#] {
+            if let range = result.range(of: pattern, options: .regularExpression) {
+                result.removeSubrange(range)
             }
+        }
+        if let range = result.range(of: #"\s+(?:19|20)\d{2}\s*$"#, options: .regularExpression),
+           let year = Int(result[range].trimmingCharacters(in: .whitespacesAndNewlines)),
+           movieYear.map({ abs(year - $0) <= 1 }) ?? true
+        {
+            result.removeSubrange(range)
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -88,10 +88,10 @@ public enum InteractiveSearchLogic {
     ) -> Bool {
         let normalizedRelease = normalizeForMatch(releaseTitle)
 
-        if let expectedYear, expectedYear != 0 {
-            if let releaseYear = firstYear(in: normalizedRelease), releaseYear != expectedYear {
-                return true
-            }
+        if let expectedYear, expectedYear != 0,
+           !releaseYearFits(releaseTitle: releaseTitle, movieYear: expectedYear, movieTitles: [expectedTitle])
+        {
+            return true
         }
 
         let titleWords = distinctiveWords(expectedTitle)
@@ -104,15 +104,22 @@ public enum InteractiveSearchLogic {
         return matchCount < threshold
     }
 
-    /// First 4-digit `19xx`/`20xx` word boundary year in an already-normalized string.
-    private static func firstYear(in normalized: String) -> Int? {
-        guard let regex = try? NSRegularExpression(pattern: #"\b((?:19|20)\d{2})\b"#) else { return nil }
-        let range = NSRange(normalized.startIndex..., in: normalized)
-        guard
-            let match = regex.firstMatch(in: normalized, range: range),
-            let r = Range(match.range(at: 1), in: normalized)
-        else { return nil }
-        return Int(normalized[r])
+    /// Port of the shared `releaseYearFits`: any year outside the title within one of the movie's fits,
+    /// and so does a release naming no other year.
+    private static func releaseYearFits(releaseTitle: String, movieYear: Int, movieTitles: [String]) -> Bool {
+        let titleYears = Set(movieTitles.flatMap(yearTokens))
+        let years = yearTokens(releaseTitle).filter { !titleYears.contains($0) }
+        return years.isEmpty || years.contains { abs($0 - movieYear) <= 1 }
+    }
+
+    /// Years bounded by non-alphanumerics, so "1920x1080" and "2000kbps" are not years.
+    private static func yearTokens(_ value: String) -> [Int] {
+        let pattern = #"(?<![0-9A-Za-z])(?:19|20)[0-9]{2}(?![0-9A-Za-z])"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(value.startIndex..., in: value)
+        return regex.matches(in: value, range: range).compactMap { match in
+            Range(match.range, in: value).flatMap { Int(value[$0]) }
+        }
     }
 
     // MARK: Sorting

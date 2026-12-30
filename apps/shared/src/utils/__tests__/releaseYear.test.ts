@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { releaseYearFits } from "../releaseYear";
+import { releaseYearFits, searchQueryTitle } from "../releaseYear";
 
 describe("releaseYearFits", () => {
   it("ignores years that are part of the title", () => {
@@ -17,6 +17,21 @@ describe("releaseYearFits", () => {
   it("does not read resolutions or bitrates as years", () => {
     expect(releaseYearFits("Movie.1920x1080.2000kbps", 1999, ["Movie"])).toBe(
       true,
+    );
+  });
+});
+
+describe("searchQueryTitle", () => {
+  it("drops the movie's own year and episode markers", () => {
+    expect(searchQueryTitle("Dune 2021", 2021)).toBe("Dune");
+    expect(searchQueryTitle("The Wire S01E05", 2002)).toBe("The Wire");
+  });
+  it("keeps a year that is part of the title", () => {
+    expect(searchQueryTitle("Blade Runner 2049", 2017)).toBe(
+      "Blade Runner 2049",
+    );
+    expect(searchQueryTitle("Blade Runner 2049 2017", 2017)).toBe(
+      "Blade Runner 2049",
     );
   });
 });

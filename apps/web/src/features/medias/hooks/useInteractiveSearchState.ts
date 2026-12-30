@@ -1,3 +1,4 @@
+import { searchQueryTitle } from "@rawkoon/shared/utils/releaseYear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -210,12 +211,7 @@ export function useInteractiveSearchState({
     // Client-side title validation must use the active search query title
     // (language picker), not the English library title.
     const mediaTitleForFilter =
-      searchApiQuery
-        .trim()
-        .replace(/\s+S\d{1,2}E\d{1,3}\s*$/i, "")
-        .replace(/\s+S\d{1,2}\s*$/i, "")
-        .replace(/\s+(?:19|20)\d{2}\s*$/, "")
-        .trim() ||
+      searchQueryTitle(searchApiQuery, media?.year ?? null) ||
       media?.title ||
       null;
 

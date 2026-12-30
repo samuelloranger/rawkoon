@@ -104,7 +104,9 @@ final class ReleaseSearchFilters {
     }
 
     func filteredReleases(in session: ReleaseSearchSession) -> [ReleaseItem] {
-        let expectedTitle = InteractiveSearchLogic.stripTitleSuffixes(session.searchQuery)
+        let expectedTitle = InteractiveSearchLogic.stripTitleSuffixes(
+            session.searchQuery, movieYear: session.mediaYear
+        )
         let normalizedFilter = InteractiveSearchLogic.normalizeKey(filterQuery)
         return searchScoped(session).filter { release in
             if hideRejected, isRejected(release, expectedTitle: expectedTitle, session: session) {
