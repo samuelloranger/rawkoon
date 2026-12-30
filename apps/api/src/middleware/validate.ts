@@ -1,5 +1,5 @@
 import { sValidator } from "@hono/standard-validator";
-import type { z } from "zod";
+import { z } from "zod";
 import { badRequest } from "@rawkoon/api/errors";
 
 /**
@@ -34,17 +34,41 @@ export const validationFailure = (issues: ReadonlyArray<Issue>) => {
   return badRequest(list[0]?.message ?? "Invalid request", { issues: list });
 };
 
+/** A database id: a positive integer that fits a 32-bit column. */
+export const dbId = z.int32().positive();
+
+// Postgres text and jsonb cannot hold NUL, so refuse it before it fails at the write.
+const hasNul = (input: unknown): boolean => {
+  const pending = [input];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === "string") {
+      if (value.includes("\0")) return true;
+    } else if (typeof value === "object" && value !== null) {
+      for (const [key, child] of Object.entries(value)) {
+        pending.push(key, child);
+      }
+    }
+  }
+  return false;
+};
+
+const check = (
+  result:
+    | { success: true; data: unknown }
+    | { success: false; error: ReadonlyArray<Issue> },
+) => {
+  if (!result.success) return validationFailure(result.error);
+  if (hasNul(result.data)) {
+    return badRequest("Text must not contain NUL characters");
+  }
+};
+
 export const jsonV = <T extends z.ZodType>(schema: T) =>
-  sValidator("json", schema, (result, _c) => {
-    if (!result.success) return validationFailure(result.error);
-  });
+  sValidator("json", schema, check);
 
 export const queryV = <T extends z.ZodType>(schema: T) =>
-  sValidator("query", schema, (result, _c) => {
-    if (!result.success) return validationFailure(result.error);
-  });
+  sValidator("query", schema, check);
 
 export const paramV = <T extends z.ZodType>(schema: T) =>
-  sValidator("param", schema, (result, _c) => {
-    if (!result.success) return validationFailure(result.error);
-  });
+  sValidator("param", schema, check);

@@ -13,7 +13,7 @@ import {
 } from "@rawkoon/api/services/library/seasonMonitoring";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, queryV } from "@rawkoon/api/middleware/validate";
+import { dbId, jsonV, queryV } from "@rawkoon/api/middleware/validate";
 import {
   findTitleRequestState,
   listMediaRequests,
@@ -84,7 +84,7 @@ function mapRequest(r: {
 const createBody = z.union([
   z.object({
     type: z.union([z.literal("movie"), z.literal("show")]),
-    tmdb_id: z.number(),
+    tmdb_id: dbId,
     title: z.string(),
     poster_url: z.union([z.string(), z.null()]).optional(),
     year: z.union([z.number(), z.null()]).optional(),
@@ -222,7 +222,7 @@ export const requestRoutes = new Hono<Env>()
     requireAdmin,
     jsonV(
       z.object({
-        quality_profile_id: z.number(),
+        quality_profile_id: dbId,
         season_mode: seasonModeSchema.optional(),
         seasons: z.array(z.number().int().positive()).optional(),
         monitor_new_seasons: z.boolean().optional(),

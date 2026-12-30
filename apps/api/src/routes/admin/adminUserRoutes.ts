@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -145,6 +146,10 @@ export const adminUserRoutes = new Hono<Env>()
           201,
         );
       } catch (error) {
+        // Another call can take the email between the lookup and the insert.
+        if (isUniqueViolation(error)) {
+          return badRequest("A user with this email already exists");
+        }
         console.error("Error creating user:", error);
         return serverError("Failed to create user");
       }

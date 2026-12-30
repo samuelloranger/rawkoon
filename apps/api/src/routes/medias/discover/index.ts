@@ -9,7 +9,7 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV } from "@rawkoon/api/middleware/validate";
+import { dbId, jsonV } from "@rawkoon/api/middleware/validate";
 import {
   loadEnabledTmdbConfig,
   resolveLanguage,
@@ -73,7 +73,7 @@ export const mediasDiscoverRoutes = new Hono<Env>()
     requireUser,
     jsonV(
       z.object({
-        tmdb_id: z.number(),
+        tmdb_id: dbId,
         type: z.union([z.literal("movie"), z.literal("tv")]),
       }),
     ),
