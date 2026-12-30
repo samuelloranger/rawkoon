@@ -144,6 +144,17 @@ const ISO_639_2_NAMES: Record<string, string> = {
   und: "Unknown",
 };
 
+const LANGUAGE_TOKENS = new Set(
+  Object.entries(ISO_639_2_NAMES)
+    .filter(([code]) => code !== "und")
+    .flatMap(([code, name]) => [code, name.toLowerCase()]),
+);
+
+/** Whether `token` is an ISO 639 code or English language name this app knows. */
+export function isLanguageToken(token: string): boolean {
+  return LANGUAGE_TOKENS.has(token.toLowerCase());
+}
+
 export function expandLanguageCode(code: string): string {
   const normalized = normalizeLanguageCode(code) || "und";
   return ISO_639_2_NAMES[normalized] ?? normalized;

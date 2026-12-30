@@ -3,6 +3,7 @@ import { join, dirname, extname } from "node:path";
 import { db } from "@rawkoon/api/db/kysely";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 import { renderMovieTemplate } from "@rawkoon/api/utils/medias/fileTemplate";
+import { renameSubtitleSidecars } from "@rawkoon/api/services/library/renameSidecars";
 
 export type FreshFileMeta = {
   resolution: number | null;
@@ -19,7 +20,7 @@ type RenameFile = {
   videoCodec: string | null;
 };
 
-/** Rename movie files that don't match the configured template; returns how many. */
+/** Rename movie files (and their subtitles) to the configured template; returns how many. */
 export async function renameFilesToTemplate({
   media,
   mediaSettings,
@@ -95,6 +96,11 @@ export async function renameFilesToTemplate({
 
         await renameFile(diskFrom, diskTo);
         claimedTargets.add(diskTo);
+        await renameSubtitleSidecars({
+          videoFrom: diskFrom,
+          videoTo: diskTo,
+          trackedPaths: files.map((f) => remapPath(f.filePath)),
+        });
         await db
           .updateTable("mediaFiles")
           .set({
