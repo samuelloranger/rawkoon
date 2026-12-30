@@ -25,7 +25,7 @@ import { displayLibraryStatus } from "@/utils/libraryStatusPresentation";
 import { useQuickSearch } from "@/lib/search/useSearch";
 import { navItems, resolveNavPath } from "@/lib/routing/navigation";
 import { usePrefetchAllRoutes } from "@/lib/routing/usePrefetchAllRoutes";
-import { SIGNED_OUT_ROUTES } from "@/lib/routing/signedOutRoutes";
+import { isSignedOutPath } from "@/lib/routing/signedOutRoutes";
 import { Dialog } from "@/components/dialog";
 import { displayEmail } from "@/lib/jellyfinEmail";
 import { Input } from "@/components/ui/input";
@@ -71,7 +71,7 @@ export function QuickActionPalette({
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = deferredQuery.trim().toLowerCase();
   const trimmedQuery = query.trim();
-  const isSignedOutPage = SIGNED_OUT_ROUTES.includes(router.location.pathname);
+  const isSignedOutPage = isSignedOutPath(router.location.pathname);
   const shouldSearch =
     isOpen && normalizedQuery.length >= 2 && !isSignedOutPage;
 

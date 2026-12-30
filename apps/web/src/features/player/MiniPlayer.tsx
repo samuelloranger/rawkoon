@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { NavPosition } from "@rawkoon/shared/types";
 import { formatClock } from "./formatClock";
 import { usePlayer } from "./PlayerProvider";
+import { isSignedOutPath } from "@/lib/routing/signedOutRoutes";
 
 // Clears the desktop sidebar, which is fixed above the player on the same edge.
 const desktopNavInset: Record<NavPosition, string> = {
@@ -19,13 +20,13 @@ export function MiniPlayer({ navPosition }: { navPosition: NavPosition }) {
   const { t } = useTranslation("common");
   const player = usePlayer();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const onLogin = pathname === "/login";
+  const onSignedOutPage = isSignedOutPath(pathname);
   const onListen = /\/books\/[^/]+\/listen\/?$/.test(pathname);
 
   // The mobile tab bar is hidden in the reader, so the player sits at the edge there.
   const onRead = /\/books\/[^/]+\/read\/?$/.test(pathname);
 
-  if (!player.loaded || onLogin || onListen) return null;
+  if (!player.loaded || onSignedOutPage || onListen) return null;
 
   const bookId = String(player.bookId ?? "");
 

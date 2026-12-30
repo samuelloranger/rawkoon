@@ -114,6 +114,10 @@ describe("QuickActionPalette", () => {
     "/accept-invitation",
     "/reset-password",
     "/forgot-password",
+    // The router matches these too and leaves the pathname as typed.
+    "/login/",
+    "/forgot-password/",
+    "/Login",
   ])("leaves Ctrl+K to the browser on %s", (pathname) => {
     location.pathname = pathname;
     const { onOpen, notPrevented } = pressShortcut();
