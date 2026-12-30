@@ -50,7 +50,7 @@ interface LibraryGridProps {
   viewMode: ViewMode;
   /** A search or filter is narrowing the list, so empty means no match. */
   filtered?: boolean;
-  onMovieSearch: (id: number) => void;
+  onMovieSearch?: (id: number) => void;
   movieSearchPending: boolean;
   movieSearchId: number | null;
   hasNextPage?: boolean;
@@ -193,7 +193,7 @@ function useScrollMargin(ref: React.RefObject<HTMLElement | null>) {
 interface VirtualGridProps {
   items: LibraryMedia[];
   viewMode: Exclude<ViewMode, "list">;
-  onMovieSearch: (id: number) => void;
+  onMovieSearch?: (id: number) => void;
   movieSearchPending: boolean;
   movieSearchId: number | null;
   hasNextPage?: boolean;
@@ -324,7 +324,7 @@ function VirtualGrid({
 // ─── List: virtualize 1 item per row ──────────────────────────────────────────
 interface VirtualListProps {
   items: LibraryMedia[];
-  onMovieSearch: (id: number) => void;
+  onMovieSearch?: (id: number) => void;
   movieSearchPending: boolean;
   movieSearchId: number | null;
   hasNextPage?: boolean;

@@ -41,8 +41,14 @@ function RootLayout() {
   const { t } = useTranslation("common");
   const isSettings = router.location.pathname.startsWith("/settings");
   const isRead = /\/books\/[^/]+\/read\/?$/.test(router.location.pathname);
+  const signedOutRoutes = [
+    "/login",
+    "/accept-invitation",
+    "/reset-password",
+    "/forgot-password",
+  ];
   const shouldShowNav =
-    !["/login"].includes(router.location.pathname) && !isRead;
+    !signedOutRoutes.includes(router.location.pathname) && !isRead;
 
   return (
     <ConfirmProvider>

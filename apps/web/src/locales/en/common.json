@@ -3534,6 +3534,8 @@
     "emptyUser": "An administrator hasn't added any shelves yet.",
     "orderError": "Could not save the new order",
     "backToList": "All shelves",
+    "notFound": "Shelf not found.",
+    "notFoundDescription": "It may have been deleted.",
     "description": "Description",
     "orderMode": "Order",
     "order": {
