@@ -11,12 +11,11 @@ export function safeRedirect(target: string | undefined): string {
   return target;
 }
 
-// better-auth's own relative-callbackURL pattern; anything else makes it 403 the SSO start.
-const BETTER_AUTH_RELATIVE_URL =
-  /^\/(?!\/|\\|%2f|%5c)[\w\-.+/@]*(?:\?[\w\-.+/=&%@]*)?$/i;
-
 /** The SSO callbackURL: the safe redirect when better-auth accepts it, else "/". */
 export function ssoCallbackUrl(target: string | undefined): string {
-  const path = safeRedirect(target);
-  return BETTER_AUTH_RELATIVE_URL.test(path) ? path : "/";
+  const url = new URL(safeRedirect(target), "http://app.invalid");
+  // better-auth answers 403 to the SSO start for encoded separators in the path.
+  if (/%2f|%5c/i.test(url.pathname)) return "/";
+  // Encoded: the server's Location header cannot carry characters like "漢".
+  return url.pathname + url.search + url.hash;
 }
