@@ -1,6 +1,7 @@
 import { db } from "@rawkoon/api/db/kysely";
 import { deleteLibraryBookWithRequests } from "@rawkoon/api/services/mediaRequests";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
+import { containsLikePattern } from "@rawkoon/api/utils/likePattern";
 import {
   loadReadAtByBookId,
   resetBookProgress,
@@ -25,7 +26,8 @@ function matchingBooks(
   status: string | undefined,
 ) {
   let query = db.selectFrom("libraryBooks");
-  if (q) query = query.where("libraryBooks.title", "ilike", `%${q}%`);
+  const pattern = q ? containsLikePattern(q) : null;
+  if (pattern) query = query.where("libraryBooks.title", "ilike", pattern);
   if (kind || status)
     query = query.where((eb) => {
       let edition = eb
