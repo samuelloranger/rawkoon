@@ -4,11 +4,26 @@ import { z } from "zod";
 
 import { withKeyedLock } from "@rawkoon/api/utils/keyedLock";
 import {
+import {
+  badRequest,
+  conflict,
+  loggedServerError,
+  notFound,
+  ok,
+  serverError,
+} from "@rawkoon/api/errors";
   badRequest,
   notFound,
   ok,
   serverError,
+import {
+  badRequest,
+  conflict,
   loggedServerError,
+  notFound,
+  ok,
+  serverError,
+} from "@rawkoon/api/errors";
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
@@ -390,6 +405,8 @@ export const libraryGrabRoutes = new Hono<Env>()
         if (!media) return notFound("Library item not found");
 
         const count = await enqueueAutoUpgrade(media);
+        if (count === null)
+          return conflict("Only a downloaded movie can be upgraded");
         return ok({ queued: true, mode: "auto" as const, count });
       } catch (error) {
         return loggedServerError("Failed to enqueue upgrade", error);

@@ -68,7 +68,7 @@ describe("upgradeMediaSearch", () => {
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateEpisode).toHaveBeenCalledTimes(1);
     const [episodeUpdate] = updateEpisode.mock.calls.map(([q]) => q);
-    expect(episodeUpdate?.where).toEqual({ id: 42 });
+    expect(episodeUpdate?.where).toEqual({ id: 42, status: "upgrading" });
     expect(episodeUpdate?.values).toMatchObject({ status: "downloaded" });
     expect(updateMedia).not.toHaveBeenCalled();
   });
@@ -92,7 +92,7 @@ describe("upgradeMediaSearch", () => {
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
     expect(updateMedia).toHaveBeenCalledTimes(1);
     const [mediaUpdate] = updateMedia.mock.calls.map(([q]) => q);
-    expect(mediaUpdate?.where).toEqual({ id: 7 });
+    expect(mediaUpdate?.where).toEqual({ id: 7, status: "upgrading" });
     expect(mediaUpdate?.values).toMatchObject({ status: "downloaded" });
     expect(updateEpisode).not.toHaveBeenCalled();
   });
@@ -113,6 +113,27 @@ describe("upgradeMediaSearch", () => {
     await upgradeMediaSearch({ mediaId: 5 });
 
     expect(searchAndGrabWithTitleFallbackMock).toHaveBeenCalledTimes(1);
+    expect(updateMedia).not.toHaveBeenCalled();
+    expect(updateEpisode).not.toHaveBeenCalled();
+  });
+
+  it("leaves the status alone when a download is already active", async () => {
+    findUniqueMedia.mockImplementationOnce(async () => ({
+      title: "Arrival",
+      searchTitle: null,
+      originalTitle: null,
+      type: "movie",
+      qualityProfileId: 3,
+    }));
+    searchAndGrabWithTitleFallbackMock.mockImplementationOnce(async () => ({
+      grabbed: false,
+      reason: "already downloading",
+      refusal: "already_active",
+    }));
+
+    const { upgradeMediaSearch } = await import("./upgradeMediaSearch");
+    await upgradeMediaSearch({ mediaId: 6 });
+
     expect(updateMedia).not.toHaveBeenCalled();
     expect(updateEpisode).not.toHaveBeenCalled();
   });
