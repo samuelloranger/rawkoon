@@ -5,15 +5,21 @@
  */
 
 // Group 1 is what stays; the rest of each match is the credential.
+// A value never ends in `\`, which would break the escaping of a quote after it.
 const CREDENTIALS = [
   // Query parameters: api_key, apikey, api-key, key, token, passkey, password…
-  /([?&;][\w.-]*(?:key|token|pass|password|passwd|secret)=)[^&\s"'<>]+/gi,
+  /([?&;][\w.-]*(?:key|token|pass|password|passwd|secret)=)[^&\s"'<>]*[^&\s"'<>\\]/gi,
   // user:password@ (or token@) in a URL.
   /(:\/\/)[^\s/?#"'<>]+(?=@)/g,
   // Providers that take the token in the path: Telegram, Discord, Slack.
   /(\/bot)\d+:[\w-]+/g,
-  /(\/webhooks\/\d+\/)[^/?\s"'<>]+/g,
-  /(hooks\.slack\.com\/(?:services|triggers|workflows)\/)[^?\s"'<>]+/g,
+  /(\/webhooks\/\d+\/)[^/?\s"'<>]*[^/?\s"'<>\\]/g,
+  /(hooks\.slack\.com\/(?:services|triggers|workflows)\/)[^?\s"'<>]*[^?\s"'<>\\]/g,
+  // How Bun prints a URL object's userinfo: username, then password.
+  /(\busername: (["']))(?:\\.|(?!\2)[^\\\n])+(?=\2,\s*password:)/g,
+  /(\bpassword: (["']))(?:\\.|(?!\2)[^\\\n])+(?=\2)/g,
+  // How it prints URLSearchParams entries: 'key' => 'v', or "key": "v".
+  /((["'])[\w.-]*(?:key|token|pass|password|passwd|secret)\2(?::| =>) (["']))(?:\\.|(?!\3)[^\\\n])+(?=\3)/gi,
 ];
 
 export const redactCredentials = (text: string): string =>
@@ -26,8 +32,8 @@ export const redactCredentials = (text: string): string =>
 function redactLogArg(arg: unknown): unknown {
   if (typeof arg === "string") return redactCredentials(arg);
   if (typeof arg !== "object" || arg === null) return arg;
-  // A URL object prints its query a second time, under searchParams.
-  const text = arg instanceof URL ? arg.href : Bun.inspect(arg);
+  // console's own depth: going deeper would print what it keeps folded.
+  const text = Bun.inspect(arg, { depth: 2 });
   const clean = redactCredentials(text);
   return clean === text ? arg : clean;
 }
