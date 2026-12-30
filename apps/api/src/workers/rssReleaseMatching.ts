@@ -4,7 +4,10 @@ import {
   normalizeTitleForMatch,
   parseSource,
 } from "@rawkoon/api/utils/medias/filenameParser";
-import { resolveSearchTitles } from "@rawkoon/api/utils/medias/resolveSearchTitles";
+import {
+  resolveSearchTitles,
+  showTitleVariants,
+} from "@rawkoon/api/utils/medias/resolveSearchTitles";
 import {
   parseReleaseSeasonSpan,
   parseReleaseStructure,
@@ -86,12 +89,20 @@ export function extractTitleFromRelease(title: string): {
 
 export function titleMatches(
   titles: Set<string>,
-  parsed: { normalizedTitle: string; normalizedTitleWithYear: string | null },
+  parsed: {
+    normalizedTitle: string;
+    normalizedTitleWithYear: string | null;
+    season: number | null;
+  },
 ): boolean {
   return (
-    titles.has(parsed.normalizedTitle) ||
-    (parsed.normalizedTitleWithYear != null &&
-      titles.has(parsed.normalizedTitleWithYear))
+    [parsed.normalizedTitle, parsed.normalizedTitleWithYear]
+      .filter((title): title is string => title != null)
+      // Movie titles come out of their parser without tags; only shows keep them.
+      .flatMap((title) =>
+        parsed.season == null ? [title] : showTitleVariants(title),
+      )
+      .some((title) => titles.has(title))
   );
 }
 

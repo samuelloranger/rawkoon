@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { matchableRssRelease } from "@rawkoon/api/workers/pollIndexerRss";
+import {
+  extractTitleFromRelease,
+  titleMatches,
+} from "@rawkoon/api/workers/rssReleaseMatching";
 
 describe("RSS matching of multi-season packs", () => {
   it.each([
@@ -28,5 +32,25 @@ describe("RSS matching of multi-season packs", () => {
       season: 1,
       episode: 1,
     });
+  });
+});
+
+describe("RSS matching of shows with tags before the season", () => {
+  const titles = new Set(["quiet harbor"]);
+  const matches = (release: string) => {
+    const parsed = extractTitleFromRelease(release);
+    return parsed != null && titleMatches(titles, parsed);
+  };
+
+  it.each([
+    "Quiet.Harbor.FRENCH.S01E01.720p-GRP",
+    "Quiet.Harbor.MULTi.VFQ.S01.1080p-GRP",
+    "Quiet.Harbor.PROPER.S01E01.1080p-GRP",
+  ])("matches %s", (release) => {
+    expect(matches(release)).toBe(true);
+  });
+
+  it("still skips a longer title", () => {
+    expect(matches("Quiet.Harbor.Nights.FRENCH.S01E01-GRP")).toBe(false);
   });
 });

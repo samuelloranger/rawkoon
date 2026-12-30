@@ -222,6 +222,52 @@ describe("strict title matching (#574)", () => {
     ).toBe(false);
   });
 
+  it("allows release tags between the title and the season", () => {
+    for (const release of [
+      "Lost.FRENCH.S01E01.720p",
+      "Lost.TRUEFRENCH.S01E01",
+      "Lost.MULTi.VFQ.S01.1080p.WEB",
+      "Lost.VFF.S01E01",
+      "Lost.VF2.S01E01",
+      "Lost.VOSTFR.S01E01",
+      "Lost.SUBFRENCH.S01E01",
+      "Lost.PROPER.S01E01.1080p",
+      "Lost.REPACK.S01E01",
+      "Lost.FiNAL.S01E01",
+      "Lost.REMASTERED.S01",
+      "Lost.1080p.S01E01",
+      "Lost.2004.MULTi.S01E01",
+      "Lost.MINISERIES.1080p.BluRay",
+      "Lost.MINI-SERIES.1080p.BluRay",
+      "Lost.MULTi.INTEGRALE.1080p",
+    ]) {
+      expect([
+        release,
+        releaseMatchesExpectedTitles(release, ["Lost"], strict),
+      ]).toEqual([release, true]);
+    }
+  });
+
+  it("still rejects a longer title that carries tags", () => {
+    expect(
+      releaseMatchesExpectedTitles(
+        "Lost.in.Space.FRENCH.S01E01",
+        ["Lost"],
+        strict,
+      ),
+    ).toBe(false);
+  });
+
+  it("matches a show whose own name is one of the tags", () => {
+    for (const [release, title] of [
+      ["Doc.S01E01.1080p", "Doc"],
+      ["The.Final.S01E01", "The Final"],
+      ["Doc.FRENCH.S01E01", "Doc"],
+    ]) {
+      expect(releaseMatchesExpectedTitles(release, [title], strict)).toBe(true);
+    }
+  });
+
   it("accepts a known alternative title", () => {
     expect(
       releaseMatchesExpectedTitles(

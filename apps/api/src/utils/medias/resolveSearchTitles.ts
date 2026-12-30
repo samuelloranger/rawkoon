@@ -62,17 +62,43 @@ export function resolvePreferredSearchTitle(input: {
   return { title: input.englishTitle, language: "en" };
 }
 
-// Country tags indexers append to disambiguate a show ("The Office US");
-// the only extra words a strict match tolerates after the title.
-const COUNTRY_TAG =
-  /\s+(?:us|usa|uk|ca|au|nz|fr|de|es|it|nl|be|ch|ie|in|jp|kr|cn|br|mx|ar|se|no|dk|fi|pl|tr|ru|ua|za)$/;
+// What releases put between a show title and its season marker: language,
+// edition and quality tags, and the country tag of "The Office US".
+const TITLE_SUFFIX_TAGS = new Set(
+  (
+    "french truefrench multi vf vff vfq vfi vf2 vof voq vostfr subfrench subbed english " +
+    "proper repack rerip final uncut unrated remastered extended miniseries doc anime " +
+    "2160p 1080p 1080i 720p 576p 480p 4k uhd web webrip webdl dl bluray bdrip hdtv dvdrip " +
+    "hdlight remux x264 x265 h264 h265 hevc av1 hdr dv " +
+    "us usa uk ca au nz fr de es it nl be ch ie in jp kr cn br mx ar se no dk fi pl tr ru ua za"
+  ).split(" "),
+);
+
+/**
+ * A normalized show title as parsed, then with each trailing tag removed (and
+ * the year those tags were hiding). The full title comes first, so a show
+ * whose name ends in one of these words still matches itself.
+ */
+export function showTitleVariants(normalizedTitle: string): string[] {
+  const words = normalizedTitle.replace(/ mini series\b/g, " miniseries");
+  const variants = [normalizedTitle];
+  const rest = words.split(" ");
+  while (rest.length > 1 && TITLE_SUFFIX_TAGS.has(rest[rest.length - 1])) {
+    rest.pop();
+    variants.push(rest.join(" "));
+    if (rest.length > 1 && /^(?:19|20)\d{2}$/.test(rest[rest.length - 1])) {
+      variants.push(rest.slice(0, -1).join(" "));
+    }
+  }
+  return variants;
+}
 
 /**
  * True when a release title matches any expected media title (normalized).
  *
  * Default is a prefix match, for manual search where a short query may mean
  * a longer title. With `strict`, the parsed release title must equal an
- * expected title exactly — a trailing year or country tag is allowed, extra
+ * expected title exactly — a trailing year or release tag is allowed, extra
  * title words are not — so an automatic search for "Lost" never grabs
  * "Lost in Space". The tradeoff: valid releases carrying extra words in
  * their name are dropped too.
@@ -94,13 +120,9 @@ export function releaseMatchesExpectedTitles(
     const candidates = [parsed.title, parsed.titleWithYear]
       .filter((t): t is string => t != null)
       .map((t) => normalizeTitleForMatch(t))
-      .filter((t) => t.length > 0);
-    return candidates.some((candidate) =>
-      expected.some(
-        (title) =>
-          candidate === title || candidate.replace(COUNTRY_TAG, "") === title,
-      ),
-    );
+      .filter((t) => t.length > 0)
+      .flatMap(showTitleVariants);
+    return candidates.some((candidate) => expected.includes(candidate));
   }
   const normalizedRelease = normalizeTitleForMatch(releaseTitle);
   if (!normalizedRelease) return false;
