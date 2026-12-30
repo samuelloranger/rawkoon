@@ -6,6 +6,7 @@ import {
   ok,
   serverError,
   serviceUnavailable,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
@@ -125,8 +126,8 @@ export const downloadsRoutes = new Hono<Env>()
           await loadOwnedRowIds(torrents.flatMap(taggedRowIds)),
         ),
       );
-    } catch {
-      return serverError("Failed to load orphaned torrents");
+    } catch (error) {
+      return loggedServerError("Failed to load orphaned torrents", error);
     }
   })
   .post(
@@ -153,16 +154,16 @@ export const downloadsRoutes = new Hono<Env>()
             "Download client is not configured or unreachable",
           );
         return ok(result);
-      } catch {
-        return serverError("Failed to remove orphaned torrents");
+      } catch (error) {
+        return loggedServerError("Failed to remove orphaned torrents", error);
       }
     },
   )
   .get("/seed-rules", requireAdmin, async () => {
     try {
       return ok({ indexers: await loadSeedRuleRows() });
-    } catch {
-      return serverError("Failed to load seed rules");
+    } catch (error) {
+      return loggedServerError("Failed to load seed rules", error);
     }
   })
   .put(
@@ -182,8 +183,8 @@ export const downloadsRoutes = new Hono<Env>()
             seed_time_mins: rule.seedTimeMins,
           },
         });
-      } catch {
-        return serverError("Failed to save seed rule");
+      } catch (error) {
+        return loggedServerError("Failed to save seed rule", error);
       }
     },
   )
@@ -195,16 +196,16 @@ export const downloadsRoutes = new Hono<Env>()
       const name = c.req.valid("param").indexer.trim();
       try {
         return ok({ deleted: await deleteSeedRules(name) });
-      } catch {
-        return serverError("Failed to delete seed rule");
+      } catch (error) {
+        return loggedServerError("Failed to delete seed rule", error);
       }
     },
   )
   .get("/pending-releases", requireAdmin, async () => {
     try {
       return ok({ items: await listPendingReleaseItems() });
-    } catch {
-      return serverError("Failed to load pending releases");
+    } catch (error) {
+      return loggedServerError("Failed to load pending releases", error);
     }
   })
   .post(
@@ -234,7 +235,7 @@ export const downloadsRoutes = new Hono<Env>()
   .get("/janitor-stats", requireAdmin, async () => {
     try {
       return ok(await loadJanitorStats());
-    } catch {
-      return serverError("Failed to load janitor stats");
+    } catch (error) {
+      return loggedServerError("Failed to load janitor stats", error);
     }
   });

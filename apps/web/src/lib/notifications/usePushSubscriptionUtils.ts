@@ -1,3 +1,5 @@
+import { sleep } from "@rawkoon/shared/utils";
+
 export interface PushSubscriptionData {
   endpoint: string;
   keys: {
@@ -116,15 +118,13 @@ export const isPushStoreError = (error: unknown): boolean => {
   return message.toLowerCase().includes("error retrieving push subscription");
 };
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export const hardResetServiceWorkerForPush =
   async (): Promise<ServiceWorkerRegistration> => {
     const registrations = await navigator.serviceWorker.getRegistrations();
     await Promise.all(registrations.map((reg) => reg.unregister()));
     await navigator.serviceWorker.register("/sw.js");
     const readyRegistration = await navigator.serviceWorker.ready;
-    await wait(200);
+    await sleep(200);
     return readyRegistration;
   };
 

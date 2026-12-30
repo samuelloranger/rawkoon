@@ -20,3 +20,24 @@ export function releaseYearFits(
     .map(Number);
   return years.length === 0 || years.some((y) => Math.abs(y - movieYear) <= 1);
 }
+
+/**
+ * The title part of a release search query: without an episode or season marker,
+ * and without a trailing year when it is the movie's own. Any other trailing
+ * year belongs to the title ("Blade Runner 2049").
+ */
+export function searchQueryTitle(
+  query: string,
+  movieYear: number | null,
+): string {
+  return query
+    .trim()
+    .replace(/\s+S\d{1,2}E\d{1,3}\s*$/i, "")
+    .replace(/\s+S\d{1,2}\s*$/i, "")
+    .replace(/\s+((?:19|20)\d{2})\s*$/, (suffix, year: string) =>
+      movieYear == null || Math.abs(Number(year) - movieYear) <= 1
+        ? ""
+        : suffix,
+    )
+    .trim();
+}

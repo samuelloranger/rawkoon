@@ -10,7 +10,7 @@ import {
   forbidden,
   notFound,
   ok,
-  serverError,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
@@ -101,8 +101,8 @@ export const qualityProfilesRoutes = new Hono<Env>()
     try {
       const rows = await listQualityProfiles();
       return ok({ profiles: rows.map(mapProfile) });
-    } catch {
-      return serverError("Failed to list quality profiles");
+    } catch (error) {
+      return loggedServerError("Failed to list quality profiles", error);
     }
   })
   .post("/", jsonV(profileBody), async (c) => {
@@ -135,7 +135,7 @@ export const qualityProfilesRoutes = new Hono<Env>()
         return badRequest("unknown custom_format_id");
       if (isUniqueViolation(e))
         return conflict("A profile with this name already exists");
-      return serverError("Failed to create quality profile");
+      return loggedServerError("Failed to create quality profile", e);
     }
   })
   .put("/:id", jsonV(profileBody), async (c) => {
@@ -175,7 +175,7 @@ export const qualityProfilesRoutes = new Hono<Env>()
         return badRequest("unknown custom_format_id");
       if (isUniqueViolation(e))
         return conflict("A profile with this name already exists");
-      return serverError("Failed to update quality profile");
+      return loggedServerError("Failed to update quality profile", e);
     }
   })
   .delete("/:id", async (c) => {
@@ -193,8 +193,8 @@ export const qualityProfilesRoutes = new Hono<Env>()
         );
       }
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to delete quality profile");
+    } catch (error) {
+      return loggedServerError("Failed to delete quality profile", error);
     }
   })
   .notFound(() => notFound("Not found"));

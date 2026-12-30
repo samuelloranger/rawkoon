@@ -3,10 +3,11 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { QuickActionPalette } from "@/components/QuickActionPalette";
 
 const navigate = vi.fn();
+const location = vi.hoisted(() => ({ pathname: "/" }));
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
-  useRouterState: () => ({ location: { pathname: "/" } }),
+  useRouterState: () => ({ location }),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -36,6 +37,7 @@ function setup() {
 describe("QuickActionPalette", () => {
   beforeEach(() => {
     navigate.mockReset();
+    location.pathname = "/";
   });
 
   it("offers a Search Find action first when a title is typed", () => {
@@ -90,5 +92,36 @@ describe("QuickActionPalette", () => {
     fireEvent.keyDown(input, { key: "Home" });
     expect(input).toHaveAttribute("aria-activedescendant", options[0].id);
     expect(options[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  const pressShortcut = () => {
+    const onOpen = vi.fn();
+    render(
+      <QuickActionPalette isOpen={false} onClose={vi.fn()} onOpen={onOpen} />,
+    );
+    const notPrevented = fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    return { onOpen, notPrevented };
+  };
+
+  it("opens on Ctrl+K on a signed-in page", () => {
+    const { onOpen, notPrevented } = pressShortcut();
+    expect(onOpen).toHaveBeenCalled();
+    expect(notPrevented).toBe(false);
+  });
+
+  it.each([
+    "/login",
+    "/accept-invitation",
+    "/reset-password",
+    "/forgot-password",
+    // The router matches these too and leaves the pathname as typed.
+    "/login/",
+    "/forgot-password/",
+    "/Login",
+  ])("leaves Ctrl+K to the browser on %s", (pathname) => {
+    location.pathname = pathname;
+    const { onOpen, notPrevented } = pressShortcut();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(notPrevented).toBe(true);
   });
 });

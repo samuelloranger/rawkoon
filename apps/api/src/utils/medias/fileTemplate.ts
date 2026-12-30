@@ -49,6 +49,8 @@ function replaceBraceTokens(
 function collapseTemplateNoise(s: string): string {
   return (
     s
+      // "{source}{codec}" leaves the same single gap as one token.
+      .replace(/\uE000{2,}/g, EMPTY_TOKEN)
       // "[1080p {source}]" -> "[1080p]"; padding the template wrote stays.
       .replace(/(?:\s+\uE000)+(?=[\])])/g, "")
       .replace(/(?<=[[(])(?:\uE000\s+)+/g, "")

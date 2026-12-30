@@ -1,7 +1,12 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { badRequest, notFound, ok, serverError } from "@rawkoon/api/errors";
+import {
+  badRequest,
+  notFound,
+  ok,
+  loggedServerError,
+} from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV } from "@rawkoon/api/middleware/validate";
@@ -38,8 +43,8 @@ export const settingsRoutes = new Hono<Env>()
     try {
       const row = await getOrCreateAppSettings();
       return ok({ settings: mapSettings(row) });
-    } catch {
-      return serverError("Failed to load settings");
+    } catch (error) {
+      return loggedServerError("Failed to load settings", error);
     }
   })
   .patch("/", jsonV(patchBody), async (c) => {
@@ -73,8 +78,8 @@ export const settingsRoutes = new Hono<Env>()
 
       const row = await upsertAppSettings(countryCode, updateData);
       return ok({ settings: mapSettings(row) });
-    } catch {
-      return serverError("Failed to update settings");
+    } catch (error) {
+      return loggedServerError("Failed to update settings", error);
     }
   })
   .notFound(() => notFound("Not found"));

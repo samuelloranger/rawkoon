@@ -1,5 +1,6 @@
 import { getJsonCache, setJsonCache } from "@rawkoon/api/services/cache";
 import { BookProviderUnavailableError } from "@rawkoon/api/services/books/types";
+import { sleep } from "@rawkoon/shared/utils";
 
 /** Scrapes the weekly Palmarès bestseller lists from leslibraires.ca via the schema.org `ItemList` JSON-LD (more stable than the DOM); other metadata is left to `resolveIsbn`. */
 
@@ -45,8 +46,6 @@ export interface PalmaresEntry {
 /** How many product pages to scrape at once — polite to a small co-op's site. */
 const DETAIL_CONCURRENCY = 5;
 const DETAIL_CACHE_TTL = 24 * 60 * 60;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Product URLs end in `-<isbn13>` then `.html`, a `?utm…` query or nothing; match 13 digits not followed by a digit. */
 const isbnFromUrl = (url: string): string | null => {

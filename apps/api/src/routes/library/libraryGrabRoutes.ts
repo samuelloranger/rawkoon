@@ -3,7 +3,14 @@ import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { z } from "zod";
 
 import { withKeyedLock } from "@rawkoon/api/utils/keyedLock";
-import { badRequest, notFound, ok, serverError } from "@rawkoon/api/errors";
+import {
+  badRequest,
+  conflict,
+  notFound,
+  ok,
+  serverError,
+  loggedServerError,
+} from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV } from "@rawkoon/api/middleware/validate";
@@ -299,8 +306,8 @@ export const libraryGrabRoutes = new Hono<Env>()
       if (!Number.isFinite(mediaId) || !Number.isFinite(season))
         return badRequest("Invalid id");
       return ok({ retried: await retrySkippedEpisodes(mediaId, season) });
-    } catch {
-      return serverError("Failed to retry skipped episodes");
+    } catch (error) {
+      return loggedServerError("Failed to retry skipped episodes", error);
     }
   })
 
@@ -384,9 +391,11 @@ export const libraryGrabRoutes = new Hono<Env>()
         if (!media) return notFound("Library item not found");
 
         const count = await enqueueAutoUpgrade(media);
+        if (count === null)
+          return conflict("Only a downloaded movie can be upgraded");
         return ok({ queued: true, mode: "auto" as const, count });
-      } catch {
-        return serverError("Failed to enqueue upgrade");
+      } catch (error) {
+        return loggedServerError("Failed to enqueue upgrade", error);
       }
     },
   );

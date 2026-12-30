@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
-import { ok, serverError } from "@rawkoon/api/errors";
+import { ok, loggedServerError } from "@rawkoon/api/errors";
 import {
   buildActiveDownloads,
   buildProgressSummary,
@@ -48,8 +48,8 @@ export const dashboardDownloadsRoutes = new Hono<Env>()
         connected: true,
         items: buildActiveDownloads(rows, torrents),
       });
-    } catch {
-      return serverError("Failed to load active downloads");
+    } catch (error) {
+      return loggedServerError("Failed to load active downloads", error);
     }
   })
   // Percent only, for the status chips every signed-in user sees.
@@ -62,7 +62,7 @@ export const dashboardDownloadsRoutes = new Hono<Env>()
         active.adapter.listTorrents().catch(() => []),
       ]);
       return ok({ items: buildProgressSummary(rows, torrents) });
-    } catch {
-      return serverError("Failed to load download progress");
+    } catch (error) {
+      return loggedServerError("Failed to load download progress", error);
     }
   });

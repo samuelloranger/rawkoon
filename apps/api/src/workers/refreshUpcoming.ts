@@ -19,12 +19,11 @@ import { logActivity } from "@rawkoon/api/utils/activityLogs";
 import type { DashboardUpcomingItem } from "@rawkoon/api/types/dashboardUpcoming";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
 import { db } from "@rawkoon/api/db/kysely";
+import { sleep } from "@rawkoon/shared/utils";
 
 const JOB_ID = "refreshUpcoming";
 const JOB_NAME = "Refresh upcoming releases";
 const BATCH_SIZE = 10;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const processBatch = async <T, R>(
   items: T[],

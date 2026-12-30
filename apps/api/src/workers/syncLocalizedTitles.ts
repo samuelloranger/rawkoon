@@ -9,11 +9,10 @@ import {
 import { extractTitleTranslations } from "@rawkoon/api/utils/medias/tmdbFetcherDetails";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import { toStringOrNull } from "@rawkoon/api/utils/medias/mappers";
+import { sleep } from "@rawkoon/shared/utils";
 
 const BATCH_LIMIT = 200;
 const TMDB_REQUEST_DELAY_MS = 300;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type TmdbTitleDetails = {
   title?: string;

@@ -192,17 +192,20 @@ type UpgradeTarget = {
   qualityProfileId: number | null;
 };
 
-/** Marks the title (movie) or its failing episodes (show) as upgrading and queues one search per target; returns the count. */
+/** Marks the title (movie) or its failing episodes (show) as upgrading and queues one search per target; returns the count, or null for a movie with nothing to upgrade. */
 export async function enqueueAutoUpgrade(
   media: UpgradeTarget,
-): Promise<number> {
+): Promise<number | null> {
   const id = media.id;
   if (media.type === "movie") {
-    await touch(db, "libraryMedia")
+    // Only a downloaded movie has a file to upgrade; anything else is wanted or already in flight.
+    const marked = await touch(db, "libraryMedia")
       .set({ status: "upgrading" })
       .where("id", "=", id)
+      .where("status", "=", "downloaded")
       .returning("id")
-      .executeTakeFirstOrThrow();
+      .executeTakeFirst();
+    if (!marked) return null;
     await addJob(
       QUEUE_NAMES.SCHEDULED_TASKS,
       SCHEDULED_JOB_NAMES.UPGRADE_MEDIA_SEARCH,

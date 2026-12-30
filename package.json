@@ -24,7 +24,7 @@
     "lint": "biome lint apps/web apps/api apps/shared apps/relay",
     "knip": "knip",
     "licenses": "bun pm licenses",
-    "duplicates": "bunx jscpd apps/web/src apps/api/src apps/shared/src --min-lines 20 --min-tokens 100 --gitignore --ignore \"**/*.test.*,**/*.spec.*,**/__tests__/**,**/__fixtures__/**,**/*.d.ts,**/generated/**,**/emails/rendered/**\" --reporters console",
+    "duplicates": "bunx jscpd@5 apps/web/src apps/api/src apps/shared/src --min-lines 20 --min-tokens 100 --ignore \"**/*.test.*,**/*.spec.*,**/__tests__/**,**/__fixtures__/**,**/*.d.ts,**/generated/**,**/emails/rendered/**\" --reporters console",
     "clean": "rm -rf apps/web/dist node_modules apps/*/node_modules && docker compose down -v",
     "db:migrate": "bun run --filter @rawkoon/api db:migrate",
     "db:migrate:new": "cd apps/api && bun run db:migrate:new",

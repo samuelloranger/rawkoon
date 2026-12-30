@@ -25,6 +25,7 @@ import { displayLibraryStatus } from "@/utils/libraryStatusPresentation";
 import { useQuickSearch } from "@/lib/search/useSearch";
 import { navItems, resolveNavPath } from "@/lib/routing/navigation";
 import { usePrefetchAllRoutes } from "@/lib/routing/usePrefetchAllRoutes";
+import { isSignedOutPath } from "@/lib/routing/signedOutRoutes";
 import { Dialog } from "@/components/dialog";
 import { displayEmail } from "@/lib/jellyfinEmail";
 import { Input } from "@/components/ui/input";
@@ -70,8 +71,9 @@ export function QuickActionPalette({
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = deferredQuery.trim().toLowerCase();
   const trimmedQuery = query.trim();
-  const isLoggedIn = router.location.pathname !== "/login";
-  const shouldSearch = isOpen && normalizedQuery.length >= 2 && isLoggedIn;
+  const isSignedOutPage = isSignedOutPath(router.location.pathname);
+  const shouldSearch =
+    isOpen && normalizedQuery.length >= 2 && !isSignedOutPage;
 
   const findAction = useMemo<QuickAction[]>(
     () =>
@@ -263,7 +265,7 @@ export function QuickActionPalette({
     const handleKeyDown = (event: KeyboardEvent) => {
       const isCommandPaletteShortcut =
         (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
-      if (isCommandPaletteShortcut) {
+      if (isCommandPaletteShortcut && !isSignedOutPage) {
         event.preventDefault();
         if (isOpen) {
           handleClose();
@@ -275,7 +277,7 @@ export function QuickActionPalette({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleClose, isOpen, onOpen]);
+  }, [handleClose, isOpen, isSignedOutPage, onOpen]);
 
   useEffect(() => {
     if (!isOpen) {

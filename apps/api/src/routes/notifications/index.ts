@@ -46,6 +46,7 @@ import {
   serverError,
   serviceUnavailable,
   unauthorized,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import { type Env, honoOnError } from "@rawkoon/api/honoEnv";
 import { sessionSignal } from "@rawkoon/api/middleware/auth";
@@ -408,8 +409,8 @@ export const notificationsRoutes = new Hono<Env>()
         bundleId: device_info?.bundle_id ?? null,
       });
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to register device");
+    } catch (error) {
+      return loggedServerError("Failed to register device", error);
     }
   })
   // By token rather than by row id: the app knows its own token and has no
@@ -425,8 +426,8 @@ export const notificationsRoutes = new Hono<Env>()
       try {
         await unregisterApnsDevice(user.id, device_token);
         return ok({ success: true });
-      } catch {
-        return serverError("Failed to unregister device");
+      } catch (error) {
+        return loggedServerError("Failed to unregister device", error);
       }
     },
   )
@@ -442,8 +443,8 @@ export const notificationsRoutes = new Hono<Env>()
           created_at: d.createdAt,
         })),
       });
-    } catch {
-      return serverError("Failed to load devices");
+    } catch (error) {
+      return loggedServerError("Failed to load devices", error);
     }
   })
   .delete("/apns/devices/:id", requireUser, async (c) => {
@@ -453,8 +454,8 @@ export const notificationsRoutes = new Hono<Env>()
       const result = await deleteApnsDevice(c.get("user").id, id);
       if (result === "not_found") return badRequest("Device not found");
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to delete device");
+    } catch (error) {
+      return loggedServerError("Failed to delete device", error);
     }
   })
   .route("/channels", notificationChannelsRoutes)

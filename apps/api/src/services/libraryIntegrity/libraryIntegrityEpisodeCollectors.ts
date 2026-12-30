@@ -5,6 +5,7 @@ import {
   tmdbApiFetch,
 } from "@rawkoon/api/utils/medias/libraryHelpers";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
+import { sleep } from "@rawkoon/shared/utils";
 
 const TMDB_REQUEST_DELAY_MS = 250;
 /** Shows processed per TMDB episode drift batch (limits memory vs loading all shows at once) */
@@ -22,10 +23,6 @@ type TmdbEpisode = {
  * sitting on a 90-minute double episode, not ordinary encoding differences.
  */
 const EPISODE_RUNTIME_TOLERANCE_MINS = 15;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 type ShowPageEpisode = {
   id: number;

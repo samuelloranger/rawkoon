@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { notFound, ok, serverError } from "@rawkoon/api/errors";
+import { notFound, ok, loggedServerError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV, paramV, queryV } from "@rawkoon/api/middleware/validate";
@@ -46,8 +46,8 @@ export const mediasBlocklistRoutes = new Hono<Env>()
       try {
         const entries = await listBlocklistEntries(source);
         return ok({ entries: entries.map(formatEntry) });
-      } catch {
-        return serverError("Failed to fetch blocklist");
+      } catch (error) {
+        return loggedServerError("Failed to fetch blocklist", error);
       }
     },
   )
@@ -76,8 +76,8 @@ export const mediasBlocklistRoutes = new Hono<Env>()
           reason: body.reason,
         });
         return ok({ entry: formatEntry(entry) });
-      } catch {
-        return serverError("Failed to add blocklist entry");
+      } catch (error) {
+        return loggedServerError("Failed to add blocklist entry", error);
       }
     },
   )
@@ -92,8 +92,8 @@ export const mediasBlocklistRoutes = new Hono<Env>()
           return notFound("Blocklist entry not found");
         }
         return ok({ success: true });
-      } catch {
-        return serverError("Failed to delete blocklist entry");
+      } catch (error) {
+        return loggedServerError("Failed to delete blocklist entry", error);
       }
     },
   );
