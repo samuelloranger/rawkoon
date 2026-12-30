@@ -3,7 +3,13 @@ import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { seedStateForRow } from "@rawkoon/api/services/seeding/seedingView";
 import { z } from "zod";
 
-import { badRequest, notFound, ok, serverError } from "@rawkoon/api/errors";
+import {
+  badRequest,
+  notFound,
+  ok,
+  serverError,
+  loggedServerError,
+} from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import {
   redactDownloadRow,
@@ -65,8 +71,8 @@ export const libraryFilesRoutes = new Hono<Env>()
           })),
         })),
       });
-    } catch {
-      return serverError("Failed to fetch episodes");
+    } catch (error) {
+      return loggedServerError("Failed to fetch episodes", error);
     }
   })
 
@@ -109,8 +115,8 @@ export const libraryFilesRoutes = new Hono<Env>()
           return isAdmin ? row : redactDownloadRow(row);
         }),
       });
-    } catch {
-      return serverError("Failed to fetch download history");
+    } catch (error) {
+      return loggedServerError("Failed to fetch download history", error);
     }
   })
 
@@ -222,8 +228,8 @@ export const libraryFilesRoutes = new Hono<Env>()
         return badRequest("Post-processing is disabled");
       }
       return ok({ queued: true, download_history_id: dhId });
-    } catch {
-      return serverError("Failed to queue post-processing");
+    } catch (error) {
+      return loggedServerError("Failed to queue post-processing", error);
     }
   })
 
@@ -266,8 +272,8 @@ export const libraryFilesRoutes = new Hono<Env>()
           return isAdmin ? row : redactFileRow(row);
         }),
       });
-    } catch {
-      return serverError("Failed to fetch file info");
+    } catch (error) {
+      return loggedServerError("Failed to fetch file info", error);
     }
   })
 
@@ -287,8 +293,8 @@ export const libraryFilesRoutes = new Hono<Env>()
         imported: result.imported,
         requeued: result.requeued,
       });
-    } catch {
-      return serverError("Failed to rescan files");
+    } catch (error) {
+      return loggedServerError("Failed to rescan files", error);
     }
   })
 
@@ -315,8 +321,8 @@ export const libraryFilesRoutes = new Hono<Env>()
         if (!updated) return notFound("File not found");
 
         return ok({ id: updated.id, release_group: updated.releaseGroup });
-      } catch {
-        return serverError("Failed to update file");
+      } catch (error) {
+        return loggedServerError("Failed to update file", error);
       }
     },
   )
@@ -337,8 +343,8 @@ export const libraryFilesRoutes = new Hono<Env>()
       if (!found) return notFound("File not found");
 
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to delete file");
+    } catch (error) {
+      return loggedServerError("Failed to delete file", error);
     }
   })
 
@@ -366,8 +372,8 @@ export const libraryFilesRoutes = new Hono<Env>()
         if (!found) return notFound("Episode not found");
 
         return ok({ success: true });
-      } catch {
-        return serverError("Failed to delete episode");
+      } catch (error) {
+        return loggedServerError("Failed to delete episode", error);
       }
     },
   );

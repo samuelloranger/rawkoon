@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { ok, serverError } from "@rawkoon/api/errors";
+import { ok, loggedServerError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
 import { queryV } from "@rawkoon/api/middleware/validate";
@@ -28,16 +28,16 @@ export const libraryJobStatsRoutes = new Hono<Env>()
       const stats = await getLibraryStatsWithDisk();
 
       return ok({ stats });
-    } catch {
-      return serverError("Failed to fetch library stats");
+    } catch (error) {
+      return loggedServerError("Failed to fetch library stats", error);
     }
   })
 
   .get("/growth", requireUser, async (c) => {
     try {
       return ok({ growth: await getLibraryGrowth(c.get("user").is_admin) });
-    } catch {
-      return serverError("Failed to fetch library growth");
+    } catch (error) {
+      return loggedServerError("Failed to fetch library growth", error);
     }
   })
 
@@ -45,8 +45,8 @@ export const libraryJobStatsRoutes = new Hono<Env>()
     try {
       const tags = await listLanguageTags();
       return ok({ tags });
-    } catch {
-      return serverError("Failed to fetch language tags");
+    } catch (error) {
+      return loggedServerError("Failed to fetch language tags", error);
     }
   })
 
@@ -72,8 +72,8 @@ export const libraryJobStatsRoutes = new Hono<Env>()
       const query = c.req.valid("query");
       try {
         return ok(await listDownloadHistory(query));
-      } catch {
-        return serverError("Failed to fetch download history");
+      } catch (error) {
+        return loggedServerError("Failed to fetch download history", error);
       }
     },
   )
@@ -81,7 +81,7 @@ export const libraryJobStatsRoutes = new Hono<Env>()
   .get("/download-history/stats", requireUser, async () => {
     try {
       return ok({ stats: await getDownloadHistoryStats() });
-    } catch {
-      return serverError("Failed to fetch download history stats");
+    } catch (error) {
+      return loggedServerError("Failed to fetch download history stats", error);
     }
   });

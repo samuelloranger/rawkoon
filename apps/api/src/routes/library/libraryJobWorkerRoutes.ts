@@ -3,7 +3,7 @@ import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { badRequest, ok, serverError } from "@rawkoon/api/errors";
+import { badRequest, ok, loggedServerError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import {
   libraryMigrateQueue,
@@ -80,8 +80,8 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
         return badRequest("A language reindex job is already running");
       }
       return ok({ job_id: r.jobId });
-    } catch {
-      return serverError("Failed to enqueue reindex job");
+    } catch (error) {
+      return loggedServerError("Failed to enqueue reindex job", error);
     }
   })
 
@@ -126,8 +126,8 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
           ? new Date(job.finishedOn).toISOString()
           : null,
       });
-    } catch {
-      return serverError("Failed to fetch reindex status");
+    } catch (error) {
+      return loggedServerError("Failed to fetch reindex status", error);
     }
   })
 
@@ -164,8 +164,8 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
           return badRequest("A remux job for this file is already queued");
         }
         return ok({ job_id: r.jobId });
-      } catch {
-        return serverError("Failed to enqueue remux job");
+      } catch (error) {
+        return loggedServerError("Failed to enqueue remux job", error);
       }
     },
   )
@@ -191,8 +191,8 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
         result: state === "completed" ? (job.returnvalue ?? null) : null,
         error: state === "failed" ? (job.failedReason ?? null) : null,
       });
-    } catch {
-      return serverError("Failed to fetch remux status");
+    } catch (error) {
+      return loggedServerError("Failed to fetch remux status", error);
     }
   })
 
@@ -309,8 +309,8 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
         history,
         next_run_at: nextRunAt,
       });
-    } catch {
-      return serverError("Failed to fetch RSS status");
+    } catch (error) {
+      return loggedServerError("Failed to fetch RSS status", error);
     }
   })
 
@@ -355,8 +355,8 @@ export const libraryJobWorkerRoutes = new Hono<Env>()
           return badRequest("A migration job is already running");
         }
         return ok({ job_id: r.jobId });
-      } catch {
-        return serverError("Failed to enqueue migration job");
+      } catch (error) {
+        return loggedServerError("Failed to enqueue migration job", error);
       }
     },
   )

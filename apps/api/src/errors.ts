@@ -67,6 +67,16 @@ export const tmdbNotConfigured = () =>
 
 export const serverError = (message: string) => errorResponse(500, message);
 
+const QUERY_SECRET = /([?&](?:api[_-]?key|token|key)=)[^&\s"']+/gi;
+
+/** A 500 for a caught error: the client gets `message`, the log gets the cause. */
+export const loggedServerError = (message: string, error: unknown) => {
+  // A failed fetch carries its whole URL, and some providers take the key there.
+  const cause = Bun.inspect(error).replace(QUERY_SECRET, "$1[redacted]");
+  console.error(`[route] ${message}`, cause);
+  return serverError(message);
+};
+
 export const badGateway = (message: string) => errorResponse(502, message);
 
 export const serviceUnavailable = (message: string) =>

@@ -13,8 +13,8 @@ import {
 import {
   badRequest,
   ok,
-  serverError,
   tmdbNotConfigured,
+  loggedServerError,
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
@@ -114,16 +114,16 @@ export const libraryMediaAdminRoutes = new Hono<Env>()
     try {
       const row = await loadOrCreateMediaSettings();
       return ok({ settings: mapSettings(row) });
-    } catch {
-      return serverError("Failed to load media settings");
+    } catch (error) {
+      return loggedServerError("Failed to load media settings", error);
     }
   })
   .get("/post-processing/grab-readiness", requireAdmin, async (c) => {
     try {
       const refresh = c.req.query("refresh") === "1";
       return ok({ checks: await getGrabReadiness({ refresh }) });
-    } catch {
-      return serverError("Failed to check grab readiness");
+    } catch (error) {
+      return loggedServerError("Failed to check grab readiness", error);
     }
   })
   .patch(
@@ -287,8 +287,8 @@ export const libraryMediaAdminRoutes = new Hono<Env>()
 
         const row = await saveMediaSettings(update, rssPollInterval);
         return ok({ settings: mapSettings(row) });
-      } catch {
-        return serverError("Failed to update media settings");
+      } catch (error) {
+        return loggedServerError("Failed to update media settings", error);
       }
     },
   )

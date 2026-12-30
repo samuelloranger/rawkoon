@@ -2,7 +2,12 @@ import { connectionFailure } from "@rawkoon/api/utils/describeError";
 import { Hono } from "hono";
 import { z } from "zod";
 import { APP_PATHS } from "@rawkoon/shared/constants";
-import { badRequest, notFound, ok, serverError } from "@rawkoon/api/errors";
+import {
+  badRequest,
+  notFound,
+  ok,
+  loggedServerError,
+} from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
 import { jsonV } from "@rawkoon/api/middleware/validate";
@@ -101,8 +106,8 @@ export const notificationChannelsRoutes = new Hono<Env>()
     try {
       const channels = await listChannels(c.get("user").id);
       return ok({ channels: channels.map(mapChannel) });
-    } catch {
-      return serverError("Failed to fetch notification channels");
+    } catch (error) {
+      return loggedServerError("Failed to fetch notification channels", error);
     }
   })
 
@@ -122,8 +127,8 @@ export const notificationChannelsRoutes = new Hono<Env>()
         config: body.config as object,
       });
       return ok({ channel: mapChannel(channel) });
-    } catch {
-      return serverError("Failed to create notification channel");
+    } catch (error) {
+      return loggedServerError("Failed to create notification channel", error);
     }
   })
 
@@ -148,8 +153,8 @@ export const notificationChannelsRoutes = new Hono<Env>()
       });
       if (!channel) return notFound("Channel not found");
       return ok({ channel: mapChannel(channel) });
-    } catch {
-      return serverError("Failed to update notification channel");
+    } catch (error) {
+      return loggedServerError("Failed to update notification channel", error);
     }
   })
 
@@ -163,8 +168,8 @@ export const notificationChannelsRoutes = new Hono<Env>()
       if (!(await deleteChannel(id, user.id)))
         return notFound("Channel not found");
       return ok({ success: true });
-    } catch {
-      return serverError("Failed to delete notification channel");
+    } catch (error) {
+      return loggedServerError("Failed to delete notification channel", error);
     }
   })
 
