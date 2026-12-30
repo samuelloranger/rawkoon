@@ -65,6 +65,22 @@ describe("fileTemplate", () => {
     expect(render(null)).toBe("Heat ( Director Cut ) ( 1995 ) [ 1080p ]");
   });
 
+  it("treats adjacent empty tokens as one", () => {
+    const render = (template: string) =>
+      renderMovieTemplate(template, {
+        title: "Heat",
+        year: 1995,
+        resolution: null,
+        source: null,
+        codec: null,
+        ext: "mkv",
+      });
+    expect(render("{title} [x {source}{codec}]")).toBe("Heat [x]");
+    expect(render("{title} ({source}{codec} x)")).toBe("Heat (x)");
+    expect(render("{title} [x {resolution} {source}{codec}]")).toBe("Heat [x]");
+    expect(render("{title} [ x {source}{codec} ]")).toBe("Heat [ x ]");
+  });
+
   it("pads season and episode in episode template", () => {
     const out = renderEpisodeTemplate(
       "{show}/S{season:02}E{episode:02}-{title}",
