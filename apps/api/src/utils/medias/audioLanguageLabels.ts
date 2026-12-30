@@ -1,4 +1,5 @@
 import { normalizeLanguageCode } from "@rawkoon/shared";
+import { ISO_639_CODES } from "@rawkoon/api/utils/medias/isoLanguageCodes";
 
 /**
  * Refine a French audio track's language label using its MediaInfo Title field
@@ -143,6 +144,16 @@ const ISO_639_2_NAMES: Record<string, string> = {
   cat: "Catalan",
   und: "Unknown",
 };
+
+const LANGUAGE_TOKENS = new Set([
+  ...ISO_639_CODES,
+  ...Object.values(ISO_639_2_NAMES).map((name) => name.toLowerCase()),
+]);
+
+/** Whether `token` is an ISO 639 code or English language name this app knows. */
+export function isLanguageToken(token: string): boolean {
+  return LANGUAGE_TOKENS.has(token.toLowerCase());
+}
 
 export function expandLanguageCode(code: string): string {
   const normalized = normalizeLanguageCode(code) || "und";
