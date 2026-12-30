@@ -8,6 +8,7 @@ import {
   slicePage,
 } from "@rawkoon/api/routes/library/libraryListQuery";
 import { AIRING_STATE_TMDB_STATUSES } from "@rawkoon/api/utils/medias/libraryAiring";
+import { containsLikePattern } from "@rawkoon/api/utils/likePattern";
 import {
   DEFAULT_TITLE_LANGUAGE,
   type TitleLanguage,
@@ -45,8 +46,8 @@ function matching(f: Filters) {
       .where("m.type", "=", "show")
       .where("m.tmdbStatus", "in", [...AIRING_STATE_TMDB_STATUSES[f.airing]]);
   }
-  if (f.q) {
-    const pattern = `%${f.q}%`;
+  const pattern = f.q ? containsLikePattern(f.q) : null;
+  if (pattern) {
     query =
       f.titleLanguage === DEFAULT_TITLE_LANGUAGE
         ? query.where("m.title", "ilike", pattern)

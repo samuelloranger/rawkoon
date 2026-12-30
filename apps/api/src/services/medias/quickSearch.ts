@@ -1,12 +1,13 @@
 import { db } from "@rawkoon/api/db/kysely";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
+import { containsLikePattern } from "@rawkoon/api/utils/likePattern";
 
 export async function searchUsers(
   q: string,
   limit: number,
   includeEmail: boolean,
 ) {
-  const pattern = `%${q}%`;
+  const pattern = containsLikePattern(q) ?? "%%";
   return db
     .selectFrom("users")
     .select(["id", "name", "firstName", "lastName", "email"])
@@ -33,7 +34,7 @@ export async function searchLibraryMedias(q: string, limit: number) {
   const rows = await db
     .selectFrom("libraryMedia")
     .select(["id", "title", "type", "year", "status", "tmdbStatus"])
-    .where("title", "ilike", `%${q}%`)
+    .where("title", "ilike", containsLikePattern(q) ?? "%%")
     .orderBy("id", "asc")
     .limit(limit)
     .execute();
@@ -54,7 +55,7 @@ export async function searchLibraryBooks(q: string, limit: number) {
   const rows = await db
     .selectFrom("libraryBooks")
     .select(["id", "title", "authors", "listYear"])
-    .where("title", "ilike", `%${q}%`)
+    .where("title", "ilike", containsLikePattern(q) ?? "%%")
     .orderBy("listTitle", "asc")
     .limit(limit)
     .execute();

@@ -58,6 +58,11 @@ describe("queryLibraryList filters", () => {
     expect(list.sql).not.toContain('"t"."title" ilike');
   });
 
+  it("treats % and _ as literal text and trims the search", async () => {
+    const { list } = await sent({ q: "  S_lent %  " });
+    expect(list.parameters).toContain("%S\\_lent \\%%");
+  });
+
   it("binds a hostile search as a value", async () => {
     const q = `'; drop table users; --`;
     const { list } = await sent({ q });
