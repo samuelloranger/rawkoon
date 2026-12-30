@@ -36,6 +36,7 @@ export function InviteLinkPanel({ link, onDismiss }: InviteLinkPanelProps) {
       <div className="flex gap-2">
         <input
           type="text"
+          aria-label={t("settings.users.inviteLinkTitle")}
           readOnly
           value={link}
           className="focus-ring flex-1 px-3 py-1.5 border border-neutral-700 rounded-md text-xs text-white bg-neutral-900"
