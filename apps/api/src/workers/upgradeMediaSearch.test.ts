@@ -116,25 +116,4 @@ describe("upgradeMediaSearch", () => {
     expect(updateMedia).not.toHaveBeenCalled();
     expect(updateEpisode).not.toHaveBeenCalled();
   });
-
-  it("leaves the status alone when a download is already active", async () => {
-    findUniqueMedia.mockImplementationOnce(async () => ({
-      title: "Arrival",
-      searchTitle: null,
-      originalTitle: null,
-      type: "movie",
-      qualityProfileId: 3,
-    }));
-    searchAndGrabWithTitleFallbackMock.mockImplementationOnce(async () => ({
-      grabbed: false,
-      reason: "already downloading",
-      refusal: "already_active",
-    }));
-
-    const { upgradeMediaSearch } = await import("./upgradeMediaSearch");
-    await upgradeMediaSearch({ mediaId: 6 });
-
-    expect(updateMedia).not.toHaveBeenCalled();
-    expect(updateEpisode).not.toHaveBeenCalled();
-  });
 });

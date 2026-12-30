@@ -6,6 +6,7 @@ import { makeNotifyLibraryEventsMock } from "./mocks/notifyLibraryEvents";
 const addTorrent = mock(async () => ({ hash: "resolvedhash" }));
 const downloadHistoryUpdate = mock((_q: FakeQuery) => undefined);
 const holdsDropped = mock((_q: FakeQuery) => undefined);
+const mediaUpdate = mock((_q: FakeQuery) => undefined);
 let mediaType = "movie";
 
 const { db } = fakeTables({
@@ -20,7 +21,10 @@ const { db } = fakeTables({
     downloadHistoryUpdate(q);
     return { id: 123 };
   },
-  "update library_media": () => ({ id: 1 }),
+  "update library_media": (q) => {
+    mediaUpdate(q);
+    return { id: 1 };
+  },
 });
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 
@@ -104,6 +108,27 @@ describe("grabRelease via adapter", () => {
     });
     expect(result.grabbed).toBe(false);
     expect(holdsDropped).not.toHaveBeenCalled();
+  });
+
+  it("ends a pending upgrade when the grab fails", async () => {
+    mediaUpdate.mockClear();
+    addTorrent.mockImplementationOnce(async () => {
+      throw new Error("client down");
+    });
+    const { grabRelease } = await import(
+      "@rawkoon/api/services/mediaGrabber/mediaGrabberGrab"
+    );
+    await grabRelease({
+      mediaId: 1,
+      downloadUrl:
+        "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      releaseTitle: "Movie 2024 1080p",
+    });
+
+    expect(mediaUpdate).toHaveBeenCalledTimes(1);
+    expect(mediaUpdate.mock.calls[0]?.[0].values).toMatchObject({
+      status: "downloaded",
+    });
   });
 
   it("tells open pages that a download started", async () => {
