@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { getBaseUrl } from "@rawkoon/api/config";
 import { APP_PATHS } from "@rawkoon/shared/constants";
 import { Hono } from "hono";
@@ -146,7 +147,7 @@ export const notificationsRoutes = new Hono<Env>()
     }
   })
   .put("/:id/read", requireUser, async (c) => {
-    const notificationId = parseInt(c.req.param("id"), 10);
+    const notificationId = strictInt(c.req.param("id"));
     if (isNaN(notificationId)) {
       return badRequest("Invalid notification ID");
     }
@@ -181,7 +182,7 @@ export const notificationsRoutes = new Hono<Env>()
     }
   })
   .delete("/:id", requireUser, async (c) => {
-    const notificationId = parseInt(c.req.param("id"), 10);
+    const notificationId = strictInt(c.req.param("id"));
     if (isNaN(notificationId)) {
       return badRequest("Invalid notification ID");
     }
@@ -222,7 +223,8 @@ export const notificationsRoutes = new Hono<Env>()
     }
   })
   .delete("/devices/:id", requireUser, async (c) => {
-    const deviceId = parseInt(c.req.param("id"), 10);
+    const deviceId = strictInt(c.req.param("id"));
+    if (Number.isNaN(deviceId)) return badRequest("Invalid device ID");
 
     try {
       const result = await deleteWebPushDevice(c.get("user").id, deviceId);
@@ -448,7 +450,7 @@ export const notificationsRoutes = new Hono<Env>()
     }
   })
   .delete("/apns/devices/:id", requireUser, async (c) => {
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (Number.isNaN(id)) return badRequest("Invalid device ID");
     try {
       const result = await deleteApnsDevice(c.get("user").id, id);

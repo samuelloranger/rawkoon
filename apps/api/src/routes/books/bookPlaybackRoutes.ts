@@ -8,7 +8,12 @@ import { loadConfig } from "@rawkoon/api/config";
 import { badRequest, notFound, ok, unauthorized } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV, queryV } from "@rawkoon/api/middleware/validate";
+import {
+  jsonV,
+  paramV,
+  queryV,
+  dbIdParam,
+} from "@rawkoon/api/middleware/validate";
 import {
   signGrant,
   verifyGrant,
@@ -119,7 +124,7 @@ export const rangeStream = (
   });
 };
 
-const editionIdParam = z.object({ id: z.coerce.number() });
+const editionIdParam = z.object({ id: dbIdParam });
 
 export const bookPlaybackRoutes = new Hono<Env>().get(
   "/editions/:id/manifest",
@@ -183,7 +188,7 @@ export const bookPlaybackRoutes = new Hono<Env>().get(
  */
 export const bookContentRoutes = new Hono<Env>().get(
   "/files/:fileId/content",
-  paramV(z.object({ fileId: z.coerce.number() })),
+  paramV(z.object({ fileId: dbIdParam })),
   queryV(z.object({ grant: z.string().optional() })),
   async (c) => {
     const params = c.req.valid("param");
@@ -351,7 +356,7 @@ export const bookReadingProgressRoutes = new Hono<Env>()
     paramV(editionIdParam),
     jsonV(
       z.object({
-        file_id: z.coerce.number().nullable().optional(),
+        file_id: dbIdParam.nullable().optional(),
         spine_index: z.coerce.number(),
         spine_path: z.string().min(1),
         spine_count: z.coerce.number().min(1),

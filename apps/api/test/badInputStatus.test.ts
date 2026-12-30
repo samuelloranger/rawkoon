@@ -18,6 +18,12 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     "insert grab_blocklist": pgError("23503"),
     "insert quality_profiles": pgError("22021"),
     "insert users": pgError("23505"),
+    // Nothing should look these up with an id the column cannot hold.
+    "select grab_blocklist": pgError("22003"),
+    "select quality_profiles": pgError("22003"),
+    "delete quality_profiles": pgError("22003"),
+    "select shelves": pgError("22003"),
+    "delete shelves": pgError("22003"),
     "delete ba_api_keys": (q: FakeQuery) => {
       const id = q.where.id as string;
       if (!apiKeys.includes(id)) return null;
@@ -61,8 +67,11 @@ const { adminUserRoutes } = await import(
   "@rawkoon/api/routes/admin/adminUserRoutes"
 );
 const { publicAuthRoutes } = await import("@rawkoon/api/auth");
+const { shelfRoutes } = await import("@rawkoon/api/routes/shelves");
+const { libraryMetaRoutes } = await import(
+  "@rawkoon/api/routes/library/libraryMetaRoutes"
+);
 
-// biome-ignore lint/suspicious/noExplicitAny: any of the routers above.
 async function send(app: Hono<any>, path: string, body?: unknown) {
   const res = await app.request(path, {
     method: "POST",
@@ -100,6 +109,46 @@ describe("ids that no column can hold", () => {
       expect(res.body.issues[0].path).toBe(key);
     },
   );
+});
+
+describe("ids outside the 32-bit range elsewhere", () => {
+  const tooBig = 2 ** 31;
+
+  it.each([
+    ["/1/entries", { tmdb_id: tooBig, type: "movie" }, "tmdb_id"],
+    ["/", { name: "Fixture", cover_tmdb_id: tooBig }, "cover_tmdb_id"],
+  ])("refuses it in a shelf body sent to %s", async (path, body, field) => {
+    const res = await send(shelfRoutes, path, body);
+    expect(res.status).toBe(400);
+    expect(res.body.issues[0].path).toBe(field);
+  });
+
+  it("refuses it in a query string", async () => {
+    const res = await shelfRoutes.request(
+      `/for-title?type=movie&tmdb_id=${tooBig}`,
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it.each([
+    ["a validated path id", mediasBlocklistRoutes, `/blocklist/${tooBig}`],
+    ["a path id parsed by hand", qualityProfilesRoutes, `/${tooBig}`],
+    ["a shelf path id", shelfRoutes, `/${tooBig}`],
+    ["a path id with trailing junk", qualityProfilesRoutes, "/1abc"],
+  ])("refuses %s", async (_name, app, path) => {
+    const res = await app.request(path, { method: "DELETE" });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).toBeLessThan(500);
+  });
+
+  it("refuses it in a nullable body id", async () => {
+    const res = await libraryMetaRoutes.request("/1/quality-profile", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ quality_profile_id: tooBig }),
+    });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("references and text the database rejects", () => {

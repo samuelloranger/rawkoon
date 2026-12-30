@@ -3,7 +3,12 @@ import { z } from "zod";
 
 import type { Env } from "@rawkoon/api/honoEnv";
 import { ensureAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV, queryV } from "@rawkoon/api/middleware/validate";
+import {
+  jsonV,
+  paramV,
+  queryV,
+  dbIdParam,
+} from "@rawkoon/api/middleware/validate";
 import { badRequest, notFound, ok } from "@rawkoon/api/errors";
 import { bookQualityProfileIdExists } from "@rawkoon/api/services/books/bookQualityProfileStore";
 import {
@@ -78,14 +83,14 @@ export const authorRoutes = new Hono<Env>()
   .patch(
     "/:id",
     requireUser,
-    paramV(z.object({ id: z.coerce.number() })),
+    paramV(z.object({ id: dbIdParam })),
     jsonV(
       z.object({
         monitored: z.boolean().optional(),
         monitor_from: z.string().nullable().optional(),
         monitor_edition_kinds: z.array(z.string()).optional(),
         monitor_languages: z.array(z.string()).optional(),
-        book_quality_profile_id: z.coerce.number().nullable().optional(),
+        book_quality_profile_id: dbIdParam.nullable().optional(),
       }),
     ),
     async (c) => {

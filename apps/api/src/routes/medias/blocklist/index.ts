@@ -9,7 +9,13 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { dbId, jsonV, paramV, queryV } from "@rawkoon/api/middleware/validate";
+import {
+  dbId,
+  jsonV,
+  paramV,
+  queryV,
+  dbIdParam,
+} from "@rawkoon/api/middleware/validate";
 import {
   createBlocklistEntry,
   deleteBlocklistEntry,
@@ -93,7 +99,7 @@ export const mediasBlocklistRoutes = new Hono<Env>()
   .delete(
     "/blocklist/:id",
     requireAdmin,
-    paramV(z.object({ id: z.coerce.number() })),
+    paramV(z.object({ id: dbIdParam })),
     async (c) => {
       const { id } = c.req.valid("param");
       try {

@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { airingStateOf } from "@rawkoon/api/utils/medias/libraryAiring";
 import { z } from "zod";
@@ -13,7 +14,12 @@ import {
 } from "@rawkoon/api/services/library/seasonMonitoring";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { dbId, jsonV, queryV } from "@rawkoon/api/middleware/validate";
+import {
+  dbId,
+  jsonV,
+  queryV,
+  dbIdParam,
+} from "@rawkoon/api/middleware/validate";
 import {
   findTitleRequestState,
   listMediaRequests,
@@ -27,8 +33,8 @@ import {
 
 /** A non-numeric id can't match a request, so it reads as not found. */
 function requestId(raw: string): number | null {
-  const id = Number(raw);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  const id = strictInt(raw);
+  return Number.isNaN(id) ? null : id;
 }
 
 const isTruthyFlag = (v: string | undefined) => v === "1" || v === "true";
@@ -121,7 +127,7 @@ export const requestRoutes = new Hono<Env>()
     "/status",
     queryV(
       z.object({
-        tmdb_id: z.coerce.number().int().positive(),
+        tmdb_id: dbIdParam,
         type: z.union([z.literal("movie"), z.literal("show")]),
       }),
     ),

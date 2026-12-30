@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 import { badRequest, ok, loggedServerError } from "@rawkoon/api/errors";
@@ -88,7 +89,7 @@ export const mediasWatchlistRoutes = new Hono<Env>()
 
   // DELETE /api/medias/watchlist/:tmdbId?type=movie|tv
   .delete("/:tmdbId", requireUser, async (c) => {
-    const tmdbId = parseInt(c.req.param("tmdbId"), 10);
+    const tmdbId = strictInt(c.req.param("tmdbId"));
     if (isNaN(tmdbId)) return badRequest("Invalid tmdbId");
     const type = c.req.query("type");
     if (!type) return badRequest("Missing type query param");

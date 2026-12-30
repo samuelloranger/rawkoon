@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -90,7 +91,7 @@ export const mediasDiscoverRoutes = new Hono<Env>()
 
   // DELETE /api/medias/discover/dismiss/:tmdbId?type=movie|tv
   .delete("/dismiss/:tmdbId", requireUser, async (c) => {
-    const tmdbId = parseInt(c.req.param("tmdbId"), 10);
+    const tmdbId = strictInt(c.req.param("tmdbId"));
     if (!Number.isFinite(tmdbId)) return badRequest("Invalid tmdbId");
     const type = c.req.query("type");
     if (type !== "movie" && type !== "tv") {

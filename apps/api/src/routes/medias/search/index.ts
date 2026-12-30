@@ -3,7 +3,12 @@ import { z } from "zod";
 import { INDEXER_UNREACHABLE_REASON } from "@rawkoon/api/constants/libraryGrab";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, queryV } from "@rawkoon/api/middleware/validate";
+import {
+  jsonV,
+  queryV,
+  dbId,
+  dbIdParam,
+} from "@rawkoon/api/middleware/validate";
 import {
   getActiveIndexerManager,
   tieredSearch,
@@ -148,7 +153,7 @@ export async function downloadInteractiveSearchRelease(
 
 const interactiveSearchQuery = z.object({
   q: z.string(),
-  library_media_id: z.union([z.string(), z.number()]).optional(),
+  library_media_id: z.union([z.literal(""), dbIdParam]).optional(),
   season: z.union([z.string(), z.number()]).optional(),
   tmdb_id: z.union([z.string(), z.number()]).optional(),
   complete: z.union([z.string(), z.boolean()]).optional(),
@@ -159,7 +164,7 @@ const interactiveSearchQuery = z.object({
 const nullableNumber = z.number().nullable().default(null);
 
 export const aiPickBodySchema = z.object({
-  media_id: z.number().int().optional(),
+  media_id: dbId.optional(),
   media_context: z.object({
     title: z.string(),
     year: nullableNumber,
@@ -391,8 +396,8 @@ export const mediasSearchRoutes = new Hono<Env>()
     jsonV(
       z.object({
         token: z.string(),
-        library_media_id: z.number().optional(),
-        episode_id: z.number().optional(),
+        library_media_id: dbId.optional(),
+        episode_id: dbId.optional(),
         season: z.number().optional(),
         is_upgrade: z.boolean().optional(),
       }),

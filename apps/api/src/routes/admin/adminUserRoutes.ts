@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -418,7 +419,7 @@ export const adminUserRoutes = new Hono<Env>()
   })
 
   .post("/invitations/:id/resend", async (c) => {
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (isNaN(id)) return badRequest("Invalid invitation ID");
 
     try {
@@ -443,7 +444,7 @@ export const adminUserRoutes = new Hono<Env>()
   })
 
   .delete("/invitations/:id", async (c) => {
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (isNaN(id)) return badRequest("Invalid invitation ID");
 
     try {

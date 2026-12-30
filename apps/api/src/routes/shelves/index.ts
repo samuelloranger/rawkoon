@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -12,7 +13,12 @@ import {
 } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, queryV } from "@rawkoon/api/middleware/validate";
+import {
+  jsonV,
+  queryV,
+  dbId,
+  dbIdParam,
+} from "@rawkoon/api/middleware/validate";
 import type { ShelfMediaType } from "@rawkoon/shared/types";
 import {
   addShelfEntry,
@@ -90,7 +96,7 @@ const lookupQuery = z.object({ q: z.string().trim().max(80).default("") });
 
 const coverFields = {
   cover_style: coverStyleV.optional(),
-  cover_tmdb_id: z.number().int().positive().nullish(),
+  cover_tmdb_id: dbId.nullish(),
   cover_type: mediaTypeV.nullish(),
   /** A picked backdrop image (TMDB) instead of the cover title's first. */
   cover_url: z.url().startsWith("https://image.tmdb.org/t/p/").nullish(),
@@ -137,7 +143,7 @@ const updateBody = z
   .refine(coverTitleRefine.test, { message: coverTitleRefine.message });
 
 const addEntryBody = z.object({
-  tmdb_id: z.number().int().positive(),
+  tmdb_id: dbId,
   type: mediaTypeV,
   season: z.number().int().positive().nullish(),
   position: z.number().int().nonnegative().optional(),
@@ -148,7 +154,7 @@ const moveEntriesBody = z.object({
   entries: z
     .array(
       z.object({
-        id: z.number().int().positive(),
+        id: dbId,
         position: z.number().int().nonnegative(),
         group_label: z.string().max(80).nullish(),
       }),
@@ -157,19 +163,19 @@ const moveEntriesBody = z.object({
 });
 
 const orderBody = z.object({
-  ids: z.array(z.number().int().positive()).min(1),
+  ids: z.array(dbId).min(1),
 });
 
 const seedsQuery = z.object({ lang: z.string().optional() });
 const listQuery = z.object({ all: z.string().optional() });
 const forTitleQuery = z.object({
-  tmdb_id: z.coerce.number().int().positive(),
+  tmdb_id: dbIdParam,
   type: mediaTypeV,
 });
 
 const pathId = (raw: string): number | null => {
-  const id = Number(raw);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  const id = strictInt(raw);
+  return Number.isNaN(id) ? null : id;
 };
 
 const isFlag = (value: string | undefined) => value === "1" || value === "true";
@@ -245,7 +251,7 @@ export const shelfRoutes = new Hono<Env>()
     requireAdmin,
     queryV(
       z.object({
-        tmdb_id: z.coerce.number().int().positive(),
+        tmdb_id: dbIdParam,
         type: mediaTypeV,
       }),
     ),

@@ -10,7 +10,7 @@ import type {
 import { badRequest, conflict, notFound, ok } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
 import { requireAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, queryV } from "@rawkoon/api/middleware/validate";
+import { jsonV, queryV, dbIdParam } from "@rawkoon/api/middleware/validate";
 import { ClipSafetyError } from "@rawkoon/api/services/clips/clipGuard";
 import {
   clipsForMedia,
@@ -39,11 +39,11 @@ const recutBody: z.ZodType<ClipRecutRequest> = z.object({
     .max(24 * 3600),
 });
 const fileQuery = z.object({
-  tmdbId: z.coerce.number().int().positive(),
+  tmdbId: dbIdParam,
   type: z.enum(["movie", "show"]),
   season: z.coerce.number().int().min(0).optional(),
 });
-const idParam = z.coerce.number().int().positive();
+const idParam = dbIdParam;
 
 /** `bytes=a-b`, `bytes=a-`, `bytes=-n`. Null = unsatisfiable or malformed. */
 export function parseRange(

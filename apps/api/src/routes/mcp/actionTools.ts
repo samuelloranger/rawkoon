@@ -1,3 +1,4 @@
+import { dbId } from "@rawkoon/api/middleware/validate";
 import { z } from "zod";
 import { REQUEST_LIST_LIMIT } from "@rawkoon/api/services/medias/requestQueries";
 import { innerJson, innerRequest } from "./dispatcher";
@@ -16,11 +17,11 @@ import {
 const requestTitleArgs = z
   .object({
     kind: z.enum(["movie", "show", "book"]),
-    tmdb_id: z.number().int().positive().optional(),
+    tmdb_id: dbId.optional(),
     google_volume_id: z.string().min(1).optional(),
     title: z.string().min(1).optional(),
     year: z.number().int().optional(),
-    quality_profile_id: z.number().int().positive().optional(),
+    quality_profile_id: dbId.optional(),
     formats: z.array(z.enum(["ebook", "audiobook"])).optional(),
     seasons: z.array(z.number().int().positive()).optional(),
     season_mode: z.enum(["all", "future", "latest", "pick"]).optional(),
@@ -283,9 +284,9 @@ const pendingRequestsTool: McpTool = {
 
 const decideRequestArgs = z
   .object({
-    request_id: z.number().int().positive(),
+    request_id: dbId,
     decision: z.enum(["approve", "deny"]),
-    quality_profile_id: z.number().int().positive().optional(),
+    quality_profile_id: dbId.optional(),
     reason: z.string().optional(),
     confirm_token: z.string().optional(),
   })
@@ -407,7 +408,7 @@ const decideRequestTool: McpTool = {
 };
 
 const cancelRequestArgs = z.object({
-  request_id: z.number().int().positive(),
+  request_id: dbId,
   confirm_token: z.string().optional(),
 });
 

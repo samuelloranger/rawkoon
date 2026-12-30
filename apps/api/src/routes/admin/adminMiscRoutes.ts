@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { UAParser } from "ua-parser-js";
 import { resolveUserFullName } from "@rawkoon/shared/utils";
@@ -93,7 +94,7 @@ export const adminMiscRoutes = new Hono<Env>()
   })
 
   .delete("/web-push/:id", async (c) => {
-    const id = parseInt(c.req.param("id"), 10);
+    const id = strictInt(c.req.param("id"));
     if (isNaN(id)) return badRequest("Invalid subscription ID");
 
     try {

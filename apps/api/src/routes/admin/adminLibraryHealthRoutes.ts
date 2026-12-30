@@ -1,3 +1,4 @@
+import { strictInt } from "@rawkoon/api/utils/strictInt";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { LibraryHealthIssue } from "@rawkoon/shared";
@@ -103,7 +104,7 @@ export const adminLibraryHealthRoutes = new Hono<Env>()
     },
   )
   .delete("/library-health/ignores/:id", async (c) => {
-    const id = Number(c.req.param("id"));
+    const id = strictInt(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return badRequest("Invalid id");
     try {
       if (!(await restoreLibraryHealthIssue(id))) {

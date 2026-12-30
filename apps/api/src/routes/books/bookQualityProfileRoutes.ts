@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import type { Env } from "@rawkoon/api/honoEnv";
 import { ensureAdmin, requireUser } from "@rawkoon/api/middleware/hono/auth";
-import { jsonV, paramV } from "@rawkoon/api/middleware/validate";
+import { jsonV, paramV, dbIdParam } from "@rawkoon/api/middleware/validate";
 import { badRequest, conflict, notFound, ok } from "@rawkoon/api/errors";
 import {
   bookQualityProfileIdExists,
@@ -37,7 +37,7 @@ const mapProfile = (
   updated_at: p.updatedAt.toISOString(),
 });
 
-const idParam = z.object({ id: z.coerce.number() });
+const idParam = z.object({ id: dbIdParam });
 
 /**
  * Book quality profiles. Reads are open to any user (the library UI needs the

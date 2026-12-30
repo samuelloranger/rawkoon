@@ -37,6 +37,9 @@ export const validationFailure = (issues: ReadonlyArray<Issue>) => {
 /** A database id: a positive integer that fits a 32-bit column. */
 export const dbId = z.int32().positive();
 
+/** The same id read from a path or query string. */
+export const dbIdParam = z.coerce.number().pipe(dbId);
+
 // Postgres text and jsonb cannot hold NUL, so refuse it before it fails at the write.
 const hasNul = (input: unknown): boolean => {
   const pending = [input];
