@@ -185,11 +185,14 @@ export async function searchAndGrab(opts: {
       if (parsed.isSample) continue;
 
       // Freetext indexer results are noisy for short titles like "FROM".
+      // A show search knows its show, so the parsed title must match
+      // exactly: "Lost" never grabs "Lost in Space" (#574).
       if (
         !releaseMatchesMedia(title, {
           type: media?.type ?? "",
           year: media?.year ?? null,
           matchTitles,
+          strictTitle: mediaType === "tv",
         })
       )
         continue;

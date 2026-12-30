@@ -62,10 +62,25 @@ export function resolvePreferredSearchTitle(input: {
   return { title: input.englishTitle, language: "en" };
 }
 
-/** True when a release title matches any expected media title (normalized). */
+// Country tags indexers append to disambiguate a show ("The Office US");
+// the only extra words a strict match tolerates after the title.
+const COUNTRY_TAG =
+  /\s+(?:us|usa|uk|ca|au|nz|fr|de|es|it|nl|be|ch|ie|in|jp|kr|cn|br|mx|ar|se|no|dk|fi|pl|tr|ru|ua|za)$/;
+
+/**
+ * True when a release title matches any expected media title (normalized).
+ *
+ * Default is a prefix match, for manual search where a short query may mean
+ * a longer title. With `strict`, the parsed release title must equal an
+ * expected title exactly — a trailing year or country tag is allowed, extra
+ * title words are not — so an automatic search for "Lost" never grabs
+ * "Lost in Space". The tradeoff: valid releases carrying extra words in
+ * their name are dropped too.
+ */
 export function releaseMatchesExpectedTitles(
   releaseTitle: string,
   matchTitles: string[],
+  opts: { strict?: boolean } = {},
 ): boolean {
   if (matchTitles.length === 0) return true;
   const expected = matchTitles
@@ -74,6 +89,19 @@ export function releaseMatchesExpectedTitles(
   // Titles were provided but none survived normalization — never treat "" as
   // a wildcard alias that matches every release.
   if (expected.length === 0) return false;
+  if (opts.strict) {
+    const parsed = parseReleaseStructure(releaseTitle);
+    const candidates = [parsed.title, parsed.titleWithYear]
+      .filter((t): t is string => t != null)
+      .map((t) => normalizeTitleForMatch(t))
+      .filter((t) => t.length > 0);
+    return candidates.some((candidate) =>
+      expected.some(
+        (title) =>
+          candidate === title || candidate.replace(COUNTRY_TAG, "") === title,
+      ),
+    );
+  }
   const normalizedRelease = normalizeTitleForMatch(releaseTitle);
   if (!normalizedRelease) return false;
   return expected.some(
@@ -94,9 +122,19 @@ const MOVIE_PACK = /\b(?:collection|int[eé]grale)\b/i;
  */
 export function releaseMatchesMedia(
   releaseTitle: string,
-  media: { type: string; year: number | null; matchTitles: string[] },
+  media: {
+    type: string;
+    year: number | null;
+    matchTitles: string[];
+    /** Exact parsed title required; automatic show searches set this. */
+    strictTitle?: boolean;
+  },
 ): boolean {
-  if (!releaseMatchesExpectedTitles(releaseTitle, media.matchTitles))
+  if (
+    !releaseMatchesExpectedTitles(releaseTitle, media.matchTitles, {
+      strict: media.strictTitle,
+    })
+  )
     return false;
   if (media.type !== "movie") return true;
   if (parseReleaseStructure(releaseTitle).season != null) return false;
