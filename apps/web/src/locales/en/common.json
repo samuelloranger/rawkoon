@@ -603,6 +603,7 @@
         "title": "Notification channels",
         "description": "Push notifications to external services.",
         "enabled": "Channel enabled.",
+        "enableNamed": "Enable {{label}}",
         "disabled": "Channel disabled.",
         "updateError": "Failed to update channel.",
         "testSent": "Test notification sent.",

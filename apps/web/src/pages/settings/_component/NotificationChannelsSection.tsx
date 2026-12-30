@@ -134,7 +134,12 @@ export function NotificationChannelsSection() {
               >
                 <div className="flex items-center gap-3 flex-1 min-w-0">
                   <Switch
-                    aria-label={`${t("settings.notifications.channels.enabled")}: ${channel.label}`}
+                    aria-label={t(
+                      "settings.notifications.channels.enableNamed",
+                      {
+                        label: channel.label,
+                      },
+                    )}
                     checked={channel.enabled}
                     onCheckedChange={(checked) =>
                       handleToggle(channel.id, checked)
