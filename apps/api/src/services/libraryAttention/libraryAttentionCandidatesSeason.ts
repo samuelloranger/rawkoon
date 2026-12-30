@@ -1,6 +1,7 @@
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
 import type { ExpressionBuilder, SelectQueryBuilder } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
+import { singleSeasonNamed } from "@rawkoon/api/utils/medias/completeSeries";
 import type { DB } from "@rawkoon/api/db/types";
 import { LIBRARY_ATTENTION_WARN_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
 import {
@@ -12,7 +13,8 @@ import type { AttentionCandidate } from "@rawkoon/api/services/libraryAttention/
 
 /** Season named by a release (pack or single episode), or null. */
 export function inferSeasonFromReleaseTitle(title: string): number | null {
-  return parseReleaseStructure(title).season;
+  // A French "L'Intégrale Saison 2" parses as a whole series; its season is still named.
+  return parseReleaseStructure(title).season ?? singleSeasonNamed(title);
 }
 
 type SeasonKey = { mediaId: number; season: number };

@@ -35,7 +35,7 @@ const SEASON_WORD = new RegExp(
 );
 // A bare "Complete" is not enough: movie titles use it ("A Complete Unknown").
 const COMPLETE_SERIES = new RegExp(
-  `${SEP}+(?:The${SEP}+)?(?:Complete${SEP}+(?:Series|Pack)|Int[ée]grale?)(?=$|${SEP})`,
+  `${SEP}+(?:The${SEP}+|L(?:['’]|${SEP}+))?(?:Complete${SEP}+(?:Series|Pack)|Int[ée]grale?|(?:La${SEP}+)?S[ée]rie${SEP}+(?:Compl[èe]te|Int[ée]grale))(?=$|${SEP})`,
   "i",
 );
 const SEASON_ONLY = new RegExp(`(?:^|${SEP})S\\d{1,2}(?=$|${SEP})`, "i");
@@ -43,7 +43,7 @@ const SEASON_ONLY = new RegExp(`(?:^|${SEP})S\\d{1,2}(?=$|${SEP})`, "i");
 const ANIME_SEASON_EP = /^\[[^\]]+\]\s*(.+?)\s+S(\d{1,2})\s+-\s+(\d{1,4})\b/i;
 const ANIME_ABSOLUTE =
   /^\[[^\]]+\]\s*(.+?)\s+-\s+(\d{1,4})(?:v\d)?(?=$|[\s.([])/;
-const TRAILING_YEAR = /^(.+?)[\s._]+\(?((?:19|20)\d{2})\)?$/;
+const TRAILING_YEAR = /^(.+?)[\s._]+[([]?((?:19|20)\d{2})[)\]]?$/;
 
 const empty = (title: string): ReleaseStructure => ({
   title,

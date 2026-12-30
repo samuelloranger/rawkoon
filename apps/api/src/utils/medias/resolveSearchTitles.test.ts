@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   releaseMatchesExpectedTitles,
+  releaseMatchesMedia,
   resolvePreferredSearchTitle,
   resolveSearchTitles,
 } from "./resolveSearchTitles";
@@ -152,5 +153,186 @@ describe("releaseMatchesExpectedTitles", () => {
     expect(releaseMatchesExpectedTitles("Anything.S01E01", ["!!!"])).toBe(
       false,
     );
+  });
+});
+
+describe("strict title matching (#574)", () => {
+  const strict = { strict: true };
+
+  it("rejects a different show whose title starts the same way", () => {
+    expect(
+      releaseMatchesExpectedTitles(
+        "Lost.in.Space.S01.1080p.WEB",
+        ["Lost"],
+        strict,
+      ),
+    ).toBe(false);
+    expect(
+      releaseMatchesExpectedTitles(
+        "Heroes.Reborn.S01.1080p.WEB",
+        ["Heroes"],
+        strict,
+      ),
+    ).toBe(false);
+  });
+
+  it("accepts the exact show, episode and season pack alike", () => {
+    expect(
+      releaseMatchesExpectedTitles("Lost.S01E01.1080p.WEB", ["Lost"], strict),
+    ).toBe(true);
+    expect(
+      releaseMatchesExpectedTitles("Lost.S01.1080p.WEB", ["Lost"], strict),
+    ).toBe(true);
+    expect(
+      releaseMatchesExpectedTitles(
+        "Lost.Complete.Series.1080p.WEB",
+        ["Lost"],
+        strict,
+      ),
+    ).toBe(true);
+  });
+
+  it("allows a trailing year, with or without it in the expected title", () => {
+    expect(
+      releaseMatchesExpectedTitles("Lost.2004.S01E01.1080p", ["Lost"], strict),
+    ).toBe(true);
+    expect(
+      releaseMatchesExpectedTitles(
+        "Lost.2004.S01E01.1080p",
+        ["Lost 2004"],
+        strict,
+      ),
+    ).toBe(true);
+  });
+
+  it("allows a country tag after the title", () => {
+    expect(
+      releaseMatchesExpectedTitles(
+        "The.Office.US.S01E01.1080p.WEB",
+        ["The Office"],
+        strict,
+      ),
+    ).toBe(true);
+    expect(
+      releaseMatchesExpectedTitles(
+        "The.Office.UK.S01E01.1080p.WEB",
+        ["The Office US"],
+        strict,
+      ),
+    ).toBe(false);
+  });
+
+  it("allows release tags between the title and the season", () => {
+    for (const release of [
+      "Lost.FRENCH.S01E01.720p",
+      "Lost.TRUEFRENCH.S01E01",
+      "Lost.MULTi.VFQ.S01.1080p.WEB",
+      "Lost.VFF.S01E01",
+      "Lost.VF2.S01E01",
+      "Lost.VOSTFR.S01E01",
+      "Lost.SUBFRENCH.S01E01",
+      "Lost.PROPER.S01E01.1080p",
+      "Lost.REPACK.S01E01",
+      "Lost.FiNAL.S01E01",
+      "Lost.REMASTERED.S01",
+      "Lost.1080p.S01E01",
+      "Lost.2004.MULTi.S01E01",
+      "Lost.MINISERIES.1080p.BluRay",
+      "Lost.MINI-SERIES.1080p.BluRay",
+      "Lost.MULTi.INTEGRALE.1080p",
+      "Lost.INTERNAL.S01E01",
+      "Lost.REAL.PROPER.S01E01",
+      "Lost.LiMiTED.S01",
+      "Lost.READNFO.S01E01",
+      "Lost.DIRFIX.S01E01",
+      "Lost.UNCENSORED.S01",
+      "Lost.CUSTOM.S01E01",
+      "Lost.FASTSUB.VOSTFR.S01E01",
+      "Lost.VQ.S01E01",
+      "Lost.VOST.S01E01",
+      "Lost.FR.EN.S01E01",
+      "Lost.GERMAN.S01E01",
+      "Lost.iTALiAN.S01E01",
+      "Lost.SPANiSH.S01E01",
+      "Lost.NORDiC.S01E01",
+      "Lost.ENG.S01E01",
+      "Lost.4KLight.S01E01",
+      "Lost.HDR10.S01E01",
+      "Lost.Blu-ray.S01E01",
+      "Lost.COMPLETE.S01.1080p",
+      "Lost.The.Complete.Season.1",
+      "Lost.COMPLETE.S01-S06.1080p",
+      "Lost.L.Integrale.FRENCH.1080p",
+      "Lost.L'Integrale.FRENCH.1080p",
+      "Lost.La.Serie.Complete.FRENCH",
+      "Lost.La.Serie.Integrale.FRENCH",
+      "Lost [2004] S01E01",
+    ]) {
+      expect([
+        release,
+        releaseMatchesExpectedTitles(release, ["Lost"], strict),
+      ]).toEqual([release, true]);
+    }
+  });
+
+  it("still rejects a longer title that carries tags", () => {
+    expect(
+      releaseMatchesExpectedTitles(
+        "Lost.in.Space.FRENCH.S01E01",
+        ["Lost"],
+        strict,
+      ),
+    ).toBe(false);
+  });
+
+  it("matches a show whose own name is one of the tags", () => {
+    for (const [release, title] of [
+      ["Doc.S01E01.1080p", "Doc"],
+      ["The.Final.S01E01", "The Final"],
+      ["Doc.FRENCH.S01E01", "Doc"],
+    ]) {
+      expect(releaseMatchesExpectedTitles(release, [title], strict)).toBe(true);
+    }
+  });
+
+  it("accepts a known alternative title", () => {
+    expect(
+      releaseMatchesExpectedTitles(
+        "Bellefleur.S03E10.FRENCH.1080p.WEB",
+        ["Belflower", "Bellefleur"],
+        strict,
+      ),
+    ).toBe(true);
+  });
+
+  it("drops valid releases carrying extra title words", () => {
+    expect(
+      releaseMatchesExpectedTitles(
+        "Lost.The.Final.Season.S06.1080p.WEB",
+        ["Lost"],
+        strict,
+      ),
+    ).toBe(false);
+  });
+
+  it("manual prefix matching is unchanged without strict", () => {
+    expect(
+      releaseMatchesExpectedTitles("Lost.in.Space.S01.1080p.WEB", ["Lost"]),
+    ).toBe(true);
+    expect(
+      releaseMatchesMedia("Lost.in.Space.S01.1080p.WEB", {
+        type: "tv",
+        year: 2004,
+        matchTitles: ["Lost"],
+      }),
+    ).toBe(true);
+    expect(
+      releaseMatchesMedia("Lost.in.Space.S01.1080p.WEB", {
+        type: "tv",
+        year: 2004,
+        matchTitles: ["Lost"],
+        strictTitle: true,
+      }),
+    ).toBe(false);
   });
 });

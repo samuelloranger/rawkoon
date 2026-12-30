@@ -62,10 +62,67 @@ export function resolvePreferredSearchTitle(input: {
   return { title: input.englishTitle, language: "en" };
 }
 
-/** True when a release title matches any expected media title (normalized). */
+// What releases put between a show title and its season marker.
+const RELEASE_TAGS = new Set(
+  (
+    "french truefrench multi vf vff vfq vfi vf2 vof voq vq vost vostfr subfrench fastsub custom " +
+    "subbed english eng en german italian spanish nordic " +
+    "proper repack rerip internal readnfo dirfix final limited uncut uncensored unrated " +
+    "remastered extended miniseries complete doc anime " +
+    "2160p 1080p 1080i 720p 576p 480p 4k 4klight uhd web webrip webdl dl bluray bdrip hdtv " +
+    "dvdrip hdlight remux x264 x265 h264 h265 hevc av1 hdr hdr10 dv"
+  ).split(" "),
+);
+
+// "The Office US". These name a different production, so RSS never drops them.
+const COUNTRY_TAGS = new Set(
+  "us usa uk ca au nz fr de es it nl be ch ie in jp kr cn br mx ar se no dk fi pl tr ru ua za".split(
+    " ",
+  ),
+);
+
+/**
+ * A normalized show title as parsed, then with each trailing tag removed (and
+ * the year those tags were hiding). The full title comes first, so a show
+ * whose name ends in one of these words still matches itself.
+ */
+export function showTitleVariants(
+  normalizedTitle: string,
+  opts: { countries?: boolean } = {},
+): string[] {
+  const words = normalizedTitle
+    .replace(/ mini series\b/g, " miniseries")
+    .replace(/ blu ray\b/g, " bluray")
+    .replace(/ real proper\b/g, " proper")
+    .replace(/ the complete\b/g, " complete");
+  const variants = [normalizedTitle];
+  const rest = words.split(" ");
+  const isTag = (word: string) =>
+    RELEASE_TAGS.has(word) || (!!opts.countries && COUNTRY_TAGS.has(word));
+  while (rest.length > 1 && isTag(rest[rest.length - 1])) {
+    rest.pop();
+    variants.push(rest.join(" "));
+    if (rest.length > 1 && /^(?:19|20)\d{2}$/.test(rest[rest.length - 1])) {
+      variants.push(rest.slice(0, -1).join(" "));
+    }
+  }
+  return variants;
+}
+
+/**
+ * True when a release title matches any expected media title (normalized).
+ *
+ * Default is a prefix match, for manual search where a short query may mean
+ * a longer title. With `strict`, the parsed release title must equal an
+ * expected title exactly — a trailing year or release tag is allowed, extra
+ * title words are not — so an automatic search for "Lost" never grabs
+ * "Lost in Space". The tradeoff: valid releases carrying extra words in
+ * their name are dropped too.
+ */
 export function releaseMatchesExpectedTitles(
   releaseTitle: string,
   matchTitles: string[],
+  opts: { strict?: boolean } = {},
 ): boolean {
   if (matchTitles.length === 0) return true;
   const expected = matchTitles
@@ -74,6 +131,15 @@ export function releaseMatchesExpectedTitles(
   // Titles were provided but none survived normalization — never treat "" as
   // a wildcard alias that matches every release.
   if (expected.length === 0) return false;
+  if (opts.strict) {
+    const parsed = parseReleaseStructure(releaseTitle);
+    const candidates = [parsed.title, parsed.titleWithYear]
+      .filter((t): t is string => t != null)
+      .map((t) => normalizeTitleForMatch(t))
+      .filter((t) => t.length > 0)
+      .flatMap((t) => showTitleVariants(t, { countries: true }));
+    return candidates.some((candidate) => expected.includes(candidate));
+  }
   const normalizedRelease = normalizeTitleForMatch(releaseTitle);
   if (!normalizedRelease) return false;
   return expected.some(
@@ -94,9 +160,19 @@ const MOVIE_PACK = /\b(?:collection|int[eé]grale)\b/i;
  */
 export function releaseMatchesMedia(
   releaseTitle: string,
-  media: { type: string; year: number | null; matchTitles: string[] },
+  media: {
+    type: string;
+    year: number | null;
+    matchTitles: string[];
+    /** Exact parsed title required; automatic show searches set this. */
+    strictTitle?: boolean;
+  },
 ): boolean {
-  if (!releaseMatchesExpectedTitles(releaseTitle, media.matchTitles))
+  if (
+    !releaseMatchesExpectedTitles(releaseTitle, media.matchTitles, {
+      strict: media.strictTitle,
+    })
+  )
     return false;
   if (media.type !== "movie") return true;
   if (parseReleaseStructure(releaseTitle).season != null) return false;
