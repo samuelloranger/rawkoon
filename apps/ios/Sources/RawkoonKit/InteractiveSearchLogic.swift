@@ -49,20 +49,20 @@ public enum InteractiveSearchLogic {
         return out
     }
 
-    /// Strip a trailing SxxExx / Sxx / year suffix from a search title before the
-    /// client rejection check (`useInteractiveSearchState.ts:214-222`).
-    public static func stripTitleSuffixes(_ value: String) -> String {
-        var result = value
-        let patterns = [
-            #"\s+[Ss]\d{1,2}[Ee]\d{1,3}\s*$"#,
-            #"\s+[Ss]\d{1,2}\s*$"#,
-            #"\s+(?:19|20)\d{2}\s*$"#,
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern) {
-                let range = NSRange(result.startIndex..., in: result)
-                result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
+    /// Port of the shared `searchQueryTitle`: drops an SxxExx / Sxx suffix, and a trailing year only
+    /// when it is the movie's own ("Blade Runner 2049" keeps its year).
+    public static func stripTitleSuffixes(_ value: String, movieYear: Int? = nil) -> String {
+        var result = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        for pattern in [#"\s+[Ss]\d{1,2}[Ee]\d{1,3}\s*$"#, #"\s+[Ss]\d{1,2}\s*$"#] {
+            if let range = result.range(of: pattern, options: .regularExpression) {
+                result.removeSubrange(range)
             }
+        }
+        if let range = result.range(of: #"\s+(?:19|20)\d{2}\s*$"#, options: .regularExpression),
+           let year = Int(result[range].trimmingCharacters(in: .whitespacesAndNewlines)),
+           movieYear.map({ abs(year - $0) <= 1 }) ?? true
+        {
+            result.removeSubrange(range)
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }

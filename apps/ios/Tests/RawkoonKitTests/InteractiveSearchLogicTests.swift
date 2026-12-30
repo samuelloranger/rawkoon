@@ -80,6 +80,17 @@ final class InteractiveSearchLogicTests: XCTestCase {
         ))
     }
 
+    func testKeepsATitleYearInTheSearchQuery() {
+        let expected = L.stripTitleSuffixes("Blade Runner 2049", movieYear: 2017)
+        XCTAssertEqual(expected, "Blade Runner 2049")
+        XCTAssertEqual(L.stripTitleSuffixes("Dune 2021", movieYear: 2021), "Dune")
+        XCTAssertFalse(L.isClientRejected(
+            releaseTitle: "Blade.Runner.2049.1080p",
+            expectedTitle: expected,
+            expectedYear: 2017
+        ))
+    }
+
     func testAllowsOneYearEitherSide() {
         XCTAssertFalse(L.isClientRejected(
             releaseTitle: "Dune.2022.1080p",
