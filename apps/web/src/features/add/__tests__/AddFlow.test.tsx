@@ -332,7 +332,7 @@ describe("request flow", () => {
     });
     expect(screen.queryByText("addDialog.quality")).not.toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "addDialog.modes.future" }),
+      await screen.findByRole("button", { name: "addDialog.modes.future" }),
     );
     fireEvent.click(
       await screen.findByRole("button", { name: "addDialog.requestFuture" }),
@@ -409,9 +409,11 @@ describe("book dialog", () => {
     mount();
     fireEvent.click(screen.getByText("add-book"));
     await screen.findByText("A Book");
-    expect(
-      screen.getByRole("button", { name: "addDialog.formats.both" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "addDialog.formats.both" }),
+      ).toHaveAttribute("aria-pressed", "true"),
+    );
     fireEvent.click(screen.getByRole("button", { name: "addDialog.add" }));
     await waitFor(() => expect(books.addBook).toHaveBeenCalled());
     expect(books.addBook).toHaveBeenCalledWith(
