@@ -1,9 +1,4 @@
-import { formatBytes as formatSize } from "@/lib/utils/format";
 import type { TranscodeJobSettings } from "@rawkoon/shared/types";
-
-export function formatBytes(bytes: string | number | bigint): string {
-  return formatSize(Number(bytes));
-}
 
 export function formatDuration(secs: number): string {
   if (secs < 60) return "<1 min";

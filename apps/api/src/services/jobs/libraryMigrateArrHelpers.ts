@@ -1,8 +1,14 @@
-import { normalizeLanguageCode } from "@rawkoon/shared";
+import { classifyLanguageTags, normalizeLanguageCode } from "@rawkoon/shared";
+import type { LibraryAudioTrack } from "@rawkoon/shared";
+import { db } from "@rawkoon/api/db/kysely";
+import { jsonb } from "@rawkoon/api/db/rows";
+import type { Json } from "@rawkoon/api/db/types";
+import type { MediaFileData } from "@rawkoon/api/utils/medias/mediainfoParser";
 import {
   parseFilenameMetadata,
   refineFrenchAudioLabel,
   expandLanguageCode,
+  type FilenameMetadata,
 } from "@rawkoon/api/utils/medias/filenameParser";
 
 export function normalizeVideoCodec(c: string | undefined): string | null {
@@ -139,6 +145,159 @@ export function buildSubtitleTracksFromArr(mediaInfo: {
         hearing_impaired: false,
       };
     });
+}
+
+type ArrMediaInfo = {
+  videoCodec?: string;
+  width?: number;
+  height?: number;
+  videoBitDepth?: number;
+  videoDynamicRangeType?: string;
+  audioLanguages?: string;
+  audioCodec?: string;
+  audioChannels?: number;
+  subtitles?: string;
+};
+
+type ExistingMediaFile = {
+  id: number;
+  resolution: number | null;
+  hdrFormat: string | null;
+  bitDepth: number | null;
+};
+
+type MediaFileValues = {
+  mediaId: number;
+  episodeId?: number | null;
+  filePath: string;
+  fileName: string;
+  sizeBytes: bigint;
+  durationSecs?: number | null;
+  releaseGroup: string | null;
+  videoCodec?: string | null;
+  videoProfile?: string | null;
+  width?: number | null;
+  height?: number | null;
+  frameRate?: number | null;
+  bitDepth?: number | null;
+  videoBitrate?: number | null;
+  hdrFormat?: string | null;
+  resolution?: number | null;
+  source?: string | null;
+  audioTracks: object[];
+  subtitleTracks: object[];
+  languageTags: string[];
+};
+
+async function upsertMediaFileRow(
+  existingFile: ExistingMediaFile | undefined,
+  values: MediaFileValues,
+) {
+  const columns = {
+    ...values,
+    audioTracks: jsonb(values.audioTracks as Json),
+    subtitleTracks: jsonb(values.subtitleTracks as Json),
+  };
+  if (existingFile) {
+    if (fileQualityScore(values) >= fileQualityScore(existingFile)) {
+      await db
+        .updateTable("mediaFiles")
+        .set(columns)
+        .where("id", "=", existingFile.id)
+        .returning("id")
+        .executeTakeFirstOrThrow();
+    }
+  } else {
+    await db.insertInto("mediaFiles").values(columns).execute();
+  }
+}
+
+/** Writes the mediainfo-scanned or Arr-fallback metadata for one imported file, keeping the better existing row. */
+export async function upsertArrMediaFile(args: {
+  existingFile: ExistingMediaFile | undefined;
+  mediaId: number;
+  /** Omitted for movies; null is a valid value for Sonarr's unmatched episodes. */
+  episodeId?: number | null;
+  filePath: string;
+  fileName: string;
+  releaseGroup: string | null;
+  fnData: FilenameMetadata;
+  mi: MediaFileData | null;
+  arrFile: {
+    size?: number;
+    languages?: Array<{ id: number; name: string }>;
+    mediaInfo?: ArrMediaInfo;
+  };
+}): Promise<void> {
+  const {
+    existingFile,
+    mediaId,
+    episodeId,
+    filePath,
+    fileName,
+    releaseGroup,
+    fnData,
+    mi,
+    arrFile,
+  } = args;
+  const identity =
+    episodeId !== undefined ? { mediaId, episodeId } : { mediaId };
+
+  if (mi) {
+    await upsertMediaFileRow(existingFile, {
+      ...identity,
+      filePath,
+      fileName,
+      sizeBytes: mi.sizeBytes,
+      durationSecs: mi.durationSecs,
+      releaseGroup: releaseGroup ?? mi.releaseGroup,
+      videoCodec: mi.videoCodec,
+      videoProfile: mi.videoProfile,
+      width: mi.width,
+      height: mi.height,
+      frameRate: mi.frameRate,
+      bitDepth: mi.bitDepth,
+      videoBitrate: mi.videoBitrate,
+      hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+      resolution: mi.resolution ?? fnData.resolution,
+      source: mi.source ?? fnData.source,
+      audioTracks: mi.audioTracks as object[],
+      subtitleTracks: mi.subtitleTracks as object[],
+      languageTags: classifyLanguageTags(
+        mi.audioTracks as LibraryAudioTrack[],
+        null,
+      ),
+    });
+    return;
+  }
+
+  const arrMi = arrFile.mediaInfo ?? {};
+  const arrAudioTracks = buildAudioTracksFromArr(
+    arrMi,
+    fileName,
+    arrFile.languages,
+  );
+  await upsertMediaFileRow(existingFile, {
+    ...identity,
+    filePath,
+    fileName,
+    sizeBytes: BigInt(arrFile.size ?? 0),
+    releaseGroup,
+    videoCodec: normalizeVideoCodec(arrMi.videoCodec),
+    width: arrMi.width ?? null,
+    height: arrMi.height ?? null,
+    bitDepth: arrMi.videoBitDepth ?? null,
+    hdrFormat:
+      normalizeHdrFormat(arrMi.videoDynamicRangeType) ?? fnData.hdrFormat,
+    resolution: fnData.resolution,
+    source: fnData.source,
+    audioTracks: arrAudioTracks,
+    subtitleTracks: buildSubtitleTracksFromArr(arrMi),
+    languageTags: classifyLanguageTags(
+      arrAudioTracks as LibraryAudioTrack[],
+      null,
+    ),
+  });
 }
 
 const TMDB_BASE = "https://api.themoviedb.org/3";

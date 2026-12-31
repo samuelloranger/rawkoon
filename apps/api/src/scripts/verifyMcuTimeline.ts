@@ -12,15 +12,12 @@ import { db } from "@rawkoon/api/db/kysely";
 import { fetchShelfTitle } from "@rawkoon/api/services/shelves/shelfTmdb";
 import mcuTimeline from "@rawkoon/api/services/shelves/timelines/mcu.json";
 import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
-import { sleep } from "@rawkoon/shared/utils";
+import { foldText, sleep } from "@rawkoon/shared/utils";
 
 const CONCURRENCY = 3;
 
 const normalize = (value: string) =>
-  value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  foldText(value)
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 

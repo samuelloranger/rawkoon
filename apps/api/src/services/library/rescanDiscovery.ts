@@ -21,6 +21,7 @@ import {
 import { isExcludedDir } from "@rawkoon/api/utils/medias/fileIdentifier";
 import { classifyLanguageTags } from "@rawkoon/shared";
 import type { LibraryAudioTrack } from "@rawkoon/shared";
+import { foldText } from "@rawkoon/shared/utils";
 
 const VIDEO_EXTENSIONS = new Set([".mkv", ".mp4", ".avi", ".m4v"]);
 const SCAN_CONCURRENCY = 4;
@@ -45,20 +46,66 @@ type DiscoveryCtx = {
 };
 
 function normalizeForDiscovery(str: string): string {
-  // Fold accents first: "Ça" must become "ca", not " a" (which would then
-  // match any filename containing the letter "a"). NFD leaves ligatures and
-  // stroked letters whole, so those are spelled out by hand.
-  return str
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/œ/g, "oe")
-    .replace(/æ/g, "ae")
-    .replace(/ø/g, "o")
-    .replace(/ß/g, "ss")
+  return foldText(str)
     .replace(/[^a-z0-9]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Scans and inserts one discovered video file; false when it is unreadable or mediainfo fails. */
+async function insertScannedFile({
+  mediaId,
+  episodeId,
+  diskPath,
+  dbPath,
+  name,
+}: {
+  mediaId: number;
+  episodeId?: number;
+  diskPath: string;
+  dbPath: string;
+  name: string;
+}): Promise<boolean> {
+  let st;
+  try {
+    st = await statFile(diskPath, { bigint: true });
+  } catch {
+    return false;
+  }
+  if (!st.isFile()) return false;
+  const fp = fingerprintFromStats(st);
+  const mi = await scanMediaInfo(diskPath);
+  if (!mi) return false;
+  const fnData = parseFilenameMetadata(name);
+  await db
+    .insertInto("mediaFiles")
+    .values({
+      mediaId,
+      ...(episodeId != null ? { episodeId } : {}),
+      filePath: dbPath,
+      fileName: name,
+      ...fingerprintDbFields(fp),
+      durationSecs: mi.durationSecs,
+      releaseGroup: mi.releaseGroup,
+      videoCodec: mi.videoCodec,
+      videoProfile: mi.videoProfile,
+      width: mi.width,
+      height: mi.height,
+      frameRate: mi.frameRate,
+      bitDepth: mi.bitDepth,
+      videoBitrate: mi.videoBitrate,
+      hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
+      resolution: mi.resolution ?? fnData.resolution,
+      source: mi.source ?? fnData.source,
+      audioTracks: jsonb(mi.audioTracks as JsonArray),
+      subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
+      languageTags: classifyLanguageTags(
+        mi.audioTracks as LibraryAudioTrack[],
+        null,
+      ),
+    })
+    .execute();
+  return true;
 }
 
 /** Track untracked movie files in the library dir whose name matches the title and year. */
@@ -129,45 +176,8 @@ export async function discoverMovieFiles({
           candidates.filter((c) => !ownedElsewhere.has(c.dbPath)),
           SCAN_CONCURRENCY,
           async ({ diskPath, dbPath, name }) => {
-            let st;
-            try {
-              st = await statFile(diskPath, { bigint: true });
-            } catch {
+            if (!(await insertScannedFile({ mediaId, diskPath, dbPath, name })))
               return false;
-            }
-            if (!st.isFile()) return false;
-            const fp = fingerprintFromStats(st);
-            const mi = await scanMediaInfo(diskPath);
-            if (!mi) return false;
-
-            const fnData = parseFilenameMetadata(name);
-            await db
-              .insertInto("mediaFiles")
-              .values({
-                mediaId,
-                filePath: dbPath,
-                fileName: name,
-                ...fingerprintDbFields(fp),
-                durationSecs: mi.durationSecs,
-                releaseGroup: mi.releaseGroup,
-                videoCodec: mi.videoCodec,
-                videoProfile: mi.videoProfile,
-                width: mi.width,
-                height: mi.height,
-                frameRate: mi.frameRate,
-                bitDepth: mi.bitDepth,
-                videoBitrate: mi.videoBitrate,
-                hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                resolution: mi.resolution ?? fnData.resolution,
-                source: mi.source ?? fnData.source,
-                audioTracks: jsonb(mi.audioTracks as JsonArray),
-                subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
-                languageTags: classifyLanguageTags(
-                  mi.audioTracks as LibraryAudioTrack[],
-                  null,
-                ),
-              })
-              .execute();
             trackedPaths.add(dbPath);
             return true;
           },
@@ -282,46 +292,16 @@ export async function discoverShowEpisodes({
               candidates,
               SCAN_CONCURRENCY,
               async ({ diskPath, dbPath, name, epId }) => {
-                let st;
-                try {
-                  st = await statFile(diskPath, { bigint: true });
-                } catch {
-                  return false;
-                }
-                if (!st.isFile()) return false;
-                const fp = fingerprintFromStats(st);
-                const mi = await scanMediaInfo(diskPath);
-                if (!mi) return false;
-
-                const fnData = parseFilenameMetadata(name);
-                await db
-                  .insertInto("mediaFiles")
-                  .values({
+                if (
+                  !(await insertScannedFile({
                     mediaId,
                     episodeId: epId,
-                    filePath: dbPath,
-                    fileName: name,
-                    ...fingerprintDbFields(fp),
-                    durationSecs: mi.durationSecs,
-                    releaseGroup: mi.releaseGroup,
-                    videoCodec: mi.videoCodec,
-                    videoProfile: mi.videoProfile,
-                    width: mi.width,
-                    height: mi.height,
-                    frameRate: mi.frameRate,
-                    bitDepth: mi.bitDepth,
-                    videoBitrate: mi.videoBitrate,
-                    hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                    resolution: mi.resolution ?? fnData.resolution,
-                    source: mi.source ?? fnData.source,
-                    audioTracks: jsonb(mi.audioTracks as JsonArray),
-                    subtitleTracks: jsonb(mi.subtitleTracks as JsonArray),
-                    languageTags: classifyLanguageTags(
-                      mi.audioTracks as LibraryAudioTrack[],
-                      null,
-                    ),
-                  })
-                  .execute();
+                    diskPath,
+                    dbPath,
+                    name,
+                  }))
+                )
+                  return false;
                 await db
                   .updateTable("libraryEpisodes")
                   .set({ status: "downloaded", downloadedAt: new Date() })

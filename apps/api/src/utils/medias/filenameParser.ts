@@ -1,4 +1,5 @@
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
+import { foldTitle } from "@rawkoon/shared/utils";
 
 export interface FilenameMetadata {
   resolution: number | null;
@@ -372,12 +373,7 @@ export function parseReleaseSeasonEpisode(
  * scripts (Latin, CJK, Cyrillic, …) so foreign originals still match.
  */
 export function normalizeTitleForMatch(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return foldTitle(value);
 }
 
 /**

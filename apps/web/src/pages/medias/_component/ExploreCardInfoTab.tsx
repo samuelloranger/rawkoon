@@ -6,9 +6,13 @@ import {
   type TmdbMediaDetailsResponse,
   type MediaModalLibraryEpisodes,
 } from "@rawkoon/shared/types";
-import { Check, UserCircle } from "lucide-react";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MediaDetailInfoSections } from "@/pages/medias/_component/MediaDetailInfoSections";
+import {
+  MediaCastSection,
+  MediaWhereToWatchSection,
+} from "@/pages/medias/_component/MediaDetailTabParts";
 
 interface ExploreCardInfoTabProps {
   mediaType: "movie" | "tv";
@@ -137,13 +141,6 @@ export function ExploreCardInfoTab({
 }: ExploreCardInfoTabProps) {
   const { t } = useTranslation("common");
 
-  const hasProviders =
-    providers &&
-    (providers.streaming.length > 0 ||
-      providers.free.length > 0 ||
-      providers.rent.length > 0 ||
-      providers.buy.length > 0);
-
   return (
     <div className="flex flex-col gap-4 pb-4 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none">
       {/* Trailer */}
@@ -182,96 +179,10 @@ export function ExploreCardInfoTab({
       )}
 
       {/* Cast */}
-      {creditsData && creditsData.cast.length > 0 && (
-        <div>
-          <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
-            {t("medias.detail.cast", "Cast")}
-          </p>
-          <div
-            className="flex gap-3 overflow-x-auto pb-1"
-            style={{ scrollbarWidth: "none" }}
-          >
-            {creditsData.cast.map((member) => (
-              <div
-                key={member.id}
-                className="flex w-[54px] shrink-0 flex-col items-center gap-1"
-              >
-                {member.profile_url ? (
-                  <img
-                    loading="lazy"
-                    decoding="async"
-                    src={member.profile_url}
-                    alt={member.name}
-                    className="h-[54px] w-[54px] rounded-full object-cover ring-1 ring-neutral-700"
-                  />
-                ) : (
-                  <div className="flex h-[54px] w-[54px] items-center justify-center rounded-full bg-neutral-700">
-                    <UserCircle className="w-7 h-7 text-neutral-500" />
-                  </div>
-                )}
-                <p className="line-clamp-2 text-center text-[10px] font-medium leading-tight text-neutral-300">
-                  {member.name}
-                </p>
-                {member.character && (
-                  <p className="line-clamp-1 text-center text-[9px] leading-tight text-neutral-500">
-                    {member.character}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <MediaCastSection cast={creditsData?.cast} variant="explore" />
 
       {/* Where to watch */}
-      {hasProviders && (
-        <div>
-          <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
-            {t("medias.detail.whereToWatch")}
-          </p>
-          <div className="flex flex-col gap-2">
-            {[
-              {
-                list: providers!.streaming,
-                label: t("medias.detail.stream"),
-              },
-              {
-                list: providers!.free,
-                label: t("medias.detail.free"),
-              },
-              {
-                list: providers!.rent,
-                label: t("medias.detail.rent"),
-              },
-              {
-                list: providers!.buy,
-                label: t("medias.detail.buy"),
-              },
-            ]
-              .filter(({ list }) => list.length > 0)
-              .map(({ list, label }) => (
-                <div key={label} className="flex items-center gap-2">
-                  <span className="w-12 shrink-0 text-[11px] text-neutral-500">
-                    {label}
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {list.map((p) => (
-                      <img
-                        loading="lazy"
-                        decoding="async"
-                        key={p.id}
-                        src={p.logo_url}
-                        alt={p.name}
-                        title={p.name}
-                        className="h-7 w-7 rounded-md object-cover"
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-          </div>
-        </div>
-      )}
+      <MediaWhereToWatchSection providers={providers} variant="explore" />
 
       {/* Seasons + Episodes */}
       {mediaType === "tv" && detailsData && detailsData.seasons.length > 0 && (

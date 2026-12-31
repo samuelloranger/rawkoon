@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/confirm/ConfirmContext";
 import { Switch } from "@/components/ui/switch";
-import { formatBytes, formatDuration } from "@/features/transcode/format";
+import { formatDuration } from "@/features/transcode/format";
+import { formatBytes } from "@/lib/utils/format";
 import {
   useTranscodeJobAction,
   useTranscodeJobs,

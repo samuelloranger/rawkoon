@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import type { TranscodeJob } from "@rawkoon/shared/types";
-import { formatBytes, formatDuration } from "@/features/transcode/format";
+import { formatDuration } from "@/features/transcode/format";
+import { formatBytes } from "@/lib/utils/format";
 import type { useTranscodeJobAction } from "@/features/transcode/hooks";
 import { cn } from "@/lib/utils";
 

@@ -3,7 +3,8 @@ import type {
   TranscodeEstimate,
   TranscodeJobSettings,
 } from "@rawkoon/shared/types";
-import { formatBytes, formatDuration } from "@/features/transcode/format";
+import { formatDuration } from "@/features/transcode/format";
+import { formatBytes } from "@/lib/utils/format";
 
 export function EstimatePanel({
   est,

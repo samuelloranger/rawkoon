@@ -6,6 +6,7 @@ import {
   type ZipEntry,
 } from "@rawkoon/api/utils/books/zipReader";
 import { parseOpfMetadata } from "@rawkoon/api/utils/books/ebookMetadata";
+import { foldText } from "@rawkoon/shared/utils";
 
 /** One spine document: display text for snippets plus a normalized twin for matching. */
 export interface EpubSpineDoc {
@@ -31,26 +32,12 @@ export interface EpubTextModel {
   trigramIndex?: Map<string, number[]>;
 }
 
-const SPECIAL_LETTERS: Record<string, string> = {
-  œ: "oe",
-  æ: "ae",
-  ß: "ss",
-  ø: "o",
-  đ: "d",
-  ł: "l",
-};
-
-const COMBINING_MARKS = /\p{M}/u;
 const ALNUM = /[\p{L}\p{N}]/u;
 
 /** Maps one display char to its normalized letters, or "" when it is a separator. */
 function normalizeChar(ch: string): string {
-  const lower = ch.toLowerCase();
-  const special = SPECIAL_LETTERS[lower];
-  if (special) return special;
   let out = "";
-  for (const part of lower.normalize("NFKD")) {
-    if (COMBINING_MARKS.test(part)) continue;
+  for (const part of foldText(ch)) {
     if (ALNUM.test(part)) out += part;
   }
   return out;

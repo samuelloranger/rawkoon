@@ -1,7 +1,4 @@
-import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import { db } from "@rawkoon/api/db/kysely";
-import { jsonb } from "@rawkoon/api/db/rows";
-import type { Json } from "@rawkoon/api/db/types";
 import {
   scanMediaInfo,
   remapPath,
@@ -9,12 +6,8 @@ import {
 import { parseFilenameMetadata } from "@rawkoon/api/utils/medias/filenameParser";
 import { sortTitleFromName } from "@rawkoon/api/utils/medias/libraryHelpers";
 import {
-  buildAudioTracksFromArr,
-  buildSubtitleTracksFromArr,
-  fileQualityScore,
-  normalizeHdrFormat,
-  normalizeVideoCodec,
   tmdbFetch,
+  upsertArrMediaFile,
 } from "@rawkoon/api/services/jobs/libraryMigrateArrHelpers";
 import type {
   LibraryMigrateContext,
@@ -255,100 +248,18 @@ export async function migrateFromSonarr(
             if (mi) {
               progress.sonarr.files_scanned++;
               result.sonarr!.files_scanned++;
-              const miData = {
-                episodeId: epRow?.id ?? null,
-                mediaId: mediaRow.id,
-                filePath,
-                fileName,
-                sizeBytes: mi.sizeBytes,
-                durationSecs: mi.durationSecs,
-                releaseGroup: file.releaseGroup ?? mi.releaseGroup,
-                videoCodec: mi.videoCodec,
-                videoProfile: mi.videoProfile,
-                width: mi.width,
-                height: mi.height,
-                frameRate: mi.frameRate,
-                bitDepth: mi.bitDepth,
-                videoBitrate: mi.videoBitrate,
-                hdrFormat: mi.hdrFormat ?? fnData.hdrFormat,
-                resolution: mi.resolution ?? fnData.resolution,
-                source: mi.source ?? fnData.source,
-                audioTracks: mi.audioTracks as object[],
-                subtitleTracks: mi.subtitleTracks as object[],
-                languageTags: classifyLanguageTags(
-                  mi.audioTracks as LibraryAudioTrack[],
-                  null,
-                ),
-              };
-              const columns = {
-                ...miData,
-                audioTracks: jsonb(miData.audioTracks as Json),
-                subtitleTracks: jsonb(miData.subtitleTracks as Json),
-              };
-              if (existingFile) {
-                if (
-                  fileQualityScore(miData) >= fileQualityScore(existingFile)
-                ) {
-                  await db
-                    .updateTable("mediaFiles")
-                    .set(columns)
-                    .where("id", "=", existingFile.id)
-                    .returning("id")
-                    .executeTakeFirstOrThrow();
-                }
-              } else {
-                await db.insertInto("mediaFiles").values(columns).execute();
-              }
-            } else {
-              const arrMi = file.mediaInfo ?? {};
-              const arrAudioTracks = buildAudioTracksFromArr(
-                arrMi,
-                fileName,
-                file.languages,
-              );
-              const arrData = {
-                episodeId: epRow?.id ?? null,
-                mediaId: mediaRow.id,
-                filePath,
-                fileName,
-                sizeBytes: BigInt(file.size ?? 0),
-                releaseGroup: file.releaseGroup ?? null,
-                videoCodec: normalizeVideoCodec(arrMi.videoCodec),
-                width: arrMi.width ?? null,
-                height: arrMi.height ?? null,
-                bitDepth: arrMi.videoBitDepth ?? null,
-                hdrFormat:
-                  normalizeHdrFormat(arrMi.videoDynamicRangeType) ??
-                  fnData.hdrFormat,
-                resolution: fnData.resolution,
-                source: fnData.source,
-                audioTracks: arrAudioTracks,
-                subtitleTracks: buildSubtitleTracksFromArr(arrMi),
-                languageTags: classifyLanguageTags(
-                  arrAudioTracks as LibraryAudioTrack[],
-                  null,
-                ),
-              };
-              const columns = {
-                ...arrData,
-                audioTracks: jsonb(arrData.audioTracks as Json),
-                subtitleTracks: jsonb(arrData.subtitleTracks as Json),
-              };
-              if (existingFile) {
-                if (
-                  fileQualityScore(arrData) >= fileQualityScore(existingFile)
-                ) {
-                  await db
-                    .updateTable("mediaFiles")
-                    .set(columns)
-                    .where("id", "=", existingFile.id)
-                    .returning("id")
-                    .executeTakeFirstOrThrow();
-                }
-              } else {
-                await db.insertInto("mediaFiles").values(columns).execute();
-              }
             }
+            await upsertArrMediaFile({
+              existingFile,
+              mediaId: mediaRow.id,
+              episodeId: epRow?.id ?? null,
+              filePath,
+              fileName,
+              releaseGroup: file.releaseGroup ?? null,
+              fnData,
+              mi,
+              arrFile: file,
+            });
             progress.sonarr.imported_files++;
             result.sonarr!.imported_files++;
           }

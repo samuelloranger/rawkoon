@@ -24,6 +24,7 @@ import { importScannedVideos } from "@rawkoon/api/services/library/importScanned
 import {
   loadOrCreateMediaSettings,
   saveMediaSettings,
+  type MediaSettingsRow,
   type MediaSettingsUpdate,
 } from "@rawkoon/api/services/library/mediaSettingsStore";
 import { parseReleaseCheckCron } from "@rawkoon/api/services/releaseCheckSchedule";
@@ -33,38 +34,7 @@ import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
 
 export { parseFilenameForScan } from "@rawkoon/api/services/library/importScannedVideos";
 
-export function mapSettings(row: {
-  moviesLibraryPath: string | null;
-  showsLibraryPath: string | null;
-  downloadsPath: string | null;
-  fileOperation: string;
-  movieTemplate: string;
-  episodeTemplate: string;
-  minSeedRatio: number;
-  postProcessingEnabled: boolean;
-  defaultMovieQualityProfileId?: number | null;
-  defaultShowQualityProfileId?: number | null;
-  searchOnAdd?: boolean;
-  askBeforeAdding?: boolean;
-  requestersChooseSeasons?: boolean;
-  defaultSeasonMode?: string;
-  defaultMonitorNewSeasons?: boolean;
-  releaseCheckCron?: string;
-  rssPollIntervalMinutes?: number;
-  activeIndexerManager?: string | null;
-  booksLibraryPath?: string | null;
-  audiobooksLibraryPath?: string | null;
-  bookTemplate?: string;
-  audiobookTemplate?: string;
-  defaultBookQualityProfileId?: number | null;
-  publicSeedTimeMins?: number | null;
-  privateSeedRatio?: number | null;
-  privateSeedTimeMins?: number | null;
-  seedSweepEnabled?: boolean;
-  blockedExtensions?: string[];
-  minFreeSpaceGb?: number;
-  updatedAt: Date;
-}) {
+export function mapSettings(row: MediaSettingsRow) {
   return {
     movies_library_path: row.moviesLibraryPath,
     shows_library_path: row.showsLibraryPath,

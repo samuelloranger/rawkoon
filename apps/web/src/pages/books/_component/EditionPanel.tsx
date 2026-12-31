@@ -25,7 +25,8 @@ import {
 import { AcquisitionTrack } from "./AcquisitionTrack";
 import { ReleaseList } from "./ReleaseList";
 import { stateTokens } from "./bookState";
-import { NO_PROFILE, formatBytes } from "./bookDetailFormat";
+import { formatBytesOr } from "@/lib/utils/format";
+import { NO_PROFILE } from "./bookDetailFormat";
 
 /**
  * One edition, presented as a spined object. The vertical stamp on the spine is
@@ -114,7 +115,7 @@ export function EditionPanel({
               <div>
                 <dt className="text-neutral-500">{t("books.edition.size")}</dt>
                 <dd className="mt-0.5 text-neutral-200">
-                  {formatBytes(edition.total_size_bytes)}
+                  {formatBytesOr(edition.total_size_bytes, "—")}
                 </dd>
               </div>
               {edition.kind === "audiobook" && (
@@ -256,7 +257,7 @@ export function EditionPanel({
                   </span>
                   <span className="text-neutral-500">
                     {" · "}
-                    {formatBytes(f.size_bytes)}
+                    {formatBytesOr(f.size_bytes, "—")}
                     {f.audio_bitrate
                       ? ` · ${t("books.edition.bitrateKbps", { value: f.audio_bitrate })}`
                       : ""}
