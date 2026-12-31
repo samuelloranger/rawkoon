@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { basename, dirname, extname } from "node:path";
 import type {
   TranscodeJobSettings,
   TranscodeLiveProgress,
@@ -6,6 +6,7 @@ import type {
 } from "@rawkoon/shared/types";
 import type { FileFingerprint } from "@rawkoon/api/utils/medias/fileFingerprint";
 import { buildEncodeArgs } from "@rawkoon/api/services/transcode/buildArgs";
+import { renameSubtitleSidecars } from "@rawkoon/api/services/library/renameSidecars";
 import type { Capabilities } from "@rawkoon/api/services/transcode/capabilities";
 import {
   describeFailure,
@@ -219,6 +220,17 @@ export async function runPipeline(
     }).catch((e: Error) => {
       throw new StepError(e.message);
     });
+
+    // A resolution change renames the video; move its subtitles along so they stay matched.
+    if (
+      final !== src &&
+      basename(final, extname(final)) !== basename(src, extname(src))
+    )
+      await renameSubtitleSidecars({
+        videoFrom: src,
+        videoTo: final,
+        trackedPaths: [],
+      });
 
     await hooks.onStep("rescan");
     try {

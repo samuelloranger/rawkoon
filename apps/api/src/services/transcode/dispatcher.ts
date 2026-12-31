@@ -18,6 +18,8 @@ import type {
   TranscodeRepo,
 } from "@rawkoon/api/services/transcode/repo";
 import { recoverSwap } from "@rawkoon/api/services/transcode/swap";
+import { renameSubtitleSidecars } from "@rawkoon/api/services/library/renameSidecars";
+import { basename, extname } from "node:path";
 
 export interface TranscodeNotifier {
   jobFailed(job: ClaimedJob, error: string): Promise<void>;
@@ -148,6 +150,9 @@ export class TranscodeDispatcher {
       fs,
       verify: async (x) => (await probeOk(x)) != null,
     });
+    const renamed =
+      final !== src &&
+      basename(final, extname(final)) !== basename(src, extname(src));
 
     let swapped = false;
     if (
@@ -175,6 +180,12 @@ export class TranscodeDispatcher {
           }
         }
         if (swapped) {
+          if (renamed)
+            await renameSubtitleSidecars({
+              videoFrom: src,
+              videoTo: final,
+              trackedPaths: [],
+            });
           await this.deps.rescan(
             `${job.mediaFileId}|${finalPathFor(source.dbPath, h)}`,
           );

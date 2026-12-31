@@ -1,5 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FakeQuery, fakeTables } from "./mocks/kysely";
@@ -8,6 +14,16 @@ const realDb = { ...(await import("@rawkoon/api/db/kysely")) };
 const realScanner = {
   ...(await import("@rawkoon/api/utils/medias/mediainfoScanner")),
 };
+const realFs = { ...(await import("node:fs/promises")) };
+let failSubtitleLinks = false;
+mock.module("node:fs/promises", () => ({
+  ...realFs,
+  link: async (from: string, to: string) => {
+    if (failSubtitleLinks && from.endsWith(".srt"))
+      throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    return realFs.link(from, to);
+  },
+}));
 
 type Ep = { id: number; season: number; episode: number; title: string | null };
 const episodes: Ep[] = [
@@ -15,6 +31,7 @@ const episodes: Ep[] = [
   { id: 201, season: 2, episode: 1, title: null },
 ];
 let filesFor: number[] = [];
+let failUpsertFor: number | null = null;
 const createdFiles: Array<{ episodeId: number; filePath: string }> = [];
 const updatedFiles: unknown[] = [];
 const historyUpdates: Record<string, unknown>[] = [];
@@ -40,6 +57,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
     "select library_episodes": () => episodes,
     "select media_files": existingFiles,
     "insert media_files": (q) => {
+      if (q.values.episode_id === failUpsertFor) throw new Error("db down");
       createdFiles.push({
         episodeId: q.values.episode_id as number,
         filePath: q.values.file_path as string,
@@ -130,6 +148,8 @@ function run(isUpgrade: boolean) {
 
 beforeEach(() => {
   filesFor = [];
+  failUpsertFor = null;
+  failSubtitleLinks = false;
   createdFiles.length = 0;
   updatedFiles.length = 0;
   historyUpdates.length = 0;
@@ -165,5 +185,277 @@ describe("show-level pack import", () => {
     filesFor = [101, 201];
     const result = await run(true);
     expect(result).toMatchObject({ success: true, episodeCount: 2 });
+  });
+
+  it("imports subtitles shipped with each episode, including a Subs folder", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pack-subs-"));
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    mkdirSync(join(dl, "Subs", "English"), { recursive: true });
+    writeFileSync(join(dl, "Show.S01E01.1080p.mkv"), "e1");
+    writeFileSync(join(dl, "Show.S02E01.1080p.mkv"), "e2");
+    writeFileSync(join(dl, "Subs", "English", "Show.S01E01.srt"), "e1 sub");
+    writeFileSync(join(dl, "Show.S02E01.1080p.en.srt"), "e2 sub");
+
+    const result = await postProcessSeasonPack(
+      1,
+      {
+        id: 1,
+        media: {
+          id: 7,
+          type: "show",
+          title: "Show",
+          year: 2020,
+          tmdbStatus: null,
+        },
+        episode: null,
+        season: null,
+        torrentHash: "abc",
+        indexer: null,
+        releaseTitle: "Show.S01-S02.COMPLETE.1080p",
+        qualityParsed: null,
+        isUpgrade: false,
+      },
+      {
+        showsLibraryPath: lib,
+        episodeTemplate:
+          "{show}/Season {season}/{show} - S{season:02}E{episode:02}",
+        fileOperation: "hardlink",
+        seedSweepEnabled: true,
+      },
+      "hardlink",
+      adapter(dl),
+    );
+
+    expect(result).toMatchObject({ success: true, episodeCount: 2 });
+    expect(
+      readFileSync(
+        join(lib, "Show", "Season 1", "Show - S01E01.english.srt"),
+        "utf8",
+      ),
+    ).toBe("e1 sub");
+    expect(
+      readFileSync(
+        join(lib, "Show", "Season 2", "Show - S02E01.en.srt"),
+        "utf8",
+      ),
+    ).toBe("e2 sub");
+    expect(existsSync(join(dl, "Show.S02E01.1080p.en.srt"))).toBe(true);
+  });
+
+  it("detaches old episode subtitles on upgrade and imports the new ones", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pack-upgrade-subs-"));
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    mkdirSync(dl, { recursive: true });
+    mkdirSync(join(lib, "Show", "Season 1"), { recursive: true });
+    writeFileSync(join(lib, "Show", "Season 1", "Show - S01E01.mkv"), "old");
+    writeFileSync(
+      join(lib, "Show", "Season 1", "Show - S01E01.en.srt"),
+      "old sub",
+    );
+    writeFileSync(join(dl, "Show.S01E01.1080p.mkv"), "new");
+    writeFileSync(join(dl, "Show.S01E01.1080p.en.srt"), "new sub");
+
+    const result = await postProcessSeasonPack(
+      1,
+      {
+        id: 1,
+        media: {
+          id: 7,
+          type: "show",
+          title: "Show",
+          year: 2020,
+          tmdbStatus: null,
+        },
+        episode: null,
+        season: 1,
+        torrentHash: "abc",
+        indexer: null,
+        releaseTitle: "Show.S01.COMPLETE.1080p",
+        qualityParsed: null,
+        isUpgrade: true,
+      },
+      {
+        showsLibraryPath: lib,
+        episodeTemplate:
+          "{show}/Season {season}/{show} - S{season:02}E{episode:02}",
+        fileOperation: "hardlink",
+        seedSweepEnabled: true,
+      },
+      "hardlink",
+      adapter(dl),
+    );
+
+    expect(result).toMatchObject({ success: true, episodeCount: 1 });
+    expect(
+      readFileSync(join(lib, "Show", "Season 1", "Show - S01E01.mkv"), "utf8"),
+    ).toBe("new");
+    expect(
+      readFileSync(
+        join(lib, "Show", "Season 1", "Show - S01E01.en.srt.rawkoon-old"),
+        "utf8",
+      ),
+    ).toBe("old sub");
+    expect(
+      readFileSync(
+        join(lib, "Show", "Season 1", "Show - S01E01.en.srt"),
+        "utf8",
+      ),
+    ).toBe("new sub");
+  });
+
+  it("detaches old episode subtitles before an upgrade even when the row upsert fails", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pack-upsert-fail-"));
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    mkdirSync(dl, { recursive: true });
+    mkdirSync(join(lib, "Show", "Season 1"), { recursive: true });
+    writeFileSync(join(lib, "Show", "Season 1", "Show - S01E01.mkv"), "old");
+    writeFileSync(
+      join(lib, "Show", "Season 1", "Show - S01E01.en.srt"),
+      "old sub",
+    );
+    writeFileSync(join(dl, "Show.S01E01.1080p.mkv"), "new");
+    failUpsertFor = 101;
+
+    await postProcessSeasonPack(
+      1,
+      {
+        id: 1,
+        media: {
+          id: 7,
+          type: "show",
+          title: "Show",
+          year: 2020,
+          tmdbStatus: null,
+        },
+        episode: null,
+        season: 1,
+        torrentHash: "abc",
+        indexer: null,
+        releaseTitle: "Show.S01.COMPLETE.1080p",
+        qualityParsed: null,
+        isUpgrade: true,
+      },
+      {
+        showsLibraryPath: lib,
+        episodeTemplate:
+          "{show}/Season {season}/{show} - S{season:02}E{episode:02}",
+        fileOperation: "hardlink",
+        seedSweepEnabled: true,
+      },
+      "hardlink",
+      adapter(dl),
+    );
+
+    expect(
+      readFileSync(join(lib, "Show", "Season 1", "Show - S01E01.mkv"), "utf8"),
+    ).toBe("new");
+    expect(
+      existsSync(join(lib, "Show", "Season 1", "Show - S01E01.en.srt")),
+    ).toBe(false);
+    expect(
+      existsSync(
+        join(lib, "Show", "Season 1", "Show - S01E01.en.srt.rawkoon-old"),
+      ),
+    ).toBe(true);
+  });
+
+  it("imports Subs subtitles for absolute-numbered season packs", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pack-absolute-"));
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    mkdirSync(join(dl, "Subs"), { recursive: true });
+    writeFileSync(join(dl, "Show - 01 [1080p].mkv"), "e1");
+    writeFileSync(join(dl, "Show - 02 [1080p].mkv"), "e2");
+    writeFileSync(join(dl, "Subs", "Show - 01.en.srt"), "e1 sub");
+
+    const result = await postProcessSeasonPack(
+      1,
+      {
+        id: 1,
+        media: {
+          id: 7,
+          type: "show",
+          title: "Show",
+          year: 2020,
+          tmdbStatus: null,
+        },
+        episode: null,
+        season: null,
+        torrentHash: "abc",
+        indexer: null,
+        releaseTitle: "Show.S01-S02.COMPLETE.1080p",
+        qualityParsed: null,
+        isUpgrade: false,
+      },
+      {
+        showsLibraryPath: lib,
+        episodeTemplate:
+          "{show}/Season {season}/{show} - S{season:02}E{episode:02}",
+        fileOperation: "hardlink",
+        seedSweepEnabled: true,
+      },
+      "hardlink",
+      adapter(dl),
+    );
+
+    expect(result).toMatchObject({ success: true, episodeCount: 2 });
+    expect(
+      readFileSync(
+        join(lib, "Show", "Season 1", "Show - S01E01.en.srt"),
+        "utf8",
+      ),
+    ).toBe("e1 sub");
+  });
+
+  it("keeps importing videos when a subtitle link fails", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pack-sub-fail-"));
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    mkdirSync(dl, { recursive: true });
+    writeFileSync(join(dl, "Show.S01E01.1080p.mkv"), "e1");
+    writeFileSync(join(dl, "Show.S01E01.1080p.en.srt"), "e1 sub");
+    failSubtitleLinks = true;
+
+    const result = await postProcessSeasonPack(
+      1,
+      {
+        id: 1,
+        media: {
+          id: 7,
+          type: "show",
+          title: "Show",
+          year: 2020,
+          tmdbStatus: null,
+        },
+        episode: null,
+        season: 1,
+        torrentHash: "abc",
+        indexer: null,
+        releaseTitle: "Show.S01.COMPLETE.1080p",
+        qualityParsed: null,
+        isUpgrade: false,
+      },
+      {
+        showsLibraryPath: lib,
+        episodeTemplate:
+          "{show}/Season {season}/{show} - S{season:02}E{episode:02}",
+        fileOperation: "hardlink",
+        seedSweepEnabled: true,
+      },
+      "hardlink",
+      adapter(dl),
+    );
+
+    expect(result).toMatchObject({ success: true, episodeCount: 1 });
+    expect(existsSync(join(lib, "Show", "Season 1", "Show - S01E01.mkv"))).toBe(
+      true,
+    );
+    expect(
+      existsSync(join(lib, "Show", "Season 1", "Show - S01E01.en.srt")),
+    ).toBe(false);
+    expect(existsSync(join(dl, "Show.S01E01.1080p.en.srt"))).toBe(true);
   });
 });
