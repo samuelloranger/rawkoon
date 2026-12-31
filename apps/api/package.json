@@ -38,18 +38,18 @@
     "e2e:diff": "bun run e2e/diff.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.106",
-    "@better-auth/api-key": "1.7.30",
-    "@better-auth/passkey": "1.7.30",
-    "@hono/bun": "^1.0.2",
-    "@hono/standard-validator": "^0.4.2",
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@better-auth/api-key": "1.7.32",
+    "@better-auth/passkey": "1.7.32",
+    "@hono/bun": "^1.0.3",
+    "@hono/standard-validator": "^0.4.3",
     "@rawkoon/shared": "workspace:*",
-    "ai": "^7.1.7",
-    "better-auth": "1.7.30",
-    "bullmq": "^6.7.15",
-    "cron-parser": "5.10.7",
-    "hono": "^5.0.3",
-    "hono-rate-limiter": "^0.5.4",
+    "ai": "^7.1.21",
+    "better-auth": "1.7.32",
+    "bullmq": "^6.9.3",
+    "cron-parser": "5.12.1",
+    "hono": "^5.0.6",
+    "hono-rate-limiter": "^0.5.5",
     "ioredis": "^6.2.0",
     "ipaddr.js": "^2.5.0",
     "kysely": "0.29.10",
@@ -62,7 +62,7 @@
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "@types/web-push": "^3.6.4",
-    "bun-types": "^1.4.5",
+    "bun-types": "^1.5.0",
     "kysely-codegen": "0.20.0"
   }
 }
