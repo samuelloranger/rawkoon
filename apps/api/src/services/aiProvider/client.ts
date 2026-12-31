@@ -1,6 +1,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError, generateObject } from "ai";
 import { z } from "zod";
+import { compareSeeders } from "@rawkoon/shared/utils/compareSeeders";
 import { getIntegrationConfigRecord } from "@rawkoon/api/services/integrationConfigCache";
 import { normalizeAiProviderConfig } from "@rawkoon/api/utils/integrations/normalizers";
 import type { AiProviderConfig } from "@rawkoon/api/utils/integrations/types";
@@ -92,7 +93,10 @@ function buildShortlist<R extends AiPickRelease>(releases: R[]): Shortlist<R> {
   const keyById = new Map<string, string>();
 
   const anonymised = [...viable]
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+    .sort(
+      (a, b) =>
+        (b.score ?? 0) - (a.score ?? 0) || compareSeeders(a.seeders, b.seeders),
+    )
     .slice(0, AI_MAX_CANDIDATES)
     .map((release, i) => {
       const id = `r${i}`;

@@ -19,6 +19,7 @@ import {
   loadProfileWithFormats,
   profileToScoreInput,
 } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
+import { compareSeeders } from "@rawkoon/shared/utils/compareSeeders";
 import type { GrabPendingReason } from "@rawkoon/shared/types";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import { scoreReleasesForProfile } from "@rawkoon/api/utils/medias/pickBestRelease";
@@ -278,7 +279,11 @@ export async function processPendingReleases(
           ...s,
           score: profile ? s.score : (storedScore.get(s.release.guid) ?? 0),
         }))
-        .sort((a, b) => b.score - a.score);
+        .sort(
+          (a, b) =>
+            b.score - a.score ||
+            compareSeeders(a.release.seeders, b.release.seeders),
+        );
 
       // Same title filter searchAndGrab applies before it tries a release.
       const blocked = await blocklistedTitles(

@@ -172,6 +172,31 @@ describe("filterAndSortReleases — filterQuery accent stripping", () => {
   });
 });
 
+describe("filterAndSortReleases — quality ties", () => {
+  it("puts the release with more seeders first, whatever the title or direction", () => {
+    const tied = (title: string, seeders: number | null) => ({
+      ...makeRelease(title),
+      quality_score: 1350,
+      seeders,
+    });
+    const releases = [
+      tied("Film 2002 1080p", 34),
+      tied("Film.2002.1080p.B", null),
+      tied("Film.2002.1080p.A", 134),
+    ];
+    for (const sortDir of ["desc", "asc"] as const) {
+      const result = filterAndSortReleases(releases, {
+        ...BASE_FILTER,
+        isSearchMode: false,
+        mediaTitle: null,
+        sortBy: "quality",
+        sortDir,
+      });
+      expect(result.map((r) => r.seeders)).toEqual([134, 34, null]);
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // language fallback — hide-rejected exemption and grouping
 // ---------------------------------------------------------------------------

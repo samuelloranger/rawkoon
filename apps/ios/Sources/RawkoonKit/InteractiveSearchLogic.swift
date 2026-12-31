@@ -133,7 +133,7 @@ public enum InteractiveSearchLogic {
     }
 
     /// Sort exactly like `filterAndSortReleases` (`interactive-search.ts:319-340`):
-    /// quality sinks rejected rows first then orders by score; other keys use null
+    /// quality sinks rejected rows first then orders by score, then most seeders; other keys use null
     /// sentinels with a title tie-break; `sortDir` flips non-quality comparators.
     public static func sortReleases<T: InteractiveSortable>(
         _ releases: [T],
@@ -153,7 +153,7 @@ public enum InteractiveSearchLogic {
                 if av != bv {
                     return dir == .desc ? av > bv : av < bv
                 }
-                return titleLess(a.titleValue, b.titleValue)
+                return compareInt(a.seedersValue ?? -1, b.seedersValue ?? -1, a.titleValue, b.titleValue, .desc)
             case .seeders:
                 return compareInt(a.seedersValue ?? -1, b.seedersValue ?? -1, a.titleValue, b.titleValue, dir)
             case .age:

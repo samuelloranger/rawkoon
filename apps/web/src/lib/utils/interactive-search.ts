@@ -1,3 +1,4 @@
+import { compareSeeders } from "@rawkoon/shared/utils/compareSeeders";
 import { releaseYearFits } from "@rawkoon/shared/utils/releaseYear";
 import type { InteractiveReleaseItem } from "@rawkoon/shared/types";
 import { isFrenchFallbackTag } from "@rawkoon/shared/utils/languageFamily";
@@ -309,7 +310,9 @@ export function filterAndSortReleases(
       const bs = b.quality_score ?? -Number.MAX_SAFE_INTEGER;
       const c = sortDir === "desc" ? bs - as : as - bs;
       if (c !== 0) return c;
-      return a.title.localeCompare(b.title);
+      return (
+        compareSeeders(a.seeders, b.seeders) || a.title.localeCompare(b.title)
+      );
     }
 
     let cmp: number;

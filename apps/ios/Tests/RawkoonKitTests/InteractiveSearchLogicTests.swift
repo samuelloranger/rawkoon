@@ -169,6 +169,16 @@ final class InteractiveSearchLogicTests: XCTestCase {
         XCTAssertEqual(L.sortReleases(rows, by: .quality, dir: .desc).map(\.titleValue), ["B", "A"])
     }
 
+    func testQualitySortBreaksTiesByMostSeeders() {
+        let rows = [
+            Row(title: "A", quality: 5, seeders: 34),
+            Row(title: "B", quality: 5, seeders: nil),
+            Row(title: "C", quality: 5, seeders: 134),
+        ]
+        XCTAssertEqual(L.sortReleases(rows, by: .quality, dir: .desc).map(\.titleValue), ["C", "A", "B"])
+        XCTAssertEqual(L.sortReleases(rows, by: .quality, dir: .asc).map(\.titleValue), ["C", "A", "B"])
+    }
+
     func testSeedersSortAscAndDescWithNullSentinel() {
         let rows = [
             Row(title: "A", seeders: 5),
