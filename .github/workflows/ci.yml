@@ -33,6 +33,24 @@ jobs:
             exit 1
           fi
 
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # Non-blocking: upstream-pinned advisories stay listed in the job summary instead of failing CI.
+      - name: Dependency audit (high and critical)
+        continue-on-error: true
+        run: |
+          bun audit --audit-level=high > audit.txt 2>&1 || true
+          cat audit.txt
+          {
+            echo '### Dependency audit (high and critical)'
+            echo '```'
+            cat audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   typecheck:
     runs-on: ubuntu-latest
     steps:
