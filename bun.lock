@@ -70,7 +70,7 @@
       "version": "1.0.0",
       "dependencies": {
         "@better-auth/passkey": "1.7.30",
-        "@fontsource-variable/hanken-grotesk": "^5.3.1",
+        "@fontsource-variable/hanken-grotesk": "^6.0.1",
         "@fontsource-variable/literata": "^5.3.1",
         "@fontsource/fira-code": "^6.0.0",
         "@hookform/resolvers": "7.0.21",
@@ -316,7 +316,7 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
-    "@fontsource-variable/hanken-grotesk": ["@fontsource-variable/hanken-grotesk@5.3.1", "", {}, "sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA=="],
+    "@fontsource-variable/hanken-grotesk": ["@fontsource-variable/hanken-grotesk@6.0.1", "", {}, "sha512-UEqBEkKoF7NM4wkTRtBJYsZAXkqSqa38mwwrQ0dY69eccSXn4m52SxEp7fPezRdn1u93+sv7DgLQHWBJQClyEg=="],
 
     "@fontsource-variable/literata": ["@fontsource-variable/literata@5.3.1", "", {}, "sha512-7RoXGs8zRVm1XR8YIkRrc07hTm+63elDGzMLqBpxI4k99USlITpRBhAYUK7gpl/rNY1ZrMGAdHbi9yg7omPthA=="],
 
