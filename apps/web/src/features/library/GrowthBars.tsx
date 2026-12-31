@@ -50,7 +50,7 @@ export function GrowthBars({ growth, showBytes, booksEnabled, locale }: Props) {
               aria-label={
                 noData ? t("libraryGrowth.noData") : summary.join(", ")
               }
-              className="group relative flex h-full flex-1 items-end focus:outline-none"
+              className="group focus-ring relative flex h-full flex-1 items-end rounded-sm"
             >
               <div
                 className={cn(

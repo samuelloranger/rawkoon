@@ -156,7 +156,7 @@ function AiProviderIntegrationSectionImpl({
   return (
     <IntegrationSectionCard
       title="AI Provider"
-      description="OpenAI-compatible LLM server for AI-assisted release picking — local (llama.cpp, Ollama) or hosted (Groq, Gemini, OpenAI) with an API key."
+      description="OpenAI-compatible LLM server for AI-assisted release picking, local (llama.cpp, Ollama) or hosted (Groq, Gemini, OpenAI) with an API key."
       enabled={enabled}
       onEnabledChange={setEnabled}
       loading={isLoading}

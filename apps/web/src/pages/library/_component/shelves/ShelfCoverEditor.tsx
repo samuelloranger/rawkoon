@@ -195,6 +195,7 @@ export function ShelfCoverEditor({
             />
             <Input
               value={query}
+              aria-label={t("shelves.coverSearchTmdb")}
               placeholder={t("shelves.coverSearchTmdb")}
               className="h-9 pl-8 text-xs"
               onChange={(event) => setQuery(event.target.value)}

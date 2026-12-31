@@ -79,7 +79,7 @@ export function DiscoverDeck() {
   }, [deck, inFlight, add]);
 
   if (deck.status === "not_configured") return <DiscoverNotConfigured />;
-  if (deck.status === "error") return <DiscoverError />;
+  if (deck.status === "error") return <DiscoverError onRetry={deck.reload} />;
   if (deck.status === "exhausted" && !deck.current)
     return <DiscoverExhausted onReload={deck.reload} />;
 
@@ -88,7 +88,7 @@ export function DiscoverDeck() {
 
   return (
     <div className="mx-auto flex w-full max-w-[300px] flex-col">
-      <p className="mb-3 text-center text-xs uppercase tracking-wide text-text-muted">
+      <p className="mb-3 text-center text-xs font-medium text-text-muted">
         {deck.source === "personalized"
           ? "Because you own similar"
           : "Trending now"}

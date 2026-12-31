@@ -10,7 +10,6 @@ import {
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Search,
-  Sparkles,
   Compass,
   Settings,
   RefreshCw,
@@ -362,6 +361,7 @@ export function QuickActionPalette({
               setActiveIndex(0);
             }}
             onKeyDown={handleKeyDown}
+            aria-label={t("common.quickActionsPlaceholder")}
             placeholder={t("common.quickActionsPlaceholder")}
             className="border-0 bg-transparent! px-0 focus:ring-0"
           />
@@ -405,7 +405,7 @@ export function QuickActionPalette({
         ) : isSearchingCollections ? null : (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-14 text-center border-neutral-700">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-neutral-800">
-              <Sparkles className="h-5 w-5 text-neutral-500" />
+              <Search className="h-5 w-5 text-neutral-500" />
             </div>
             <p className="font-medium text-white">
               {t("common.quickActionsNoResults")}

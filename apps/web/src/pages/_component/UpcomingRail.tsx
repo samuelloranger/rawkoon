@@ -69,7 +69,7 @@ export function toTmdbSearchItem(
  */
 export function UpcomingRail() {
   const { t, i18n } = useTranslation("common");
-  const { data, isLoading, refetch } = useDashboardUpcoming();
+  const { data, isLoading, isError, refetch } = useDashboardUpcoming();
   const [selected, setSelected] = useState<TmdbMediaSearchItem | null>(null);
 
   const items = (data?.items ?? []).map((item) => {
@@ -109,6 +109,10 @@ export function UpcomingRail() {
         items={items}
         isLoading={isLoading}
         emptyLabel={t("dashboard.home.upcomingEmpty")}
+        isError={isError}
+        errorLabel={t("dashboard.home.loadError")}
+        retryLabel={t("common.retry")}
+        onRetry={() => void refetch()}
       />
       {selected && (
         <ExploreCardDetailDialog

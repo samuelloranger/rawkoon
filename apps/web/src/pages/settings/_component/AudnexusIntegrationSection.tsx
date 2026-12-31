@@ -133,7 +133,7 @@ export function AudnexusIntegrationSection() {
         </Select>
         <p className={HINT}>
           Which catalogue to search. Pick the one your editions were published
-          in — a French audiobook is only listed in the French catalogue.
+          in. A French audiobook is only listed in the French catalogue.
         </p>
       </div>
 

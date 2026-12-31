@@ -27,6 +27,10 @@ export interface PosterRailProps {
   items: PosterRailItem[];
   isLoading: boolean;
   emptyLabel?: string;
+  isError?: boolean;
+  errorLabel?: string;
+  retryLabel?: string;
+  onRetry?: () => void;
 }
 
 const SKELETON_COUNT = 6;
@@ -41,6 +45,10 @@ export function PosterRail({
   items,
   isLoading,
   emptyLabel = "Nothing here yet",
+  isError = false,
+  errorLabel = "Couldn't load this list.",
+  retryLabel = "Retry",
+  onRetry,
 }: PosterRailProps) {
   const navigate = useNavigate();
   const scroller = useRef<HTMLDivElement>(null);
@@ -67,6 +75,19 @@ export function PosterRail({
                 className="aspect-[2/3] w-32 shrink-0 animate-pulse rounded-2xl bg-neutral-800"
               />
             ))}
+          </div>
+        ) : isError && items.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 py-6 text-center">
+            <p className="text-sm text-neutral-400">{errorLabel}</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="focus-ring min-h-8 rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-200 transition-colors hover:bg-neutral-800"
+              >
+                {retryLabel}
+              </button>
+            )}
           </div>
         ) : items.length === 0 ? (
           <p className="py-6 text-center text-sm text-neutral-500">

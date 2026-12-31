@@ -220,6 +220,7 @@
     "home": {
       "recentlyAdded": "Ajouts récents",
       "recentlyAddedEmpty": "Rien d'ajouté pour l'instant",
+      "loadError": "Impossible de charger cette liste.",
       "continue": "Reprendre",
       "paused": "En pause",
       "upcoming": "Sorties à venir",

@@ -181,7 +181,7 @@ export function BookMetadataSourcesSection() {
 
       {order.length === 0 && (
         <p className="text-xs text-amber-400">
-          With every source off, nothing can be enriched — saving this restores
+          With every source off, nothing can be enriched. Saving this restores
           the default order.
         </p>
       )}

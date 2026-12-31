@@ -63,16 +63,7 @@ export function LibraryItemCard({
 
   return (
     <div
-      className={cn(
-        "rounded-2xl border border-neutral-700/60 bg-neutral-900 overflow-hidden cursor-pointer group",
-        "transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transform-none",
-      )}
-      onClick={() =>
-        navigate({
-          to: "/library/$libraryId",
-          params: { libraryId: String(item.id) },
-        })
-      }
+      className="rounded-2xl border border-neutral-700/60 bg-neutral-900 overflow-hidden group"
       onMouseEnter={() => prefetchLibraryItem(item)}
       onTouchStart={() => prefetchLibraryItem(item)}
     >
@@ -82,6 +73,14 @@ export function LibraryItemCard({
         status={p.cardStatus}
         statusLabel={statusLabel}
         topRightContent={cornerBadge}
+        actionOverlay={{
+          label: item.title,
+          onClick: () =>
+            navigate({
+              to: "/library/$libraryId",
+              params: { libraryId: String(item.id) },
+            }),
+        }}
       >
         {viewMode !== "compact" && (
           <div className="pb-2 space-y-1">

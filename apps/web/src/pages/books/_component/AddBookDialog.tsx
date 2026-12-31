@@ -72,6 +72,7 @@ export function AddBookDialog({
             autoFocus
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            aria-label={t("books.add.queryPlaceholder")}
             placeholder={t("books.add.queryPlaceholder")}
             className="flex-1"
           />

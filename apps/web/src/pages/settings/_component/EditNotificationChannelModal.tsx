@@ -65,10 +65,14 @@ export function EditNotificationChannelModal({ channel, onClose }: Props) {
     >
       <div className="space-y-4 pt-2">
         <div>
-          <h3 className="text-sm font-medium text-neutral-300 mb-1">
+          <label
+            htmlFor="notification-channel-edit-label"
+            className="mb-1 block text-sm font-medium text-neutral-300"
+          >
             {t("settings.notifications.channels.label")}
-          </h3>
+          </label>
           <Input
+            id="notification-channel-edit-label"
             value={editLabel}
             onChange={(e) => setEditLabel(e.target.value)}
             placeholder={t("settings.notifications.channels.labelPlaceholder")}

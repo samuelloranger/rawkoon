@@ -246,7 +246,7 @@ export function NotificationChannelConfigFields({
               <h3 className={fieldClass}>
                 Body template{" "}
                 <span className="font-normal text-neutral-500">
-                  (optional — must be valid JSON)
+                  (optional, must be valid JSON)
                 </span>
               </h3>
               <Textarea

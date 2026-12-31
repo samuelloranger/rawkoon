@@ -5,7 +5,8 @@ import {
   AlertTriangle,
   BookOpen,
   Bell,
-  Sparkles,
+  RefreshCw,
+  Tag,
   Clock,
   Radio,
   Monitor,
@@ -42,7 +43,7 @@ const bookStyle = {
 const typeConfig: Record<NotificationType, TypeStyle> = {
   reminder: { icon: <Clock size={16} />, bg: "bg-amber-900/30" },
   external: { icon: <Radio size={16} />, bg: "bg-blue-900/30" },
-  "app-update": { icon: <Sparkles size={16} />, bg: "bg-violet-900/30" },
+  "app-update": { icon: <RefreshCw size={16} />, bg: "bg-primary-900/30" },
   service_monitor: { icon: <Monitor size={16} />, bg: "bg-primary-900/30" },
   system: { icon: <Settings size={16} />, bg: "bg-neutral-700/60" },
   request_pending: { icon: <Inbox size={16} />, bg: "bg-amber-900/30" },
@@ -63,7 +64,7 @@ const typeConfig: Record<NotificationType, TypeStyle> = {
   book_search_skipped: failStyle,
   author_new_release: bookStyle,
   movie_release_reminder: { icon: <Bell size={16} />, bg: "bg-amber-900/30" },
-  "github-release": { icon: <Sparkles size={16} />, bg: "bg-violet-900/30" },
+  "github-release": { icon: <Tag size={16} />, bg: "bg-emerald-900/30" },
   test: { icon: <Bell size={16} />, bg: "bg-primary-900/30" },
 };
 

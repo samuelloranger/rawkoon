@@ -69,9 +69,7 @@ function tvLabel(item: LibraryAttentionItem): string | null {
 
 function Kicker({ children }: { children: React.ReactNode }) {
   return (
-    <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
-      {children}
-    </span>
+    <span className="text-xs font-semibold text-neutral-400">{children}</span>
   );
 }
 

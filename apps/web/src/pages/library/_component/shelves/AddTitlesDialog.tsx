@@ -244,6 +244,7 @@ export function AddTitlesDialog({
           <Input
             autoFocus
             value={query}
+            aria-label={t("shelves.searchPlaceholder")}
             placeholder={t("shelves.searchPlaceholder")}
             className="pl-9"
             onChange={(event) => setQuery(event.target.value)}
@@ -288,7 +289,7 @@ export function AddTitlesDialog({
               )}
               {elsewhere.length > 0 && (
                 <>
-                  <h3 className="mt-4 px-2 pb-1 text-xs font-medium uppercase tracking-wide text-neutral-500">
+                  <h3 className="mt-4 px-2 pb-1 text-xs font-semibold text-neutral-400">
                     {t("shelves.notInLibrarySection")}
                   </h3>
                   <ul className="space-y-0.5">{elsewhere.map(row)}</ul>

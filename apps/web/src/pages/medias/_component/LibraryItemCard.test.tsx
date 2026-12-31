@@ -117,6 +117,21 @@ describe("LibraryItemCard", () => {
     });
   });
 
+  describe("keyboard opening", () => {
+    it("exposes the card as a button named after the title that navigates", () => {
+      const item = makeItem({ status: "downloaded" });
+      render(<LibraryItemCard item={item} />);
+
+      const card = screen.getByRole("button", { name: "Test Movie" });
+      fireEvent.click(card);
+
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/library/$libraryId",
+        params: { libraryId: "42" },
+      });
+    });
+  });
+
   describe("downloaded item", () => {
     it("does not render a corner badge chip", () => {
       const item = makeItem({ status: "downloaded" });
