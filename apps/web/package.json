@@ -25,7 +25,7 @@
   "dependencies": {
     "@better-auth/passkey": "1.7.30",
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
-    "@fontsource-variable/literata": "^5.3.1",
+    "@fontsource-variable/literata": "^6.0.2",
     "@fontsource/fira-code": "^6.0.0",
     "@hookform/resolvers": "7.0.21",
     "@radix-ui/react-alert-dialog": "^1.2.4",

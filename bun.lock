@@ -71,7 +71,7 @@
       "dependencies": {
         "@better-auth/passkey": "1.7.30",
         "@fontsource-variable/hanken-grotesk": "^6.0.1",
-        "@fontsource-variable/literata": "^5.3.1",
+        "@fontsource-variable/literata": "^6.0.2",
         "@fontsource/fira-code": "^6.0.0",
         "@hookform/resolvers": "7.0.21",
         "@radix-ui/react-alert-dialog": "^1.2.4",
@@ -318,7 +318,7 @@
 
     "@fontsource-variable/hanken-grotesk": ["@fontsource-variable/hanken-grotesk@6.0.1", "", {}, "sha512-UEqBEkKoF7NM4wkTRtBJYsZAXkqSqa38mwwrQ0dY69eccSXn4m52SxEp7fPezRdn1u93+sv7DgLQHWBJQClyEg=="],
 
-    "@fontsource-variable/literata": ["@fontsource-variable/literata@5.3.1", "", {}, "sha512-7RoXGs8zRVm1XR8YIkRrc07hTm+63elDGzMLqBpxI4k99USlITpRBhAYUK7gpl/rNY1ZrMGAdHbi9yg7omPthA=="],
+    "@fontsource-variable/literata": ["@fontsource-variable/literata@6.0.2", "", {}, "sha512-rKauGgAFYiDh+6QVd1tsgCCiWJJWBtUpB60Etuh+CkHChJeHwmCxSjZV+pfXD8OjS6qz7B1nI+EvyNYc5OeOOQ=="],
 
     "@fontsource/fira-code": ["@fontsource/fira-code@6.0.0", "", {}, "sha512-M+pzb7bq4KASXRbFUkd5wDbDZmgiHwfGIh/+A8GYO+eh36FQ+SYM5rf2pd4m4rvkPYrwZ2jF0wo9TfdG34Kbig=="],
 
