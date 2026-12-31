@@ -59,7 +59,7 @@ export function QuickActionRow({
             </p>
           </div>
           {sectionLabel ? (
-            <span className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-neutral-800 text-neutral-500">
+            <span className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium bg-neutral-800 text-neutral-400">
               {sectionLabel}
             </span>
           ) : null}

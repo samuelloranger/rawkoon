@@ -108,7 +108,7 @@ function WatchingCopy({
   const pct = Math.round(Math.max(0, Math.min(100, session.progress_pct)));
   return (
     <>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary-300">
+      <p className="text-xs font-semibold text-primary-300">
         {t("dashboard.hero.kicker.nowWatching")}
       </p>
       <h2 className="mt-1 line-clamp-2 break-words text-3xl font-bold tracking-tight text-white drop-shadow sm:text-5xl">
@@ -297,7 +297,7 @@ function HeroCarousel({
         >
           {item ? (
             <>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary-300">
+              <p className="text-xs font-semibold text-primary-300">
                 {t(KICKER_KEY[source])}
               </p>
               <h2 className="mt-1 line-clamp-2 break-words text-3xl font-bold tracking-tight text-white drop-shadow sm:text-5xl">
@@ -379,7 +379,7 @@ function HeroCarousel({
                 className="flex h-6 w-6 items-center justify-center"
               >
                 <span
-                  className={`h-1.5 rounded-full transition-all ${i === index ? "w-6 bg-primary-300" : "w-1.5 bg-white/40"}`}
+                  className={`h-1.5 rounded-full transition-colors ${i === index ? "w-6 bg-primary-300" : "w-1.5 bg-white/40"}`}
                 />
               </button>
             ))}

@@ -119,6 +119,7 @@ export function DownloadsTable({
         <input
           value={filenameSub}
           onChange={(e) => setFilenameSub(e.target.value)}
+          aria-label={t("downloadsImport.toolbar.filenameFilter")}
           placeholder={t("downloadsImport.toolbar.filenameFilter")}
           className="focus-ring flex-1 min-w-[160px] sm:max-w-xs rounded-xl border border-neutral-700 bg-neutral-900 px-2.5 py-1.5 text-sm"
         />
@@ -183,7 +184,7 @@ export function DownloadsTable({
           <div
             className={cn(
               ROW_GRID_TEMPLATE,
-              "bg-white/[0.04] text-xs font-semibold uppercase tracking-wide text-neutral-500 px-2 py-2 gap-x-2 sticky top-0 z-10",
+              "bg-white/[0.04] px-2 py-2 gap-x-2 text-xs font-semibold text-neutral-400 sticky top-0 z-10",
             )}
           >
             <div />

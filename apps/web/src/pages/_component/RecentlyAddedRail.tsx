@@ -14,7 +14,7 @@ import { useRecentlyAdded } from "@/pages/_component/useRecentlyAdded";
  */
 export function RecentlyAddedRail() {
   const { t } = useTranslation("common");
-  const { data, isLoading } = useRecentlyAdded();
+  const { data, isLoading, isError, refetch } = useRecentlyAdded();
   const landed = useFreshLanded(useMinuteClock());
 
   const landedIds = new Set(landed.map((a) => a.mediaId));
@@ -50,6 +50,10 @@ export function RecentlyAddedRail() {
       items={items}
       isLoading={isLoading}
       emptyLabel={t("dashboard.home.recentlyAddedEmpty")}
+      isError={isError}
+      errorLabel={t("dashboard.home.loadError")}
+      retryLabel={t("common.retry")}
+      onRetry={() => void refetch()}
     />
   );
 }

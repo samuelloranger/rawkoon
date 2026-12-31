@@ -65,6 +65,22 @@ describe("RecentlyAddedRail", () => {
   });
 });
 
+describe("RecentlyAddedRail load failure", () => {
+  it("shows an error with retry instead of claiming the library is empty", async () => {
+    const fetcher = vi.fn().mockRejectedValue(new Error("boom"));
+    renderWithProviders(<RecentlyAddedRail />, { fetcher });
+    await waitFor(() =>
+      expect(screen.getByText("dashboard.home.loadError")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByText("dashboard.home.recentlyAddedEmpty"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "common.retry" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("RecentlyAddedRail just landed", () => {
   it("pins a fresh arrival first, stamped, with the fetched title, once", async () => {
     const fetcher = vi.fn().mockResolvedValue({

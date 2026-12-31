@@ -38,6 +38,24 @@ describe("PosterRail", () => {
     );
     expect(screen.getByText("Nothing added yet")).toBeInTheDocument();
   });
+  it("shows an error with retry instead of the empty state", () => {
+    const onRetry = vi.fn();
+    renderWithProviders(
+      <PosterRail
+        title="Recently added"
+        items={[]}
+        isLoading={false}
+        isError
+        errorLabel="Couldn't load this list."
+        retryLabel="Retry"
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByText("Couldn't load this list.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing added yet")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
   it("navigates internal library items client-side, never opening a new tab", () => {
     renderWithProviders(
       <PosterRail title="Recently added" items={items} isLoading={false} />,

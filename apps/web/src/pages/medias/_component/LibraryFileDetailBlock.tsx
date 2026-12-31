@@ -94,10 +94,11 @@ export function FileDetailBlock({
             />
           </div>
         ) : (
-          <div
-            className="flex gap-2 text-xs items-center group cursor-pointer"
+          <button
+            type="button"
+            className="focus-ring flex w-full items-center gap-2 rounded text-left text-xs"
             onClick={() => setEditingGroup(true)}
-            title={t("library.fileDetail.editReleaseGroup")}
+            aria-label={t("library.fileDetail.editReleaseGroup")}
           >
             <span className="w-[34%] shrink-0 text-neutral-400">
               {t("library.fileDetail.releaseGroup")}
@@ -108,10 +109,11 @@ export function FileDetailBlock({
               )}
               <Pencil
                 size={9}
-                className="inline ml-1.5 text-neutral-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-hidden="true"
+                className="ml-1.5 inline text-neutral-400"
               />
             </span>
-          </div>
+          </button>
         )}
         {file.file_path && (
           <Row

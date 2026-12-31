@@ -104,7 +104,7 @@ export function NotificationToastContainer() {
           }}
         >
           <div className="flex items-center justify-between px-3 pt-2 pb-0.5">
-            <span className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wider">
+            <span className="text-[11px] font-medium text-neutral-400">
               Rawkoon
             </span>
             <button

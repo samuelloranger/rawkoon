@@ -16,7 +16,7 @@ const SelectTrigger = React.forwardRef<
       "flex h-10 w-full items-center justify-between rounded-md px-3 py-2 text-sm",
       "border border-neutral-700 border-l-2 border-l-neutral-700 bg-neutral-800 text-neutral-100",
       "focus-ring focus-visible:border-l-primary-400",
-      "transition-all duration-150",
+      "transition-colors duration-150",
       "disabled:cursor-not-allowed disabled:opacity-40",
       className,
     )}

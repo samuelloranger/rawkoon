@@ -63,7 +63,7 @@ export function Sidebar({ onOpenQuickActions, position }: SidebarProps) {
               decoding="async"
               src="/icon-32.png"
               alt=""
-              className="h-7 w-7 transition-transform duration-200 group-hover:scale-110"
+              className="h-7 w-7"
             />
             {!isHorizontal && (
               <span className="text-lg font-display font-semibold tracking-tight text-neutral-50">
@@ -170,7 +170,7 @@ export function Sidebar({ onOpenQuickActions, position }: SidebarProps) {
               <button
                 type="button"
                 onClick={onOpenQuickActions}
-                className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-all duration-150 text-neutral-400 hover:bg-white/[0.04] hover:text-neutral-200"
+                className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors duration-150 text-neutral-400 hover:bg-white/[0.04] hover:text-neutral-200"
               >
                 <Search size={18} />
                 <span className="flex-1 text-left">
@@ -204,7 +204,7 @@ export function Sidebar({ onOpenQuickActions, position }: SidebarProps) {
                   decoding="async"
                   src="/icon-32.png"
                   alt=""
-                  className="h-7 w-7 transition-transform duration-200 group-hover:scale-110"
+                  className="h-7 w-7"
                 />
                 <span className="text-lg font-display font-semibold tracking-tight text-neutral-50">
                   Rawkoon

@@ -26,14 +26,14 @@ export function DiscoverExhausted({ onReload }: { onReload?: () => void }) {
           <button
             type="button"
             onClick={onReload}
-            className="rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-neutral-950"
+            className="focus-ring rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-neutral-950"
           >
             Show more picks
           </button>
         )}
         <Link
           to="/find"
-          className="rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-text-strong"
+          className="focus-ring rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-text-strong"
         >
           Browse Explore
         </Link>
@@ -54,7 +54,7 @@ export function DiscoverNotConfigured() {
       </p>
       <Link
         to="/settings/connections"
-        className="mt-2 rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-neutral-950"
+        className="focus-ring mt-2 rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-neutral-950"
       >
         Open Settings
       </Link>
@@ -62,15 +62,24 @@ export function DiscoverNotConfigured() {
   );
 }
 
-export function DiscoverError() {
+export function DiscoverError({ onRetry }: { onRetry?: () => void }) {
   return (
     <Shell>
       <h2 className="font-display text-xl font-semibold text-text-strong">
         Couldn&apos;t load picks
       </h2>
       <p className="max-w-sm text-sm text-text-muted">
-        Something went wrong reaching TMDB. Try again in a moment.
+        TMDB didn't respond. Check your connection, then try again.
       </p>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="focus-ring mt-2 rounded-lg bg-primary-500 px-4 py-2 text-sm font-medium text-neutral-950"
+        >
+          Try again
+        </button>
+      )}
     </Shell>
   );
 }

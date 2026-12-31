@@ -45,6 +45,12 @@ export type MediaPosterCardProps = {
   target?: string;
   rel?: string;
   onClick?: () => void;
+  /** Card whose body opens this action while its glass panel holds its own controls. */
+  actionOverlay?: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+  };
   disabled?: boolean;
 
   accentRingClassName?: string;
@@ -67,6 +73,7 @@ export function MediaPosterCard({
   target,
   rel,
   onClick,
+  actionOverlay,
   disabled,
   accentRingClassName = "focus-ring ",
   className,
@@ -88,7 +95,7 @@ export function MediaPosterCard({
     accentRingClassName,
     disabled ? "opacity-60 cursor-not-allowed" : "",
     "aspect-[2/3]",
-    href || onClick ? "cursor-pointer text-left" : "",
+    href || onClick || actionOverlay ? "cursor-pointer text-left" : "",
     className ?? "",
   ]
     .filter(Boolean)
@@ -143,16 +150,20 @@ export function MediaPosterCard({
 
       {/* Top-left badge */}
       {topLeftBadge && (
-        <div className="absolute top-2 left-2 z-20">{topLeftBadge}</div>
+        <div className="pointer-events-none absolute top-2 left-2 z-20">
+          {topLeftBadge}
+        </div>
       )}
 
       {/* Top-right content (dropdown, etc.) */}
       {topRightContent && (
-        <div className="absolute top-1.5 right-1.5 z-20">{topRightContent}</div>
+        <div className="pointer-events-none absolute top-1.5 right-1.5 z-20 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+          {topRightContent}
+        </div>
       )}
 
       {/* Glass panel; rounded like the card, whose clip misses the blurred layer. */}
-      <div className="absolute inset-x-0 bottom-0 z-20 rounded-b-2xl">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 rounded-b-2xl [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto">
         <div className="rounded-b-2xl bg-black/30 px-2.5 pt-2 pb-2.5 backdrop-blur-xl">
           <p className="text-[11px] font-semibold text-white truncate leading-snug">
             {title}
@@ -164,7 +175,7 @@ export function MediaPosterCard({
       {/* Status bottom border */}
       {status && (
         <div
-          className={`absolute inset-x-0 bottom-0 h-[2.5px] ${STATUS_BORDER_COLORS[status]} z-30`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] ${STATUS_BORDER_COLORS[status]} z-30`}
           title={statusLabel}
         />
       )}
@@ -200,6 +211,27 @@ export function MediaPosterCard({
       >
         {content}
       </button>
+    );
+  }
+
+  if (actionOverlay) {
+    return (
+      <div
+        id={id}
+        className={containerClass}
+        style={combinedStyle}
+        role="group"
+        aria-label={title}
+      >
+        <button
+          type="button"
+          className="focus-ring absolute inset-0 z-10 rounded-2xl"
+          onClick={actionOverlay.onClick}
+          disabled={actionOverlay.disabled}
+          aria-label={actionOverlay.label}
+        />
+        {content}
+      </div>
     );
   }
 

@@ -220,6 +220,7 @@
     "home": {
       "recentlyAdded": "Recently added",
       "recentlyAddedEmpty": "Nothing added yet",
+      "loadError": "Couldn't load this list.",
       "continue": "Continue",
       "paused": "Paused",
       "upcoming": "Upcoming releases",

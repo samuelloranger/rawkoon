@@ -5,7 +5,8 @@ import {
   BookOpen,
   Download,
   Inbox,
-  Sparkles,
+  RefreshCw,
+  Tag,
   Upload,
   WifiOff,
   type LucideIcon,
@@ -59,8 +60,8 @@ export const NOTIFICATION_PREFERENCE_GROUPS: {
     id: "other",
     keys: {
       movie_release_reminder: Bell,
-      app_update: Sparkles,
-      github_release: Sparkles,
+      app_update: RefreshCw,
+      github_release: Tag,
     },
   },
 ];
@@ -104,7 +105,7 @@ export function NotificationPreferencesSection() {
       </div>
       {NOTIFICATION_PREFERENCE_GROUPS.map((group) => (
         <div key={group.id} className="space-y-1">
-          <h4 className="px-2 pt-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          <h4 className="px-2 pt-1 text-xs font-semibold text-neutral-400">
             {t(`settings.notifications.groups.${group.id}`)}
           </h4>
           {NOTIFICATION_PREFERENCE_KEYS.filter((key) => key in group.keys).map(

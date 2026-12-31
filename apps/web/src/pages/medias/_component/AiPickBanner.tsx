@@ -43,11 +43,11 @@ export function AiPickBanner({
         "mb-3 rounded-xl border px-4 py-3 text-sm",
         isError
           ? "border-red-800/40 bg-red-950/20"
-          : "border-violet-700/40 bg-violet-950/20",
+          : "border-primary-500/30 bg-primary-500/[0.06]",
       )}
     >
       {isLoading && (
-        <div className="flex items-center gap-2 text-violet-400">
+        <div className="flex items-center gap-2 text-primary-300">
           <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse" />
           <span className="text-xs animate-pulse text-neutral-400">
             AI is picking the best release…
@@ -82,9 +82,11 @@ export function AiPickBanner({
             </div>
           ) : (
             <div className="flex min-w-0 items-start gap-2">
-              <Sparkles className="mt-px h-3.5 w-3.5 shrink-0 text-violet-500" />
+              <Sparkles className="mt-px h-3.5 w-3.5 shrink-0 text-primary-400" />
               <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-xs font-semibold text-violet-300">AI Pick</p>
+                <p className="text-xs font-semibold text-primary-300">
+                  AI Pick
+                </p>
                 <p className="break-words text-xs leading-snug text-neutral-300">
                   {release.title}
                 </p>
@@ -96,7 +98,7 @@ export function AiPickBanner({
                 <div className="flex items-center justify-end gap-1.5 pt-1">
                   <Button
                     size="sm"
-                    className="h-7 gap-1 bg-violet-600 text-xs text-white hover:bg-violet-700"
+                    className="h-7 gap-1 bg-primary-500 text-xs text-neutral-950 hover:bg-primary-400"
                     disabled={grabBusy}
                     onClick={() => handleGrab(release)}
                   >
@@ -106,7 +108,7 @@ export function AiPickBanner({
                   <button
                     type="button"
                     onClick={onDismiss}
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-violet-900/30 hover:text-neutral-300"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
                     aria-label={t("a11y.dismiss")}
                   >
                     <X className="h-3.5 w-3.5" />

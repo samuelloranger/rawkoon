@@ -197,12 +197,12 @@ export function RssStatusPanel() {
                     {formatRelative(lastRun.completed_at, now)}
                   </span>
                   {lastRun.status === "success" ? (
-                    <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-emerald-300 bg-emerald-900/30 rounded-full px-2 py-0.5">
+                    <span className="flex items-center gap-1 rounded-full bg-emerald-900/30 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
                       <CheckCircle2 size={10} />
                       {t("dashboard.rss.statusOk")}
                     </span>
                   ) : (
-                    <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-rose-300 bg-rose-900/30 rounded-full px-2 py-0.5">
+                    <span className="flex items-center gap-1 rounded-full bg-rose-900/30 px-2 py-0.5 text-[11px] font-medium text-rose-300">
                       <XCircle size={10} />
                       {t("dashboard.rss.statusError")}
                     </span>
