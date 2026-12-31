@@ -52,7 +52,7 @@
     "react-dom": "19.3.1",
     "react-hook-form": "^7.93.0",
     "react-i18next": "^18.0.3",
-    "react-image-crop": "^11.1.2",
+    "react-image-crop": "^12.0.1",
     "react-markdown": "^10.1.0",
     "recharts": "3.11.3",
     "rehype-sanitize": "^6.0.0",
