@@ -1,3 +1,4 @@
+import { compareSeeders } from "@rawkoon/shared/utils/compareSeeders";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import {
@@ -44,5 +45,8 @@ export function scoreReleasesForProfile(
 
 export function pickBestScored(scored: ScoredRelease[]): ScoredRelease | null {
   if (!scored.length) return null;
-  return [...scored].sort((a, b) => b.score - a.score)[0]!;
+  return [...scored].sort(
+    (a, b) =>
+      b.score - a.score || compareSeeders(a.release.seeders, b.release.seeders),
+  )[0]!;
 }

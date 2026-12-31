@@ -1,3 +1,4 @@
+import { compareSeeders } from "@rawkoon/shared/utils/compareSeeders";
 import { db } from "@rawkoon/api/db/kysely";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager/types";
@@ -96,7 +97,10 @@ export async function evaluateDelay(opts: {
   const now = opts.now ?? new Date();
   if (settings.minutes <= 0 || candidates.length === 0) return { delay: false };
 
-  const ranked = [...candidates].sort((a, b) => b.score - a.score);
+  const ranked = [...candidates].sort(
+    (a, b) =>
+      b.score - a.score || compareSeeders(a.release.seeders, b.release.seeders),
+  );
   const best = ranked[0]!;
   if (
     settings.bypassIfCutoffMet &&

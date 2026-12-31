@@ -68,6 +68,23 @@ describe("pickReleaseForGrab", () => {
     expect(pickReleaseWithAiMock).not.toHaveBeenCalled();
   });
 
+  it("breaks a score tie by seeders", async () => {
+    const result = await pickOf({
+      candidates: [
+        release("few", "Movie.2020.1080p.WEB-DL.x264-G1"),
+        {
+          ...release("many", "Movie.2020.1080p.WEB-DL.x264-G1"),
+          seeders: 100,
+        },
+      ],
+      profile: null,
+      mediaContext: { title: "Movie", year: 2020, type: "movie" },
+      aiConfig: null,
+    });
+
+    expect(result?.release.guid).toBe("many");
+  });
+
   it("falls back to classic when AI returns null", async () => {
     pickReleaseWithAiMock.mockImplementationOnce(async () => null);
     const candidates = [

@@ -166,6 +166,14 @@ describe("processPendingReleases", () => {
     expect(rows).toHaveLength(0);
   });
 
+  it("breaks a score tie by seeders", async () => {
+    const many = row(2, "many", 100, -1);
+    many.release.seeders = 50;
+    rows = [row(1, "few", 100, -1), many];
+    await processPendingReleases(NOW);
+    expect(grabRelease.mock.calls[0]![0].downloadUrl).toBe("magnet:?xt=many");
+  });
+
   it("falls through to the next candidate when a grab fails", async () => {
     rows = [row(1, "low", 1, -5), row(2, "high", 9, -5)];
     grabRelease.mockImplementationOnce(async () => ({

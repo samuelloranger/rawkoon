@@ -5,6 +5,7 @@ import type {
   ParsedReleaseStructureFields,
   ScoreBreakdownDto,
 } from "@rawkoon/shared/types";
+import { compareSeeders } from "@rawkoon/shared/utils/compareSeeders";
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
 import { db } from "@rawkoon/api/db/kysely";
 import type { NormalizedRelease } from "@rawkoon/api/services/indexerManager";
@@ -228,7 +229,9 @@ export function applyQualityProfileToReleases(
     const as = a.quality_score ?? -Number.MAX_SAFE_INTEGER;
     const bs = b.quality_score ?? -Number.MAX_SAFE_INTEGER;
     if (as !== bs) return bs - as;
-    return a.title.localeCompare(b.title);
+    return (
+      compareSeeders(a.seeders, b.seeders) || a.title.localeCompare(b.title)
+    );
   });
   return { releases: mapped, languageFallbackSummary };
 }

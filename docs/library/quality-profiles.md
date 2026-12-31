@@ -25,7 +25,8 @@ Some choices reject a release. Others only improve its score.
 
 Preferred source, codec, HDR, tracker, and custom-format scores rank releases
 that have already passed those rules. A preferred value is not a requirement
-unless it is represented by a required custom format.
+unless it is represented by a required custom format. When two releases score
+the same, the one with more seeders wins.
 
 If [AI release picks](/library/ai-release-picks) are on, the model chooses
 only among releases that passed these rules, using the profile score and the

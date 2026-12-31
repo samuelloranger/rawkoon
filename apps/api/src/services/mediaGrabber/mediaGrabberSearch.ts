@@ -6,6 +6,7 @@ import { dropBlocklistedTitles } from "@rawkoon/api/services/mediaGrabber/mediaG
 import { pickAiRow } from "@rawkoon/api/services/mediaGrabber/mediaGrabberAiPick";
 import { getActiveIndexerManager } from "@rawkoon/api/services/indexerManager";
 import { tieredSearch } from "@rawkoon/api/services/indexerManager/searchStrategy";
+import { compareSeeders } from "@rawkoon/shared/utils/compareSeeders";
 import { parseReleaseSeasonSpan } from "@rawkoon/shared/utils/releaseStructure";
 import {
   fitsSeasonPack,
@@ -278,7 +279,9 @@ export async function searchAndGrab(opts: {
       }
     }
 
-    rows.sort((a, b) => b.score - a.score);
+    rows.sort(
+      (a, b) => b.score - a.score || compareSeeders(a.seeders, b.seeders),
+    );
 
     // Candidate-less misses are the ones a language fallback explains.
     const noMatch = (): SearchMiss => {

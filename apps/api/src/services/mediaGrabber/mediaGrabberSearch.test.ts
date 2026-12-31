@@ -29,7 +29,7 @@ const release = (n: number, seeders: number) => ({
   freeleech: false,
 });
 
-let searchReleases = [release(1, 10), release(2, 50)];
+let searchReleases = [release(1, 50), release(2, 10)];
 mock.module("@rawkoon/api/services/indexerManager", () => ({
   getActiveIndexerManager: async () => ({
     search: async () => ({ releases: searchReleases }),
@@ -84,7 +84,7 @@ describe("searchAndGrab AI judge", () => {
       searchTitle: null,
       originalTitle: null,
     }));
-    searchReleases = [release(1, 10), release(2, 50)];
+    searchReleases = [release(1, 50), release(2, 10)];
   });
 
   it("grabs the AI pick first with aiPicked and passes the ledger ctx", async () => {
@@ -109,7 +109,7 @@ describe("searchAndGrab AI judge", () => {
     });
     expect(media).toMatchObject({ season: 2, episode: 5 });
     expect((list as { seeders: number }[]).map((r) => r.seeders)).toEqual([
-      10, 50,
+      50, 10,
     ]);
   });
 
@@ -132,8 +132,8 @@ describe("searchAndGrab AI judge", () => {
 
   it("grabs the picked row when two results share a download URL", async () => {
     searchReleases = [
-      release(1, 10),
-      { ...release(2, 50), magnetUrl: "magnet:?xt=1" },
+      release(1, 50),
+      { ...release(2, 10), magnetUrl: "magnet:?xt=1" },
     ];
     pickReleaseWithAi.mockImplementationOnce(async () => ({
       release_key: "1",
@@ -152,6 +152,12 @@ describe("searchAndGrab AI judge", () => {
     expect(grabRelease.mock.calls[0]![0].releaseTitle).toContain(".1.");
   });
 
+  it("breaks a score tie by seeders", async () => {
+    searchReleases = [release(1, 10), release(2, 50)];
+    await searchAndGrab({ ...base, aiConfig: null });
+    expect(grabRelease.mock.calls[0]![0].releaseTitle).toContain(".2.");
+  });
+
   it("records the release's indexer on the grab", async () => {
     await searchAndGrab({ ...base, aiConfig: aiConfig as never });
     expect(grabRelease.mock.calls[0]![0].indexer).toBe("idx");
@@ -159,7 +165,7 @@ describe("searchAndGrab AI judge", () => {
 
   it("does not call the AI with a single viable candidate", async () => {
     findManyBlocklist.mockImplementationOnce(async () => [
-      { releaseTitle: release(1, 10).title },
+      { releaseTitle: release(1, 50).title },
     ]);
     await searchAndGrab({ ...base, aiConfig: aiConfig as never });
     expect(pickReleaseWithAi).not.toHaveBeenCalled();
@@ -182,7 +188,7 @@ describe("searchAndGrab AI judge", () => {
 });
 
 describe("searchAndGrab for a movie", () => {
-  const movieRelease = (title: string) => ({ ...release(1, 10), title });
+  const movieRelease = (title: string) => ({ ...release(1, 50), title });
   const searchMovie = () =>
     searchAndGrab({
       mediaId: 1,
