@@ -38,6 +38,7 @@ import {
   type PlacementMethod,
 } from "@rawkoon/api/services/downloads/downloadsAssignRules";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
+import { importSubtitleSidecars } from "@rawkoon/api/services/library/importSidecars";
 
 export type AssignDownloadInput = {
   file_path: string;
@@ -404,6 +405,15 @@ export async function assignDownloadFromDisk(
       invalidateLibraryInodeKeySetCache();
       emitLibraryUpdate(library.id);
       void triggerJellyfinLibraryScan();
+
+      await importSubtitleSidecars({
+        sourceVideo: srcMapped,
+        destinationVideo: dstMapped,
+        operation: op,
+        searchRoot: dirname(srcMapped),
+      }).catch((e) =>
+        console.warn("[downloads/assign] Subtitle import failed:", e),
+      );
 
       return {
         library_media_id: library.id,

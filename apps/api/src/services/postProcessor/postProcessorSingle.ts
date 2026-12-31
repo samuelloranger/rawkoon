@@ -1,4 +1,4 @@
-import { basename, extname, join } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import type { PostProcessOutcome } from "@rawkoon/api/services/postProcessor/postProcessOutcome";
 import type { Selectable } from "kysely";
 import type {
@@ -24,7 +24,10 @@ import {
   fingerprintDbFields,
   fingerprintFromStats,
 } from "@rawkoon/api/utils/medias/fileFingerprint";
-import { findVideoFile } from "@rawkoon/api/utils/medias/fileIdentifier";
+import {
+  findVideoFile,
+  listVideoFilesUnder,
+} from "@rawkoon/api/utils/medias/fileIdentifier";
 import {
   renderEpisodeTemplate,
   renderMovieTemplate,
@@ -41,6 +44,8 @@ import {
   resolveTorrentContentPath,
 } from "@rawkoon/api/services/postProcessor/postProcessorHelpers";
 import { postProcessSeasonPack } from "@rawkoon/api/services/postProcessor/postProcessorSeasonPack";
+import { detachSubtitleSidecars } from "@rawkoon/api/services/library/renameSidecars";
+import { importSubtitleSidecars } from "@rawkoon/api/services/library/importSidecars";
 import { loadImportSeedRules } from "@rawkoon/api/services/seeding/importSeedRule";
 import {
   afterImportAction,
@@ -397,11 +402,20 @@ export async function postProcess(
             idsToDelete.push(oldFile.id);
             return;
           }
+          const oldDiskPath = resolve(oldFile.filePath);
           try {
             await unlink(oldFile.filePath);
+            await detachSubtitleSidecars({
+              videoPath: oldDiskPath,
+              ignorePaths: [resolve(destinationPath)],
+            });
             idsToDelete.push(oldFile.id);
           } catch (e) {
             if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+              await detachSubtitleSidecars({
+                videoPath: oldDiskPath,
+                ignorePaths: [resolve(destinationPath)],
+              });
               idsToDelete.push(oldFile.id); // file already gone, clean up DB row
             } else {
               console.warn(
@@ -428,6 +442,25 @@ export async function postProcess(
   } catch (e) {
     // Non-fatal: file is on disk, the record can be recovered via manual rescan.
     console.warn("[postProcess] MediaFile upsert failed:", e);
+  }
+
+  if (placed) {
+    try {
+      if (dh.isUpgrade)
+        await detachSubtitleSidecars({ videoPath: resolve(destinationPath) });
+      const allVideos = await listVideoFilesUnder(contentRoot).catch(() => [
+        srcVideo,
+      ]);
+      await importSubtitleSidecars({
+        sourceVideo: resolve(srcVideo),
+        destinationVideo: resolve(destinationPath),
+        operation: op,
+        otherVideos: allVideos,
+        searchRoot: contentRoot,
+      });
+    } catch (e) {
+      console.warn("[postProcess] Subtitle handling failed:", e);
+    }
   }
 
   // Mark the library item as downloaded now that the file is on disk.

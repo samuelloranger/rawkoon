@@ -1,7 +1,8 @@
-import { basename } from "node:path";
+import { basename, resolve } from "node:path";
 import { stat } from "node:fs/promises";
 
 import { db } from "@rawkoon/api/db/kysely";
+import { importSubtitleSidecars } from "@rawkoon/api/services/library/importSidecars";
 import { mediaFileColumns } from "@rawkoon/api/services/postProcessor/postProcessorHelpers";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import {
@@ -131,4 +132,31 @@ export async function preflightMerges(
     }
   }
   return null;
+}
+
+/** Import the subtitles shipped with one episode's source file(s), never failing the episode. */
+export async function importPackEpisodeSubtitles(opts: {
+  sources: string[];
+  destinationPath: string;
+  operation: "hardlink" | "move";
+  allVideos: string[];
+  searchRoot: string;
+}): Promise<void> {
+  try {
+    const sourceSet = new Set(opts.sources.map((path) => resolve(path)));
+    for (const source of opts.sources) {
+      await importSubtitleSidecars({
+        sourceVideo: resolve(source),
+        destinationVideo: resolve(opts.destinationPath),
+        operation: opts.operation,
+        otherVideos: opts.allVideos.filter(
+          (path) =>
+            !sourceSet.has(resolve(path)) || resolve(path) === resolve(source),
+        ),
+        searchRoot: opts.searchRoot,
+      });
+    }
+  } catch (e) {
+    console.warn("[postProcess/pack] Subtitle handling failed:", e);
+  }
 }

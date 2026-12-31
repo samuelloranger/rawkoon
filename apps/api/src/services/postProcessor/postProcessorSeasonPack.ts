@@ -42,6 +42,7 @@ import {
   splitUnknownSeasons,
 } from "@rawkoon/api/services/library/seasonPackMapping";
 import {
+  importPackEpisodeSubtitles,
   preflightMerges,
   upsertPackMediaFile,
 } from "@rawkoon/api/services/postProcessor/postProcessorSeasonPackFile";
@@ -379,6 +380,14 @@ export async function postProcessSeasonPack(
             error: `S${ep.season}E${ep.episode}: media file record failed: ${msg}`,
           };
         }
+        if (placed)
+          await importPackEpisodeSubtitles({
+            sources: placement.sources.map((source) => source.path),
+            destinationPath,
+            operation: op,
+            allVideos,
+            searchRoot: contentRoot,
+          });
         try {
           await markEpisodeImported(ep.id);
         } catch (e) {

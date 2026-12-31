@@ -177,6 +177,27 @@ describe("season-pack upgrade cleanup", () => {
     expect(readFileSync(destination, "utf8")).toBe("new content");
     expect(deleted).toEqual([1]);
   });
+  it("sets aside the replaced video's subtitles instead of deleting them", async () => {
+    const old = file(1, "episode-720p.mkv");
+    writeFileSync(join(root, "episode-720p.en.srt"), "old subtitle");
+    const destination = file(2, "episode-1080p.mp4", 10, 7, "upgraded");
+    await clean(destination);
+    expect(existsSync(old)).toBe(false);
+    expect(readFileSync(destination, "utf8")).toBe("upgraded");
+    expect(existsSync(join(root, "episode-720p.en.srt"))).toBe(false);
+    expect(
+      readFileSync(join(root, "episode-720p.en.srt.rawkoon-old"), "utf8"),
+    ).toBe("old subtitle");
+  });
+  it("sets aside subtitles sharing the new video's path before the upgrade", async () => {
+    const destination = file(2, "episode-1080p.mp4", 10, 7, "upgraded");
+    writeFileSync(join(root, "episode-1080p.en.srt"), "old subtitle");
+    await clean(destination);
+    expect(existsSync(join(root, "episode-1080p.en.srt"))).toBe(false);
+    expect(
+      readFileSync(join(root, "episode-1080p.en.srt.rawkoon-old"), "utf8"),
+    ).toBe("old subtitle");
+  });
   it("preserves another episode's file referenced through a different configured alias", async () => {
     const diskPath = file(1, "shared.mkv");
     rows[0]!.filePath = "/first/shared.mkv";

@@ -1,5 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FakeQuery, fakeTables } from "./mocks/kysely";
@@ -165,5 +171,61 @@ describe("show-level pack import", () => {
     filesFor = [101, 201];
     const result = await run(true);
     expect(result).toMatchObject({ success: true, episodeCount: 2 });
+  });
+
+  it("imports subtitles shipped with each episode, including a Subs folder", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pack-subs-"));
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    mkdirSync(join(dl, "Subs", "English"), { recursive: true });
+    writeFileSync(join(dl, "Show.S01E01.1080p.mkv"), "e1");
+    writeFileSync(join(dl, "Show.S02E01.1080p.mkv"), "e2");
+    writeFileSync(join(dl, "Subs", "English", "Show.S01E01.srt"), "e1 sub");
+    writeFileSync(join(dl, "Show.S02E01.1080p.en.srt"), "e2 sub");
+
+    const result = await postProcessSeasonPack(
+      1,
+      {
+        id: 1,
+        media: {
+          id: 7,
+          type: "show",
+          title: "Show",
+          year: 2020,
+          tmdbStatus: null,
+        },
+        episode: null,
+        season: null,
+        torrentHash: "abc",
+        indexer: null,
+        releaseTitle: "Show.S01-S02.COMPLETE.1080p",
+        qualityParsed: null,
+        isUpgrade: false,
+      },
+      {
+        showsLibraryPath: lib,
+        episodeTemplate:
+          "{show}/Season {season}/{show} - S{season:02}E{episode:02}",
+        fileOperation: "hardlink",
+        seedSweepEnabled: true,
+      },
+      "hardlink",
+      adapter(dl),
+    );
+
+    expect(result).toMatchObject({ success: true, episodeCount: 2 });
+    expect(
+      readFileSync(
+        join(lib, "Show", "Season 1", "Show - S01E01.english.srt"),
+        "utf8",
+      ),
+    ).toBe("e1 sub");
+    expect(
+      readFileSync(
+        join(lib, "Show", "Season 2", "Show - S02E01.en.srt"),
+        "utf8",
+      ),
+    ).toBe("e2 sub");
+    expect(existsSync(join(dl, "Show.S02E01.1080p.en.srt"))).toBe(true);
   });
 });

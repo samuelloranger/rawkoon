@@ -1,6 +1,7 @@
 import { unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 import { db } from "@rawkoon/api/db/kysely";
+import { detachSubtitleSidecars } from "@rawkoon/api/services/library/renameSidecars";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 
 /** Include configured host-path aliases when checking who still owns a disk file. */
@@ -35,6 +36,12 @@ export async function cleanupPackUpgrade(opts: {
     .execute();
   const removed: number[] = [];
   const destination = resolve(remapPath(opts.destinationPath));
+  const oldDiskPaths = oldFiles.map((old) => resolve(remapPath(old.filePath)));
+  // The new video may reuse the old file's name; its pre-existing subtitles are the old release's.
+  await detachSubtitleSidecars({
+    videoPath: destination,
+    ignorePaths: oldDiskPaths,
+  });
   for (const old of oldFiles) {
     const diskPath = resolve(remapPath(old.filePath));
     const owners = await db
@@ -58,6 +65,10 @@ export async function cleanupPackUpgrade(opts: {
           continue;
         }
       }
+      await detachSubtitleSidecars({
+        videoPath: diskPath,
+        ignorePaths: [destination],
+      });
     }
     // A shared file stays on disk for its other owner; only this episode's row goes.
     removed.push(old.id);
