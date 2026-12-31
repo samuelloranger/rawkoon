@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import ReactCrop, { type Crop, type PixelCrop } from "react-image-crop";
+import { ReactCrop, type Crop, type PixelCrop } from "react-image-crop";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/dialog";

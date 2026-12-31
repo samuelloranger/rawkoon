@@ -25,7 +25,7 @@
   "dependencies": {
     "@better-auth/passkey": "1.7.32",
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
-    "@fontsource-variable/literata": "^5.3.1",
+    "@fontsource-variable/literata": "^6.0.2",
     "@fontsource/fira-code": "^6.0.0",
     "@hookform/resolvers": "7.0.37",
     "@radix-ui/react-alert-dialog": "^1.2.8",
@@ -52,7 +52,7 @@
     "react-dom": "19.3.1",
     "react-hook-form": "^7.94.0",
     "react-i18next": "^18.0.5",
-    "react-image-crop": "^11.1.2",
+    "react-image-crop": "^12.0.1",
     "react-markdown": "^10.1.0",
     "recharts": "3.11.3",
     "rehype-sanitize": "^6.0.0",

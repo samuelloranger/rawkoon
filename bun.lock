@@ -71,7 +71,7 @@
       "dependencies": {
         "@better-auth/passkey": "1.7.32",
         "@fontsource-variable/hanken-grotesk": "^6.0.1",
-        "@fontsource-variable/literata": "^5.3.1",
+        "@fontsource-variable/literata": "^6.0.2",
         "@fontsource/fira-code": "^6.0.0",
         "@hookform/resolvers": "7.0.37",
         "@radix-ui/react-alert-dialog": "^1.2.8",
@@ -98,7 +98,7 @@
         "react-dom": "19.3.1",
         "react-hook-form": "^7.94.0",
         "react-i18next": "^18.0.5",
-        "react-image-crop": "^11.1.2",
+        "react-image-crop": "^12.0.1",
         "react-markdown": "^10.1.0",
         "recharts": "3.11.3",
         "rehype-sanitize": "^6.0.0",
@@ -318,7 +318,7 @@
 
     "@fontsource-variable/hanken-grotesk": ["@fontsource-variable/hanken-grotesk@6.0.1", "", {}, "sha512-UEqBEkKoF7NM4wkTRtBJYsZAXkqSqa38mwwrQ0dY69eccSXn4m52SxEp7fPezRdn1u93+sv7DgLQHWBJQClyEg=="],
 
-    "@fontsource-variable/literata": ["@fontsource-variable/literata@5.3.1", "", {}, "sha512-7RoXGs8zRVm1XR8YIkRrc07hTm+63elDGzMLqBpxI4k99USlITpRBhAYUK7gpl/rNY1ZrMGAdHbi9yg7omPthA=="],
+    "@fontsource-variable/literata": ["@fontsource-variable/literata@6.0.3", "", {}, "sha512-WEN+d/U9qlnGgQKlkqvzsGt8/g597AjN5rz2zWXiFykJFkqBV3yndy9kJjsE/o7BgU6mqcikxcv9/wrtIuZJ9A=="],
 
     "@fontsource/fira-code": ["@fontsource/fira-code@6.0.0", "", {}, "sha512-M+pzb7bq4KASXRbFUkd5wDbDZmgiHwfGIh/+A8GYO+eh36FQ+SYM5rf2pd4m4rvkPYrwZ2jF0wo9TfdG34Kbig=="],
 
@@ -1454,7 +1454,7 @@
 
     "react-i18next": ["react-i18next@18.0.5", "", { "dependencies": { "html-parse-stringify": "^4.0.1" }, "peerDependencies": { "@types/react": "*", "i18next": ">= 27.0.1", "react": ">= 18.0.0", "typescript": "^5 || ^6 || ^7" }, "optionalPeers": ["@types/react", "typescript"] }, "sha512-XS4NF9IjE5BbQuRrK5kmcr+p3INDvUhOJZTYnrDx6R36onK61f142x9e3b/OmnAaD8c99n61fKe7guovi8Tjmg=="],
 
-    "react-image-crop": ["react-image-crop@11.1.2", "", { "peerDependencies": { "react": ">=16.13.1" } }, "sha512-+0Pc2fxpwKL4u4oLmdKBw8XSwUceFbXbKEHvFOlsl/MGB1OVNic4uBlAPmEHGXYgoJIq+b63xHbc/aJMG0AVkA=="],
+    "react-image-crop": ["react-image-crop@12.0.1", "", { "peerDependencies": { "react": ">=16.13.1" } }, "sha512-sGmYVIoLZVX4TMqpWk6+pxDN9ixPTe2mStOJbtZs3/XbR7508w0D91GezQR87fGELrt+PLeAyypw6fZG9yT2dQ=="],
 
     "react-is": ["react-is@17.0.2", "", {}, "sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w=="],
 
