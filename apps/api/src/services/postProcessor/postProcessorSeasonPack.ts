@@ -14,7 +14,10 @@ import {
   markEpisodeImported,
   markEpisodesDownloaded,
 } from "@rawkoon/api/services/postProcessor/postProcessorSeasonPackQueries";
-import { cleanupPackUpgrade } from "./cleanupPackUpgrade";
+import {
+  cleanupPackUpgrade,
+  detachPackUpgradeTarget,
+} from "./cleanupPackUpgrade";
 import { remapPath } from "@rawkoon/api/utils/medias/mediainfoScanner";
 import { listVideoFilesUnder } from "@rawkoon/api/utils/medias/fileIdentifier";
 import { syncSeasonAudioLanguageAlert } from "@rawkoon/api/services/libraryAttention/audioLanguageAlert";
@@ -43,37 +46,18 @@ import {
 } from "@rawkoon/api/services/library/seasonPackMapping";
 import {
   importPackEpisodeSubtitles,
+  packPathConflict,
   preflightMerges,
   upsertPackMediaFile,
 } from "@rawkoon/api/services/postProcessor/postProcessorSeasonPackFile";
 import { mkvAppend } from "@rawkoon/api/utils/medias/mkvMerge";
 
+export { packPathConflict } from "@rawkoon/api/services/postProcessor/postProcessorSeasonPackFile";
+
 /**
  * Post-process a season pack / intégrale: find all video files under the torrent
  * folder, match each to a LibraryEpisode by SxxExx, hardlink/move to library.
  */
-/**
- * Why an episode can't be placed at its library path, or null. A template
- * without the episode number sends several episodes to one path, and a file
- * the library records for another episode is never replaced or adopted.
- */
-export function packPathConflict(input: {
-  sharedInPack: boolean;
-  ownerEpisodeId: number | null;
-  episodeId: number;
-}): string | null {
-  if (input.sharedInPack) {
-    return "another episode in this pack renders to the same library path; check the episode naming template";
-  }
-  if (
-    input.ownerEpisodeId != null &&
-    input.ownerEpisodeId !== input.episodeId
-  ) {
-    return "its library path already holds another episode's file";
-  }
-  return null;
-}
-
 export async function postProcessSeasonPack(
   downloadHistoryId: number,
   dh: {
@@ -305,6 +289,8 @@ export async function postProcessSeasonPack(
           episodeId: ep.id,
         });
         if (conflict) return { ok: false, error: `${label}: ${conflict}` };
+        if (dh.isUpgrade)
+          await detachPackUpgradeTarget(dh.media.id, ep.id, destinationPath);
 
         let placed = true;
         if (placement.kind === "merge") {

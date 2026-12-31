@@ -32,6 +32,7 @@ let settingsRow: Record<string, unknown>;
 let rows: FileRow[] = [];
 let nextId = 1;
 let contentDir = "";
+let failUpsert = false;
 
 mock.module(
   "@rawkoon/api/services/libraryAttention/audioLanguageAlert",
@@ -93,6 +94,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
       return [];
     },
     "insert media_files": (q) => {
+      if (failUpsert) throw new Error("db down");
       const id = nextId++;
       rows.push({
         id,
@@ -103,6 +105,7 @@ mock.module("@rawkoon/api/db/kysely", () => ({
       return { id };
     },
     "update media_files": (q) => {
+      if (failUpsert) throw new Error("db down");
       const row = rows.find((r) => r.id === q.where.id);
       if (row && typeof q.values.file_path === "string")
         row.filePath = q.values.file_path;
@@ -137,6 +140,7 @@ beforeEach(() => {
   mkdirSync(contentDir, { recursive: true });
   rows = [];
   nextId = 1;
+  failUpsert = false;
   settingsRow = {
     postProcessingEnabled: true,
     fileOperation: "hardlink",
@@ -263,6 +267,64 @@ describe("single-file import subtitle sidecars", () => {
     );
     expect(readFileSync(join(lib, "Movie (2020).en.srt"), "utf8")).toBe(
       "new subtitle",
+    );
+  });
+
+  it("detaches old subtitles before replacing even when the media row upsert fails", async () => {
+    writeFileSync(join(lib, "Movie (2020).mkv"), "old video");
+    writeFileSync(join(lib, "Movie (2020).en.srt"), "old subtitle");
+    rows = [
+      {
+        id: 1,
+        mediaId: 42,
+        episodeId: null,
+        filePath: join(lib, "Movie (2020).mkv"),
+      },
+    ];
+    nextId = 2;
+    failUpsert = true;
+    seedDownload({
+      "Movie.2020.1080p.WEB-DL.mkv": "new video",
+      "Movie.2020.1080p.WEB-DL.en.srt": "new subtitle",
+    });
+
+    const result = await run(true);
+
+    expect(result).toMatchObject({ success: true });
+    expect(readFileSync(join(lib, "Movie (2020).mkv"), "utf8")).toBe(
+      "new video",
+    );
+    expect(
+      readFileSync(join(lib, "Movie (2020).en.srt.rawkoon-old"), "utf8"),
+    ).toBe("old subtitle");
+    expect(readFileSync(join(lib, "Movie (2020).en.srt"), "utf8")).toBe(
+      "new subtitle",
+    );
+  });
+
+  it("leaves a subtitle another video claims during an upgrade", async () => {
+    writeFileSync(join(lib, "Movie (2020).mkv"), "old video");
+    writeFileSync(join(lib, "Movie (2020).fr.mkv"), "other video");
+    writeFileSync(join(lib, "Movie (2020).fr.srt"), "other subtitle");
+    rows = [
+      {
+        id: 1,
+        mediaId: 42,
+        episodeId: null,
+        filePath: join(lib, "Movie (2020).mkv"),
+      },
+    ];
+    nextId = 2;
+    seedDownload({ "Movie.2020.1080p.WEB-DL.mkv": "new video" });
+
+    const result = await run(true);
+
+    expect(result).toMatchObject({ success: true });
+    expect(readFileSync(join(lib, "Movie (2020).fr.srt"), "utf8")).toBe(
+      "other subtitle",
+    );
+    expect(existsSync(join(lib, "Movie (2020).fr.srt.rawkoon-old"))).toBe(
+      false,
     );
   });
 });

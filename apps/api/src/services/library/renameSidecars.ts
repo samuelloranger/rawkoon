@@ -248,11 +248,9 @@ export async function renameSubtitleSidecars({
  */
 export async function detachSubtitleSidecars({
   videoPath,
-  trackedPaths = [],
   ignorePaths = [],
 }: {
   videoPath: string;
-  trackedPaths?: string[];
   /** Replaced videos that must not shield the old subtitles. */
   ignorePaths?: string[];
 }): Promise<void> {
@@ -261,15 +259,21 @@ export async function detachSubtitleSidecars({
   const ownName = basename(videoPath);
   try {
     const entries = await readdir(dir, { withFileTypes: true });
-    const ignoredNames = new Set(
-      [ownName, ...ignorePaths.map((path) => basename(path))].filter(Boolean),
+    // Only videos in this folder can shield its subtitles.
+    const dirKey = resolve(dir);
+    const ignoredPaths = ignorePaths.filter(
+      (path) => resolve(dirname(path)) === dirKey,
     );
+    const ignoredNames = new Set([
+      ownName,
+      ...ignoredPaths.map((path) => basename(path)),
+    ]);
     const otherVideos = collectOtherVideos({
       entries,
-      trackedPaths,
+      trackedPaths: [],
       dir,
       excludeNames: ignoredNames,
-      excludePaths: [videoPath, ...ignorePaths],
+      excludePaths: [videoPath, ...ignoredPaths],
     });
 
     const sidecars: Sidecar[] = entries.flatMap((entry) => {

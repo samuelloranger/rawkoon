@@ -46,6 +46,7 @@ import {
 import { postProcessSeasonPack } from "@rawkoon/api/services/postProcessor/postProcessorSeasonPack";
 import { detachSubtitleSidecars } from "@rawkoon/api/services/library/renameSidecars";
 import { importSubtitleSidecars } from "@rawkoon/api/services/library/importSidecars";
+import { detachSingleUpgradeTarget } from "@rawkoon/api/services/postProcessor/upgradeSidecars";
 import { loadImportSeedRules } from "@rawkoon/api/services/seeding/importSeedRule";
 import {
   afterImportAction,
@@ -274,6 +275,13 @@ export async function postProcess(
     }
   }
 
+  if (dh.isUpgrade)
+    await detachSingleUpgradeTarget({
+      mediaId: dh.media.id,
+      episodeId: dh.episode?.id ?? null,
+      destinationPath,
+    });
+
   let placed: boolean;
   try {
     placed = await placeImportFile(srcVideo, destinationPath, op, dh.isUpgrade);
@@ -446,8 +454,6 @@ export async function postProcess(
 
   if (placed) {
     try {
-      if (dh.isUpgrade)
-        await detachSubtitleSidecars({ videoPath: resolve(destinationPath) });
       const allVideos = await listVideoFilesUnder(contentRoot).catch(() => [
         srcVideo,
       ]);

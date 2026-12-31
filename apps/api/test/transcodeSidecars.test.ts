@@ -14,6 +14,7 @@ import {
   tmpPathFor,
 } from "@rawkoon/api/services/transcode/outputPath";
 import { nodeSwapFs } from "@rawkoon/api/services/transcode/swap";
+import { TranscodeDispatcher } from "@rawkoon/api/services/transcode/dispatcher";
 
 const settings: TranscodeJobSettings = {
   codec: "hevc",
@@ -137,5 +138,59 @@ describe("re-encode keeps subtitle sidecars matched", () => {
     expect(await readFile(join(dir, "Movie [1080p].idx"), "utf8")).toBe("idx");
     expect(await readFile(join(dir, "Movie [1080p].sub"), "utf8")).toBe("sub");
     expect(await exists(tmpPathFor(src))).toBe(false);
+  });
+
+  it("boot recovery completes a subtitle move interrupted after the swap", async () => {
+    const src = join(dir, "Movie [2160p].mkv");
+    const final = finalPathFor(src, 1080);
+    await writeFile(final, "new video");
+    await writeFile(join(dir, "Movie [2160p].en.srt"), "en");
+    const rescans: string[] = [];
+    let finished: unknown = null;
+    const job = {
+      id: 7,
+      batchId: "b",
+      title: "T",
+      mediaId: 1,
+      mediaFileId: 2,
+      step: "replace",
+      estimatedBytes: 400n,
+      settings,
+      source: {
+        dbPath: src,
+        sizeBytes: 1000n,
+        fileMtimeMs: 5n,
+        fileDev: "1",
+        fileIno: "2",
+      },
+    };
+    const repo = {
+      runningJobs: async () => [job],
+      requeue: async () => {},
+      finish: async (_id: number, result: unknown) => {
+        finished = result;
+      },
+    };
+    const deps = {
+      mapPath: (p: string) => p,
+      probe: async () => outProbe,
+      fs: nodeSwapFs,
+      rescan: async (token: string) => {
+        rescans.push(token);
+      },
+    };
+    const dispatcher = new TranscodeDispatcher(repo as never, deps as never, {
+      jobFailed: async () => {},
+      batchFinished: async () => {},
+    });
+
+    await dispatcher.recover();
+
+    expect(rescans).toEqual([`2|${final}`]);
+    expect(finished).toMatchObject({ ok: true, finalDbPath: final });
+    expect(await exists(join(dir, "Movie [2160p].en.srt"))).toBe(false);
+    expect(await readFile(join(dir, "Movie [1080p].en.srt"), "utf8")).toBe(
+      "en",
+    );
   });
 });

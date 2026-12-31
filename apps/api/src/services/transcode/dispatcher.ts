@@ -153,13 +153,6 @@ export class TranscodeDispatcher {
     const renamed =
       final !== src &&
       basename(final, extname(final)) !== basename(src, extname(src));
-    // A rolled-back swap left the source in place; undo any subtitle move too.
-    if (swap === "restored-orig" && renamed)
-      await renameSubtitleSidecars({
-        videoFrom: final,
-        videoTo: src,
-        trackedPaths: [],
-      });
 
     let swapped = false;
     if (

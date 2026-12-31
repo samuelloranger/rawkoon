@@ -20,8 +20,12 @@ import {
 } from "@rawkoon/api/services/library/renameSidecars";
 import { VIDEO_EXTENSIONS } from "@rawkoon/api/services/transcode/selection";
 import { isLanguageToken } from "@rawkoon/api/utils/medias/audioLanguageLabels";
-import { parseReleaseSeasonEpisode } from "@rawkoon/api/utils/medias/filenameParser";
+import {
+  normalizeTitleForMatch,
+  parseSeasonEpisode,
+} from "@rawkoon/api/utils/medias/filenameParser";
 import { listVideoFilesUnder } from "@rawkoon/api/utils/medias/fileIdentifier";
+import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
 
 const SUBTITLE_DIR = /^(?:subs?|subtitles)$/i;
 const MAX_WALK_ENTRIES = 5_000;
@@ -111,13 +115,60 @@ function splitTrailingSubtitleSuffix(stem: string): {
   return { base: stem, suffix: "" };
 }
 
-function episodeOfStem(
-  stem: string,
-): { season: number; episode: number } | null {
-  const se = parseReleaseSeasonEpisode(stem);
-  return se?.episode != null
-    ? { season: se.season, episode: se.episode }
-    : null;
+type EpisodeInfo = {
+  season: number | null;
+  episode: number;
+  title: string;
+  titleWithYear: string | null;
+};
+
+/** Drop a leading release group and separators before an absolute episode marker. */
+function titleBeforeAbsoluteEpisode(stem: string): string {
+  const match =
+    /\b(?:E|Ep|Episode)[\s._-]?(\d{1,4})\b/i.exec(stem) ??
+    /\s-\s(\d{1,4})(?:v\d)?(?=[\s.[(]|$)/.exec(stem);
+  if (!match) return "";
+  return stem
+    .slice(0, match.index)
+    .replace(/^\[[^\]]*\]\s*/, "")
+    .replace(/[._]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function episodeOfStem(stem: string): EpisodeInfo | null {
+  const se = parseSeasonEpisode(stem);
+  if (!se) return null;
+  const structure = parseReleaseStructure(stem);
+  const parsedEpisode = structure.episodes[0] ?? null;
+  const sameEpisode =
+    structure.season === se.season && parsedEpisode === se.episode;
+  const title =
+    sameEpisode || parsedEpisode === se.episode
+      ? structure.title
+      : titleBeforeAbsoluteEpisode(stem);
+  return {
+    season: se.season,
+    episode: se.episode,
+    title,
+    titleWithYear: sameEpisode ? structure.titleWithYear : null,
+  };
+}
+
+/** A subtitle with no title is bare episode-only; otherwise its show title must match. */
+function titleMatchesEpisode(video: EpisodeInfo, sub: EpisodeInfo): boolean {
+  const subTitles = [sub.title, sub.titleWithYear]
+    .filter((title): title is string => Boolean(title))
+    .map(normalizeTitleForMatch)
+    .filter(Boolean);
+  if (subTitles.length === 0) return true;
+  const videoTitles = new Set(
+    [video.title, video.titleWithYear]
+      .filter((title): title is string => Boolean(title))
+      .map(normalizeTitleForMatch)
+      .filter(Boolean),
+  );
+  return subTitles.some((title) => videoTitles.has(title));
 }
 
 function genericSubtitleSuffix(stem: string): string | null {
@@ -315,13 +366,15 @@ export async function importSubtitleSidecars({
             if (
               ep &&
               ep.season === sourceEp.season &&
-              ep.episode === sourceEp.episode
+              ep.episode === sourceEp.episode &&
+              titleMatchesEpisode(sourceEp, ep)
             ) {
               const owners = allVideos.filter((path) => {
                 const videoEp = episodeOfStem(stemOf(basename(path)));
                 return (
                   videoEp?.season === ep.season &&
-                  videoEp?.episode === ep.episode
+                  videoEp?.episode === ep.episode &&
+                  titleMatchesEpisode(videoEp, ep)
                 );
               });
               if (

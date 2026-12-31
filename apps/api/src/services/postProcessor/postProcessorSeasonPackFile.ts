@@ -102,6 +102,28 @@ export async function upsertPackMediaFile(opts: {
   }
 }
 
+/**
+ * Why an episode can't be placed at its library path, or null. A template
+ * without the episode number sends several episodes to one path, and a file
+ * the library records for another episode is never replaced or adopted.
+ */
+export function packPathConflict(input: {
+  sharedInPack: boolean;
+  ownerEpisodeId: number | null;
+  episodeId: number;
+}): string | null {
+  if (input.sharedInPack) {
+    return "another episode in this pack renders to the same library path; check the episode naming template";
+  }
+  if (
+    input.ownerEpisodeId != null &&
+    input.ownerEpisodeId !== input.episodeId
+  ) {
+    return "its library path already holds another episode's file";
+  }
+  return null;
+}
+
 type MergePlacement = {
   kind: string;
   sources: { path: string; fileName: string }[];

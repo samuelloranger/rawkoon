@@ -198,6 +198,34 @@ describe("season-pack upgrade cleanup", () => {
       readFileSync(join(root, "episode-1080p.en.srt.rawkoon-old"), "utf8"),
     ).toBe("old subtitle");
   });
+  it("keeps a shared old file's subtitles when the destination has the same stem", async () => {
+    const old = file(1, "Show - S01E01.mkv");
+    rows.push({ id: 2, mediaId: 7, episodeId: 11, filePath: old });
+    writeFileSync(join(root, "Show - S01E01.en.srt"), "shared subtitle");
+    const destination = file(3, "Show - S01E01.mp4", 10, 7, "upgraded");
+    await clean(destination);
+    expect(existsSync(old)).toBe(true);
+    expect(readFileSync(join(root, "Show - S01E01.en.srt"), "utf8")).toBe(
+      "shared subtitle",
+    );
+    expect(existsSync(join(root, "Show - S01E01.en.srt.rawkoon-old"))).toBe(
+      false,
+    );
+    expect(deleted).toEqual([1]);
+  });
+  it("leaves subtitles another video claims when removing the replaced file", async () => {
+    const old = file(1, "episode-720p.mkv");
+    writeFileSync(join(root, "episode-720p.fr.mkv"), "other video");
+    writeFileSync(join(root, "episode-720p.fr.srt"), "other subtitle");
+    await clean(file(2, "episode-1080p.mp4", 10, 7, "upgraded"));
+    expect(existsSync(old)).toBe(false);
+    expect(readFileSync(join(root, "episode-720p.fr.srt"), "utf8")).toBe(
+      "other subtitle",
+    );
+    expect(existsSync(join(root, "episode-720p.fr.srt.rawkoon-old"))).toBe(
+      false,
+    );
+  });
   it("preserves another episode's file referenced through a different configured alias", async () => {
     const diskPath = file(1, "shared.mkv");
     rows[0]!.filePath = "/first/shared.mkv";

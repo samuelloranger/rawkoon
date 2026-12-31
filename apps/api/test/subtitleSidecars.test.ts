@@ -218,6 +218,88 @@ describe("importSubtitleSidecars", () => {
     );
   });
 
+  it("does not import another show's Subs subtitle with the same episode number", async () => {
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    await seed({
+      "dl/Show.S01E01.mkv": "video",
+      "dl/Subs/Show.S01E01.en.srt": "right show",
+      "dl/other/OtherShow.S01E01.mkv": "other",
+      "dl/other/Subs/OtherShow.S01E01.en.srt": "wrong show",
+      "lib/Show - S01E01.mkv": "video",
+    });
+    await importSubtitleSidecars({
+      sourceVideo: join(dl, "Show.S01E01.mkv"),
+      destinationVideo: join(lib, "Show - S01E01.mkv"),
+      operation: "move",
+      searchRoot: dl,
+    });
+
+    expect(await list("lib")).toEqual([
+      "Show - S01E01.en.srt",
+      "Show - S01E01.mkv",
+    ]);
+    expect(await readFile(join(lib, "Show - S01E01.en.srt"), "utf8")).toBe(
+      "right show",
+    );
+    expect(
+      await readFile(join(dl, "other/Subs/OtherShow.S01E01.en.srt"), "utf8"),
+    ).toBe("wrong show");
+  });
+
+  it("imports Subs subtitles for absolute-numbered episodes", async () => {
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    await seed({
+      "dl/Show - 01 [1080p].mkv": "e1",
+      "dl/Show - 02 [1080p].mkv": "e2",
+      "dl/Subs/Show - 01.en.srt": "absolute episode one",
+      "lib/Show - S01E01.mkv": "e1",
+    });
+    const videos = [
+      join(dl, "Show - 01 [1080p].mkv"),
+      join(dl, "Show - 02 [1080p].mkv"),
+    ];
+
+    await importSubtitleSidecars({
+      sourceVideo: videos[0],
+      destinationVideo: join(lib, "Show - S01E01.mkv"),
+      operation: "hardlink",
+      otherVideos: videos,
+      searchRoot: dl,
+    });
+
+    expect(await list("lib")).toEqual([
+      "Show - S01E01.en.srt",
+      "Show - S01E01.mkv",
+    ]);
+    expect(await readFile(join(lib, "Show - S01E01.en.srt"), "utf8")).toBe(
+      "absolute episode one",
+    );
+  });
+
+  it("accepts a bare episode-only subtitle without a show title", async () => {
+    const dl = join(root, "dl");
+    const lib = join(root, "lib");
+    await seed({
+      "dl/Show.S01E01.mkv": "e1",
+      "dl/Subs/S01E01.en.srt": "bare episode",
+      "lib/Show - S01E01.mkv": "e1",
+    });
+
+    await importSubtitleSidecars({
+      sourceVideo: join(dl, "Show.S01E01.mkv"),
+      destinationVideo: join(lib, "Show - S01E01.mkv"),
+      operation: "hardlink",
+      otherVideos: [join(dl, "Show.S01E01.mkv")],
+      searchRoot: dl,
+    });
+
+    expect(await readFile(join(lib, "Show - S01E01.en.srt"), "utf8")).toBe(
+      "bare episode",
+    );
+  });
+
   it("imports a language-named subtitle from Subs/ for a single video", async () => {
     const dl = join(root, "dl");
     const lib = join(root, "lib");
@@ -328,6 +410,23 @@ describe("detachSubtitleSidecars", () => {
     expect(await readFile(join(root, "film.srt.rawkoon-old"), "utf8")).toBe(
       "old subtitles",
     );
+  });
+
+  it("does not let an ignored path in another folder shield a video here", async () => {
+    await seed({
+      "film.mkv": "old",
+      "film.fr.mkv": "other",
+      "film.fr.srt": "other subtitle",
+      "other/film.fr.mkv": "other release",
+    });
+
+    await detachSubtitleSidecars({
+      videoPath: join(root, "film.mkv"),
+      ignorePaths: [join(root, "other", "film.fr.mkv")],
+    });
+
+    expect(await list()).toContain("film.fr.srt");
+    expect(await list()).not.toContain("film.fr.srt.rawkoon-old");
   });
 
   it("does not throw when the folder cannot be read", async () => {
