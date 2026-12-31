@@ -26,6 +26,6 @@
     "@tanstack/react-query": "^5.108.7"
   },
   "dependencies": {
-    "@ctrl/video-filename-parser": "^5.14.5"
+    "@ctrl/video-filename-parser": "^5.14.9"
   }
 }

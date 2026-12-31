@@ -36,9 +36,9 @@
     "apps/*"
   ],
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
-    "knip": "^6.56.2",
-    "typescript": "^7.0.2",
+    "@biomejs/biome": "^2.6.12",
+    "knip": "^6.59.0",
+    "typescript": "^7.1.2",
     "vitepress": "2.0.0-alpha.21"
   },
   "version": "1.53.0"
