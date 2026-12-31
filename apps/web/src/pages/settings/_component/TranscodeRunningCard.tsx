@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { TranscodeJob } from "@rawkoon/shared/types";
-import { formatBytes, formatDuration } from "@/features/transcode/format";
+import { formatDuration } from "@/features/transcode/format";
+import { formatBytes } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { settingsLabel, STEPS } from "./transcodeTabHelpers";
 

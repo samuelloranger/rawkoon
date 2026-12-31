@@ -1,4 +1,4 @@
-import { formatBytes } from "@/lib/utils/format";
+import { formatBytesOr } from "@/lib/utils/format";
 import { useCurrentUser } from "@/lib/auth/useAuth";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -44,12 +44,6 @@ import { BookGrid } from "./BookGrid";
 import { BookReadBadge, BookReadContextMenu } from "./BookReadActions";
 import { aggregateState, byKindOrder, stateTokens } from "./bookState";
 
-const formatSize = (raw: string | null): string => {
-  if (!raw) return "";
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? formatBytes(n) : "";
-};
-
 /**
  * One edition as a ledger line.
  *
@@ -76,7 +70,9 @@ function EditionLedgerLine({ edition }: { edition: BookEdition }) {
         {edition.best_format ?? ""}
       </span>
       <span className="w-16 shrink-0 text-right font-mono text-[11px] text-neutral-500">
-        {edition.file_count > 0 ? formatSize(edition.total_size_bytes) : ""}
+        {edition.file_count > 0
+          ? formatBytesOr(edition.total_size_bytes, "")
+          : ""}
       </span>
       <span className={`w-24 shrink-0 text-right ${tokens.text}`}>
         {t(`books.status.${edition.status}`, { defaultValue: edition.status })}

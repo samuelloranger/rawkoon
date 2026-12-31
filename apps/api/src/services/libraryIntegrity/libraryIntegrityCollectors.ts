@@ -119,34 +119,15 @@ async function collectDownloadedEpisodesWithoutFiles(): Promise<
   return issues;
 }
 
-async function collectMissingFilePaths(): Promise<LibraryHealthIssue[]> {
-  const missing: LibraryHealthIssue[] = [];
+/** Pages rows by id, checking file existence in batches and handing every vanished path to `onMissing`. */
+async function forEachMissingFile<Row extends { id: number; filePath: string }>(
+  fetchPage: (cursor: { id: number } | undefined) => Promise<Row[]>,
+  onMissing: (file: Row) => void,
+): Promise<void> {
   let cursor: { id: number } | undefined;
-
   for (;;) {
-    const files = await db
-      .selectFrom("mediaFiles as f")
-      .leftJoin("libraryMedia as m", "m.id", "f.mediaId")
-      .leftJoin("libraryEpisodes as e", "e.id", "f.episodeId")
-      .select([
-        "f.id",
-        "f.filePath",
-        "m.id as mediaId",
-        "m.tmdbId as mediaTmdbId",
-        "m.title as mediaTitle",
-        "m.type as mediaType",
-        "e.id as episodeId",
-        "e.season as episodeSeason",
-        "e.episode as episodeNumber",
-        "e.tmdbEpisodeId as episodeTmdbEpisodeId",
-      ])
-      .$if(cursor !== undefined, (q) => q.where("f.id", ">", cursor!.id))
-      .orderBy("f.id", "asc")
-      .limit(DB_PAGE_SIZE)
-      .execute();
-
+    const files = await fetchPage(cursor);
     if (files.length === 0) break;
-
     for (let i = 0; i < files.length; i += FILE_CHECK_BATCH) {
       const batch = files.slice(i, i + FILE_CHECK_BATCH);
       const results = await Promise.all(
@@ -156,27 +137,54 @@ async function collectMissingFilePaths(): Promise<LibraryHealthIssue[]> {
         })),
       );
       for (const { file, exists } of results) {
-        if (!exists) {
-          missing.push({
-            kind: "missing_file_path",
-            media_id: file.mediaId ?? undefined,
-            episode_id: file.episodeId ?? undefined,
-            media_file_id: file.id,
-            tmdb_id: file.mediaTmdbId ?? undefined,
-            tmdb_episode_id: file.episodeTmdbEpisodeId ?? undefined,
-            title: file.mediaTitle ?? undefined,
-            media_type: file.mediaType ?? undefined,
-            season: file.episodeSeason ?? undefined,
-            episode: file.episodeNumber ?? undefined,
-            path: file.filePath,
-            detail: `MediaFile ${file.id} points to a missing path: ${file.filePath}`,
-          });
-        }
+        if (!exists) onMissing(file);
       }
     }
-
     cursor = { id: files[files.length - 1]!.id };
   }
+}
+
+async function collectMissingFilePaths(): Promise<LibraryHealthIssue[]> {
+  const missing: LibraryHealthIssue[] = [];
+  await forEachMissingFile(
+    (cursor) =>
+      db
+        .selectFrom("mediaFiles as f")
+        .leftJoin("libraryMedia as m", "m.id", "f.mediaId")
+        .leftJoin("libraryEpisodes as e", "e.id", "f.episodeId")
+        .select([
+          "f.id",
+          "f.filePath",
+          "m.id as mediaId",
+          "m.tmdbId as mediaTmdbId",
+          "m.title as mediaTitle",
+          "m.type as mediaType",
+          "e.id as episodeId",
+          "e.season as episodeSeason",
+          "e.episode as episodeNumber",
+          "e.tmdbEpisodeId as episodeTmdbEpisodeId",
+        ])
+        .$if(cursor !== undefined, (q) => q.where("f.id", ">", cursor!.id))
+        .orderBy("f.id", "asc")
+        .limit(DB_PAGE_SIZE)
+        .execute(),
+    (file) => {
+      missing.push({
+        kind: "missing_file_path",
+        media_id: file.mediaId ?? undefined,
+        episode_id: file.episodeId ?? undefined,
+        media_file_id: file.id,
+        tmdb_id: file.mediaTmdbId ?? undefined,
+        tmdb_episode_id: file.episodeTmdbEpisodeId ?? undefined,
+        title: file.mediaTitle ?? undefined,
+        media_type: file.mediaType ?? undefined,
+        season: file.episodeSeason ?? undefined,
+        episode: file.episodeNumber ?? undefined,
+        path: file.filePath,
+        detail: `MediaFile ${file.id} points to a missing path: ${file.filePath}`,
+      });
+    },
+  );
 
   return missing;
 }
@@ -308,54 +316,37 @@ export async function collectMissingBookFilePaths(): Promise<
   if (!(await booksEnabled())) return [];
 
   const missing: LibraryHealthIssue[] = [];
-  let cursor: { id: number } | undefined;
-
-  for (;;) {
-    const files = await db
-      .selectFrom("bookFiles as f")
-      .innerJoin("bookEditions as be", "be.id", "f.editionId")
-      .innerJoin("libraryBooks as b", "b.id", "be.bookId")
-      .select([
-        "f.id",
-        "f.filePath",
-        "be.id as editionId",
-        "be.kind as editionKind",
-        "b.id as bookId",
-        "b.title as bookTitle",
-      ])
-      .$if(cursor !== undefined, (q) => q.where("f.id", ">", cursor!.id))
-      .orderBy("f.id", "asc")
-      .limit(DB_PAGE_SIZE)
-      .execute();
-
-    if (files.length === 0) break;
-
-    for (let i = 0; i < files.length; i += FILE_CHECK_BATCH) {
-      const batch = files.slice(i, i + FILE_CHECK_BATCH);
-      const results = await Promise.all(
-        batch.map(async (file) => ({
-          file,
-          exists: await fileExists(file.filePath),
-        })),
-      );
-      for (const { file, exists } of results) {
-        if (!exists) {
-          missing.push({
-            kind: "missing_book_file_path",
-            book_id: file.bookId,
-            book_edition_id: file.editionId,
-            book_file_id: file.id,
-            edition_kind: file.editionKind,
-            title: file.bookTitle,
-            path: file.filePath,
-            detail: `BookFile ${file.id} points to a missing path: ${file.filePath}`,
-          });
-        }
-      }
-    }
-
-    cursor = { id: files[files.length - 1]!.id };
-  }
+  await forEachMissingFile(
+    (cursor) =>
+      db
+        .selectFrom("bookFiles as f")
+        .innerJoin("bookEditions as be", "be.id", "f.editionId")
+        .innerJoin("libraryBooks as b", "b.id", "be.bookId")
+        .select([
+          "f.id",
+          "f.filePath",
+          "be.id as editionId",
+          "be.kind as editionKind",
+          "b.id as bookId",
+          "b.title as bookTitle",
+        ])
+        .$if(cursor !== undefined, (q) => q.where("f.id", ">", cursor!.id))
+        .orderBy("f.id", "asc")
+        .limit(DB_PAGE_SIZE)
+        .execute(),
+    (file) => {
+      missing.push({
+        kind: "missing_book_file_path",
+        book_id: file.bookId,
+        book_edition_id: file.editionId,
+        book_file_id: file.id,
+        edition_kind: file.editionKind,
+        title: file.bookTitle,
+        path: file.filePath,
+        detail: `BookFile ${file.id} points to a missing path: ${file.filePath}`,
+      });
+    },
+  );
 
   return missing;
 }

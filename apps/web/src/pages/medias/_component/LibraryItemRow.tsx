@@ -4,21 +4,15 @@ import { useNavigate } from "@tanstack/react-router";
 import { Search, Film, Tv, ArrowUpCircle, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@rawkoon/shared/utils/date";
-import { formatDurationCompactSeconds } from "@rawkoon/shared/utils";
+import {
+  formatDurationCompactSeconds,
+  parseByteCount,
+} from "@rawkoon/shared/utils";
+import { formatBytes } from "@/lib/utils/format";
 import type { LibraryMedia } from "@rawkoon/shared/types";
 import { usePrefetchLibraryItem } from "@/features/medias/hooks/usePrefetchLibraryItem";
 import { useStatusLabel } from "@/features/medias/hooks/useStatusLabel";
 import { libraryStatusPresentation } from "@/utils/libraryStatusPresentation";
-
-function formatBytes(bytesStr: string | null | undefined): string | null {
-  if (!bytesStr) return null;
-  const n = Number(bytesStr);
-  if (!n) return null;
-  if (n >= 1e12) return `${(n / 1e12).toFixed(1)} TB`;
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
-  return `${n} B`;
-}
 
 function formatResolution(res: number | null): string | null {
   if (!res) return null;
@@ -89,7 +83,10 @@ export function LibraryItemRow({
   const p = libraryStatusPresentation(item.status, item.airing_state);
   const statusLabel = useStatusLabel(item, p.labelKey);
 
-  const sizeLabel = formatBytes(item.total_size_bytes);
+  const sizeLabel =
+    parseByteCount(item.total_size_bytes) === null
+      ? null
+      : formatBytes(item.total_size_bytes, i18n.language);
   const addedLabel = formatDate(item.added_at, i18n.language);
   const lastGrabbed = item.last_grabbed_at
     ? formatDate(item.last_grabbed_at, i18n.language)

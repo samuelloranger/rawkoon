@@ -1,4 +1,5 @@
 import type { InteractiveReleaseItem } from "@rawkoon/shared/types";
+import { foldTitle } from "@rawkoon/shared/utils";
 
 const VARIANT_ORDER = [
   "VFF",
@@ -11,12 +12,7 @@ const VARIANT_ORDER = [
 ] as const;
 
 function normalizeTitle(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Mn}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  return foldTitle(value);
 }
 
 export function formatEpisodeTag(release: InteractiveReleaseItem): {

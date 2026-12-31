@@ -9,7 +9,7 @@ import {
   useGrabRelease,
   useReleaseSearch,
 } from "../_hooks/useBooks";
-import { formatBytes } from "./bookDetailFormat";
+import { formatBytesOr } from "@/lib/utils/format";
 
 export function ReleaseList({
   bookId,
@@ -164,7 +164,7 @@ export function ReleaseList({
                         })}
                       </span>
                     )}
-                    <span>{formatBytes(String(r.size_bytes ?? 0))}</span>
+                    <span>{formatBytesOr(String(r.size_bytes ?? 0), "—")}</span>
                     <span>
                       {t("books.releases.seeders", { count: r.seeders ?? 0 })}
                     </span>

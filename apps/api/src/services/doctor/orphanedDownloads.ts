@@ -1,4 +1,5 @@
 import type { NormalizedTorrent } from "@rawkoon/api/services/downloadClient/types";
+import { formatBinarySize } from "@rawkoon/shared/utils";
 import type { CheckOutcome } from "./status";
 
 /** One top-level entry of the downloads folder, as scanned from disk. */
@@ -47,17 +48,6 @@ export function selectOrphans(
   );
 }
 
-export function formatBytes(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i++;
-  }
-  return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
 export function evaluateOrphans(
   orphans: readonly DownloadEntry[],
 ): CheckOutcome {
@@ -75,7 +65,7 @@ export function evaluateOrphans(
     status: "warn",
     summary: `${orphans.length} ${
       orphans.length === 1 ? "item" : "items"
-    } (${formatBytes(total)}) in the downloads folder ${
+    } (${formatBinarySize(total)}) in the downloads folder ${
       orphans.length === 1 ? "belongs" : "belong"
     } to no torrent and ${
       orphans.length === 1 ? "is" : "are"

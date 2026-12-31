@@ -1,4 +1,5 @@
 import type { LibraryAudioTrack } from "../types/library";
+import { stripDiacritics } from "./text";
 
 export type LanguageTag = string;
 
@@ -38,10 +39,7 @@ const VFI_KEYWORDS = ["vfi", "international"];
 
 function normalize(value: string | null | undefined): string {
   if (!value) return "";
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  return stripDiacritics(value).toLowerCase();
 }
 
 export function normalizeLanguageCode(

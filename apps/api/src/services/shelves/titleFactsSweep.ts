@@ -4,6 +4,7 @@ import type { DB } from "@rawkoon/api/db/types";
 import { touch } from "@rawkoon/api/db/touch";
 import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
+import { sleep } from "@rawkoon/shared/utils";
 import { shelfTypeOf } from "./shelfMapping";
 import { autoJoinShelves } from "./shelfRulesService";
 import { fetchTitleFacts, type TitleFacts } from "./titleFacts";
@@ -29,11 +30,6 @@ export interface SweepResult {
   rateLimited: boolean;
   joined: { shelves: number; added: number } | null;
 }
-
-const sleep = (ms: number) =>
-  ms > 0
-    ? new Promise((resolve) => setTimeout(resolve, ms))
-    : Promise.resolve();
 
 /** The HTTP status `tmdbApiFetch` puts at the end of its error message. */
 const statusOf = (error: unknown): number | null => {

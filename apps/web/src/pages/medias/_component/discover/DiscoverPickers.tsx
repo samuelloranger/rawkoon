@@ -1,15 +1,16 @@
+import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 
-export function DiscoverServicePicker({
-  providers,
+function PickerMenu({
+  allLabel,
   selectedId,
   onSelect,
-  allLabel,
+  children,
 }: {
-  providers: { id: number; name: string; logo_url: string }[];
+  allLabel: string;
   selectedId: number | null;
   onSelect: (id: number | null) => void;
-  allLabel: string;
+  children: ReactNode;
 }) {
   return (
     <div className="max-h-[360px] overflow-y-auto p-2">
@@ -26,6 +27,24 @@ export function DiscoverServicePicker({
         <span className="font-medium">{allLabel}</span>
         {selectedId === null && <Check size={14} />}
       </button>
+      {children}
+    </div>
+  );
+}
+
+export function DiscoverServicePicker({
+  providers,
+  selectedId,
+  onSelect,
+  allLabel,
+}: {
+  providers: { id: number; name: string; logo_url: string }[];
+  selectedId: number | null;
+  onSelect: (id: number | null) => void;
+  allLabel: string;
+}) {
+  return (
+    <PickerMenu allLabel={allLabel} selectedId={selectedId} onSelect={onSelect}>
       <div className="mt-1 grid grid-cols-4 gap-1.5 p-1">
         {providers.map((p) => {
           const active = selectedId === p.id;
@@ -59,7 +78,7 @@ export function DiscoverServicePicker({
           );
         })}
       </div>
-    </div>
+    </PickerMenu>
   );
 }
 
@@ -75,20 +94,7 @@ export function DiscoverGenrePicker({
   allLabel: string;
 }) {
   return (
-    <div className="max-h-[360px] overflow-y-auto p-2">
-      <button
-        type="button"
-        onClick={() => onSelect(null)}
-        className={[
-          "flex w-full items-center justify-between rounded-md px-3 py-2 text-sm transition-colors",
-          selectedId === null
-            ? "bg-primary-500/15 text-primary-200"
-            : "text-neutral-200 hover:bg-neutral-800",
-        ].join(" ")}
-      >
-        <span className="font-medium">{allLabel}</span>
-        {selectedId === null && <Check size={14} />}
-      </button>
+    <PickerMenu allLabel={allLabel} selectedId={selectedId} onSelect={onSelect}>
       <div className="mt-1 grid grid-cols-2 gap-1">
         {genres.map((g) => {
           const active = selectedId === g.id;
@@ -110,7 +116,7 @@ export function DiscoverGenrePicker({
           );
         })}
       </div>
-    </div>
+    </PickerMenu>
   );
 }
 

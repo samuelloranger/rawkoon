@@ -1,19 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   derivedMbps,
-  formatBytes,
   formatDuration,
   settingsKey,
   targetKbpsFromGb,
 } from "@/features/transcode/format";
 
 describe("transcode format helpers", () => {
-  it("formats bytes in decimal units", () => {
-    expect(formatBytes("1500000000")).toBe("1.5 GB");
-    expect(formatBytes(1_234_000_000_000n)).toBe("1.23 TB");
-    expect(formatBytes(900_000_000)).toBe("900 MB");
-  });
-
   it("formats durations", () => {
     expect(formatDuration(59)).toBe("<1 min");
     expect(formatDuration(360)).toBe("6 min");

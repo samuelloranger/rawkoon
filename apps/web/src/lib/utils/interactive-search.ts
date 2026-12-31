@@ -1,6 +1,7 @@
 import { releaseYearFits } from "@rawkoon/shared/utils/releaseYear";
 import type { InteractiveReleaseItem } from "@rawkoon/shared/types";
 import { isFrenchFallbackTag } from "@rawkoon/shared/utils/languageFamily";
+import { foldTitle, stripDiacritics } from "@rawkoon/shared/utils";
 
 export const INTERACTIVE_SORT_KEYS = [
   "quality",
@@ -163,11 +164,7 @@ export function buildTitleOptions(input: {
 }
 
 export const normalizeFilterKey = (value: string): string =>
-  value
-    .normalize("NFD")
-    .replace(/\p{Mn}/gu, "")
-    .trim()
-    .toLocaleLowerCase();
+  stripDiacritics(value).trim().toLocaleLowerCase();
 
 export interface FilterParams {
   filterQuery: string;
@@ -222,22 +219,14 @@ function isClientRejected(
   mediaTitle: string,
   mediaYear?: number | null,
 ): boolean {
-  const normalizedRelease = releaseTitle
-    .normalize("NFD")
-    .replace(/\p{Mn}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ");
+  const normalizedRelease = foldTitle(releaseTitle);
 
   // Same year rule the server applies to automatic grabs (title years ignored, ±1).
   if (mediaYear && !releaseYearFits(releaseTitle, mediaYear, [mediaTitle]))
     return true;
 
   // Distinctive words (3+ chars, non-stop) of the expected title must match at 70%.
-  const titleWords = mediaTitle
-    .normalize("NFD")
-    .replace(/\p{Mn}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+  const titleWords = foldTitle(mediaTitle)
     .split(/\s+/)
     .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
 

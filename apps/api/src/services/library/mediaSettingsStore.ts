@@ -1,4 +1,6 @@
+import type { Selectable } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
+import type { MediaSettings } from "@rawkoon/api/db/types";
 import { touch } from "@rawkoon/api/db/touch";
 import {
   DEFAULT_RELEASE_CHECK_CRON,
@@ -41,6 +43,9 @@ export type MediaSettingsUpdate = {
   blockedExtensions?: string[];
   minFreeSpaceGb?: number;
 };
+
+/** Stored media settings row read by the settings mapper. */
+export type MediaSettingsRow = Selectable<MediaSettings>;
 
 export async function loadOrCreateMediaSettings() {
   const row = await loadMediaSettingsRow();

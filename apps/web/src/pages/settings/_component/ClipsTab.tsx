@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import type { ClipProgress } from "@rawkoon/shared/types";
 import { useConfirm } from "@/components/confirm/ConfirmContext";
 import { Switch } from "@/components/ui/switch";
-import { formatBytes, formatDuration } from "@/features/transcode/format";
+import { formatDuration } from "@/features/transcode/format";
+import { formatBytes } from "@/lib/utils/format";
 import {
   useClipActions,
   useClipProgress,

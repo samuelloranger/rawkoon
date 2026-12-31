@@ -17,6 +17,7 @@ import type {
   InteractiveReleaseItem,
   LanguageFallbackSummary,
 } from "@rawkoon/shared/types";
+import { stripDiacritics } from "@rawkoon/shared/utils";
 import { profileToScoreInput } from "@rawkoon/api/services/mediaGrabber/mediaGrabberHelpers";
 import type { QualityProfileScoreInput } from "@rawkoon/api/utils/medias/releaseScorer";
 import { releaseFitsTarget } from "@rawkoon/api/utils/medias/buildAiPickPrompt";
@@ -273,10 +274,7 @@ export const mediasSearchRoutes = new Hono<Env>()
       // Strip diacritics and colons before querying indexers: release names are
       // almost always ASCII, and colons can be parsed as field separators by some
       // tracker search engines (e.g. Elasticsearch-backed private trackers).
-      const searchQuery = query.q
-        .trim()
-        .normalize("NFD")
-        .replace(/\p{Mn}/gu, "")
+      const searchQuery = stripDiacritics(query.q.trim())
         .replace(/:/g, " ")
         .replace(/\s+/g, " ")
         .trim();
