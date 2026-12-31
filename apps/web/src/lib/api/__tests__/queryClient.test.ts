@@ -19,10 +19,32 @@ async function runMutation(
 /** The global toast is deferred by one timer. */
 const settleToasts = () => new Promise((resolve) => setTimeout(resolve, 20));
 
+const toasts = vi.hoisted(() => {
+  let nextId = 1;
+  const live: Array<{ id: number; title: string }> = [];
+  const error = vi.fn((title: string) => {
+    const id = nextId++;
+    live.push({ id, title });
+    return id;
+  });
+  return {
+    error,
+    getToasts: () => live,
+    reset: () => {
+      live.length = 0;
+      nextId = 1;
+    },
+  };
+});
+
 vi.mock("sonner", () => {
-  const error = vi.fn();
-  const getToasts = () => error.mock.calls.map(([title]) => ({ title }));
-  return { toast: { error, success: vi.fn(), getToasts } };
+  return {
+    toast: {
+      error: toasts.error,
+      success: vi.fn(),
+      getToasts: toasts.getToasts,
+    },
+  };
 });
 
 /**
@@ -63,6 +85,7 @@ describe("query client defaults", () => {
 describe("mutation cache onError", () => {
   beforeEach(() => {
     vi.mocked(toast.error).mockClear();
+    toasts.reset();
   });
 
   it("toasts HttpError.apiError for fire-and-forget mutations", async () => {
@@ -110,6 +133,45 @@ describe("mutation cache onError", () => {
     });
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith("call-site");
+  });
+
+  it("toasts each of two unrelated failures with the same message", async () => {
+    const client = createQueryClient();
+    const failing = {
+      mutationFn: async () => {
+        throw new HttpError("nope", 400, undefined, { error: "name required" });
+      },
+    };
+    await runMutation(client, failing);
+    await runMutation(client, failing);
+    expect(toast.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("toasts two failures with the same message that fail in the same tick", async () => {
+    const client = createQueryClient();
+    const failing = {
+      mutationFn: async () => {
+        throw new HttpError("nope", 400, undefined, { error: "name required" });
+      },
+    };
+    const observers = [
+      new MutationObserver(client, failing),
+      new MutationObserver(client, failing),
+    ];
+    await Promise.allSettled(observers.map((observer) => observer.mutate()));
+    await settleToasts();
+    expect(toast.error).toHaveBeenCalledTimes(2);
+  });
+
+  it("toasts a failure even if an older call-site toast has the same message", async () => {
+    const client = createQueryClient();
+    toast.error("Request failed");
+    await runMutation(client, {
+      mutationFn: async () => {
+        throw new Error("network down");
+      },
+    });
+    expect(toast.error).toHaveBeenCalledTimes(2);
   });
 
   it.each([

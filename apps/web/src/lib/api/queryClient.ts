@@ -47,6 +47,8 @@ export const QUERY_DEFAULTS: DefaultOptions = {
 
 function createMutationCache(): MutationCache {
   const cache = new MutationCache();
+  // Ids of toasts this cache showed, so an unrelated failure with the same text is not mistaken for a caller's toast.
+  const ownToastIds = new Set<string | number>();
   // Subscribers hear of a failure after every awaited callback; the cache's onError runs before onSettled.
   cache.subscribe((event) => {
     if (event.type !== "updated" || event.action.type !== "error") return;
@@ -57,11 +59,24 @@ function createMutationCache(): MutationCache {
     const { error } = action;
     const api = error instanceof HttpError ? error.apiError() : undefined;
     const message = api ?? i18n.t("common.requestFailed");
+    const liveIds = new Set(toast.getToasts().map((t) => t.id));
+    for (const id of ownToastIds) if (!liveIds.has(id)) ownToastIds.delete(id);
+    // Toasts already on screen belong to other failures, not this mutation.
+    const preexistingIds = liveIds;
     // Deferred so a caller's catch toasts first; the same message is not repeated.
     setTimeout(() => {
-      if (toast.getToasts().some((t) => "title" in t && t.title === message))
-        return;
-      toast.error(message);
+      const reportedByCaller = toast
+        .getToasts()
+        .some(
+          (t) =>
+            "title" in t &&
+            t.title === message &&
+            !preexistingIds.has(t.id) &&
+            !ownToastIds.has(t.id),
+        );
+      if (reportedByCaller) return;
+      const id = toast.error(message);
+      if (id !== undefined) ownToastIds.add(id);
     }, 0);
   });
   return cache;
