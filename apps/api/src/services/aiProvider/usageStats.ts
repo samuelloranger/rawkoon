@@ -30,7 +30,6 @@ type MetricsRow = {
   p95DurationMs: number | null;
 };
 
-
 export function estimateCost(
   inputTokens: number,
   outputTokens: number,
