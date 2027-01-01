@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import type { QuickSearchResponse } from "@rawkoon/shared/types";
 import { resolveUserFullName } from "@rawkoon/shared/utils";
 import { notFound, ok, serverError } from "@rawkoon/api/errors";
 import type { Env } from "@rawkoon/api/honoEnv";
@@ -28,7 +29,7 @@ export const searchRoutes = new Hono<Env>()
 
       const empty = { medias: [], books: [], users: [] };
       if (!q || q.length < 2) {
-        return ok(empty);
+        return ok<QuickSearchResponse>(empty);
       }
 
       const users = await searchUsers(q, limit, !!user.is_admin);
@@ -49,7 +50,7 @@ export const searchRoutes = new Hono<Env>()
         // book tables not yet migrated — return empty
       }
 
-      return ok({
+      return ok<QuickSearchResponse>({
         medias,
         books,
         users: users.map((u) => ({

@@ -15,7 +15,7 @@ const errorResponse = (
  * returned POJO, so success handlers return `ok(body)` instead of a bare object
  * — keeping every return path a Web `Response` and `c.json` out of the handlers.
  */
-export const ok = (body: unknown, status = 200) =>
+export const ok = <T>(body: T, status = 200) =>
   Response.json(body, { status });
 
 export const badRequest = (message: string, extra?: Record<string, unknown>) =>

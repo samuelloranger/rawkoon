@@ -1,11 +1,4 @@
 import type { AiringState } from "./library";
-interface QuickSearchTorrent {
-  id: string;
-  name: string;
-  size_bytes: number;
-  category: string;
-  progress: number;
-}
 
 interface QuickSearchMedia {
   id: number;
@@ -26,11 +19,11 @@ interface QuickSearchBook {
 interface QuickSearchUser {
   id: number;
   name: string;
-  email: string;
+  // Admins only: members never receive other users' emails.
+  email?: string;
 }
 
 export interface QuickSearchResponse {
-  torrents: QuickSearchTorrent[];
   medias: QuickSearchMedia[];
   books: QuickSearchBook[];
   users: QuickSearchUser[];
