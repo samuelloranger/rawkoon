@@ -34,32 +34,34 @@ function mapRow(row: Selectable<RssRuns>): RssRunResult {
 }
 
 export async function saveRssRunResult(result: RssRunResult): Promise<void> {
-  await db
-    .insertInto("rssRuns")
-    .values({
-      status: result.status,
-      startedAt: new Date(result.started_at),
-      completedAt: new Date(result.completed_at),
-      error: result.error,
-      releasesFound: result.releases_found,
-      releasesGrabbed: result.releases_grabbed,
-      releasesGrabbedByAi: result.releases_grabbed_by_ai,
-      indexers: jsonb(result.indexers),
-    })
-    .execute();
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .insertInto("rssRuns")
+      .values({
+        status: result.status,
+        startedAt: new Date(result.started_at),
+        completedAt: new Date(result.completed_at),
+        error: result.error,
+        releasesFound: result.releases_found,
+        releasesGrabbed: result.releases_grabbed,
+        releasesGrabbedByAi: result.releases_grabbed_by_ai,
+        indexers: jsonb(result.indexers),
+      })
+      .execute();
 
-  // Prune history beyond HISTORY_MAX entries.
-  await db
-    .deleteFrom("rssRuns")
-    .where("id", "in", (eb) =>
-      eb
-        .selectFrom("rssRuns")
-        .select("id")
-        .orderBy("completedAt", "desc")
-        .orderBy("id", "desc")
-        .offset(HISTORY_MAX),
-    )
-    .execute();
+    // Prune history beyond HISTORY_MAX entries.
+    await trx
+      .deleteFrom("rssRuns")
+      .where("id", "in", (eb) =>
+        eb
+          .selectFrom("rssRuns")
+          .select("id")
+          .orderBy("completedAt", "desc")
+          .orderBy("id", "desc")
+          .offset(HISTORY_MAX),
+      )
+      .execute();
+  });
 }
 
 export async function getLastRssRun(): Promise<RssRunResult | null> {
