@@ -3,9 +3,10 @@ import type {
   DashboardHeroResponse,
   DiscoverDeckResponse,
 } from "@rawkoon/shared/types";
+import { DAY_MS } from "@rawkoon/shared/units";
 
 export const HERO_MAX_ITEMS = 5;
-export const HERO_ARRIVAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+export const HERO_ARRIVAL_WINDOW_MS = 7 * DAY_MS;
 /** Candidates examined before giving up on finding enough backdrops. */
 const HERO_CANDIDATE_POOL = 15;
 /** Backdrop lookups run this many at a time, and stop once the hero is full. */

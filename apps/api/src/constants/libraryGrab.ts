@@ -1,3 +1,5 @@
+import { HOUR_MS } from "@rawkoon/shared/units";
+
 /** Failed cron grab attempts before a book is auto-skipped and admins are notified.
  *  At the 6-hourly release sweep this is 4 attempts/day — 24 ≈ 6 days. Manual
  *  searches do not count against this cap and reset the counter on invocation. */
@@ -7,7 +9,7 @@ export const MAX_CRON_GRAB_ATTEMPTS = 24;
 export const LIBRARY_FAST_GRAB_ATTEMPTS = 12;
 
 /** Past the fast misses, a movie or episode is searched again once this long after its last miss. */
-export const LIBRARY_SLOW_GRAB_INTERVAL_MS = 20 * 60 * 60 * 1000;
+export const LIBRARY_SLOW_GRAB_INTERVAL_MS = 20 * HOUR_MS;
 
 /** Movie and episode misses before auto-skip: 12 fast, then one a day ≈ 30 days at the default sweep.
  *  Late-arriving releases (dubs, regional WEB-DLs) often land well after the first week. */

@@ -9,6 +9,7 @@ import type {
   AiStatsResponse,
   AiUsageMetrics,
 } from "@rawkoon/shared/types";
+import { DAY_MS } from "@rawkoon/shared/units";
 
 export type AiPrices = { input?: number; output?: number };
 
@@ -29,7 +30,6 @@ type MetricsRow = {
   p95DurationMs: number | null;
 };
 
-const DAY_MS = 86_400_000;
 
 export function estimateCost(
   inputTokens: number,

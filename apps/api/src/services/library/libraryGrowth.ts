@@ -12,9 +12,9 @@ import {
   type GrowthRow,
 } from "@rawkoon/api/services/library/libraryGrowthMath";
 import type { LibraryGrowth, LibraryGrowthBucket } from "@rawkoon/shared/types";
+import { DAY_MS } from "@rawkoon/shared/units";
 
 const CACHE_TTL_SECONDS = 600;
-const DAY_MS = 86_400_000;
 
 type RawRow = { t: Date; bytes: bigint; kind: GrowthKind };
 

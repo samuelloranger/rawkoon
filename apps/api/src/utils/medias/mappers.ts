@@ -1,4 +1,5 @@
 import { parseReleaseStructure } from "@rawkoon/shared/utils/releaseStructure";
+import { MINUTE_MS } from "@rawkoon/shared/units";
 import { randomUUID } from "crypto";
 import type { InteractiveReleaseItem } from "@rawkoon/shared/types";
 import { extractProwlarrDownloadTarget } from "@rawkoon/api/utils/medias/prowlarrSearchUtils";
@@ -47,7 +48,7 @@ export function isCompleteSeries(title: string): boolean {
   return parseReleaseStructure(title).completeSeries;
 }
 
-const PROWLARR_RELEASE_TTL_MS = 15 * 60 * 1000;
+const PROWLARR_RELEASE_TTL_MS = 15 * MINUTE_MS;
 const prowlarrReleasePayloads = new Map<
   string,
   { expiresAt: number; payload: Record<string, unknown> }

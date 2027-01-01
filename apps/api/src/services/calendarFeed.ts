@@ -3,11 +3,11 @@ import {
   DEFAULT_TITLE_LANGUAGE,
   type TitleLanguage,
 } from "@rawkoon/shared/constants";
+import { DAY_MS } from "@rawkoon/shared/units";
 
 const PAST_DAYS = 30;
 const FUTURE_DAYS = 180;
 const REFRESH_INTERVAL = "PT6H";
-const DAY_MS = 24 * 60 * 60 * 1000;
 const ON_DISK_STATUSES = new Set(["downloaded", "upgrading"]);
 
 const LABELS: Record<

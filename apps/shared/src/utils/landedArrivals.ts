@@ -1,8 +1,9 @@
 import type { LandedArrival } from "../types/library";
+import { MINUTE_MS } from "../units";
 
 // Mirrors RawkoonKit's LandedArrivals so web and iOS pin the same arrivals.
 
-const LANDED_TTL_MS = 30 * 60 * 1000;
+const LANDED_TTL_MS = 30 * MINUTE_MS;
 const LANDED_MAX = 10;
 
 /** Newest first, one entry per media (the newer wins), expired ones dropped, capped. */

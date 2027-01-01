@@ -1,7 +1,7 @@
 import { addDaysYmd } from "@rawkoon/api/services/books/listeningStatsMath";
+import { DAY_MS } from "@rawkoon/shared/units";
 
 export const GROWTH_WEEKS = 12;
-const DAY_MS = 86_400_000;
 
 export type GrowthKind = "movie" | "episode" | "book" | "upgrade";
 

@@ -2,12 +2,13 @@ import type { Expression, ExpressionBuilder, SqlBool } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
 import type { DB } from "@rawkoon/api/db/types";
 import { parseReleaseSeasonSpan } from "@rawkoon/shared/utils/releaseStructure";
+import { HOUR_MS } from "@rawkoon/shared/units";
 
 export const SHOW_GRAB_ACTIVE_PREFIX =
   "A complete-series download is already active";
 
 /** A completed grab that never reports its import is only trusted to be importing this long. */
-const IMPORT_WINDOW_MS = 6 * 60 * 60 * 1000;
+const IMPORT_WINDOW_MS = 6 * HOUR_MS;
 
 /** Whether a season is carried by an in-flight show-level grab. */
 export type SeasonCover = (season: number) => boolean;

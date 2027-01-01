@@ -11,9 +11,10 @@ import {
   localDateYmd,
   toUtcMidnightDate,
 } from "@rawkoon/shared/utils/date";
+import { HOUR_MS } from "@rawkoon/shared/units";
 
 /** A future date is re-checked at most about once a day, whatever the schedule. */
-const DIGITAL_RELEASE_RECHECK_MS = 20 * 60 * 60 * 1000;
+const DIGITAL_RELEASE_RECHECK_MS = 20 * HOUR_MS;
 
 export function isDigitalReleaseCheckStale(
   checkedAt: Date | null,
