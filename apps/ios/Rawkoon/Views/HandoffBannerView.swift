@@ -18,7 +18,7 @@ struct HandoffBannerView: View {
             Button(action: onAccept) {
                 HStack(spacing: 10) {
                     Image(systemName: systemImage)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.scaled(15, weight: .semibold))
                         .foregroundStyle(Theme.apricot)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
@@ -45,7 +45,7 @@ struct HandoffBannerView: View {
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.scaled(12, weight: .semibold))
                     .foregroundStyle(Theme.muted)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())

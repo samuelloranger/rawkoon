@@ -89,7 +89,7 @@ struct DownloadStateIcon: View {
                         .rotationEffect(.degrees(-90))
                         .rawkoonMotion(.linear(duration: 0.15), value: fraction)
                     Image(systemName: "stop.fill")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.scaled(12, weight: .bold))
                         .foregroundStyle(Theme.apricot)
                 }
                 .padding(10)

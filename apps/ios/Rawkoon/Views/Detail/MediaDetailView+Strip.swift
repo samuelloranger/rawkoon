@@ -94,7 +94,7 @@ extension MediaDetailView {
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                Image(systemName: "chevron.down").font(.scaled(9, weight: .bold))
             }
             .foregroundStyle(Theme.textStrong)
             .padding(.horizontal, 12)

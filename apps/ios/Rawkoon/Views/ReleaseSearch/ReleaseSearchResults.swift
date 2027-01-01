@@ -227,7 +227,7 @@ struct ReleaseSearchResults: View {
                     }
                     if !lead {
                         Image(systemName: fallbackOpen ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.scaled(10, weight: .bold))
                     }
                     Spacer(minLength: 0)
                 }

@@ -87,7 +87,7 @@ extension MediaDetailView {
                     ProgressView().tint(Theme.apricot)
                 } else if item.alreadyExists == true {
                     Circle().fill(Theme.seed).frame(width: 22, height: 22)
-                        .overlay(Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(hex: 0x10231A)))
+                        .overlay(Image(systemName: "checkmark").font(.scaled(11, weight: .bold)).foregroundStyle(Color(hex: 0x10231A)))
                 }
             }
             .rawkoonZoomSource(zoomID)

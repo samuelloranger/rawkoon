@@ -202,7 +202,7 @@ struct AiTodayCard: View {
                     .foregroundStyle(Theme.faint)
             }
             if reached {
-                Text("Budget reached \u{2014} using classic picks")
+                Text("Budget reached. Using classic picks")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.apricot)
             }

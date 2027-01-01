@@ -212,7 +212,7 @@ struct SwipeDeck: View {
             .background(RoundedRectangle(cornerRadius: 16).fill(style.tint.opacity(0.14)))
             .overlay {
                 Image(systemName: style.icon)
-                    .font(.system(size: 46, weight: .heavy))
+                    .font(.scaled(46, weight: .heavy))
                     .foregroundStyle(style.tint)
                     .shadow(color: .black.opacity(0.4), radius: 6)
             }
@@ -361,7 +361,7 @@ struct SwipeDeck: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 Image(systemName: system)
-                    .font(.system(size: filled ? 22 : 18, weight: .semibold))
+                    .font(.scaled(filled ? 22 : 18, weight: .semibold))
                     .foregroundStyle(model.isOffline ? Theme.faint : filled ? Theme.onAccent : Theme.text)
                     .frame(width: 52, height: 52)
                     // Glass ignores opacity, so the offline state drops the accent tint instead.

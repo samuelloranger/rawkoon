@@ -46,6 +46,8 @@ struct LoginServerStep: View {
             LoginErrorText()
         }
         .toolbar(.hidden, for: .navigationBar)
+        // Supplies the system back label on the sign-in step while the server step stays bare.
+        .navigationTitle("Change server")
         .onAppear {
             if address.isEmpty {
                 address = model.session.serverURL

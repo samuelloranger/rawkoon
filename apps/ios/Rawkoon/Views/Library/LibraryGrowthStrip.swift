@@ -66,7 +66,7 @@ private struct LibraryGrowthStripBody: View {
                     Spacer(minLength: 8)
                     sparkline
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.faint)
+                        .font(.scaled(10, weight: .bold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
                 }
                 .padding(.horizontal, 12)

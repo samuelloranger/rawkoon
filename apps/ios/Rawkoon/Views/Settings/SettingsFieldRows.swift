@@ -129,7 +129,7 @@ struct SecretFieldRow: View {
     private var storedOrRequiredField: some View {
         if isStored {
             SecureField(
-                "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022} (stored \u{2014} leave blank to keep)",
+                "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022} (stored, leave blank to keep)",
                 text: $input
             )
         } else {

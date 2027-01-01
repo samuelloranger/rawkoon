@@ -16,7 +16,7 @@ private let requestStyle = NotificationTypeStyle(systemImage: "tray.and.arrow.do
 private let typeStyles: [String: NotificationTypeStyle] = [
     "reminder": NotificationTypeStyle(systemImage: "clock", tint: Theme.apricot),
     "external": NotificationTypeStyle(systemImage: "dot.radiowaves.left.and.right", tint: Theme.importing),
-    "app-update": NotificationTypeStyle(systemImage: "sparkles", tint: Theme.apricotSoft),
+    "app-update": NotificationTypeStyle(systemImage: "arrow.triangle.2.circlepath", tint: Theme.apricotSoft),
     "service_monitor": NotificationTypeStyle(systemImage: "display", tint: Theme.importing),
     "system": NotificationTypeStyle(systemImage: "gearshape", tint: Theme.muted),
     "request_pending": requestStyle,
@@ -37,7 +37,7 @@ private let typeStyles: [String: NotificationTypeStyle] = [
     "book_search_skipped": failStyle,
     "author_new_release": bookStyle,
     "movie_release_reminder": NotificationTypeStyle(systemImage: "bell", tint: Theme.apricot),
-    "github-release": NotificationTypeStyle(systemImage: "sparkles", tint: Theme.apricotSoft),
+    "github-release": NotificationTypeStyle(systemImage: "tag", tint: Theme.seed),
     "test": NotificationTypeStyle(systemImage: "bell", tint: Theme.importing),
 ]
 

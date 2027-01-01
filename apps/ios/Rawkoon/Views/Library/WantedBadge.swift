@@ -11,7 +11,7 @@ struct WantedBadge: View {
             let date = UpcomingRelease.format(releaseDay)
             Label(date, systemImage: "calendar")
                 .labelStyle(.titleAndIcon)
-                .font(.system(size: 10, weight: .bold))
+                .font(.scaled(10, weight: .bold))
                 .foregroundStyle(Theme.base)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -22,7 +22,7 @@ struct WantedBadge: View {
                 .accessibilityLabel(Text("Releases \(date)"))
         } else if note?.outcome == .noMatch {
             Text("No match")
-                .font(.system(size: 10, weight: .bold))
+                .font(.scaled(10, weight: .bold))
                 .foregroundStyle(Theme.base)
                 .lineLimit(1)
                 .padding(.horizontal, 7)
@@ -33,6 +33,7 @@ struct WantedBadge: View {
             Circle().fill(Theme.muted.opacity(0.9)).frame(width: 22, height: 22)
                 .overlay(
                     Image(systemName: glyph.symbol)
+                        // unslop-anything-ignore fixed-text-size
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.base)
                 )

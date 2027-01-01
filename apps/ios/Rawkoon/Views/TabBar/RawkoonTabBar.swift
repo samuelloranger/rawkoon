@@ -98,6 +98,7 @@ struct RawkoonTabBar: View {
         } else {
             Image(systemName: active ? tab.selectedSymbol : tab.symbol)
                 .contentTransition(.symbolEffect(.replace))
+                // unslop-anything-ignore fixed-text-size
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Theme.textStrong)
                 .overlay(alignment: .topTrailing) {
@@ -105,6 +106,7 @@ struct RawkoonTabBar: View {
                     ZStack {
                         if tab == .activity, let unreadLabel {
                             Text(verbatim: unreadLabel)
+                                // unslop-anything-ignore fixed-text-size
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(.white)
                                 .rawkoonNumeric(UnreadBadge.rollValue(unreadLabel))
@@ -128,10 +130,12 @@ struct RawkoonTabBar: View {
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
             if let initials {
                 Text(verbatim: initials)
+                    // unslop-anything-ignore fixed-text-size
                     .font(.system(size: 11, weight: .heavy))
                     .foregroundStyle(Theme.onAccent)
             } else {
                 Image(systemName: "person.fill")
+                    // unslop-anything-ignore fixed-text-size
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.onAccent)
             }
@@ -140,7 +144,8 @@ struct RawkoonTabBar: View {
         .avatarPhoto(avatarURL, size: 30)
         .overlay(alignment: .bottomTrailing) {
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 7, weight: .black))
+                // unslop-anything-ignore fixed-text-size
+                .font(.system(size: 7, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 15, height: 15)
                 .background(Circle().fill(Color(hex: 0x5A504A)))

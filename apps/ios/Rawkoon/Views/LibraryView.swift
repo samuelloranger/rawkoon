@@ -94,7 +94,7 @@ struct LibraryView: View {
     private var offlineBanner: some View {
         HStack(spacing: 8) {
             Image(systemName: "wifi.slash")
-            Text("Offline — showing downloaded books")
+            Text("Offline. Showing downloaded books.")
             Spacer(minLength: 0)
         }
         .font(.caption)

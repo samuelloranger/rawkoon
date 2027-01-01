@@ -64,11 +64,41 @@ extension Font {
     /// Bricolage Grotesque — the Paper Noir display face. Titles, headers, Now Playing only; never
     /// body copy. Falls back to the system design if the bundled face is
     /// unavailable, so the app is legible even before the font registers.
-    static func display(_ size: CGFloat, weight: Weight = .semibold) -> Font {
+    /// Scales with Dynamic Type relative to `textStyle`.
+    static func display(
+        _ size: CGFloat,
+        weight: Weight = .semibold,
+        relativeTo textStyle: TextStyle = .title
+    ) -> Font {
         if UIFont(name: "BricolageGrotesque-SemiBold", size: size) != nil {
-            return .custom("BricolageGrotesque-SemiBold", size: size).weight(weight)
+            return .custom("BricolageGrotesque-SemiBold", size: size, relativeTo: textStyle).weight(weight)
         }
-        return .system(size: size, weight: weight, design: .default)
+        return scaled(size, weight: weight, relativeTo: textStyle)
+    }
+
+    /// System font at `size` that follows Dynamic Type. Keeps the compact
+    /// micro-label sizes at the default content size while they still grow
+    /// for users who enlarge text.
+    static func scaled(
+        _ size: CGFloat,
+        weight: Weight = .regular,
+        design: Design = .default,
+        relativeTo textStyle: TextStyle = .body
+    ) -> Font {
+        let base: UIFont
+        let uiWeight = weight.uiKitWeight
+        switch design {
+        case .monospaced:
+            base = .monospacedSystemFont(ofSize: size, weight: uiWeight)
+        case .rounded:
+            let descriptor = UIFont.systemFont(ofSize: size, weight: uiWeight)
+                .fontDescriptor
+                .withDesign(.rounded) ?? UIFont.systemFont(ofSize: size, weight: uiWeight).fontDescriptor
+            base = UIFont(descriptor: descriptor, size: size)
+        default:
+            base = .systemFont(ofSize: size, weight: uiWeight)
+        }
+        return Font(UIFontMetrics(forTextStyle: textStyle.uiTextStyle).scaledFont(for: base))
     }
 
     /// Peer-level section headers across the app (Similar, Files, Chapters,
@@ -76,6 +106,42 @@ extension Font {
     /// between 16/17/19pt from screen to screen.
     static var sectionTitle: Font {
         display(17)
+    }
+}
+
+private extension Font.Weight {
+    var uiKitWeight: UIFont.Weight {
+        switch self {
+        case .ultraLight: .ultraLight
+        case .thin: .thin
+        case .light: .light
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
+        case .black: .black
+        default: .regular
+        }
+    }
+}
+
+private extension Font.TextStyle {
+    var uiTextStyle: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: .largeTitle
+        case .title: .title1
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .body: .body
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption1
+        case .caption2: .caption2
+        default: .body
+        }
     }
 }
 

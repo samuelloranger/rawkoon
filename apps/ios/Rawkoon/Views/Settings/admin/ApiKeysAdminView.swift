@@ -206,7 +206,7 @@ private struct McpCommandsSection: View {
             Text("MCP setup")
         } footer: {
             if key != nil {
-                Text("The commands above include the key in clear text — copy them now, the key is shown only once.")
+                Text("The commands above include the key in clear text. Copy them now; the key is shown only once.")
             } else {
                 Text("Replace <your key> in the commands with this API key's value. The key itself is not shown again.")
             }

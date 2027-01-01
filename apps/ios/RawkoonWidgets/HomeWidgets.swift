@@ -41,9 +41,7 @@ private struct WidgetHeading: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .textCase(.uppercase)
-                .tracking(1.1)
+                .font(.scaled(11, weight: .semibold, relativeTo: .caption1))
                 .foregroundStyle(WidgetPalette.apricot)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -51,7 +49,7 @@ private struct WidgetHeading: View {
             if family != .systemSmall {
                 Spacer(minLength: 2)
                 Image(systemName: "play.circle.fill")
-                    .font(.system(size: 17))
+                    .font(.scaled(17))
                     .foregroundStyle(WidgetPalette.apricot)
                     .accessibilityHidden(true)
             }
@@ -94,7 +92,7 @@ private struct ListeningWidgetView: View {
             WidgetHeading(title: "Listening · 7 days")
             if let listening = snapshot.listening {
                 Text(duration(listening.weekSeconds))
-                    .font(.system(size: family == .systemSmall ? 32 : 38, weight: .semibold, design: .rounded))
+                    .font(.scaled(family == .systemSmall ? 32 : 38, weight: .semibold, design: .rounded, relativeTo: .title1))
                     .monospacedDigit()
                     .foregroundStyle(WidgetPalette.strong)
                     .minimumScaleFactor(0.7)
@@ -226,9 +224,7 @@ private struct WatchWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("What to watch")
-                .font(.system(size: 11, weight: .semibold))
-                .textCase(.uppercase)
-                .tracking(1.1)
+                .font(.scaled(11, weight: .semibold, relativeTo: .caption1))
                 .foregroundStyle(WidgetPalette.apricot)
                 .shadow(color: .black.opacity(0.6), radius: 3)
             Spacer(minLength: 0)
@@ -375,5 +371,18 @@ struct WatchHomeWidget: Widget {
         .configurationDisplayName("What to watch")
         .description("A title from your library, changing every six hours.")
         .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private extension Font {
+    static func scaled(
+        _ size: CGFloat,
+        weight: UIFont.Weight = .regular,
+        design: UIFontDescriptor.SystemDesign = .default,
+        relativeTo textStyle: UIFont.TextStyle = .body
+    ) -> Font {
+        let base = UIFont.systemFont(ofSize: size, weight: weight)
+        let descriptor = base.fontDescriptor.withDesign(design) ?? base.fontDescriptor
+        return Font(UIFontMetrics(forTextStyle: textStyle).scaledFont(for: UIFont(descriptor: descriptor, size: size)))
     }
 }

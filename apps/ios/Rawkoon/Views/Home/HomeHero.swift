@@ -32,8 +32,6 @@ struct HomeHero<Greeting: View>: View {
     /// The slide under the finger when it went down; the Add button acts on it even if the slide changes.
     @State private var pressedItemId: String?
 
-    private let height: CGFloat = 460
-
     init(hero: DashboardHeroResponse, nowPlaying: [NowPlayingSession], topInset: CGFloat, @ViewBuilder greeting: @escaping () -> Greeting) {
         self.hero = hero
         self.nowPlaying = nowPlaying
@@ -80,11 +78,20 @@ struct HomeHero<Greeting: View>: View {
         RotationKey(index: index, count: items.count, paused: adding || !isActiveRootTab, epoch: gateEpoch)
     }
 
+    /// Hero height: full 460pt on modern phones, shorter on 4.7–5.4" screens;
+    /// minHeight lets grown Dynamic Type content expand instead of clipping.
+    private var heroMinHeight: CGFloat {
+        let screenHeight = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .lazy.compactMap(\.keyWindow).first?.bounds.height ?? 844
+        return screenHeight < 700 ? 380 : 460
+    }
+
     var body: some View {
         if items.indices.contains(index) {
             let item = items[index]
             content(item)
-                .frame(height: height + topInset)
+                .modifier(HeroFill(minHeight: heroMinHeight + topInset))
                 .background {
                     ZStack {
                         backdrop(item)
@@ -208,8 +215,6 @@ struct HomeHero<Greeting: View>: View {
                 case let .watching(session):
                     Text("Now watching")
                         .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
-                        .tracking(1.6)
                         .foregroundStyle(Theme.apricotSoft)
                     Text(session.title ?? String(localized: "Playing"))
                         .font(.display(34))
@@ -226,8 +231,6 @@ struct HomeHero<Greeting: View>: View {
                 case let .film(film):
                     Text(kicker(film))
                         .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
-                        .tracking(1.6)
                         .foregroundStyle(Theme.apricotSoft)
                     Text(verbatim: film.title)
                         .font(.display(34))
@@ -414,5 +417,35 @@ private struct HeroPressStyle: ButtonStyle {
                     onUp()
                 }
             }
+    }
+}
+
+/// Gives the hero a finite minimum height proposal so its Spacer still pins
+/// the copy to the bottom, while letting large Dynamic Type content grow past it.
+private struct HeroFill: ViewModifier {
+    let minHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        HeroFillLayout(minHeight: minHeight) {
+            content
+        }
+    }
+}
+
+private struct HeroFillLayout: Layout {
+    let minHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let proposedHeight = max(proposal.height ?? minHeight, minHeight)
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: proposedHeight))
+        return CGSize(width: proposal.width ?? size.width, height: max(size.height, minHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews[0].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
     }
 }

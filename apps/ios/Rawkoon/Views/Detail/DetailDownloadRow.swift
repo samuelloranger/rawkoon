@@ -163,7 +163,7 @@ struct DetailDownloadRow: View {
             if let swarm {
                 HStack(spacing: 3) {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.scaled(8, weight: .bold))
                     Text(verbatim: swarm.seeds.map(String.init) ?? "-")
                     Text(verbatim: "/\(swarm.peers.map(String.init) ?? "-")")
                         .foregroundStyle(Theme.muted)

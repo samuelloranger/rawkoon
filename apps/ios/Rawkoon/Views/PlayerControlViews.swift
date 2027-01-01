@@ -15,7 +15,7 @@ struct SkipControl: View {
             spins += 1
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 22))
+                .font(.scaled(22))
                 .foregroundStyle(Theme.textStrong)
                 .rawkoonSymbolSpin(spins, clockwise: clockwise)
                 .frame(width: 44, height: 44)

@@ -263,7 +263,7 @@ struct ActivityView: View {
             .frame(maxWidth: .infinity, minHeight: 420)
         } else {
             ContentUnavailableView(
-                "Something went wrong",
+                "Couldn't load activity",
                 systemImage: "exclamationmark.triangle",
                 description: Text(text)
             )

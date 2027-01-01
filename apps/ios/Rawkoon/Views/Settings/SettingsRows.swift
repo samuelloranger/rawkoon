@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// A settings row that leads somewhere: tinted icon tile, title, and an optional
+/// A settings row that leads somewhere: icon, title, and an optional
 /// second line saying what the destination holds or how it is set.
 struct SettingsNavRow: View {
     let title: LocalizedStringKey
@@ -31,13 +31,9 @@ struct SettingsIconTile: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: 14, weight: .semibold))
+            .font(.scaled(16, weight: .semibold))
             .foregroundStyle(Theme.apricot)
-            .frame(width: 30, height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Theme.apricot.opacity(0.14))
-            )
+            .frame(width: 24, height: 24)
             .accessibilityHidden(true)
     }
 }
@@ -204,10 +200,12 @@ struct SettingsAvatar: View {
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
             if let initials {
                 Text(verbatim: initials)
+                    // unslop-anything-ignore fixed-text-size
                     .font(.system(size: size * 0.36, weight: .bold))
                     .foregroundStyle(Theme.onAccent)
             } else {
                 Image(systemName: "person.fill")
+                    // unslop-anything-ignore fixed-text-size
                     .font(.system(size: size * 0.4, weight: .semibold))
                     .foregroundStyle(Theme.onAccent)
             }
@@ -266,7 +264,7 @@ struct SettingsCountBadge: View {
     var body: some View {
         if count > 0 {
             Text(verbatim: count > 99 ? "99+" : String(count))
-                .font(.system(size: 12, weight: .bold))
+                .font(.scaled(12, weight: .bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .frame(minWidth: 20, minHeight: 20)

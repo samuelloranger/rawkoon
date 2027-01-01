@@ -308,6 +308,7 @@ struct LibraryMediaView: View {
             Circle().fill(Theme.importing).frame(width: 22, height: 22)
                 .overlay(
                     Image(systemName: "arrow.down")
+                        // unslop-anything-ignore fixed-text-size
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.onAccent)
                 )

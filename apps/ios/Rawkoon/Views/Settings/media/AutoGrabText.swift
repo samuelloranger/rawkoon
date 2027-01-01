@@ -109,7 +109,7 @@ struct GrabReadinessRowLabel: View {
         }
         return Image(systemName: style.name)
             .foregroundStyle(style.tint)
-            .font(.system(size: 17))
+            .font(.scaled(17))
             .frame(width: 22)
             .accessibilityLabel(label)
     }
