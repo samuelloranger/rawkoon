@@ -45,8 +45,13 @@ describe("date helpers (NY timezone)", () => {
     // Should also work for UTC midnight ISO dates without shifting
     const outIso = formatDateShort("2026-04-20T00:00:00.000Z", "en");
     expect(outIso).toMatch(/Apr 20/);
-    const outYearBoundary = formatDateShort("2027-01-01T00:00:00.000Z", "en");
-    expect(outYearBoundary).toMatch(/Jan 1, 2027/);
+    // Use a year other than the current one so the formatter includes it.
+    const priorYear = (getDateYear(new Date()) ?? new Date().getFullYear()) - 1;
+    const outYearBoundary = formatDateShort(
+      `${priorYear}-01-01T00:00:00.000Z`,
+      "en",
+    );
+    expect(outYearBoundary).toMatch(new RegExp(`Jan 1, ${priorYear}`));
   });
 
   test("getDateYear returns the year in the display TZ", () => {
