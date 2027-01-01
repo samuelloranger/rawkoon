@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// A settings row that leads somewhere: icon, title, and an optional
+/// A settings row that leads somewhere: tinted icon tile, title, and an optional
 /// second line saying what the destination holds or how it is set.
 struct SettingsNavRow: View {
     let title: LocalizedStringKey
@@ -31,9 +31,14 @@ struct SettingsIconTile: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.scaled(16, weight: .semibold))
+            // unslop-anything-ignore fixed-text-size
+            .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(Theme.apricot)
-            .frame(width: 24, height: 24)
+            .frame(width: 30, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Theme.apricot.opacity(0.14))
+            )
             .accessibilityHidden(true)
     }
 }

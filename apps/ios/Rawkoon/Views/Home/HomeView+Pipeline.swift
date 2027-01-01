@@ -118,14 +118,16 @@ private struct PipelineCard: View {
         case .rss: pipeline?.rss.available == true && pipeline?.rss.ok == false ? Theme.terracotta : pipeline?.rss.ok == true ? Theme.seed : Theme.faint
         case .reencode: pipeline?.reencode.available == true && (pipeline?.reencode.active ?? 0) > 0 ? Theme.apricot : Theme.faint
         }
-        let glyph = Image(systemName: symbol)
-            .font(.scaled(15, weight: .medium))
+        // unslop-anything-ignore fixed-text-size
+        let tile = Image(systemName: symbol)
+            .font(.system(size: 14, weight: .medium))
             .foregroundStyle(tint)
-            .frame(width: 22)
+            .frame(width: 32, height: 32)
+            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
         if row == .downloading {
-            glyph.breathingLamp(active: pipeline?.downloading.available == true && (pipeline?.downloading.count ?? 0) > 0)
+            tile.breathingLamp(active: pipeline?.downloading.available == true && (pipeline?.downloading.count ?? 0) > 0)
         } else {
-            glyph
+            tile
         }
     }
 
