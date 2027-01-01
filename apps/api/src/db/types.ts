@@ -783,6 +783,18 @@ export interface QualityProfiles {
   updatedAt: Timestamp;
 }
 
+export interface RssRuns {
+  completedAt: Timestamp;
+  error: string | null;
+  id: Generated<number>;
+  indexers: Generated<Json>;
+  releasesFound: number;
+  releasesGrabbed: number;
+  releasesGrabbedByAi: number;
+  startedAt: Timestamp;
+  status: string;
+}
+
 export interface ShelfEntries {
   addedAt: Generated<Timestamp>;
   excluded: Generated<boolean>;
@@ -958,6 +970,7 @@ export interface DB {
   qbittorrentRequestLogs: QbittorrentRequestLogs;
   qualityProfileCustomFormats: QualityProfileCustomFormats;
   qualityProfiles: QualityProfiles;
+  rssRuns: RssRuns;
   shelfEntries: ShelfEntries;
   shelves: Shelves;
   transcodeJobs: TranscodeJobs;

@@ -1,7 +1,8 @@
-import { valkey } from "@rawkoon/api/db/valkey";
+import type { Selectable } from "kysely";
+import { db } from "@rawkoon/api/db/kysely";
+import type { RssRuns } from "@rawkoon/api/db/types";
+import { jsonb } from "@rawkoon/api/db/rows";
 
-const VALKEY_KEY_LATEST = "rss:status:latest";
-const VALKEY_KEY_HISTORY = "rss:status:history";
 const HISTORY_MAX = 10;
 
 export interface RssRunStats {
@@ -19,33 +20,68 @@ export interface RssRunResult extends RssRunStats {
   error: string | null;
 }
 
+function mapRow(row: Selectable<RssRuns>): RssRunResult {
+  return {
+    status: row.status as "success" | "error",
+    started_at: row.startedAt.toISOString(),
+    completed_at: row.completedAt.toISOString(),
+    error: row.error,
+    releases_found: row.releasesFound,
+    releases_grabbed: row.releasesGrabbed,
+    releases_grabbed_by_ai: row.releasesGrabbedByAi,
+    indexers: row.indexers as { name: string; releases_found: number }[],
+  };
+}
+
 export async function saveRssRunResult(result: RssRunResult): Promise<void> {
-  const json = JSON.stringify(result);
-  await Promise.all([
-    valkey.set(VALKEY_KEY_LATEST, json),
-    valkey
-      .lpush(VALKEY_KEY_HISTORY, json)
-      .then(() => valkey.ltrim(VALKEY_KEY_HISTORY, 0, HISTORY_MAX - 1)),
-  ]);
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .insertInto("rssRuns")
+      .values({
+        status: result.status,
+        startedAt: new Date(result.started_at),
+        completedAt: new Date(result.completed_at),
+        error: result.error,
+        releasesFound: result.releases_found,
+        releasesGrabbed: result.releases_grabbed,
+        releasesGrabbedByAi: result.releases_grabbed_by_ai,
+        indexers: jsonb(result.indexers),
+      })
+      .execute();
+
+    // Prune history beyond HISTORY_MAX entries.
+    await trx
+      .deleteFrom("rssRuns")
+      .where("id", "in", (eb) =>
+        eb
+          .selectFrom("rssRuns")
+          .select("id")
+          .orderBy("completedAt", "desc")
+          .orderBy("id", "desc")
+          .offset(HISTORY_MAX),
+      )
+      .execute();
+  });
 }
 
 export async function getLastRssRun(): Promise<RssRunResult | null> {
-  const raw = await valkey.get(VALKEY_KEY_LATEST);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as RssRunResult;
-  } catch {
-    return null;
-  }
+  const row = await db
+    .selectFrom("rssRuns")
+    .selectAll()
+    .orderBy("completedAt", "desc")
+    .orderBy("id", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return row ? mapRow(row) : null;
 }
 
 export async function getRssRunHistory(): Promise<RssRunResult[]> {
-  const items = await valkey.lrange(VALKEY_KEY_HISTORY, 0, -1);
-  return items.flatMap((item) => {
-    try {
-      return [JSON.parse(item) as RssRunResult];
-    } catch {
-      return [];
-    }
-  });
+  const rows = await db
+    .selectFrom("rssRuns")
+    .selectAll()
+    .orderBy("completedAt", "desc")
+    .orderBy("id", "desc")
+    .limit(HISTORY_MAX)
+    .execute();
+  return rows.map(mapRow);
 }
