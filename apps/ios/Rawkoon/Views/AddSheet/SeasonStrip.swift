@@ -52,7 +52,7 @@ struct SeasonStrip: View {
                         .foregroundStyle(lit ? Theme.textStrong : Theme.muted)
                 }
                 Text(announced ? String(localized: "Soon") : String(season.airDate?.prefix(4) ?? ""))
-                    .font(.system(size: 11.5))
+                    .font(.scaled(11.5))
                     .foregroundStyle(Theme.muted)
                     .frame(minHeight: 14)
             }
@@ -79,6 +79,7 @@ struct SeasonStrip: View {
             .frame(width: 15, height: 15)
             .overlay {
                 if on {
+                    // unslop-anything-ignore fixed-text-size
                     Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.onAccent)
                 }
             }
@@ -137,7 +138,7 @@ private struct TodayLine: View {
         .frame(width: 2, height: 46)
         .overlay(alignment: .top) {
             Text("Today")
-                .font(.system(size: 10.5))
+                .font(.scaled(10.5))
                 .foregroundStyle(Theme.seed)
                 .fixedSize()
                 .offset(y: -14)

@@ -10,7 +10,6 @@ struct DetailFileRow: View {
     enum Mode { case movie, episode }
 
     @Environment(AppModel.self) private var model
-    @ScaledMetric(relativeTo: .caption2) private var badgeSize: CGFloat = 9
 
     let file: LibraryFileInfo
     let mode: Mode
@@ -95,7 +94,7 @@ struct DetailFileRow: View {
             }
             Spacer()
             Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                .font(.system(size: 10, weight: .bold))
+                .font(.scaled(10, weight: .bold))
                 .foregroundStyle(Theme.faint)
         }
     }
@@ -219,7 +218,7 @@ struct DetailFileRow: View {
 
     private func trackBadge(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: badgeSize, weight: .semibold))
+            .font(.scaled(9, weight: .semibold, relativeTo: .caption2))
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(color.opacity(0.15), in: Capsule())
@@ -387,7 +386,7 @@ struct DetailFileRow: View {
             case "completed":
                 switch status.result?.status {
                 case "remuxed": onNotice(String(localized: "Remux complete."))
-                case "skipped": onNotice(String(localized: "Remux skipped — nothing to change."))
+                case "skipped": onNotice(String(localized: "Remux skipped. Nothing to change."))
                 default: onError(status.result?.message ?? String(localized: "Remux failed."))
                 }
                 closeRemux()

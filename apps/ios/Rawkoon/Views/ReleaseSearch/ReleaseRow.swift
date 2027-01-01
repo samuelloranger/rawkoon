@@ -129,7 +129,7 @@ struct ReleaseRow: View {
         HStack(spacing: 4) {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.scaled(9, weight: .semibold))
             }
             Text(text)
                 .font(.caption2.weight(.semibold))
@@ -215,7 +215,7 @@ struct ReleaseRow: View {
                 .foregroundStyle(Theme.muted)
             HStack(spacing: 3) {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.scaled(9, weight: .bold))
                 Text(verbatim: release.seeders.map(String.init) ?? "-")
                     .font(.footnote.weight(.semibold).monospacedDigit())
                 if let leechers = release.leechers {
@@ -255,13 +255,13 @@ struct ReleaseRow: View {
     private func rawTitleText(withExternalIcon: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 4) {
             Text(verbatim: release.title)
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.scaled(10.5, design: .monospaced))
                 .foregroundStyle(Theme.faint)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             if withExternalIcon {
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.scaled(9, weight: .semibold))
                     .foregroundStyle(Theme.muted.opacity(0.75))
                     .padding(.bottom, 1)
             }

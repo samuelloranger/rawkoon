@@ -285,7 +285,7 @@ struct RequestsView: View {
                 Task { await beginApprove(request: req) }
             } label: {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.scaled(15, weight: .semibold))
                     .foregroundStyle(Theme.seed)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -298,7 +298,7 @@ struct RequestsView: View {
                 denyTarget = req
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.scaled(15, weight: .semibold))
                     .foregroundStyle(Theme.terracotta)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -352,7 +352,7 @@ struct RequestsView: View {
         } catch APIError.unauthorized {
             errorMessage = String(localized: "Sign in required.")
         } catch {
-            errorMessage = String(localized: "Something went wrong. Pull to retry.")
+            errorMessage = String(localized: "Couldn't load requests. Pull to retry.")
         }
     }
 

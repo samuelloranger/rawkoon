@@ -33,7 +33,7 @@ struct SettingsStateView<Content: View>: View {
 /// stay generic ("Admin only"); a server `{error}` body is shown as-is so a
 /// 503 is not reduced to "Server error (503)".
 func settingsErrorMessage(_ error: Error, admin: Bool = true) -> String {
-    guard let apiError = error as? APIError else { return String(localized: "Something went wrong.") }
+    guard let apiError = error as? APIError else { return String(localized: "Couldn't complete that action. Try again.") }
     switch apiError {
     case .unauthorized:
         return String(localized: "Unauthorized. Check your credentials.")

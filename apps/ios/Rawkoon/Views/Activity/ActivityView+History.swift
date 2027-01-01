@@ -78,6 +78,7 @@ extension ActivityView {
         let presentation = ActivityPresentation.make(for: activity)
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: presentation.symbol)
+                // unslop-anything-ignore fixed-text-size
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(presentation.tint)
                 .frame(width: 36, height: 36)

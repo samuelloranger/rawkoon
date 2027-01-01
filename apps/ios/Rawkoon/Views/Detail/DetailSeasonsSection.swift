@@ -74,7 +74,7 @@ struct DetailSeasonsSection: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.scaled(10, weight: .bold))
                             .foregroundStyle(Theme.faint)
                         Text(season.name)
                             .font(.subheadline.weight(.medium))
@@ -103,7 +103,7 @@ struct DetailSeasonsSection: View {
                             if isSearching {
                                 ProgressView().controlSize(.mini)
                             } else {
-                                Image(systemName: "sparkle.magnifyingglass")
+                                Image(systemName: "magnifyingglass")
                             }
                             Text("Search")
                         }
@@ -200,7 +200,7 @@ struct DetailSeasonsSection: View {
             Button {
                 Task { await onSeasonAutoSearch(season.seasonNumber) }
             } label: {
-                Label("Auto search season", systemImage: "sparkle.magnifyingglass")
+                Label("Auto search season", systemImage: "magnifyingglass")
             }
             .requiresConnection(model.isOffline)
             Button {
@@ -234,7 +234,7 @@ struct DetailSeasonsSection: View {
             }
         } label: {
             Image(systemName: "ellipsis.circle")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.scaled(16, weight: .semibold))
                 .foregroundStyle(Theme.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -293,7 +293,7 @@ struct DetailSeasonsSection: View {
                 if !episode.monitored {
                     Label("Unmonitored", systemImage: "bell.slash")
                         .labelStyle(.iconOnly)
-                        .font(.system(size: 10))
+                        .font(.scaled(10))
                         .foregroundStyle(Theme.faint)
                 }
                 Spacer(minLength: 0)
@@ -365,7 +365,7 @@ struct DetailSeasonsSection: View {
                     if !episode.monitored {
                         Label("Unmonitored", systemImage: "bell.slash")
                             .labelStyle(.iconOnly)
-                            .font(.system(size: 10))
+                            .font(.scaled(10))
                             .foregroundStyle(Theme.faint)
                     }
                 }
@@ -391,7 +391,7 @@ struct DetailSeasonsSection: View {
         Button {
             onEpisodeAutoSearch(episode)
         } label: {
-            Label("Auto search", systemImage: "sparkle.magnifyingglass")
+            Label("Auto search", systemImage: "magnifyingglass")
         }
         .requiresConnection(model.isOffline)
         Button {

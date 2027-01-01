@@ -193,7 +193,7 @@ struct ExploreView: View {
                 .lineLimit(1)
             Button(action: onClear) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.scaled(10, weight: .bold))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -252,7 +252,7 @@ struct ExploreView: View {
             .transition(.rawkoonSwap)
         } else if items.isEmpty {
             ContentUnavailableView {
-                Label("No results for these filters", systemImage: "sparkles.rectangle.stack")
+                Label("No results for these filters", systemImage: "rectangle.stack")
             } description: {
                 Text("Try a different provider, genre, or sort order.")
             } actions: {
@@ -404,7 +404,7 @@ struct ExploreView: View {
             Button {
                 Task { await loadMore(force: true) }
             } label: {
-                Text("Couldn't load more — \(loadMoreError). Tap to retry.")
+                Text("Couldn't load more: \(loadMoreError). Tap to retry.")
                     .font(.footnote)
                     .foregroundStyle(Theme.terracotta)
                     .multilineTextAlignment(.center)
@@ -431,7 +431,7 @@ struct ExploreView: View {
             .overlay(alignment: .topTrailing) {
                 if item.alreadyExists == true {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.scaled(10, weight: .bold))
                         .foregroundStyle(Color(hex: 0x10231A))
                         .frame(width: 22, height: 22)
                         .background(Theme.seed, in: Circle())

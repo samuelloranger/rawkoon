@@ -16,6 +16,7 @@ extension PlayerView {
             } label: {
                 Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
+                    // unslop-anything-ignore fixed-text-size
                     .font(.system(size: 28, weight: .bold))
                     .foregroundStyle(Theme.onAccent)
                     .frame(width: 66, height: 66)
@@ -36,7 +37,7 @@ extension PlayerView {
     private func control(_ name: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
-                .font(.system(size: 22))
+                .font(.scaled(22))
                 .foregroundStyle(Theme.textStrong)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

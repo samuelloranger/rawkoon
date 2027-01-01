@@ -30,7 +30,7 @@ struct ActivityPresentation {
 
         switch ActivityKind(rawValue: type) {
         case .appUpdated:
-            symbol = "sparkles"
+            symbol = "arrow.triangle.2.circlepath"
             if let from = record.fromVersion, let to = record.toVersion,
                !from.isEmpty, !to.isEmpty
             {

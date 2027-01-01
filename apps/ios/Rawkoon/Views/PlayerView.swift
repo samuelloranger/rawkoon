@@ -334,7 +334,7 @@ struct PlayerView: View {
 
     private func headerIcon(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.scaled(15, weight: .semibold))
             .foregroundStyle(Theme.textStrong)
             .frame(width: 44, height: 44)
             .glassEffect(.regular.interactive(), in: .circle)

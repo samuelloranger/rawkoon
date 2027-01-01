@@ -4,7 +4,6 @@ import SwiftUI
 /// Login step two: every way the chosen server lets you sign in.
 struct LoginSignInStep: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @Binding var signInAttempted: Bool
     let onJellyfin: () -> Void
 
@@ -103,19 +102,7 @@ struct LoginSignInStep: View {
                     .rawkoonEntrance(id: "methods")
             }
         }
-        .navigationBarBackButtonHidden()
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Label("Change server", systemImage: "chevron.left")
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.medium))
-                }
-                .disabled(model.session.loading)
-            }
-        }
+        .navigationBarBackButtonHidden(model.session.loading)
         .task { await model.session.loadSsoProviders() }
         .onChange(of: model.isLoggedIn) { _, signedIn in
             if signedIn {

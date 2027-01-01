@@ -128,7 +128,7 @@ struct EbookReaderSheet: View {
             case let .failed(message):
                 VStack(spacing: 12) {
                     Image(systemName: "book.closed")
-                        .font(.system(size: 30))
+                        .font(.scaled(30))
                         .foregroundStyle(Theme.muted)
                     Text("Could not open this ebook")
                         .font(.display(17))
@@ -225,7 +225,7 @@ struct EbookReaderSheet: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .medium))
+                .font(.scaled(17, weight: .medium))
                 .foregroundStyle(Theme.textStrong)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

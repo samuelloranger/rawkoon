@@ -29,7 +29,7 @@ struct LibraryFilterChip<Content: View>: View {
                                 .frame(minWidth: 18, minHeight: 18)
                                 .background(Theme.apricot, in: .capsule)
                         }
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                        Image(systemName: "chevron.down").font(.scaled(9, weight: .bold))
                     }
                     .foregroundStyle(isActive ? Theme.apricot : Theme.textStrong)
                     .padding(.horizontal, 12)
@@ -41,7 +41,7 @@ struct LibraryFilterChip<Content: View>: View {
                 if isActive {
                     Button(action: onClear) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.scaled(11, weight: .bold))
                             .foregroundStyle(Theme.textStrong)
                             .frame(width: 36, height: 36)
                             .glassEffect(.regular.interactive(), in: .circle)

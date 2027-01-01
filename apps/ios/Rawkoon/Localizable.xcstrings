@@ -221,16 +221,6 @@
         }
       }
     },
-    "The commands above include the key in clear text — copy them now, the key is shown only once.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les commandes ci-dessus contiennent la clé en clair — copiez-les maintenant, la clé n'est affichée qu'une seule fois."
-          }
-        }
-      }
-    },
     "Replace <your key> in the commands with this API key's value. The key itself is not shown again.": {
       "localizations": {
         "fr": {
@@ -2931,16 +2921,6 @@
         }
       }
     },
-    "Budget reached — using classic picks": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Budget atteint — choix classiques utilisés"
-          }
-        }
-      }
-    },
     "Input price (USD per million tokens)": {
       "localizations": {
         "fr": {
@@ -3197,16 +3177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Justification"
-          }
-        }
-      }
-    },
-    "AI daily budget reached — showing the classic pick": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Budget quotidien d’IA atteint — choix classique affiché"
           }
         }
       }
@@ -4277,16 +4247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calculé à partir du débit × durée"
-          }
-        }
-      }
-    },
-    "Estimate outdated — settings changed": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimation périmée — réglages modifiés"
           }
         }
       }
@@ -5551,16 +5511,6 @@
         }
       }
     },
-    "Copy now — it won't be shown again": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copie-la maintenant — elle ne sera plus affichée"
-          }
-        }
-      }
-    },
     "Could not open this ebook": {
       "localizations": {
         "fr": {
@@ -6210,16 +6160,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Accueil"
-          }
-        }
-      }
-    },
-    "Hours start now — listen and they'll add up.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les heures commencent maintenant — écoute et elles s'accumuleront."
           }
         }
       }
@@ -7204,16 +7144,6 @@
         }
       }
     },
-    "Offline — showing downloaded books": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hors ligne — affichage des livres téléchargés"
-          }
-        }
-      }
-    },
     "Old callback URLs stop working until reconfigured.": {
       "localizations": {
         "fr": {
@@ -7983,16 +7913,6 @@
         }
       }
     },
-    "Rewind when a book resumes, by how long it was paused — nothing under three seconds, three under fifteen, six under five minutes, ten under an hour, twenty overnight.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recul à la reprise d'un livre, selon la durée de pause — rien sous trois secondes, trois sous quinze, six sous cinq minutes, dix sous une heure, vingt après une nuit de sommeil."
-          }
-        }
-      }
-    },
     "Rotate": {
       "localizations": {
         "fr": {
@@ -8359,16 +8279,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recul intelligent"
-          }
-        }
-      }
-    },
-    "Something went wrong": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une erreur est survenue"
           }
         }
       }
@@ -8782,16 +8692,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "« %@ » sera retiré de ta bibliothèque. Supprimer les fichiers les retire aussi du disque."
-          }
-        }
-      }
-    },
-    "•••••• (stored — leave blank to keep)": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "•••••• (enregistré — laisse vide pour conserver)"
           }
         }
       }
@@ -9883,26 +9783,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connecté"
-          }
-        }
-      }
-    },
-    "Connected — %lld models": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecté — %lld modèles"
-          }
-        }
-      }
-    },
-    "Connected — %lld models (configured model not found)": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecté — %lld modèles (modèle configuré introuvable)"
           }
         }
       }
@@ -11137,16 +11017,6 @@
         }
       }
     },
-    "Remux skipped — nothing to change.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remuxage ignoré — rien à modifier."
-          }
-        }
-      }
-    },
     "Remux still running in the background.": {
       "localizations": {
         "fr": {
@@ -11243,26 +11113,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connecté, mais cet appareil n'a pas pu enregistrer ta connexion. Tu devras peut-être te reconnecter après avoir quitté l'app."
-          }
-        }
-      }
-    },
-    "Something went wrong.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une erreur est survenue."
-          }
-        }
-      }
-    },
-    "Something went wrong. Pull to retry.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une erreur est survenue. Tire pour réessayer."
           }
         }
       }
@@ -12397,16 +12247,6 @@
         }
       }
     },
-    "Couldn't load more — %@. Tap to retry.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de charger la suite — %@. Touche pour réessayer."
-          }
-        }
-      }
-    },
     "Delete file": {
       "localizations": {
         "fr": {
@@ -12633,16 +12473,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chapitre précédent"
-          }
-        }
-      }
-    },
-    "Requested — we'll notify you": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demandé — on te préviendra"
           }
         }
       }
@@ -18749,6 +18579,186 @@
           "stringUnit": {
             "state": "translated",
             "value": "Standard"
+          }
+        }
+      }
+    },
+    "The commands above include the key in clear text. Copy them now; the key is shown only once.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les commandes ci-dessus contiennent la clé en clair. Copiez-les maintenant ; la clé n'est affichée qu'une seule fois."
+          }
+        }
+      }
+    },
+    "Budget reached. Using classic picks": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Budget atteint. Choix classiques utilisés."
+          }
+        }
+      }
+    },
+    "AI daily budget reached. Showing the classic pick": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Budget quotidien d’IA atteint. Choix classique affiché."
+          }
+        }
+      }
+    },
+    "Estimate outdated. Settings changed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimation périmée. Réglages modifiés."
+          }
+        }
+      }
+    },
+    "Copy now. It won't be shown again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie-la maintenant. Elle ne sera plus affichée."
+          }
+        }
+      }
+    },
+    "Hours start now. Listen and they'll add up.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les heures commencent maintenant. Écoute et elles s'accumuleront."
+          }
+        }
+      }
+    },
+    "Offline. Showing downloaded books.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hors ligne. Affichage des livres téléchargés."
+          }
+        }
+      }
+    },
+    "Rewind when a book resumes, by how long it was paused. Nothing under three seconds, three under fifteen, six under five minutes, ten under an hour, twenty overnight.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recul à la reprise d'un livre, selon la durée de pause. Rien sous trois secondes, trois sous quinze, six sous cinq minutes, dix sous une heure, vingt après une nuit de sommeil."
+          }
+        }
+      }
+    },
+    "•••••• (stored, leave blank to keep)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "•••••• (enregistré, laisse vide pour conserver)"
+          }
+        }
+      }
+    },
+    "Connected: %lld models": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecté : %lld modèles"
+          }
+        }
+      }
+    },
+    "Connected: %lld models (configured model not found)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecté : %lld modèles (modèle configuré introuvable)"
+          }
+        }
+      }
+    },
+    "Remux skipped. Nothing to change.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remuxage ignoré. Rien à modifier."
+          }
+        }
+      }
+    },
+    "Couldn't load more: %@. Tap to retry.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de charger la suite : %@. Touche pour réessayer."
+          }
+        }
+      }
+    },
+    "Requested. We'll notify you.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demandé. On te préviendra."
+          }
+        }
+      }
+    },
+    "Couldn't load activity": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de charger l'activité"
+          }
+        }
+      }
+    },
+    "Couldn't load requests. Pull to retry.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de charger les demandes. Tire pour réessayer."
+          }
+        }
+      }
+    },
+    "Couldn't send that request. Try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d'envoyer cette demande. Réessaie."
+          }
+        }
+      }
+    },
+    "Couldn't complete that action. Try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de terminer cette action. Réessaie."
           }
         }
       }

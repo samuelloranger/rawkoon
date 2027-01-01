@@ -61,7 +61,7 @@ struct MiniPlayerView: View {
             } label: {
                 Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill")
                     .contentTransition(.symbolEffect(.replace))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.scaled(15, weight: .bold))
                     .foregroundStyle(Theme.onAccent)
                     .frame(width: 44, height: 44)
                     .background(Theme.apricot, in: Circle())
@@ -74,7 +74,7 @@ struct MiniPlayerView: View {
                 model.closePlayer()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.scaled(12, weight: .bold))
                     .foregroundStyle(Color.secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())

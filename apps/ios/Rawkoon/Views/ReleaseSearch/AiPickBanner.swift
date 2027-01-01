@@ -98,7 +98,7 @@ struct AiPickBanner: View {
                 Image(systemName: "sparkles")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
-                Text("AI daily budget reached \u{2014} showing the classic pick")
+                Text("AI daily budget reached. Showing the classic pick")
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
             }
@@ -193,7 +193,7 @@ struct AiPickBanner: View {
                         onDismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.scaled(12, weight: .semibold))
                             .foregroundStyle(Theme.muted)
                             .frame(width: 44, height: 44)
                     }

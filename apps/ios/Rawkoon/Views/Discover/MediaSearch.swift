@@ -193,7 +193,7 @@ struct FindSearchResults: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.scaled(18, weight: .medium))
                     .foregroundStyle(Theme.muted)
                     .frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
@@ -460,7 +460,7 @@ struct FindSearchResults: View {
                 author: hit.authors.isEmpty ? nil : hit.authors.joined(separator: ", ")
             ))
             requestedVolumeIds.insert(hit.googleVolumeId)
-            model.toast(String(localized: "Requested — we'll notify you"), style: .success)
+            model.toast(String(localized: "Requested. We'll notify you."), style: .success)
             model.requestPushAuthorization()
             await runSearch(query: trimmedQuery)
         } catch let error as APIError {

@@ -174,7 +174,7 @@ struct BookDiscoveryView: View {
                     } placeholder: {
                         Theme.raised.overlay(
                             Image(systemName: "book.closed")
-                                .font(.system(size: 22))
+                                .font(.scaled(22))
                                 .foregroundStyle(Theme.faint)
                         )
                     }
@@ -182,7 +182,7 @@ struct BookDiscoveryView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .topLeading) {
                     Text("#\(book.rank)")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.scaled(11, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -192,7 +192,7 @@ struct BookDiscoveryView: View {
                 .overlay(alignment: .topTrailing) {
                     if book.alreadyInLibrary {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.scaled(10, weight: .bold))
                             .foregroundStyle(Color(hex: 0x10231A))
                             .frame(width: 22, height: 22)
                             .background(Theme.seed, in: Circle())

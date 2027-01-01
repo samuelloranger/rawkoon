@@ -46,8 +46,6 @@ struct ListeningStatsDestination: View {
 
 struct ListeningStatsView: View {
     let stats: ListeningStats
-    @ScaledMetric(relativeTo: .caption2) private var weekdaySize: CGFloat = 10
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
@@ -102,7 +100,7 @@ struct ListeningStatsView: View {
                 }
             }
             Text(weekday)
-                .font(.system(size: weekdaySize))
+                .font(.scaled(10, relativeTo: .caption2))
                 .foregroundStyle(Theme.faint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)

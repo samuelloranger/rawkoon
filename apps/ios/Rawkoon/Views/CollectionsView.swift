@@ -173,7 +173,7 @@ private struct CollectionCard: View {
         .overlay(alignment: .topTrailing) {
             if movie.alreadyExists {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.scaled(9, weight: .bold))
                     .foregroundStyle(Color(hex: 0x10231A))
                     .frame(width: 18, height: 18)
                     .background(Theme.seed, in: Circle())

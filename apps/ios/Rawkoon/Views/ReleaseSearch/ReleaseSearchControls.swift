@@ -26,7 +26,7 @@ struct ReleaseSearchControls: View {
                             .frame(width: 18, height: 18)
                     } else {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.scaled(13, weight: .semibold))
                     }
                 }
                 .accessibilityLabel("Search")
@@ -141,7 +141,7 @@ struct ReleaseSearchControls: View {
                         .background(Theme.terracotta, in: Capsule())
                         .transition(.rawkoonSwap)
                 }
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                Image(systemName: "chevron.down").font(.scaled(9, weight: .bold))
             }
             .foregroundStyle(activeCount > 0 ? Theme.textStrong : Theme.muted)
             .padding(.horizontal, 12)
@@ -277,7 +277,7 @@ struct ReleaseSearchControls: View {
             HStack(spacing: 5) {
                 Image(systemName: "globe").font(.caption2)
                 Text(code).font(.subheadline.weight(.medium))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                Image(systemName: "chevron.down").font(.scaled(9, weight: .bold))
             }
             .foregroundStyle(Theme.textStrong)
             .padding(.horizontal, 12).padding(.vertical, 10)
@@ -297,7 +297,7 @@ struct ReleaseSearchControls: View {
             HStack(spacing: 5) {
                 Image(systemName: systemImage).font(.caption2)
                 Text(title).font(.subheadline.weight(.medium))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                Image(systemName: "chevron.down").font(.scaled(9, weight: .bold))
             }
             .foregroundStyle(Theme.textStrong)
             .padding(.horizontal, 12).padding(.vertical, 10)

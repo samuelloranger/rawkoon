@@ -41,7 +41,7 @@ struct DiscoveryBookDetailView: View {
             } placeholder: {
                 Theme.raised.overlay(
                     Image(systemName: "book.closed")
-                        .font(.system(size: 32))
+                        .font(.scaled(32))
                         .foregroundStyle(Theme.faint)
                 )
             }
@@ -262,7 +262,7 @@ struct DiscoveryBookDetailView: View {
                 author: book.author
             ))
             requested = true
-            model.toast(String(localized: "Requested — we'll notify you"), style: .success)
+            model.toast(String(localized: "Requested. We'll notify you."), style: .success)
             model.requestPushAuthorization()
         } catch {
             // 409: someone already asked for it, so show it as requested rather than offer a button that keeps failing.
@@ -270,7 +270,7 @@ struct DiscoveryBookDetailView: View {
                 requested = true
             }
             let message = (error as? APIError)?.userMessage(unauthorized: String(localized: "Sign in required."))
-                ?? String(localized: "Something went wrong.")
+                ?? String(localized: "Couldn't send that request. Try again.")
             model.toast(message, style: .error)
         }
     }

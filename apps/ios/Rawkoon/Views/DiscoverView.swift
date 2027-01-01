@@ -136,7 +136,7 @@ struct DiscoverView: View {
         } else {
             ContentUnavailableView(
                 "Nothing to show yet",
-                systemImage: "sparkles.rectangle.stack",
+                systemImage: "rectangle.stack",
                 description: Text("Check back soon for new releases.")
             )
             .rawkoonLivingSymbol(.empty)

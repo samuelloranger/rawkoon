@@ -112,9 +112,9 @@ final class AiProviderConfigModel {
             }
             let count = result.models?.count ?? 0
             if result.modelAvailable == false {
-                return .success(String(localized: "Connected \u{2014} \(count) models (configured model not found)"))
+                return .success(String(localized: "Connected: \(count) models (configured model not found)"))
             }
-            return .success(String(localized: "Connected \u{2014} \(count) models"))
+            return .success(String(localized: "Connected: \(count) models"))
         } catch {
             return .failure(settingsErrorMessage(error))
         }

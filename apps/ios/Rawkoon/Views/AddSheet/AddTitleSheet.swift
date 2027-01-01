@@ -311,7 +311,7 @@ struct AddTitleSheet: View {
         } label: {
             HStack(spacing: 6) {
                 Text(label).font(.subheadline.weight(.medium)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                Image(systemName: "chevron.down").font(.scaled(9, weight: .bold))
             }
             .foregroundStyle(Theme.textStrong)
             .padding(.horizontal, 12)

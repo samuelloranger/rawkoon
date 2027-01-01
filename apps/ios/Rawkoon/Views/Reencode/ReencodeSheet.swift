@@ -91,7 +91,7 @@ struct ReencodeSheet: View {
                     Section {
                         DisclosureGroup("\(excluded.count) files skipped") {
                             ForEach(excluded) { x in
-                                Text(verbatim: "\(x.title) — \(x.reason)").font(.caption).foregroundStyle(Theme.muted)
+                                Text(verbatim: "\(x.title): \(x.reason)").font(.caption).foregroundStyle(Theme.muted)
                             }
                         }
                         .listRowBackground(Theme.raised)

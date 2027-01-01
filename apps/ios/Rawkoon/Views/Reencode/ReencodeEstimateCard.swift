@@ -102,7 +102,7 @@ struct ReencodeEstimateCard: View {
             } else if e.source == "target" {
                 Text("Computed from bitrate × duration")
             } else if outdated {
-                Text("Estimate outdated — settings changed").foregroundStyle(Theme.apricotSoft)
+                Text("Estimate outdated. Settings changed.").foregroundStyle(Theme.apricotSoft)
             } else if e.source == "refined" {
                 Text("Refined · \(e.refinedFiles) files · \(e.refinedClips) clips")
             } else {
