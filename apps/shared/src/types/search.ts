@@ -17,7 +17,7 @@ interface QuickSearchBook {
 }
 
 interface QuickSearchUser {
-  id: number;
+  id: string;
   name: string;
   // Admins only: members never receive other users' emails.
   email?: string;
