@@ -18,6 +18,7 @@ import {
   QBIT_CATEGORY_RAWKOON_MOVIES,
   QBIT_CATEGORY_RAWKOON_SHOWS,
 } from "@rawkoon/api/constants/libraryGrab";
+import { parseFormatConditions } from "@rawkoon/api/utils/medias/customFormatValidation";
 import type { AssignedCustomFormat } from "@rawkoon/api/utils/medias/customFormatTypes";
 
 export function mapAssignedFormats(
@@ -25,11 +26,7 @@ export function mapAssignedFormats(
 ): AssignedCustomFormat[] {
   return (p.customFormats ?? []).map((link) => ({
     name: link.customFormat.name,
-    // `conditions` is stored as JSON and validated on write; the cast is a
-    // deliberate deferral of runtime parsing (a Zod parse may be added later).
-    conditions:
-      (link.customFormat
-        .conditions as unknown as AssignedCustomFormat["conditions"]) ?? [],
+    conditions: parseFormatConditions(link.customFormat.conditions),
     score: link.score,
     required: link.required,
     forbidden: link.forbidden,

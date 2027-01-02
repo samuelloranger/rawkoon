@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { validateFormatConditions } from "@rawkoon/api/utils/medias/customFormatValidation";
+import {
+  parseFormatConditions,
+  validateFormatConditions,
+} from "@rawkoon/api/utils/medias/customFormatValidation";
 
 describe("validateFormatConditions", () => {
   test("accepts a valid regex condition", () => {
@@ -71,5 +74,21 @@ describe("validateFormatConditions", () => {
     ]);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.code).toBe("value_invalid_for_operator");
+  });
+});
+
+describe("parseFormatConditions", () => {
+  test("returns typed conditions for stored valid JSON", () => {
+    expect(
+      parseFormatConditions([
+        { type: "source", operator: "equals", value: "WEB-DL" },
+      ]),
+    ).toEqual([{ type: "source", operator: "equals", value: "WEB-DL" }]);
+  });
+
+  test("returns an empty list for malformed or empty stored JSON", () => {
+    expect(parseFormatConditions(null)).toEqual([]);
+    expect(parseFormatConditions([])).toEqual([]);
+    expect(parseFormatConditions("nope")).toEqual([]);
   });
 });

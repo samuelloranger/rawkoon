@@ -13,5 +13,5 @@ export function touch<T extends TouchedTable>(
   const query = client
     .updateTable(table as "users")
     .set({ updatedAt: new Date() });
-  return query as unknown as UpdateQueryBuilder<DB, T, T, UpdateResult>;
+  return query as UpdateQueryBuilder<DB, T, T, UpdateResult>;
 }
