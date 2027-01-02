@@ -992,20 +992,21 @@
         "watchlists": "Watchlists"
       },
       "users": {
-        "summary": "{{total}} users · {{create}} new · {{link}} linked by email · {{linked}} already linked · {{admins}} admin(s)",
+        "summary": "{{total}} users · {{create}} new · {{link}} linked by email · {{linked}} already linked · {{conflict}} conflict(s) · {{admins}} admin(s)",
         "differences": "{{count}} user(s) with permission differences",
         "admin": "Seerr admin — mapped to Rawkoon admin",
         "action": {
           "create": "create",
           "link": "link",
-          "linked": "already linked"
+          "linked": "already linked",
+          "conflict": "conflict — skipped"
         },
         "noDifferences": "Permissions carry over",
         "existing": "Existing Rawkoon user"
       },
       "requests": {
         "summary": "{{total}} requests · {{pending}} pending · {{approved}} approved · {{available}} available",
-        "library": "{{matched}} already in library · {{unmatched}} unmatched · {{declined}} declined/failed skipped · {{duplicates}} duplicate request(s) merged",
+        "library": "{{matched}} already in library · {{unmatched}} unmatched · {{declined}} declined/failed skipped · {{fourk}} 4K skipped · {{duplicates}} duplicate request(s) merged",
         "action": {
           "create": "create",
           "update": "update",
@@ -1030,7 +1031,7 @@
       },
       "result": {
         "users": "Users: {{created}} created · {{linked}} linked · {{skipped}} skipped",
-        "requests": "Requests: {{created}} created · {{updated}} updated · {{monitored}} monitored titles added · {{skipped}} skipped",
+        "requests": "Requests: {{created}} created · {{updated}} updated · {{monitored}} monitored titles added · {{skipped}} skipped · {{fourk}} 4K skipped",
         "watchlists": "Watchlists: {{imported}} imported · {{updated}} updated · {{skipped}} skipped",
         "errors": "Errors ({{count}})"
       }

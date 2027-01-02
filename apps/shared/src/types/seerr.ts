@@ -19,7 +19,7 @@ export interface SeerrUserPreview {
   seerr_user_id: number;
   email: string;
   display_name: string;
-  action: "create" | "link" | "linked";
+  action: "create" | "link" | "linked" | "conflict";
   rawkoon_user_id: string | null;
   seerr_permissions: number;
   mapped_is_admin: boolean;
@@ -63,6 +63,7 @@ export interface SeerrImportPreview {
     create: number;
     link: number;
     linked: number;
+    conflict: number;
     admins: number;
     permission_differences: number;
     items: SeerrUserPreview[];
@@ -73,6 +74,7 @@ export interface SeerrImportPreview {
     approved: number;
     available: number;
     skipped_declined: number;
+    skipped_4k: number;
     merged_duplicates: number;
     matched_in_library: number;
     unmatched: number;
@@ -98,6 +100,7 @@ export interface SeerrImportResult {
     updated: number;
     monitored_added: number;
     skipped: number;
+    skipped_4k: number;
     errors: string[];
   };
   watchlists: {

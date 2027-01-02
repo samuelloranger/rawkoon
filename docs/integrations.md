@@ -132,10 +132,15 @@ auto-approval, 4K and management permissions are listed as differences).
 Applying the import:
 
 - creates accounts for unmatched users (an admin can set their password later)
-  and links existing accounts by email;
+  and links existing accounts by email; an email already linked to another
+  Seerr user is reported as a conflict and that user's data is skipped;
 - imports pending, approved and available requests with their requester and
-  timestamps — approved titles missing from the library are added as monitored
-  library items;
+  timestamps — approved or available titles missing from the library are added
+  as monitored library items; 4K requests are counted and skipped since
+  Rawkoon has no separate 4K request model;
+- preserves an existing Rawkoon request's requester and creation time, unions
+  its picked seasons instead of shrinking them, and never removes a full
+  season selection;
 - copies per-user watchlists where the Seerr instance exposes them.
 
 Re-running the import updates existing users, requests and watchlist entries

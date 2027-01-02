@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
+import { createCredentialUser } from "@rawkoon/api/services/account/credentialUser";
 import { addOrUpdateLibraryFromTmdb } from "@rawkoon/api/services/libraryFromTmdb";
 import { upsertWatchlistItem } from "@rawkoon/api/services/medias/watchlist";
 import { hashPassword } from "@rawkoon/api/utils/password";
@@ -14,8 +15,33 @@ import {
   loadPlan,
   parseDate,
   type LibraryRow,
+  type RequestRow,
   type RequestStatus,
 } from "@rawkoon/api/services/seerr/seerrPlan";
+
+/** Existing picks are unioned with the incoming seasons; an all-seasons request is never narrowed. */
+function preservedSeasons(
+  existing: RequestRow | null,
+  incoming: number[],
+): { seasons: number[]; seasonMode: string | null } {
+  if (!existing) {
+    return incoming.length > 0
+      ? { seasons: incoming, seasonMode: "pick" }
+      : { seasons: [], seasonMode: null };
+  }
+  const existingSeasons = existing.seasons ?? [];
+  const existingPicks =
+    existing.seasonMode === "pick" || existingSeasons.length > 0;
+  if (!existingPicks) {
+    return { seasons: existingSeasons, seasonMode: existing.seasonMode };
+  }
+  const union = [...new Set([...existingSeasons, ...incoming])].sort(
+    (a, b) => a - b,
+  );
+  return union.length > 0
+    ? { seasons: union, seasonMode: "pick" }
+    : { seasons: existingSeasons, seasonMode: existing.seasonMode };
+}
 
 async function defaultProfileFor(
   type: "movie" | "show",
@@ -50,6 +76,7 @@ export async function applySeerrImport(
       updated: 0,
       monitored_added: 0,
       skipped: 0,
+      skipped_4k: plan.skipped4k,
       errors: [],
     },
     watchlists: {
@@ -64,6 +91,13 @@ export async function applySeerrImport(
   const rawkoonUserBySeerrId = new Map<number, string>();
 
   for (const user of plan.users) {
+    if (user.action === "conflict") {
+      result.users.skipped++;
+      result.users.errors.push(
+        `${user.seerr.email}: email matches a Rawkoon account linked to another Seerr user; user and imported data skipped`,
+      );
+      continue;
+    }
     if (user.action === "linked") {
       if (user.rawkoonUserId) {
         rawkoonUserBySeerrId.set(user.seerr.id, user.rawkoonUserId);
@@ -96,37 +130,16 @@ export async function applySeerrImport(
     }
     try {
       const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
-      const now = new Date();
-      const created = await db
-        .insertInto("users")
-        .values({
-          id: crypto.randomUUID(),
-          name: user.seerr.displayName || user.seerr.email,
+      const created = await db.transaction().execute((trx) =>
+        createCredentialUser(trx, {
           email: user.seerr.email,
-          emailVerified: true,
           passwordHash,
-          firstName: user.seerr.displayName || null,
-          lastName: null,
+          firstName: user.seerr.displayName || undefined,
           isAdmin: user.mappedIsAdmin,
-          seerrUserId: user.seerr.id,
           locale: "en",
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning("id")
-        .executeTakeFirstOrThrow();
-      await db
-        .insertInto("baAccounts")
-        .values({
-          id: crypto.randomUUID(),
-          accountId: created.id,
-          providerId: "credential",
-          userId: created.id,
-          password: passwordHash,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .execute();
+          seerrUserId: user.seerr.id,
+        }),
+      );
       rawkoonUserBySeerrId.set(user.seerr.id, created.id);
       result.users.created++;
     } catch (error) {
@@ -137,8 +150,8 @@ export async function applySeerrImport(
           .where("email", "=", user.seerr.email)
           .executeTakeFirst();
         if (existing) {
-          rawkoonUserBySeerrId.set(user.seerr.id, existing.id);
           if (existing.seerrUserId == null) {
+            rawkoonUserBySeerrId.set(user.seerr.id, existing.id);
             await touch(db, "users")
               .set({ seerrUserId: user.seerr.id })
               .where("id", "=", existing.id)
@@ -147,6 +160,9 @@ export async function applySeerrImport(
             result.users.linked++;
           } else {
             result.users.skipped++;
+            result.users.errors.push(
+              `${user.seerr.email}: email matches a Rawkoon account already linked to Seerr user ${existing.seerrUserId}`,
+            );
           }
         } else {
           result.users.skipped++;
@@ -218,10 +234,11 @@ export async function applySeerrImport(
           .executeTakeFirst()) ?? null;
     }
 
+    const seasonState = preservedSeasons(existing, item.seasons);
     let qualityProfileId: number | null = existing?.qualityProfileId ?? null;
 
     if (targetStatus === "approved" || targetStatus === "available") {
-      if (!library && targetStatus === "approved") {
+      if (!library) {
         const profileId = defaultProfiles[item.type];
         if (profileId == null) {
           result.requests.errors.push(
@@ -238,10 +255,11 @@ export async function applySeerrImport(
                 ? {
                     seasonChoice: {
                       choice:
-                        item.seasons.length > 0
+                        seasonState.seasonMode === "pick" &&
+                        seasonState.seasons.length > 0
                           ? {
                               seasonMode: "pick",
-                              seasons: item.seasons,
+                              seasons: seasonState.seasons,
                             }
                           : { seasonMode: "all" },
                       monitorNewSeasons: true,
@@ -259,7 +277,7 @@ export async function applySeerrImport(
               status: added.status,
               monitored: added.monitored,
             };
-            qualityProfileId = profileId;
+            if (qualityProfileId == null) qualityProfileId = profileId;
             result.requests.monitored_added++;
             await touch(db, "libraryMedia")
               .set({ monitored: true })
@@ -273,7 +291,7 @@ export async function applySeerrImport(
             );
           }
         }
-      } else if (library && targetStatus === "approved" && !library.monitored) {
+      } else if (!library.monitored) {
         await touch(db, "libraryMedia")
           .set({ monitored: true })
           .where("id", "=", library.id)
@@ -283,14 +301,14 @@ export async function applySeerrImport(
     }
 
     const createdAt = parseDate(item.createdAt);
-    const decidedAt =
-      targetStatus === "approved" || targetStatus === "available"
+    const statusChanged = existing != null && existing.status !== targetStatus;
+    const decidedAt = statusChanged
+      ? targetStatus === "approved" || targetStatus === "available"
         ? (parseDate(item.updatedAt) ?? new Date())
         : targetStatus === "pending"
           ? null
-          : undefined;
-    const seasonMode =
-      item.seasons.length > 0 ? "pick" : (existing?.seasonMode ?? null);
+          : undefined
+      : undefined;
     const metadata = library
       ? {
           title: library.title,
@@ -300,23 +318,21 @@ export async function applySeerrImport(
       : item.title
         ? { title: item.title, year: item.year, posterUrl: item.posterUrl }
         : await resolveMetadata(item.tmdbId, item.type);
-    const libraryMediaId = library?.id ?? existing?.libraryMediaId ?? null;
+    const libraryMediaId = existing?.libraryMediaId ?? library?.id ?? null;
 
     try {
       if (existing) {
         await db
           .updateTable("mediaRequests")
           .set({
-            title: metadata.title,
-            year: metadata.year,
-            posterUrl: metadata.posterUrl,
-            requestedById: requesterId,
+            title: existing.title || metadata.title,
+            year: existing.year ?? metadata.year,
+            posterUrl: existing.posterUrl ?? metadata.posterUrl,
             status: targetStatus,
             qualityProfileId,
             libraryMediaId,
-            seasons: item.seasons,
-            seasonMode,
-            ...(createdAt ? { createdAt } : {}),
+            seasons: seasonState.seasons,
+            seasonMode: seasonState.seasonMode,
             ...(decidedAt !== undefined ? { decidedAt } : {}),
           })
           .where("id", "=", existing.id)
@@ -338,8 +354,8 @@ export async function applySeerrImport(
                 ? (qualityProfileId ?? defaultProfiles[item.type])
                 : null,
             libraryMediaId,
-            seasons: item.seasons,
-            seasonMode,
+            seasons: seasonState.seasons,
+            seasonMode: seasonState.seasonMode,
             ...(createdAt ? { createdAt } : {}),
             ...(decidedAt !== undefined ? { decidedAt } : {}),
           })

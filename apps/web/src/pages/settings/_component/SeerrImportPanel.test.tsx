@@ -18,6 +18,7 @@ const preview: SeerrImportPreview = {
     create: 1,
     link: 1,
     linked: 0,
+    conflict: 0,
     admins: 1,
     permission_differences: 1,
     items: [
@@ -49,6 +50,7 @@ const preview: SeerrImportPreview = {
     approved: 1,
     available: 0,
     skipped_declined: 1,
+    skipped_4k: 0,
     merged_duplicates: 0,
     matched_in_library: 0,
     unmatched: 2,
@@ -116,6 +118,7 @@ const result: SeerrImportResult = {
     updated: 0,
     monitored_added: 1,
     skipped: 0,
+    skipped_4k: 0,
     errors: [],
   },
   watchlists: {

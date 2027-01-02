@@ -81,7 +81,7 @@ export type RequestRow = {
 
 export type PlannedUser = {
   seerr: SeerrUser;
-  action: "create" | "link" | "linked";
+  action: "create" | "link" | "linked" | "conflict";
   rawkoonUserId: string | null;
   mappedIsAdmin: boolean;
   permissionDifferences: string[];
@@ -119,6 +119,7 @@ export type Plan = {
   users: PlannedUser[];
   requests: PlannedRequest[];
   skippedDeclined: number;
+  skipped4k: number;
   mergedDuplicates: number;
   watchlistsSupported: boolean;
   watchlists: PlannedWatchlist[];
@@ -244,12 +245,18 @@ export function createMetadataResolver(config: SeerrIntegrationConfig) {
 export function groupRequests(requests: SeerrRequest[]): {
   groups: Map<string, SeerrRequest[]>;
   skippedDeclined: number;
+  skipped4k: number;
   mergedDuplicates: number;
 } {
   const groups = new Map<string, SeerrRequest[]>();
   let skippedDeclined = 0;
+  let skipped4k = 0;
   let mappedCount = 0;
   for (const request of requests) {
+    if (request.is4k) {
+      skipped4k++;
+      continue;
+    }
     if (!requestStatus(request)) {
       skippedDeclined++;
       continue;
@@ -263,6 +270,7 @@ export function groupRequests(requests: SeerrRequest[]): {
   return {
     groups,
     skippedDeclined,
+    skipped4k,
     mergedDuplicates: Math.max(0, mappedCount - groups.size),
   };
 }
@@ -331,24 +339,26 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
       byEmail != null &&
       byEmail.seerrUserId != null &&
       byEmail.seerrUserId !== seerr.id;
-    const action: PlannedUser["action"] = existing
-      ? existing.seerrUserId === seerr.id || linkConflict
-        ? "linked"
-        : "link"
-      : "create";
+    const action: PlannedUser["action"] = bySeerr
+      ? "linked"
+      : linkConflict
+        ? "conflict"
+        : byEmail
+          ? "link"
+          : "create";
     const permissionDiffs = permissionDifferences(
       seerr,
       existing ? existing.isAdmin : null,
     );
     if (linkConflict && byEmail) {
       permissionDiffs.push(
-        `Email matches Rawkoon account already linked to Seerr user ${byEmail.seerrUserId}.`,
+        `Email matches Rawkoon account already linked to Seerr user ${byEmail.seerrUserId}; this user and their imported data will be skipped.`,
       );
     }
     users.push({
       seerr,
       action,
-      rawkoonUserId: existing?.id ?? null,
+      rawkoonUserId: action === "conflict" ? null : (existing?.id ?? null),
       mappedIsAdmin: (seerr.permissions & PERM_ADMIN) !== 0,
       permissionDifferences: permissionDiffs,
       linkConflict,
@@ -365,8 +375,11 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
     requestByKey.set(`${row.type}:${row.tmdbId}`, row);
   }
 
-  const { groups, skippedDeclined, mergedDuplicates } =
+  const { groups, skippedDeclined, skipped4k, mergedDuplicates } =
     groupRequests(seerrRequests);
+  const conflictedSeerrIds = new Set(
+    users.filter((u) => u.action === "conflict").map((u) => u.seerr.id),
+  );
   const resolveMetadata = createMetadataResolver(config);
   const requests: PlannedRequest[] = [];
 
@@ -426,10 +439,11 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
     }
 
     let action: PlannedRequest["action"];
-    if (!requester) action = "skip";
+    if (!requester || conflictedSeerrIds.has(requester.id)) action = "skip";
     else if (existingRequest) action = "update";
-    else if (status === "approved" && !inLibrary) action = "monitor";
-    else action = "create";
+    else if (!inLibrary && (status === "approved" || status === "available")) {
+      action = "monitor";
+    } else action = "create";
 
     requests.push({
       requestIds: group.map((request) => request.id).sort((a, b) => a - b),
@@ -458,6 +472,7 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
   const watchlists: PlannedWatchlist[] = [];
   let watchlistsSupported = true;
   for (const user of users) {
+    if (user.action === "conflict") continue;
     try {
       const items = await fetchSeerrUserWatchlist(config, user.seerr.id);
       watchlists.push({ seerrUserId: user.seerr.id, items });
@@ -476,6 +491,7 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
     users,
     requests,
     skippedDeclined,
+    skipped4k,
     mergedDuplicates,
     watchlistsSupported,
     watchlists,

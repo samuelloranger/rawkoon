@@ -992,20 +992,21 @@
         "watchlists": "Listes de suivi"
       },
       "users": {
-        "summary": "{{total}} utilisateurs · {{create}} nouveaux · {{link}} reliés par courriel · {{linked}} déjà reliés · {{admins}} administrateur(s)",
+        "summary": "{{total}} utilisateurs · {{create}} nouveaux · {{link}} reliés par courriel · {{linked}} déjà reliés · {{conflict}} conflit(s) · {{admins}} administrateur(s)",
         "differences": "{{count}} utilisateur(s) avec des différences de permissions",
         "admin": "Administrateur Seerr — associé à un administrateur Rawkoon",
         "action": {
           "create": "créer",
           "link": "relier",
-          "linked": "déjà relié"
+          "linked": "déjà relié",
+          "conflict": "conflit — ignoré"
         },
         "noDifferences": "Permissions conservées",
         "existing": "Compte Rawkoon existant"
       },
       "requests": {
         "summary": "{{total}} demandes · {{pending}} en attente · {{approved}} approuvées · {{available}} disponibles",
-        "library": "{{matched}} déjà dans la bibliothèque · {{unmatched}} sans correspondance · {{declined}} refusées/échouées ignorées · {{duplicates}} demande(s) en double fusionnée(s)",
+        "library": "{{matched}} déjà dans la bibliothèque · {{unmatched}} sans correspondance · {{declined}} refusées/échouées ignorées · {{fourk}} 4K ignorées · {{duplicates}} demande(s) en double fusionnée(s)",
         "action": {
           "create": "créer",
           "update": "mettre à jour",
@@ -1030,7 +1031,7 @@
       },
       "result": {
         "users": "Utilisateurs : {{created}} créés · {{linked}} reliés · {{skipped}} ignorés",
-        "requests": "Demandes : {{created}} créées · {{updated}} mises à jour · {{monitored}} titres suivis ajoutés · {{skipped}} ignorées",
+        "requests": "Demandes : {{created}} créées · {{updated}} mises à jour · {{monitored}} titres suivis ajoutés · {{skipped}} ignorées · {{fourk}} 4K ignorées",
         "watchlists": "Listes de suivi : {{imported}} importés · {{updated}} mis à jour · {{skipped}} ignorés",
         "errors": "Erreurs ({{count}})"
       }

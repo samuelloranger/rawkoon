@@ -9,6 +9,7 @@ export type CredentialUserInput = {
   lastName?: string;
   isAdmin?: boolean;
   locale?: string;
+  seerrUserId?: number;
 };
 
 /** Creates a user plus the credential account row that email sign-in requires. */
@@ -33,6 +34,7 @@ export async function createCredentialUser(
       lastName: input.lastName || null,
       isAdmin: input.isAdmin || false,
       locale: input.locale || "en",
+      seerrUserId: input.seerrUserId ?? null,
       createdAt: now,
       updatedAt: now,
     })

@@ -72,6 +72,7 @@ function toPreview(plan: Plan): SeerrImportPreview {
       create: userItems.filter((u) => u.action === "create").length,
       link: userItems.filter((u) => u.action === "link").length,
       linked: userItems.filter((u) => u.action === "linked").length,
+      conflict: userItems.filter((u) => u.action === "conflict").length,
       admins: userItems.filter((u) => u.mapped_is_admin).length,
       permission_differences: userItems.filter(
         (u) => u.permission_differences.length > 0,
@@ -84,6 +85,7 @@ function toPreview(plan: Plan): SeerrImportPreview {
       approved: counts.approved,
       available: counts.available,
       skipped_declined: plan.skippedDeclined,
+      skipped_4k: plan.skipped4k,
       merged_duplicates: plan.mergedDuplicates,
       matched_in_library: requestItems.filter((r) => r.in_library).length,
       unmatched: unmatchedTitles.length,

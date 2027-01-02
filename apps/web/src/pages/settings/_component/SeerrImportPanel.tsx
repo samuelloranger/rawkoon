@@ -42,6 +42,7 @@ function PreviewBody({ preview }: { preview: SeerrImportPreview }) {
               create: users.create,
               link: users.link,
               linked: users.linked,
+              conflict: users.conflict,
               admins: users.admins,
             })}
           </p>
@@ -102,6 +103,7 @@ function PreviewBody({ preview }: { preview: SeerrImportPreview }) {
               matched: requests.matched_in_library,
               unmatched: requests.unmatched,
               declined: requests.skipped_declined,
+              fourk: requests.skipped_4k,
               duplicates: requests.merged_duplicates,
             })}
           </p>
@@ -215,6 +217,7 @@ function ResultBody({ result }: { result: SeerrImportResult }) {
           updated: result.requests.updated,
           monitored: result.requests.monitored_added,
           skipped: result.requests.skipped,
+          fourk: result.requests.skipped_4k,
         })}
       </p>
       <p>
