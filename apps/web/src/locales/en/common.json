@@ -1955,10 +1955,15 @@
         "description": "Short silent clips shown behind titles on the TV, and their progress.",
         "keywords": "preview, clips, trailer, video, backdrop"
       },
+      "imports": {
+        "title": "Imports",
+        "description": "One-time migrations from Radarr/Sonarr and from Seerr: libraries, users, requests and watchlists.",
+        "keywords": "import, radarr, sonarr, migrate, migration, library import, seerr, overseerr, jellyseerr, users, requests, watchlists"
+      },
       "downloads": {
         "title": "Downloads",
-        "description": "Staging, seeding, leftovers, download history and the Radarr, Sonarr and Seerr imports.",
-        "keywords": "import, seeding, orphans, history, radarr, sonarr, migrate, seerr, overseerr, jellyseerr, watchlists"
+        "description": "Staging, seeding, leftovers and download history.",
+        "keywords": "import, seeding, orphans, history"
       },
       "blocklist": {
         "title": "Blocklist",
@@ -3230,7 +3235,11 @@
       "import": "Import",
       "seeding": "Seeding",
       "orphans": "Orphans",
-      "history": "History",
+      "history": "History"
+    }
+  },
+  "importsPage": {
+    "tabs": {
       "arr": "Radarr & Sonarr",
       "seerr": "Seerr"
     }
