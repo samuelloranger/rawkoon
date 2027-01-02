@@ -19,6 +19,12 @@ if ! bun --no-env-file src/db/migrate.ts wait; then
 fi
 echo "Database is ready."
 
+# A restore scheduled from Settings runs before backups and migrations.
+if ! bun --no-env-file src/scripts/restoreBackup.ts; then
+  echo "ERROR: not starting, because the scheduled database restore failed (see above)."
+  exit 1
+fi
+
 # Dump first when migrations are pending; a failed dump must stop the migration.
 if ! bun --no-env-file src/scripts/preMigrateBackup.ts; then
   echo "ERROR: not migrating, because the pre-migration database backup failed (see above)."

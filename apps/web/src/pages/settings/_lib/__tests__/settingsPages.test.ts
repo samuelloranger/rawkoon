@@ -30,6 +30,7 @@ describe("settings page registry", () => {
       "downloads",
       "blocklist",
       "ai-usage",
+      "backups",
       "updates",
     ]);
   });

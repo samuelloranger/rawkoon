@@ -5,6 +5,7 @@ import {
   Brain,
   Clapperboard,
   Clock,
+  DatabaseBackup,
   Download,
   Gauge,
   Globe,
@@ -208,6 +209,15 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     "budget",
     "history",
     "tokens",
+  ]),
+  page("backups", "system", DatabaseBackup, [
+    "backup",
+    "backups",
+    "restore",
+    "dump",
+    "database",
+    "postgres",
+    "snapshot",
   ]),
   page("updates", "system", Boxes, [
     "releases",

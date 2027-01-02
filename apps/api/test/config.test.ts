@@ -25,6 +25,19 @@ describe("Config", () => {
       const config = loadConfig();
       expect(config.IMAGE_STORAGE_DIR).toBe("/var/custom/images");
     });
+
+    it("should default DB_BACKUP_DIR to /app/data/backups and ignore blanks", () => {
+      delete Bun.env.DB_BACKUP_DIR;
+      expect(loadConfig().DB_BACKUP_DIR).toBe("/app/data/backups");
+      resetConfig();
+      Bun.env.DB_BACKUP_DIR = "  ";
+      expect(loadConfig().DB_BACKUP_DIR).toBe("/app/data/backups");
+    });
+
+    it("should honor DB_BACKUP_DIR when set", () => {
+      Bun.env.DB_BACKUP_DIR = " /srv/dumps ";
+      expect(loadConfig().DB_BACKUP_DIR).toBe("/srv/dumps");
+    });
   });
 
   describe("getBaseUrl", () => {
