@@ -16,6 +16,8 @@ import {
   getJellyfinConfig,
   jellyfinAuthHeader,
 } from "@rawkoon/api/services/jellyfin/jellyfinUsers";
+import { getSeerrConfig } from "@rawkoon/api/services/seerr/seerrConfig";
+import { probeSeerr } from "@rawkoon/api/services/seerr/seerrClient";
 import { loadTmdbConfig } from "@rawkoon/api/utils/medias/tmdbFetcherCore";
 import { fetchWithTimeout } from "@rawkoon/api/utils/fetchWithTimeout";
 import { compareMigrations, readAppliedMigrationRows } from "./migrations";
@@ -349,6 +351,35 @@ function jellyfinDef(): CheckDef {
   };
 }
 
+function seerrDef(): CheckDef {
+  return {
+    id: "seerr",
+    title: "Seerr",
+    fixOnCrash:
+      "Check the Seerr URL and API key under Settings → Seerr import.",
+    run: async () => {
+      const config = await getSeerrConfig();
+      if (!config) {
+        return [
+          draft("seerr", "Seerr", {
+            status: "ok",
+            summary: "Not configured (optional).",
+            fix: null,
+          }),
+        ];
+      }
+      await probeSeerr(config);
+      return [
+        draft("seerr", "Seerr", {
+          status: "ok",
+          summary: `Reachable at ${endpointLabel(config.website_url)}.`,
+          fix: null,
+        }),
+      ];
+    },
+  };
+}
+
 function tmdbDef(): CheckDef {
   return {
     id: "tmdb",
@@ -451,6 +482,7 @@ export async function runDoctor(): Promise<DoctorReport> {
     grabReadinessDef(),
     orphanedDownloadsDef(settings),
     jellyfinDef(),
+    seerrDef(),
     tmdbDef(),
   ];
 

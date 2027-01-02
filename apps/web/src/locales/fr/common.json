@@ -973,6 +973,68 @@
       "sonarrResultLine": "{{shows}} séries · {{episodes}} épisodes · {{scanned}} analyses MediaInfo",
       "runAgain": "Relancer"
     },
+    "seerrImport": {
+      "title": "Importer depuis Seerr / Overseerr / Jellyseerr",
+      "description": "Déplacez utilisateurs, demandes et listes de suivi depuis une instance Seerr existante. Relancer l’import met à jour les comptes et demandes au lieu de les dupliquer.",
+      "preview": "Aperçu de l’import (simulation)",
+      "previewing": "Lecture de Seerr…",
+      "previewFailed": "Impossible de lire Seerr",
+      "apply": "Appliquer l’import",
+      "applying": "Import en cours…",
+      "applyFailed": "Échec de l’import",
+      "applySuccess": "Import terminé",
+      "confirmTitle": "Appliquer l’import Seerr ?",
+      "confirmDescription": "Les utilisateurs, demandes et listes de suivi de Seerr seront écrits dans Rawkoon. Les titres approuvés absents de la bibliothèque seront suivis.",
+      "version": "Seerr {{version}}",
+      "sections": {
+        "users": "Utilisateurs",
+        "requests": "Demandes",
+        "watchlists": "Listes de suivi"
+      },
+      "users": {
+        "summary": "{{total}} utilisateurs · {{create}} nouveaux · {{link}} reliés par courriel · {{linked}} déjà reliés · {{admins}} administrateur(s)",
+        "differences": "{{count}} utilisateur(s) avec des différences de permissions",
+        "admin": "Administrateur Seerr — associé à un administrateur Rawkoon",
+        "action": {
+          "create": "créer",
+          "link": "relier",
+          "linked": "déjà relié"
+        },
+        "noDifferences": "Permissions conservées",
+        "existing": "Compte Rawkoon existant"
+      },
+      "requests": {
+        "summary": "{{total}} demandes · {{pending}} en attente · {{approved}} approuvées · {{available}} disponibles",
+        "library": "{{matched}} déjà dans la bibliothèque · {{unmatched}} sans correspondance · {{declined}} refusées/échouées ignorées · {{duplicates}} demande(s) en double fusionnée(s)",
+        "action": {
+          "create": "créer",
+          "update": "mettre à jour",
+          "monitor": "ajouter + suivre",
+          "skip": "ignorer"
+        },
+        "status": {
+          "pending": "en attente",
+          "approved": "approuvée",
+          "available": "disponible"
+        },
+        "unmatchedTitle": "Titres sans correspondance",
+        "requester": "par {{name}}",
+        "seasons_one": "{{count}} saison",
+        "seasons_other": "{{count}} saisons",
+        "inLibrary": "dans la bibliothèque"
+      },
+      "watchlists": {
+        "unsupported": "Cette instance Seerr n’expose pas les listes de suivi ; aucun élément ne sera importé.",
+        "summary": "{{total}} élément(s) de liste de suivi pour {{users}} utilisateur(s)",
+        "byUser": "{{name}} : {{count}}"
+      },
+      "result": {
+        "users": "Utilisateurs : {{created}} créés · {{linked}} reliés · {{skipped}} ignorés",
+        "requests": "Demandes : {{created}} créées · {{updated}} mises à jour · {{monitored}} titres suivis ajoutés · {{skipped}} ignorées",
+        "watchlists": "Listes de suivi : {{imported}} importés · {{updated}} mis à jour · {{skipped}} ignorés",
+        "errors": "Erreurs ({{count}})"
+      }
+    },
     "jobs": {
       "title": "Tâches en arrière-plan",
       "description": "Surveiller et gérer les tâches planifiées, la santé des files d'attente et l'historique récent.",
@@ -1448,6 +1510,13 @@
         "apiKeyPlaceholder": "Votre clé API personnelle fanart.tv",
         "apiKeySetPlaceholder": "Une clé est enregistrée — saisissez-en une nouvelle pour la remplacer",
         "apiKeyHelp": "Obtenez une clé personnelle gratuite sur fanart.tv. Laissez vide pour conserver celle enregistrée."
+      },
+      "seerr": {
+        "help": "Connectez une instance Seerr (Overseerr/Jellyseerr) existante pour importer ses utilisateurs, demandes et listes de suivi.",
+        "websiteUrl": "URL Seerr",
+        "apiKey": "Clé API",
+        "apiKeyPlaceholder": "Clé API Seerr",
+        "apiKeySetPlaceholder": "Clé enregistrée — laissez vide pour la conserver"
       }
     },
     "ai": {
@@ -1849,6 +1918,11 @@
         "title": "Personnes",
         "description": "Utilisateurs, invitations, authentification unique, clés d’API et sessions.",
         "keywords": "utilisateurs, comptes, membres, invitations, sessions, clés d’api, authentification unique"
+      },
+      "seerr": {
+        "title": "Import Seerr",
+        "description": "Connectez Seerr (Overseerr/Jellyseerr) et importez ses utilisateurs, demandes et listes de suivi.",
+        "keywords": "seerr, overseerr, jellyseerr, import, utilisateurs, demandes, listes, migration"
       },
       "general": {
         "title": "Général",

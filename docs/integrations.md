@@ -118,3 +118,25 @@ metadata, files, and MediaInfo.
 If their in-container media paths differ from Rawkoon's, set
 <code>MEDIA_PATH_FROM</code> and <code>MEDIA_PATH_TO</code> to map source paths
 to the mounted destination.
+
+### Seerr (Overseerr / Jellyseerr)
+
+**Settings → Seerr import** connects a Seerr instance with its URL and an
+admin API key. The key is encrypted at rest, and the Doctor runs a live
+connection check alongside the other integrations.
+
+Run **Preview import (dry run)** first. It reports users to create or link by
+email, requests by status, titles already in the library versus unmatched, and
+any Seerr permission differences (Rawkoon only has regular users and admins, so
+auto-approval, 4K and management permissions are listed as differences).
+Applying the import:
+
+- creates accounts for unmatched users (an admin can set their password later)
+  and links existing accounts by email;
+- imports pending, approved and available requests with their requester and
+  timestamps — approved titles missing from the library are added as monitored
+  library items;
+- copies per-user watchlists where the Seerr instance exposes them.
+
+Re-running the import updates existing users, requests and watchlist entries
+instead of duplicating them.

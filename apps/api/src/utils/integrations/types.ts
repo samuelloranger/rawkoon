@@ -8,6 +8,11 @@ export interface JellyfinIntegrationConfig {
   open_sign_in: boolean;
 }
 
+export interface SeerrIntegrationConfig {
+  api_key: string;
+  website_url: string;
+}
+
 export interface RadarrIntegrationConfig {
   api_key: string;
   website_url: string;

@@ -19,6 +19,7 @@ describe("settings page registry", () => {
       "after-download",
       "books",
       "people",
+      "seerr",
       "general",
       "ai",
     ]);

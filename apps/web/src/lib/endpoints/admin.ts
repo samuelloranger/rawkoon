@@ -35,4 +35,6 @@ export const ADMIN_ENDPOINTS = {
     `/api/admin/queues/${queue}/clean?status=${status}&grace=${grace ?? 0}`,
   JOB_HISTORY: (limit?: number) =>
     `/api/admin/jobs/history?limit=${limit ?? 50}`,
+  SEERR_PREVIEW: "/api/admin/seerr/preview",
+  SEERR_IMPORT: "/api/admin/seerr/import",
 } as const;

@@ -1,4 +1,5 @@
 import type {
+  SeerrIntegrationConfig,
   JellyfinIntegrationConfig,
   IndexerIntegrationConfig,
   ProwlarrIntegrationConfig,
@@ -51,6 +52,22 @@ export const normalizeJellyfinConfig = (
     website_url: websiteUrl.replace(/\/+$/, ""),
     sign_in_enabled: cfg.sign_in_enabled === true,
     open_sign_in: cfg.open_sign_in === true,
+  };
+};
+
+export const normalizeSeerrConfig = (
+  config: unknown,
+): SeerrIntegrationConfig | null => {
+  if (!config || typeof config !== "object" || Array.isArray(config))
+    return null;
+  const cfg = config as Record<string, unknown>;
+  const apiKey = normalizeSecret(cfg.api_key);
+  const websiteUrl =
+    typeof cfg.website_url === "string" ? cfg.website_url.trim() : "";
+  if (!apiKey || !websiteUrl) return null;
+  return {
+    api_key: apiKey,
+    website_url: websiteUrl.replace(/\/+$/, ""),
   };
 };
 

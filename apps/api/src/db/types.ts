@@ -886,6 +886,7 @@ export interface Users {
   navPosition: string | null;
   notificationPreferences: Json | null;
   passwordHash: string | null;
+  seerrUserId: number | null;
   updatedAt: Timestamp;
 }
 

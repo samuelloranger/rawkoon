@@ -182,6 +182,7 @@ export const queryKeys = {
     googleBooks: () => [...queryKeys.integrations.all, "googlebooks"] as const,
     nytBooks: () => [...queryKeys.integrations.all, "nyt"] as const,
     audnexus: () => [...queryKeys.integrations.all, "audnexus"] as const,
+    seerr: () => [...queryKeys.integrations.all, "seerr"] as const,
   },
 
   admin: {
