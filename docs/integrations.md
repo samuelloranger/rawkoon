@@ -139,9 +139,12 @@ Applying the import:
   as monitored library items; 4K requests are counted and skipped since
   Rawkoon has no separate 4K request model;
 - preserves an existing Rawkoon request's requester and creation time, unions
-  its picked seasons instead of shrinking them, and never removes a full
-  season selection;
-- copies per-user watchlists where the Seerr instance exposes them.
+  its picked seasons instead of shrinking them, never removes a full season
+  selection, and keeps season 0 (specials) in the imported request data;
+- copies per-user watchlists where the Seerr instance exposes them; preview
+  warns that Seerr exposes only one list per user (so hidden Plex entries are
+  not imported when both exist), and a per-user watchlist read failure is
+  skipped with a warning instead of failing the import.
 
 Re-running the import updates existing users, requests and watchlist entries
 instead of duplicating them.

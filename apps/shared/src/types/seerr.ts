@@ -54,6 +54,7 @@ interface SeerrWatchlistPreview {
     display_name: string;
     count: number;
   }>;
+  warnings: string[];
 }
 
 export interface SeerrImportPreview {
@@ -108,6 +109,7 @@ export interface SeerrImportResult {
     imported: number;
     updated: number;
     skipped: number;
+    warnings: string[];
     errors: string[];
   };
 }

@@ -24,6 +24,7 @@ let watchlists: Record<
   number,
   { tmdbId: number; type: "movie" | "show"; title: string | null }[]
 > = {};
+let watchlistFailures: Set<number> = new Set();
 let metadata: Record<
   string,
   {
@@ -166,8 +167,10 @@ mock.module("@rawkoon/api/services/seerr/seerrClient", () => ({
   fetchSeerrUsers: async () => seerrUsers,
   fetchSeerrRequests: async () => seerrRequests,
   fetchSeerrVersion: async () => "2.0.0",
-  fetchSeerrUserWatchlist: async (_config: unknown, userId: number) =>
-    watchlists[userId] ?? [],
+  fetchSeerrUserWatchlist: async (_config: unknown, userId: number) => {
+    if (watchlistFailures.has(userId)) throw new Error("HTTP 500");
+    return watchlists[userId] ?? [];
+  },
   fetchSeerrTitleMetadata: async (
     _config: unknown,
     tmdbId: number,
@@ -276,6 +279,7 @@ beforeEach(() => {
     2: [{ tmdbId: 500, type: "movie", title: "Watch me" }],
     4: [{ tmdbId: 501, type: "movie", title: "Conflict watch" }],
   };
+  watchlistFailures = new Set();
   metadata = {
     "movie:100": {
       title: "Pending Movie",
@@ -365,9 +369,19 @@ describe("Seerr import", () => {
       "TMDB #700",
     );
     expect(preview.watchlists).toMatchObject({ supported: true, total: 1 });
+    expect(preview.watchlists.warnings[0]).toContain("only one watchlist");
     expect(state.users).toHaveLength(2);
     expect(state.mediaRequests).toHaveLength(1);
     expect(state.watchlistItems).toHaveLength(0);
+  });
+
+  it("skips a failing user watchlist without failing the preview", async () => {
+    watchlistFailures.add(2);
+    const preview = await previewSeerrImport(config);
+    expect(preview.watchlists).toMatchObject({ supported: true, total: 0 });
+    expect(preview.watchlists.warnings.join()).toContain(
+      "Seerr user 2 (viewer@example.com) could not be read",
+    );
   });
 
   it("applies users, requests, monitored titles and watchlists, and is idempotent", async () => {
@@ -387,6 +401,7 @@ describe("Seerr import", () => {
       updated: 0,
       skipped: 0,
     });
+    expect(first.watchlists.warnings[0]).toContain("only one watchlist");
     expect(addOrUpdateMock).toHaveBeenCalledTimes(3);
     expect(addOrUpdateMock.mock.calls[0]?.[0]).toMatchObject({
       tmdb_id: 200,
@@ -473,6 +488,7 @@ describe("Seerr import", () => {
       updated: 1,
       skipped: 0,
     });
+    expect(second.watchlists.warnings[0]).toContain("only one watchlist");
     expect(state.users).toHaveLength(4);
     expect(state.mediaRequests).toHaveLength(4);
     expect(state.watchlistItems).toHaveLength(1);

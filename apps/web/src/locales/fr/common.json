@@ -1033,7 +1033,8 @@
         "users": "Utilisateurs : {{created}} créés · {{linked}} reliés · {{skipped}} ignorés",
         "requests": "Demandes : {{created}} créées · {{updated}} mises à jour · {{monitored}} titres suivis ajoutés · {{skipped}} ignorées · {{fourk}} 4K ignorées",
         "watchlists": "Listes de suivi : {{imported}} importés · {{updated}} mis à jour · {{skipped}} ignorés",
-        "errors": "Erreurs ({{count}})"
+        "errors": "Erreurs ({{count}})",
+        "warnings": "Avertissements ({{count}})"
       }
     },
     "jobs": {

@@ -187,6 +187,13 @@ function PreviewBody({ preview }: { preview: SeerrImportPreview }) {
             {t("settings.seerrImport.watchlists.unsupported")}
           </p>
         )}
+        {preview.watchlists.warnings.length > 0 && (
+          <ul className="list-disc space-y-1 pl-4 text-amber-400">
+            {preview.watchlists.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        )}
       </SectionCard>
     </div>
   );
@@ -227,6 +234,20 @@ function ResultBody({ result }: { result: SeerrImportResult }) {
           skipped: result.watchlists.skipped,
         })}
       </p>
+      {result.watchlists.warnings.length > 0 && (
+        <div>
+          <p className="font-medium text-amber-400">
+            {t("settings.seerrImport.result.warnings", {
+              count: result.watchlists.warnings.length,
+            })}
+          </p>
+          <ul className="mt-1 list-disc pl-4 text-amber-300">
+            {result.watchlists.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {errors.length > 0 && (
         <div>
           <p className="font-medium text-red-400">

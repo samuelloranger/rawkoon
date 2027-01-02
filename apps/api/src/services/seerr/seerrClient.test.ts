@@ -84,7 +84,7 @@ describe("Seerr client", () => {
               email: "viewer@example.com",
               displayName: "Viewer",
             },
-            media: { tmdbId: 123, mediaType: "tv", status: 5 },
+            media: { tmdbId: 123, mediaType: "tv", status: 2, status4k: 5 },
             seasons: [
               { seasonNumber: 1 },
               { seasonNumber: 2 },
@@ -117,7 +117,7 @@ describe("Seerr client", () => {
         },
         createdAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-02T00:00:00.000Z",
-        seasons: [1, 2],
+        seasons: [0, 1, 2],
       },
       {
         id: 11,

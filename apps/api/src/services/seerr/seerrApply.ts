@@ -84,6 +84,7 @@ export async function applySeerrImport(
       imported: 0,
       updated: 0,
       skipped: 0,
+      warnings: plan.watchlistsSupported ? plan.watchlistWarnings : [],
       errors: [],
     },
   };

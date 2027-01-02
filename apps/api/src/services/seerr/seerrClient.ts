@@ -48,7 +48,7 @@ function mediaTypeOf(value: unknown): "movie" | "show" | null {
   return null;
 }
 
-function positiveSeasons(value: unknown): number[] {
+function requestedSeasons(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<number>();
   for (const entry of value) {
@@ -57,7 +57,8 @@ function positiveSeasons(value: unknown): number[] {
       : typeof entry === "number"
         ? entry
         : null;
-    if (season != null && Number.isInteger(season) && season > 0) {
+    // Season 0 is specials: kept in the request data rather than dropped silently.
+    if (season != null && Number.isInteger(season) && season >= 0) {
       seen.add(season);
     }
   }
@@ -137,7 +138,7 @@ async function seerrApi<T>(
   return (await res.json()) as T;
 }
 
-/** Authenticated cheap probe: `/auth/me` rejects a bad API key with 401. */
+/** Authenticated cheap probe: `/auth/me` rejects a bad API key with 403. */
 export async function probeSeerr(
   config: SeerrIntegrationConfig,
 ): Promise<void> {
@@ -150,11 +151,7 @@ export async function probeSeerr(
 export async function fetchSeerrVersion(
   config: SeerrIntegrationConfig,
 ): Promise<string | null> {
-  const status = asRecord(
-    await seerrApi<unknown>(config, "status", {
-      checkUpdateAvailable: "false",
-    }),
-  );
+  const status = asRecord(await seerrApi<unknown>(config, "status"));
   return status ? stringField(status, "version") : null;
 }
 
@@ -257,17 +254,22 @@ function parseRequest(value: unknown): SeerrRequest | null {
             `Seerr user ${requesterId}`,
         }
       : null;
+  const is4k = raw.is4k === true;
   return {
     id,
     status,
-    is4k: raw.is4k === true,
+    is4k,
     tmdbId,
     type,
-    mediaStatus: media ? numberField(media, "status") : null,
+    mediaStatus: media
+      ? is4k
+        ? (numberField(media, "status4k") ?? numberField(media, "status"))
+        : numberField(media, "status")
+      : null,
     requestedBy,
     createdAt: stringField(raw, "createdAt"),
     updatedAt: stringField(raw, "updatedAt"),
-    seasons: positiveSeasons(raw.seasons),
+    seasons: requestedSeasons(raw.seasons),
   };
 }
 

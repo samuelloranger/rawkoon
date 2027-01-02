@@ -100,6 +100,9 @@ const preview: SeerrImportPreview = {
   watchlists: {
     supported: true,
     total: 1,
+    warnings: [
+      "Seerr exposes only one watchlist per user (local or Plex); if a user has both, the hidden Plex entries are not imported.",
+    ],
     by_user: [
       {
         seerr_user_id: 2,
@@ -126,6 +129,7 @@ const result: SeerrImportResult = {
     imported: 1,
     updated: 0,
     skipped: 0,
+    warnings: [],
     errors: [],
   },
 };
@@ -156,6 +160,9 @@ describe("SeerrImportPanel", () => {
       await screen.findByText("settings.seerrImport.requests.unmatchedTitle"),
     ).toBeInTheDocument();
     expect(screen.getByText("Pending Movie")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Seerr exposes only one watchlist per user/),
+    ).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 

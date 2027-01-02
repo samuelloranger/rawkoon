@@ -94,6 +94,7 @@ function toPreview(plan: Plan): SeerrImportPreview {
     },
     watchlists: {
       supported: plan.watchlistsSupported,
+      warnings: plan.watchlistsSupported ? plan.watchlistWarnings : [],
       total: plan.watchlists.reduce((sum, w) => sum + w.items.length, 0),
       by_user: plan.watchlists
         .filter((w) => w.items.length > 0)

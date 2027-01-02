@@ -11,26 +11,10 @@ import {
   type SeerrTitleMetadata,
   type SeerrUser,
 } from "@rawkoon/api/services/seerr/seerrClient";
-
-// Overseerr / Seerr permission bits (server/lib/permissions.ts).
-const PERM_ADMIN = 2;
-const PERM_MANAGE_SETTINGS = 4;
-const PERM_MANAGE_USERS = 8;
-const PERM_MANAGE_REQUESTS = 16;
-const PERM_REQUEST = 32;
-const PERM_AUTO_APPROVE = 128;
-const PERM_AUTO_APPROVE_MOVIE = 256;
-const PERM_AUTO_APPROVE_TV = 512;
-const PERM_REQUEST_4K = 1024;
-const PERM_AUTO_APPROVE_4K = 32768;
-const PERM_AUTO_APPROVE_4K_MOVIE = 65536;
-const PERM_AUTO_APPROVE_4K_TV = 131072;
-const PERM_REQUEST_MOVIE = 262144;
-const PERM_REQUEST_TV = 524288;
-const PERM_MANAGE_ISSUES = 1048576;
-const PERM_AUTO_REQUEST = 8388608;
-const PERM_AUTO_REQUEST_MOVIE = 16777216;
-const PERM_AUTO_REQUEST_TV = 33554432;
+import {
+  isSeerrAdmin,
+  permissionDifferences,
+} from "@rawkoon/api/services/seerr/seerrPermissions";
 
 export const REQUEST_PENDING = 1;
 const REQUEST_APPROVED = 2;
@@ -122,6 +106,7 @@ export type Plan = {
   skipped4k: number;
   mergedDuplicates: number;
   watchlistsSupported: boolean;
+  watchlistWarnings: string[];
   watchlists: PlannedWatchlist[];
 };
 
@@ -148,63 +133,6 @@ export function higherStatus(
   b: RequestStatus,
 ): RequestStatus {
   return STATUS_RANK[a] >= STATUS_RANK[b] ? a : b;
-}
-
-export function permissionDifferences(
-  seerr: SeerrUser,
-  existingAdmin: boolean | null | undefined,
-): string[] {
-  const p = seerr.permissions;
-  const isAdmin = (p & PERM_ADMIN) !== 0;
-  const differences: string[] = [];
-  if (existingAdmin != null && Boolean(existingAdmin) !== isAdmin) {
-    differences.push(
-      isAdmin
-        ? "Seerr admin; this existing Rawkoon account keeps its current role."
-        : "Rawkoon admin; the Seerr account is not an admin.",
-    );
-  }
-  if (isAdmin) return differences;
-  const canRequest =
-    (p & PERM_REQUEST) !== 0 ||
-    (p & PERM_REQUEST_MOVIE) !== 0 ||
-    (p & PERM_REQUEST_TV) !== 0;
-  if (!canRequest) {
-    differences.push(
-      "Cannot request titles in Seerr; Rawkoon has no read-only role, so this user will be able to request.",
-    );
-  }
-  const autoApprove =
-    p &
-    (PERM_AUTO_APPROVE |
-      PERM_AUTO_APPROVE_MOVIE |
-      PERM_AUTO_APPROVE_TV |
-      PERM_AUTO_APPROVE_4K |
-      PERM_AUTO_APPROVE_4K_MOVIE |
-      PERM_AUTO_APPROVE_4K_TV |
-      PERM_AUTO_REQUEST |
-      PERM_AUTO_REQUEST_MOVIE |
-      PERM_AUTO_REQUEST_TV);
-  if (autoApprove) {
-    differences.push(
-      "Auto-approval permissions have no Rawkoon equivalent; requests will need approval.",
-    );
-  }
-  if (
-    p &
-    (PERM_MANAGE_SETTINGS |
-      PERM_MANAGE_USERS |
-      PERM_MANAGE_REQUESTS |
-      PERM_MANAGE_ISSUES)
-  ) {
-    differences.push(
-      "Seerr management permissions have no Rawkoon equivalent.",
-    );
-  }
-  if (p & PERM_REQUEST_4K) {
-    differences.push("4K request permissions have no Rawkoon equivalent.");
-  }
-  return differences;
 }
 
 function fallbackMetadata(
@@ -359,7 +287,7 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
       seerr,
       action,
       rawkoonUserId: action === "conflict" ? null : (existing?.id ?? null),
-      mappedIsAdmin: (seerr.permissions & PERM_ADMIN) !== 0,
+      mappedIsAdmin: isSeerrAdmin(seerr.permissions),
       permissionDifferences: permissionDiffs,
       linkConflict,
     });
@@ -471,6 +399,7 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
 
   const watchlists: PlannedWatchlist[] = [];
   let watchlistsSupported = true;
+  const watchlistWarnings: string[] = [];
   for (const user of users) {
     if (user.action === "conflict") continue;
     try {
@@ -480,10 +409,21 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
       if (error instanceof SeerrUnsupportedError) {
         watchlistsSupported = false;
         watchlists.length = 0;
+        watchlistWarnings.length = 0;
         break;
       }
-      throw error;
+      // One user disappearing between /user and their watchlist must not fail the whole preview.
+      watchlistWarnings.push(
+        `Watchlist for Seerr user ${user.seerr.id} (${user.seerr.email}) could not be read and was skipped: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
+  }
+  if (watchlistsSupported && watchlists.length > 0) {
+    watchlistWarnings.unshift(
+      "Seerr exposes only one watchlist per user (local or Plex); if a user has both, the hidden Plex entries are not imported.",
+    );
   }
 
   return {
@@ -494,6 +434,7 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
     skipped4k,
     mergedDuplicates,
     watchlistsSupported,
+    watchlistWarnings,
     watchlists,
   };
 }
