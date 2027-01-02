@@ -101,9 +101,9 @@ describe("library rollup triggers under concurrent writes", () => {
       .execute();
     expect(rows).toHaveLength(10);
     for (const row of rows) {
-      expect(row.episode_count).toBe(10);
-      expect(row.downloaded_episode_count).toBe(3);
-      expect(row.season_count).toBe(2);
+      expect(row.episodeCount).toBe(10);
+      expect(row.downloadedEpisodeCount).toBe(3);
+      expect(row.seasonCount).toBe(2);
     }
   });
 
@@ -149,8 +149,8 @@ describe("library rollup triggers under concurrent writes", () => {
       .select(["totalSizeBytes", "lastGrabbedAt"])
       .where("id", "=", media.id)
       .executeTakeFirstOrThrow();
-    expect(Number(row.total_size_bytes)).toBe(55_000);
-    expect(row.last_grabbed_at?.toISOString()).toBe(
+    expect(Number(row.totalSizeBytes)).toBe(55_000);
+    expect(row.lastGrabbedAt?.toISOString()).toBe(
       grabs[grabs.length - 1]?.toISOString(),
     );
   });
@@ -240,13 +240,13 @@ describe("library rollup triggers under concurrent writes", () => {
         .where("id", "=", book.id)
         .executeTakeFirstOrThrow(),
     ]);
-    expect(Number(editionRow.total_size_bytes)).toBe(15_000);
-    expect(editionRow.duration_secs).toBe(150);
-    expect(editionRow.last_grabbed_at?.toISOString()).toBe(
+    expect(Number(editionRow.totalSizeBytes)).toBe(15_000);
+    expect(editionRow.durationSecs).toBe(150);
+    expect(editionRow.lastGrabbedAt?.toISOString()).toBe(
       grabs[grabs.length - 1]?.toISOString(),
     );
     expect(bookRow.authors).toEqual(
-      authors.map((a) => a.google_author_name).sort(),
+      authors.map((a) => a.googleAuthorName).sort(),
     );
   });
 });

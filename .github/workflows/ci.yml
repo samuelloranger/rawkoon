@@ -132,7 +132,15 @@ jobs:
         run: cd apps/web && bun run test
       - name: API tests
         timeout-minutes: 10
-        run: cd apps/api && bun run test
+        # DATABASE_URL points at the migrated CI database so the hasDb
+        # integration suites run instead of skipping; mocked suites use
+        # the preload fake, and the Jackett suite self-skips.
+        env:
+          DATABASE_URL: postgresql://rawkoon:e2e@localhost:5432/rawkoon_e2e
+        run: |
+          cd apps/api
+          bun src/db/migrate.ts
+          bun run test
       - name: Relay tests
         timeout-minutes: 3
         run: cd apps/relay && bun run test
@@ -148,5 +156,4 @@ jobs:
           bun src/db/migrate.ts
           # The committed types must describe the migrated database.
           bun run db:types:generate --verify
-          bun test src/db/migrate.test.ts test/createKyselyTimeZone.test.ts test/endUpgradeIfIdle.test.ts test/seerrImportPostgres.test.ts
           bun run e2e:endpoints

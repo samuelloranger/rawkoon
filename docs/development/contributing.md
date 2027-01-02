@@ -36,8 +36,9 @@ behavior change.
 
 The library rollup triggers only prove themselves against a real Postgres, so
 <code>apps/api/test/libraryRollupConcurrency.test.ts</code> skips unless
-<code>DATABASE_URL</code> is set. It is not part of the default test run or CI;
-run it on demand against a disposable Postgres 17:
+<code>DATABASE_URL</code> is set. CI sets it on the API tests step against the
+migrated database, so the suite runs there; locally, run it on demand against a
+disposable Postgres 17:
 
     docker run --rm -d --name rawkoon-rollup-test \
       -e POSTGRES_USER=rawkoon -e POSTGRES_PASSWORD=e2e \
