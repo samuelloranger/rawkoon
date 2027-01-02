@@ -104,6 +104,12 @@ The Library history records the release, indexer, completion state, and final
 destination. If post-processing fails, the history keeps the error and the
 Library attention list identifies the item for follow-up.
 
+Dismissing a failed, stalled, or import-error warning asks whether to remove
+the download too, and whether to delete its files. Removal covers every
+download behind that warning, but a torrent that another download still uses
+stays in the client. Without removal, the warning returns if the problem is
+still there.
+
 Common fixes are:
 
 - correct an unmapped container path;

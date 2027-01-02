@@ -89,7 +89,7 @@ function describeQuery(query: Query): FakeQuery & { name: string } {
   const where: Record<string, unknown> = {};
   const conditions = rest.join(" where ");
   for (const [, column, op, n] of conditions.matchAll(
-    /"(\w+)" (=|!=|<=|>=|<|>|like|ilike) \$(\d+)/g,
+    /"(\w+)" (=|!=|<>|<=|>=|<|>|like|ilike) \$(\d+)/g,
   ))
     where[op === "=" ? column! : `${column} ${op}`] = param(n!);
   for (const [, column, op, list] of conditions.matchAll(

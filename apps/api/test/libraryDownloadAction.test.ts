@@ -32,6 +32,9 @@ const qbCalls: Array<{ fn: string; hash: string; delete_files?: boolean }> = [];
 // makes to check whether other active grabs exist. Used to assert the revert was invoked.
 const dhCountCalls: Array<unknown> = [];
 let pauseSucceeds = true;
+let removeFails = false;
+let listFails = false;
+let clientConfigured = true;
 let sameHashRows = 0;
 let torrentList: Array<Record<string, unknown>> = [];
 
@@ -63,26 +66,31 @@ mock.module("@rawkoon/api/lib/auth", () => ({
 }));
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   buildAdapter: (type: string) => ({ type }),
-  resolveActiveAdapter: async () => ({
-    label: "rawkoon",
-    adapter: {
-      type: "transmission",
-      testConnection: async () => ({ ok: true }),
-      addTorrent: async () => ({ hash: null }),
-      listTorrents: async () => torrentList,
-      getTorrent: async () => null,
-      pause: async (hash: string) => {
-        qbCalls.push({ fn: "pause", hash });
-        if (!pauseSucceeds) throw new Error("boom");
-      },
-      resume: async (hash: string) => {
-        qbCalls.push({ fn: "resume", hash });
-      },
-      remove: async (hash: string, deleteFiles: boolean) => {
-        qbCalls.push({ fn: "delete", hash, delete_files: deleteFiles });
+  resolveActiveAdapter: async () =>
+    clientConfigured && {
+      label: "rawkoon",
+      adapter: {
+        type: "transmission",
+        testConnection: async () => ({ ok: true }),
+        addTorrent: async () => ({ hash: null }),
+        listTorrents: async () => {
+          if (listFails) throw new Error("unreachable");
+          return torrentList;
+        },
+        getTorrent: async () => null,
+        pause: async (hash: string) => {
+          qbCalls.push({ fn: "pause", hash });
+          if (!pauseSucceeds) throw new Error("boom");
+        },
+        resume: async (hash: string) => {
+          qbCalls.push({ fn: "resume", hash });
+        },
+        remove: async (hash: string, deleteFiles: boolean) => {
+          if (removeFails) throw new Error("boom");
+          qbCalls.push({ fn: "delete", hash, delete_files: deleteFiles });
+        },
       },
     },
-  }),
 }));
 
 const { libraryFilesRoutes } = await import(
@@ -119,6 +127,9 @@ beforeEach(() => {
   qbCalls.length = 0;
   dhCountCalls.length = 0;
   pauseSucceeds = true;
+  removeFails = false;
+  listFails = false;
+  clientConfigured = true;
   sameHashRows = 0;
   torrentList = [{ hash: "h1", name: "T1", contentPath: "/dl/T1" }];
 });
@@ -176,6 +187,47 @@ describe("POST /:id/downloads/:dhId/action", () => {
     torrentList.push({ hash: "h2", name: "T2", contentPath: "/dl/T1" });
     await post({ action: "remove" });
     expect(qbCalls[0].delete_files).toBe(false);
+  });
+
+  it("remove deletes the DH row when the torrent is already gone", async () => {
+    removeFails = true;
+    torrentList = [{ hash: "h2", name: "T2", contentPath: "/dl/T2" }];
+    const res = await post({ action: "remove" });
+    expect(res.status).toBe(200);
+    expect(deleted).toEqual([5]);
+  });
+
+  it("remove keeps the DH row when the client still has the torrent", async () => {
+    removeFails = true;
+    torrentList = [{ hash: "H1", name: "T1", contentPath: "/dl/T1" }];
+    const res = await post({ action: "remove", delete_files: false });
+    expect(res.status).toBe(500);
+    expect(dhCountCalls).toEqual([]);
+    expect(deleted).toEqual([]);
+  });
+
+  it("remove keeps the DH row when the client is unreachable", async () => {
+    removeFails = true;
+    listFails = true;
+    const res = await post({ action: "remove", delete_files: false });
+    expect(res.status).toBe(500);
+    expect(deleted).toEqual([]);
+  });
+
+  it("remove stops when it cannot check who else uses the files", async () => {
+    listFails = true;
+    const res = await post({ action: "remove", delete_files: true });
+    expect(res.status).toBe(500);
+    expect(qbCalls).toEqual([]);
+    expect(deleted).toEqual([]);
+  });
+
+  it("remove deletes the DH row when no client is configured", async () => {
+    clientConfigured = false;
+    const res = await post({ action: "remove" });
+    expect(res.status).toBe(200);
+    expect(qbCalls).toEqual([]);
+    expect(deleted).toEqual([5]);
   });
 
   it("remove of a row with no hash still deletes the DH row", async () => {

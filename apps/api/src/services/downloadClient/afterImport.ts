@@ -51,6 +51,24 @@ export async function ownsTorrentData(
   return self != null && !sharesContentPath(self, torrents);
 }
 
+/** Removes a torrent; one the client no longer has counts as removed. */
+export async function removeTorrent(
+  adapter: DownloadClientAdapter,
+  hash: string,
+  deleteData: boolean,
+): Promise<void> {
+  try {
+    await adapter.remove(hash, deleteData);
+  } catch (error) {
+    // Each client words "no such torrent" differently, so look for it instead.
+    const torrents = await adapter.listTorrents().catch(() => null);
+    const gone = torrents?.every(
+      (t) => t.hash.toLowerCase() !== hash.toLowerCase(),
+    );
+    if (!gone) throw error;
+  }
+}
+
 /** Apply an after-import action; data is kept when another torrent shares it. */
 export async function applyAfterImportAction(
   adapter: DownloadClientAdapter,

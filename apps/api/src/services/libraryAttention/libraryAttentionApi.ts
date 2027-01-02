@@ -2,6 +2,8 @@ import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
 import { LIBRARY_ATTENTION_MAX_ITEMS } from "@rawkoon/api/constants/libraryGrab";
 import type { LibraryAttentionKind } from "@rawkoon/shared/types";
+import { performDownloadAction } from "@rawkoon/api/services/library/libraryFiles";
+import { findDownloadsBehindAlert } from "@rawkoon/api/services/libraryAttention/libraryAttentionCandidates";
 import {
   attentionKindPriority,
   type LibraryAttentionScopeType,
@@ -100,19 +102,50 @@ export async function listOpenLibraryAttentionForApi(): Promise<{
   return { items };
 }
 
+/** Dismisses an open alert; with `removal`, first removes every download behind it. */
 export async function dismissLibraryAttentionAlert(
   alertId: number,
+  removal?: { deleteFiles: boolean },
 ): Promise<boolean> {
   const row = await db
     .selectFrom("libraryAttentionAlerts")
-    .select(["id", "status"])
+    .select([
+      "id",
+      "status",
+      "kind",
+      "scopeType",
+      "mediaId",
+      "episodeId",
+      "season",
+      "downloadHistoryId",
+    ])
     .where("id", "=", alertId)
     .executeTakeFirst();
   if (!row || row.status !== "open") return false;
+
+  if (removal) {
+    const ids = await findDownloadsBehindAlert(row);
+    // Removing the alert's own download closes the alert, so it goes last in case another fails.
+    const own = ids.filter((id) => id === row.downloadHistoryId);
+    const others = ids.filter((id) => id !== row.downloadHistoryId);
+    for (const id of [...others, ...own]) {
+      const result = await performDownloadAction(
+        row.mediaId,
+        id,
+        "remove",
+        removal.deleteFiles,
+        { keepSharedTorrent: true },
+      );
+      if (result !== "ok") {
+        throw new Error(`Could not remove download ${id}: ${result}`);
+      }
+    }
+  }
+
   await touch(db, "libraryAttentionAlerts")
     .set({ status: "dismissed", dismissedAt: new Date() })
     .where("id", "=", alertId)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+    .where("status", "=", "open")
+    .execute();
   return true;
 }

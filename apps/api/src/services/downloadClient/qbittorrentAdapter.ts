@@ -6,6 +6,7 @@ import {
   fetchMaindata,
   type MaindataDeps,
 } from "@rawkoon/api/services/qbittorrent/clientFetch";
+import { setLastMaindataSnapshot } from "@rawkoon/api/services/qbittorrent/clientSession";
 import type { QbittorrentIntegrationConfig } from "@rawkoon/api/services/qbittorrent/clientTypes";
 import {
   addQbittorrentMagnet,
@@ -169,6 +170,8 @@ export function createQbittorrentAdapter(
         hash,
         delete_files: deleteData,
       });
+      // A list read before this call can't tell whether the torrent is still there.
+      setLastMaindataSnapshot(null);
       if (!result.success) fail(result.error ?? "delete failed");
     },
 
