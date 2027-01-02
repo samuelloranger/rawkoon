@@ -11,7 +11,7 @@ const hasDb = !!process.env.DATABASE_URL;
 const db = createKysely(process.env.DATABASE_URL);
 mock.module("@rawkoon/api/db/kysely", () => ({ db }));
 const { endUpgradeIfIdle } = await import(
-  "../src/services/library/endUpgradeIfIdle"
+  "../src/services/library/libraryStatus"
 );
 
 const TMDB_BASE = 992_000_000;

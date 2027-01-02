@@ -1,5 +1,5 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { endUpgradeIfIdle } from "@rawkoon/api/services/library/endUpgradeIfIdle";
+import { endUpgradeIfIdle } from "@rawkoon/api/services/library/libraryStatus";
 import { searchLibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 import type { LibraryTarget } from "@rawkoon/api/services/searchLibraryTarget";
 

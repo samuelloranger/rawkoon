@@ -26,7 +26,7 @@ export async function findLibraryMediaRow(id: number) {
 }
 
 // An in-flight grab keeps its status; only the search counter is reset.
-const IN_FLIGHT = ["downloading", "upgrading"];
+const IN_FLIGHT = ["downloading", "upgrading"] as const;
 
 export async function resetMovieForManualSearch(id: number) {
   await touch(db, "libraryMedia")

@@ -1,6 +1,6 @@
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
-import type { BookEditionKind } from "@rawkoon/shared/types";
+import type { BookEditionKind, BookEditionStatus } from "@rawkoon/shared/types";
 
 export const EDITION_STATUSES = [
   "wanted",
@@ -61,7 +61,7 @@ export const updateEdition = async (
   id: number,
   data: {
     monitored?: boolean;
-    status?: string;
+    status?: BookEditionStatus;
     bookQualityProfileId?: number | null;
   },
 ) => {

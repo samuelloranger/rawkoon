@@ -1,4 +1,5 @@
 import { db } from "@rawkoon/api/db/kysely";
+import type { LibraryMediaStatus } from "@rawkoon/shared/types";
 import {
   scanMediaInfo,
   remapPath,
@@ -155,7 +156,7 @@ export async function migrateFromSonarr(
           .select(["season", "episode", "status"])
           .where("mediaId", "=", mediaRow.id)
           .execute();
-        const existingEpisodesMap = new Map<string, string>();
+        const existingEpisodesMap = new Map<string, LibraryMediaStatus>();
         for (const exEp of existingEpisodes) {
           existingEpisodesMap.set(
             `${exEp.season}_${exEp.episode}`,
