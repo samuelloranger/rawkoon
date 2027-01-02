@@ -7,24 +7,18 @@ import {
 } from "bullmq";
 import { rssPollCron } from "@rawkoon/shared/utils";
 import { valkeyConnection } from "@rawkoon/api/db/valkey";
+import {
+  gateWorkerProcessor,
+  heavyJobGate,
+} from "@rawkoon/api/services/heavyJobGate";
 import { buildScheduledJobs } from "@rawkoon/api/services/scheduledJobs";
 import {
   PERF_TIMING_ENABLED,
   recordJobDuration,
 } from "@rawkoon/api/services/perf/perfStore";
+import { QUEUE_NAMES, type QueueName } from "@rawkoon/api/services/queueNames";
 
-export const QUEUE_NAMES = {
-  EXPRESS: "express",
-  SCHEDULED_TASKS: "scheduled-tasks",
-  LIBRARY_MIGRATE: "library-migrate",
-  LIBRARY_REINDEX_LANGUAGES: "library-reindex-languages",
-  LIBRARY_REMUX: "library-remux",
-  LIBRARY_POST_PROCESS: "library-post-process",
-  BOOK_POSITION_SYNC: "book-position-sync",
-  CLIPS: "clips",
-} as const;
-
-export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
+export { QUEUE_NAMES, type QueueName } from "@rawkoon/api/services/queueNames";
 
 export const SCHEDULED_JOB_NAMES = {
   CLEANUP_NOTIFICATIONS: "cleanup-notifications",
@@ -172,11 +166,29 @@ function registerWorker(worker: Worker, queueName: string): Worker {
   return worker;
 }
 
+function startWorker(
+  queueName: QueueName,
+  processor: (job: Job, token?: string) => Promise<unknown>,
+  concurrency: number,
+): Worker {
+  return registerWorker(
+    new Worker(queueName, gateWorkerProcessor(queueName, processor), {
+      connection: valkeyConnection,
+      concurrency,
+    }),
+    queueName,
+  );
+}
+
 export async function closeAllWorkers(): Promise<void> {
   await import("./transcode").then(({ transcodeDispatcher }) =>
     transcodeDispatcher.stop(),
   );
-  await Promise.all(workers.map((w) => w.close()));
+  // Workers must be closing before the gate cancels waiters, so a cancelled
+  // processor throws WaitingError while fetchNext is already false.
+  const closing = Promise.all(workers.map((w) => w.close()));
+  heavyJobGate.close();
+  await closing;
   workers.length = 0;
 }
 
@@ -213,125 +225,101 @@ export function initWorkers() {
   console.log("🚀 Initializing BullMQ workers...");
 
   // 1. Fast Worker — notifications + activity logs (concurrency 10)
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.EXPRESS,
-      async (job: Job) => {
-        if (job.name.startsWith("log:")) {
-          const { processActivityLogJob } = await import(
-            "./jobs/activityLogWorker"
-          );
-          return processActivityLogJob(job);
-        }
-        const { processNotificationJob } = await import(
-          "./jobs/notificationWorker"
-        );
-        return processNotificationJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 10 },
-    ),
+  startWorker(
     QUEUE_NAMES.EXPRESS,
+    async (job: Job) => {
+      if (job.name.startsWith("log:")) {
+        const { processActivityLogJob } = await import(
+          "./jobs/activityLogWorker"
+        );
+        return processActivityLogJob(job);
+      }
+      const { processNotificationJob } = await import(
+        "./jobs/notificationWorker"
+      );
+      return processNotificationJob(job);
+    },
+    10,
   );
 
   // 2. Scheduled Tasks Worker
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.SCHEDULED_TASKS,
-      async (job: Job) => {
-        const { processScheduledJob } = await import(
-          "./jobs/scheduledTasksWorker"
-        );
-        return processScheduledJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 3 }, // Allow a few scheduled tasks at once
-    ),
+  startWorker(
     QUEUE_NAMES.SCHEDULED_TASKS,
+    async (job: Job) => {
+      const { processScheduledJob } = await import(
+        "./jobs/scheduledTasksWorker"
+      );
+      return processScheduledJob(job);
+    },
+    3, // Allow a few scheduled tasks at once
   );
 
   // 3. Library Migrate Worker (concurrency 1 — one migration at a time)
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.LIBRARY_MIGRATE,
-      async (job: Job) => {
-        const { processLibraryMigrateJob } = await import(
-          "./jobs/libraryMigrateWorker"
-        );
-        return processLibraryMigrateJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 1 },
-    ),
+  startWorker(
     QUEUE_NAMES.LIBRARY_MIGRATE,
+    async (job: Job) => {
+      const { processLibraryMigrateJob } = await import(
+        "./jobs/libraryMigrateWorker"
+      );
+      return processLibraryMigrateJob(job);
+    },
+    1,
   );
 
   // 6. Library Reindex Languages Worker (concurrency 1)
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.LIBRARY_REINDEX_LANGUAGES,
-      async (job: Job) => {
-        const { processLibraryReindexLanguagesJob } = await import(
-          "./jobs/libraryReindexLanguagesWorker"
-        );
-        return processLibraryReindexLanguagesJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 1 },
-    ),
+  startWorker(
     QUEUE_NAMES.LIBRARY_REINDEX_LANGUAGES,
+    async (job: Job) => {
+      const { processLibraryReindexLanguagesJob } = await import(
+        "./jobs/libraryReindexLanguagesWorker"
+      );
+      return processLibraryReindexLanguagesJob(job);
+    },
+    1,
   );
 
   // 7. Library Remux Worker (concurrency 1 — one file at a time)
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.LIBRARY_REMUX,
-      async (job: Job) => {
-        const { processLibraryRemuxFileJob } = await import(
-          "./jobs/libraryRemuxWorker"
-        );
-        return processLibraryRemuxFileJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 1 },
-    ),
+  startWorker(
     QUEUE_NAMES.LIBRARY_REMUX,
+    async (job: Job) => {
+      const { processLibraryRemuxFileJob } = await import(
+        "./jobs/libraryRemuxWorker"
+      );
+      return processLibraryRemuxFileJob(job);
+    },
+    1,
   );
 
   // 8. Library Post-Process Worker (concurrency 1 — one file at a time)
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.LIBRARY_POST_PROCESS,
-      async (job: Job) => {
-        const { processPostProcessJob } = await import(
-          "./jobs/postProcessWorker"
-        );
-        return processPostProcessJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 1 },
-    ),
+  startWorker(
     QUEUE_NAMES.LIBRARY_POST_PROCESS,
+    async (job: Job) => {
+      const { processPostProcessJob } = await import(
+        "./jobs/postProcessWorker"
+      );
+      return processPostProcessJob(job);
+    },
+    1,
   );
   // 9. Book Position Sync Worker (concurrency 1 — paid transcription, one at a time)
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.BOOK_POSITION_SYNC,
-      async (job: Job) => {
-        const { processBookPositionSyncJob } = await import(
-          "./jobs/bookPositionSyncWorker"
-        );
-        return processBookPositionSyncJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 1 },
-    ),
+  startWorker(
     QUEUE_NAMES.BOOK_POSITION_SYNC,
+    async (job: Job) => {
+      const { processBookPositionSyncJob } = await import(
+        "./jobs/bookPositionSyncWorker"
+      );
+      return processBookPositionSyncJob(job);
+    },
+    1,
   );
   // 10. Preview clips (concurrency 1 — one encode at a time)
-  registerWorker(
-    new Worker(
-      QUEUE_NAMES.CLIPS,
-      async (job: Job) => {
-        const { processClipJob } = await import("../workers/generateClip");
-        return processClipJob(job);
-      },
-      { connection: valkeyConnection, concurrency: 1 },
-    ),
+  startWorker(
     QUEUE_NAMES.CLIPS,
+    async (job: Job) => {
+      const { processClipJob } = await import("../workers/generateClip");
+      return processClipJob(job);
+    },
+    1,
   );
   void import("./clips/clipService")
     .then(async ({ syncQueuePause, requeueInterruptedClips }) => {
