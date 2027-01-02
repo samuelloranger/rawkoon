@@ -77,7 +77,7 @@ export async function applySeerrImport(
       monitored_added: 0,
       skipped: 0,
       skipped_4k: plan.skipped4k,
-      skipped_blocklisted: plan.skippedBlocklisted,
+      blocklisted_titles: plan.blocklistedTitles,
       warnings: plan.requestWarnings,
       errors: [],
     },

@@ -104,7 +104,7 @@ function PreviewBody({ preview }: { preview: SeerrImportPreview }) {
               unmatched: requests.unmatched,
               declined: requests.skipped_declined,
               fourk: requests.skipped_4k,
-              blocklisted: requests.skipped_blocklisted,
+              blocklisted: requests.blocklisted_titles,
               duplicates: requests.merged_duplicates,
             })}
           </p>
@@ -234,7 +234,7 @@ function ResultBody({ result }: { result: SeerrImportResult }) {
           monitored: result.requests.monitored_added,
           skipped: result.requests.skipped,
           fourk: result.requests.skipped_4k,
-          blocklisted: result.requests.skipped_blocklisted,
+          blocklisted: result.requests.blocklisted_titles,
         })}
       </p>
       <p>

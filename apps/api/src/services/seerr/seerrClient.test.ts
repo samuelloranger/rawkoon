@@ -70,6 +70,30 @@ describe("Seerr client", () => {
     });
   });
 
+  it("keeps users with an empty email instead of dropping them", async () => {
+    stubFetch(() =>
+      Response.json({
+        pageInfo: { page: 1, pages: 1, results: 2 },
+        results: [
+          { id: 5, email: "", username: "noemail", permissions: 32 },
+          { id: 6, permissions: 32 },
+        ],
+      }),
+    );
+    const users = await fetchSeerrUsers(config);
+    expect(users).toHaveLength(2);
+    expect(users[0]).toMatchObject({
+      id: 5,
+      email: "",
+      displayName: "noemail",
+    });
+    expect(users[1]).toMatchObject({
+      id: 6,
+      email: "",
+      displayName: "Seerr user 6",
+    });
+  });
+
   it("parses requests, seasons and 4K flags", async () => {
     stubFetch(() =>
       Response.json({

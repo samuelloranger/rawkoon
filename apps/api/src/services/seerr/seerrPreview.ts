@@ -86,7 +86,7 @@ function toPreview(plan: Plan): SeerrImportPreview {
       available: counts.available,
       skipped_declined: plan.skippedDeclined,
       skipped_4k: plan.skipped4k,
-      skipped_blocklisted: plan.skippedBlocklisted,
+      blocklisted_titles: plan.blocklistedTitles,
       warnings: plan.requestWarnings,
       merged_duplicates: plan.mergedDuplicates,
       matched_in_library: requestItems.filter((r) => r.in_library).length,

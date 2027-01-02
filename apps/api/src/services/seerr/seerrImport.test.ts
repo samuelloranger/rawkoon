@@ -43,7 +43,7 @@ describe("Seerr import", () => {
       available: 1,
       skipped_declined: 1,
       skipped_4k: 1,
-      skipped_blocklisted: 0,
+      blocklisted_titles: 0,
       merged_duplicates: 1,
       matched_in_library: 0,
       unmatched: 5,
@@ -93,16 +93,16 @@ describe("Seerr import", () => {
       { tmdbId: 900, type: "movie", title: "Blocked Movie" },
     ];
     const preview = await previewSeerrImport(config);
-    expect(preview.requests.skipped_blocklisted).toBe(1);
+    expect(preview.requests.blocklisted_titles).toBe(1);
     expect(preview.requests.warnings.join()).toContain("Blocked Movie");
     expect(preview.requests.warnings.join()).toContain(
-      "hidden from its request API",
+      "any requests for them are hidden from its request API",
     );
 
     seerrEnv.blocklistItems = [];
     seerrEnv.blocklistFailure = new Error("HTTP 403");
     const unavailable = await previewSeerrImport(config);
-    expect(unavailable.requests.skipped_blocklisted).toBe(0);
+    expect(unavailable.requests.blocklisted_titles).toBe(0);
     expect(unavailable.requests.warnings.join()).toContain(
       "Could not check the Seerr blocklist",
     );
@@ -127,6 +127,22 @@ describe("Seerr import", () => {
     ).toMatchObject({ seerrUserId: 5 });
   });
 
+  it("keeps a Seerr user with an empty email and warns in the preview", async () => {
+    seerrEnv.users = [user(6, "", 32)];
+    seerrEnv.requests = [];
+    seerrEnv.watchlists = {};
+    const preview = await previewSeerrImport(config);
+    expect(preview.users.total).toBe(1);
+    expect(preview.users.items[0]).toMatchObject({
+      seerr_user_id: 6,
+      email: "seerr-6@seerr.invalid",
+      action: "create",
+    });
+    expect(preview.users.items[0]?.permission_differences.join()).toContain(
+      'Seerr email "(empty)" is not a valid address',
+    );
+  });
+
   it("applies users, requests, monitored titles and seerrEnv.watchlists, and is idempotent", async () => {
     const first = await applySeerrImport(config);
     expect(first.users).toMatchObject({ created: 2, linked: 1, skipped: 1 });
@@ -137,7 +153,7 @@ describe("Seerr import", () => {
       monitored_added: 3,
       skipped: 1,
       skipped_4k: 1,
-      skipped_blocklisted: 0,
+      blocklisted_titles: 0,
     });
     expect(first.watchlists).toMatchObject({
       supported: true,
@@ -225,7 +241,7 @@ describe("Seerr import", () => {
       monitored_added: 0,
       skipped: 1,
       skipped_4k: 1,
-      skipped_blocklisted: 0,
+      blocklisted_titles: 0,
     });
     expect(second.watchlists).toMatchObject({
       supported: true,

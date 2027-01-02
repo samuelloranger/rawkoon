@@ -165,8 +165,10 @@ function parseUser(value: unknown): SeerrUser | null {
   const raw = asRecord(value);
   if (!raw) return null;
   const id = numberField(raw, "id");
-  const email = stringField(raw, "email");
-  if (id == null || !email) return null;
+  if (id == null) return null;
+  // An empty email must not drop the user silently: the plan gives them a
+  // placeholder address and names the gap in the preview warnings.
+  const email = stringField(raw, "email") ?? "";
   const username = stringField(
     raw,
     "username",
@@ -180,7 +182,8 @@ function parseUser(value: unknown): SeerrUser | null {
       "username",
       "plexUsername",
       "jellyfinUsername",
-    ) ?? email;
+    ) ??
+    (email || `Seerr user ${id}`);
   return {
     id,
     email,

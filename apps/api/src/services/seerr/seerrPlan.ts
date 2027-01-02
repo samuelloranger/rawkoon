@@ -107,7 +107,7 @@ export type Plan = {
   requests: PlannedRequest[];
   skippedDeclined: number;
   skipped4k: number;
-  skippedBlocklisted: number;
+  blocklistedTitles: number;
   requestWarnings: string[];
   mergedDuplicates: number;
   watchlistsSupported: boolean;
@@ -451,9 +451,9 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
   }
 
   const requestWarnings: string[] = [];
-  let skippedBlocklisted = 0;
+  let blocklistedTitles = 0;
   if (blocklist.ok) {
-    skippedBlocklisted = blocklist.items.length;
+    blocklistedTitles = blocklist.items.length;
     if (blocklist.items.length > 0) {
       const shown = blocklist.items
         .slice(0, 10)
@@ -462,8 +462,10 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
         blocklist.items.length > shown.length
           ? ` (+${blocklist.items.length - shown.length} more)`
           : "";
+      // This counts blocklisted titles, not lost requests: Seerr hides any
+      // requests for them, and how many exist cannot be known from its API.
       requestWarnings.push(
-        `${blocklist.items.length} blocklisted title(s) in Seerr are hidden from its request API and were not imported: ${shown.join(", ")}${more}.`,
+        `${blocklist.items.length} blocklisted title(s) exist in Seerr; any requests for them are hidden from its request API and cannot be imported: ${shown.join(", ")}${more}.`,
       );
     }
   } else {
@@ -482,7 +484,7 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
     requests,
     skippedDeclined,
     skipped4k,
-    skippedBlocklisted,
+    blocklistedTitles,
     requestWarnings,
     mergedDuplicates,
     watchlistsSupported,
