@@ -221,7 +221,7 @@ export function QuickActionPalette({
     const userActions: QuickAction[] = users.map((user) => ({
       id: `user-${user.id}`,
       title: user.name,
-      description: displayEmail(user.email),
+      description: user.email ? displayEmail(user.email) : "",
       icon: <User size={20} />,
       section: "users" as const,
       action: () => {
