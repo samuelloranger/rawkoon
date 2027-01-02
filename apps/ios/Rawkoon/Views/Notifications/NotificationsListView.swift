@@ -96,11 +96,14 @@ struct NotificationsListView: View {
                 .rawkoonLivingSymbol(.error)
                 .transition(.rawkoonSwap)
             case .failed:
-                ContentUnavailableView(
-                    "Couldn't load notifications",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage ?? "")
-                )
+                ContentUnavailableView {
+                    Label("Couldn't load notifications", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(errorMessage ?? "")
+                } actions: {
+                    Button("Retry") { Task { await load(reset: true) } }
+                        .requiresConnection(model.isOffline)
+                }
                 .rawkoonLivingSymbol(.error)
                 .transition(.rawkoonSwap)
             case .empty:

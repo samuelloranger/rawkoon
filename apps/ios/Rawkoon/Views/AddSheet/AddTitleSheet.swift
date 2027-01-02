@@ -6,6 +6,7 @@ import SwiftUI
 struct AddTitleSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let request: AddSheetRequest
 
@@ -50,7 +51,21 @@ struct AddTitleSheet: View {
     }
 
     private var showsCompactTray: Bool {
-        request.compact && !expanded
+        request.compact && !expanded && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// The fixed 260pt tray detent does not grow with text; at accessibility
+    /// sizes the full sheet opens at medium instead.
+    private var detentBinding: Binding<PresentationDetent> {
+        Binding(
+            get: {
+                if showsCompactTray {
+                    return .height(Self.trayHeight)
+                }
+                return detent == .height(Self.trayHeight) ? .medium : detent
+            },
+            set: { detent = $0 }
+        )
     }
 
     private var bookProfiles: [AddProfileOption] {
@@ -70,7 +85,7 @@ struct AddTitleSheet: View {
                 NavigationStack { form }
             }
         }
-        .presentationDetents(showsCompactTray ? [.height(Self.trayHeight)] : [.medium, .large], selection: $detent)
+        .presentationDetents(showsCompactTray ? [.height(Self.trayHeight)] : [.medium, .large], selection: detentBinding)
         .presentationDragIndicator(.visible)
         .onAppear {
             // The default book profile may not serve the opening format.

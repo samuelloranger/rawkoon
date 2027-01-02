@@ -241,11 +241,15 @@ struct ExploreView: View {
             .padding(.top, 16)
             .transition(.rawkoonSwap)
         } else if items.isEmpty, error != nil {
-            ContentUnavailableView(
-                "Couldn't load Explore",
-                systemImage: "wifi.slash",
-                description: Text(error ?? "")
-            )
+            ContentUnavailableView {
+                Label("Couldn't load Explore", systemImage: "wifi.slash")
+            } description: {
+                Text(error ?? "")
+            } actions: {
+                Button("Try again") { Task { await loadFirstPage() } }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.apricot)
+            }
             .rawkoonLivingSymbol(.error)
             .frame(maxWidth: .infinity)
             .padding(.top, 16)

@@ -136,11 +136,14 @@ struct RequestsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .transition(.rawkoonSwap)
             case .failed:
-                ContentUnavailableView(
-                    "Couldn't load requests",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage ?? "")
-                )
+                ContentUnavailableView {
+                    Label("Couldn't load requests", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(errorMessage ?? "")
+                } actions: {
+                    Button("Retry") { Task { await load() } }
+                        .requiresConnection(model.isOffline)
+                }
                 .rawkoonLivingSymbol(.error)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .transition(.rawkoonSwap)
@@ -352,7 +355,7 @@ struct RequestsView: View {
         } catch APIError.unauthorized {
             errorMessage = String(localized: "Sign in required.")
         } catch {
-            errorMessage = String(localized: "Couldn't load requests. Pull to retry.")
+            errorMessage = String(localized: "Check your connection and try again.")
         }
     }
 

@@ -106,11 +106,15 @@ struct ShelvesView: View {
             .rawkoonLivingSymbol(.error)
             .padding(.top, 16)
         case .error:
-            ContentUnavailableView(
-                "Couldn't load shelves",
-                systemImage: "wifi.slash",
-                description: Text(error ?? "")
-            )
+            ContentUnavailableView {
+                Label("Couldn't load shelves", systemImage: "wifi.slash")
+            } description: {
+                Text(error ?? "")
+            } actions: {
+                Button("Try again") { Task { await load() } }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.apricot)
+            }
             .rawkoonLivingSymbol(.error)
             .padding(.top, 16)
         case .empty:
@@ -159,6 +163,9 @@ struct ShelvesView: View {
             loading = false
             return
         }
+        loading = true
+        error = nil
+        defer { loading = false }
         do {
             shelves = try await client.shelves(includeAll: model.isAdmin)
             error = nil
@@ -169,7 +176,6 @@ struct ShelvesView: View {
         } catch {
             self.error = String(localized: "Can't reach the server. Try again in a moment.")
         }
-        loading = false
     }
 
     private func delete(_ shelf: ShelfSummary) async {

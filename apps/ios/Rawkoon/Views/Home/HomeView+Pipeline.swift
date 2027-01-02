@@ -118,8 +118,8 @@ private struct PipelineCard: View {
         case .rss: pipeline?.rss.available == true && pipeline?.rss.ok == false ? Theme.terracotta : pipeline?.rss.ok == true ? Theme.seed : Theme.faint
         case .reencode: pipeline?.reencode.available == true && (pipeline?.reencode.active ?? 0) > 0 ? Theme.apricot : Theme.faint
         }
-        // unslop-anything-ignore fixed-text-size
         let tile = Image(systemName: symbol)
+            // unslop-anything-ignore fixed-text-size
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: 32, height: 32)

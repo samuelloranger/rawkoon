@@ -37,7 +37,7 @@ struct MovieAutoSearchLamp: View {
                 .accessibilityLabel("More search options")
             }
             .foregroundStyle(Theme.onAccent)
-            .frame(height: 44)
+            .frame(minHeight: 44)
             .background(Theme.apricot.opacity(isSearching ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 12))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .disabled(isSearching)

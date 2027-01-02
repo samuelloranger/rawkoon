@@ -94,11 +94,17 @@ struct FindSearchResults: View {
             .padding(.top, 16)
             .transition(.rawkoonSwap)
         } else if let searchError, hasNoResults {
-            ContentUnavailableView(
-                "Search failed",
-                systemImage: "wifi.slash",
-                description: Text(searchError)
-            )
+            ContentUnavailableView {
+                Label("Search failed", systemImage: "wifi.slash")
+            } description: {
+                Text(searchError)
+            } actions: {
+                Button("Try again") {
+                    Task { await runSearch(query: trimmedQuery) }
+                }
+                .buttonStyle(.bordered)
+                .tint(Theme.apricot)
+            }
             .rawkoonLivingSymbol(.error)
             .padding(.top, 16)
             .transition(.rawkoonSwap)
@@ -338,6 +344,10 @@ struct FindSearchResults: View {
         let generation = searchGeneration
         loadingSearch = true
         searchError = nil
+        // A retry of the failed query must show the skeleton, not the empty state.
+        if resultsKey == query, hasNoResults {
+            resultsKey = nil
+        }
         defer {
             if generation == searchGeneration {
                 loadingSearch = false

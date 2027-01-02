@@ -22,11 +22,15 @@ extension MediaDetailView {
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, 16)
         } else if let errorMessage, details == nil {
-            ContentUnavailableView(
-                "Couldn't load details",
-                systemImage: "exclamationmark.triangle",
-                description: Text(errorMessage)
-            )
+            ContentUnavailableView {
+                Label("Couldn't load details", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Try again") { Task { await fetchDetails() } }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.apricot)
+            }
             .rawkoonLivingSymbol(.error)
             .padding(.top, 28)
         } else {
