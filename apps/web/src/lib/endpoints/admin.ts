@@ -2,6 +2,12 @@ export const ADMIN_ENDPOINTS = {
   TRIGGER_ACTION: "/api/admin/trigger-action",
   SCHEDULED_JOBS: "/api/admin/scheduled-jobs",
   DOCTOR: "/api/admin/doctor",
+  DATABASE_BACKUPS: "/api/admin/backups",
+  DOWNLOAD_DATABASE_BACKUP: (name: string) =>
+    `/api/admin/backups/${encodeURIComponent(name)}/download`,
+  RESTORE_DATABASE_BACKUP: (name: string) =>
+    `/api/admin/backups/${encodeURIComponent(name)}/restore`,
+  CANCEL_DATABASE_RESTORE: "/api/admin/backups/restore",
   LIBRARY_HEALTH: "/api/admin/library-health",
   LIBRARY_HEALTH_IGNORES: "/api/admin/library-health/ignores",
   LIBRARY_HEALTH_IGNORE: (id: number) =>

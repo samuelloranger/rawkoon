@@ -195,6 +195,8 @@ export const queryKeys = {
     apiKeys: () => [...queryKeys.admin.all, "api-keys"] as const,
     scheduledJobs: () => [...queryKeys.admin.all, "scheduled-jobs"] as const,
     doctor: () => [...queryKeys.admin.all, "doctor"] as const,
+    databaseBackups: () =>
+      [...queryKeys.admin.all, "database-backups"] as const,
     libraryHealth: () => [...queryKeys.admin.all, "library-health"] as const,
     // Under libraryHealth, so refreshing the run refreshes the ignored list too.
     libraryHealthIgnores: () =>

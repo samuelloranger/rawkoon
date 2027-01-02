@@ -1895,6 +1895,11 @@
         "description": "What the AI provider costs and how well it performs.",
         "keywords": "ai, usage, cost, budget, history, tokens"
       },
+      "backups": {
+        "title": "Backups",
+        "description": "Database dumps kept on this server: download one, create a manual backup, or schedule a restore.",
+        "keywords": "backup, backups, restore, dump, database, postgres, data, snapshot"
+      },
       "updates": {
         "title": "App updates",
         "description": "Public releases of Rawkoon, refreshed every 6 hours.",
@@ -1944,6 +1949,33 @@
     },
     "afterDownload": {
       "safety": "File safety"
+    },
+    "backups": {
+      "createTitle": "Manual backup",
+      "createDescription": "Dump the database now into the server's backup folder. Manual backups stay there until you remove them.",
+      "create": "Create backup",
+      "creating": "Backing up…",
+      "createSuccess": "Database backup created.",
+      "createError": "Could not create the database backup.",
+      "listTitle": "Available backups",
+      "loadError": "Could not load the database backups.",
+      "empty": "No database backups yet. Create one above, or one will appear here the next time a migration runs.",
+      "kindPreMigrate": "Pre-migration",
+      "kindManual": "Manual",
+      "download": "Download",
+      "downloadNamed": "Download {{name}}",
+      "downloadError": "Could not download the backup.",
+      "restore": "Restore",
+      "restoreNamed": "Restore {{name}}",
+      "restoreTitle": "Restore database",
+      "restoreConfirm": "Restoring {{name}} replaces the current database with this dump. It runs the next time Rawkoon starts, before migrations.",
+      "restoreScheduled": "Restore scheduled. Restart Rawkoon to apply it.",
+      "restoreError": "Could not schedule the restore.",
+      "pendingTitle": "Restore pending",
+      "pendingDescription": "The database will be restored from {{name}} on the next Rawkoon start, before migrations.",
+      "cancelRestore": "Cancel restore",
+      "cancelRestoreSuccess": "Scheduled restore cancelled.",
+      "cancelRestoreError": "Could not cancel the restore."
     },
     "health": {
       "allClear": "Rawkoon can find, grab and import right now.",

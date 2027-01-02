@@ -76,6 +76,11 @@ const envSchema = z.object({
 
   IMAGE_STORAGE_DIR: z.string().optional().default("./data/images"),
 
+  DB_BACKUP_DIR: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || "/app/data/backups"),
+
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_CONTACT_EMAIL: z.string().optional().default("mailto:admin@localhost"),

@@ -7,6 +7,7 @@ import { adminLibraryHealthRoutes } from "./adminLibraryHealthRoutes";
 import { adminUserRoutes } from "./adminUserRoutes";
 import { adminMiscRoutes } from "./adminMiscRoutes";
 import { adminDoctorRoutes } from "./adminDoctorRoutes";
+import { adminBackupRoutes } from "./adminBackupRoutes";
 import { adminApiKeyRoutes } from "./apiKeyRoutes";
 import { sseTestRoutes } from "./sseTestRoutes";
 
@@ -19,6 +20,7 @@ export const adminRoutes = new Hono<Env>()
   .route("/", adminLibraryHealthRoutes)
   .route("/", adminDoctorRoutes)
   .route("/", adminUserRoutes)
+  .route("/", adminBackupRoutes)
   .route("/", adminApiKeyRoutes)
   .route("/", adminMiscRoutes)
   .route("/", sseTestRoutes)

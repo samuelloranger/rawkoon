@@ -63,11 +63,20 @@ start with `DB_BACKUP_BEFORE_MIGRATE=false` to migrate without a backup.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DB_BACKUP_BEFORE_MIGRATE` | `true` | `false` skips the dump. |
-| `DB_BACKUP_DIR` | `/app/data/backups` | Inside the persisted `data/` volume, so dumps survive the container. |
+| `DB_BACKUP_DIR` | `/app/data/backups` | Inside the persisted `data/` volume, so dumps survive the container. Also the folder used by Settings → Backups. |
 | `DB_BACKUP_KEEP` | `3` | Number of pre-migration dumps to retain. |
 
 The image ships the PostgreSQL 18 client, which dumps 17 and 18 servers. An
 older server major is fine; a newer one needs a newer image.
+
+Administrators can also manage these dumps in **Settings → System → Backups**:
+list and download them, create a manual
+`rawkoon-manual-<timestamp>-<version>.dump` with `pg_dump -Fc`, and schedule a
+restore. A scheduled restore runs in the container entrypoint on the next start,
+before the pre-migration backup and migrations; it never runs while the app is
+serving. Restart the container to apply it, or cancel it from the same page
+first. Manual backups are not rotated by `DB_BACKUP_KEEP`, so remove old ones
+from `data/backups` when you no longer need them.
 
 To undo a bad migration, stop the app, restore the dump, then start the image
 tag that ran before the upgrade (the dump's file name carries the version it

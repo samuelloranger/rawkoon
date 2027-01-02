@@ -1895,6 +1895,11 @@
         "description": "Ce que coûte le fournisseur d’IA et ses performances.",
         "keywords": "ia, utilisation, coût, budget, historique"
       },
+      "backups": {
+        "title": "Sauvegardes",
+        "description": "Copies de la base de données conservées sur ce serveur : téléchargez-les, créez une sauvegarde manuelle ou planifiez une restauration.",
+        "keywords": "sauvegarde, sauvegardes, restauration, restaurer, dump, base de données, postgres, données, instantané"
+      },
       "updates": {
         "title": "Mises à jour",
         "description": "Versions publiques de Rawkoon, actualisées toutes les 6 heures.",
@@ -1944,6 +1949,33 @@
     },
     "afterDownload": {
       "safety": "Sécurité des fichiers"
+    },
+    "backups": {
+      "createTitle": "Sauvegarde manuelle",
+      "createDescription": "Copiez la base de données dans le dossier de sauvegardes du serveur. Les sauvegardes manuelles y restent jusqu’à leur suppression.",
+      "create": "Créer une sauvegarde",
+      "creating": "Sauvegarde en cours…",
+      "createSuccess": "Sauvegarde de la base de données créée.",
+      "createError": "Impossible de créer la sauvegarde de la base de données.",
+      "listTitle": "Sauvegardes disponibles",
+      "loadError": "Impossible de charger les sauvegardes de la base de données.",
+      "empty": "Aucune sauvegarde pour l’instant. Créez-en une ci-dessus, ou une apparaîtra ici à la prochaine migration.",
+      "kindPreMigrate": "Avant migration",
+      "kindManual": "Manuelle",
+      "download": "Télécharger",
+      "downloadNamed": "Télécharger {{name}}",
+      "downloadError": "Impossible de télécharger la sauvegarde.",
+      "restore": "Restaurer",
+      "restoreNamed": "Restaurer {{name}}",
+      "restoreTitle": "Restaurer la base de données",
+      "restoreConfirm": "Restaurer {{name}} remplace la base de données actuelle par cette copie. L’opération s’exécute au prochain démarrage de Rawkoon, avant les migrations.",
+      "restoreScheduled": "Restauration planifiée. Redémarrez Rawkoon pour l’appliquer.",
+      "restoreError": "Impossible de planifier la restauration.",
+      "pendingTitle": "Restauration en attente",
+      "pendingDescription": "La base de données sera restaurée depuis {{name}} au prochain démarrage de Rawkoon, avant les migrations.",
+      "cancelRestore": "Annuler la restauration",
+      "cancelRestoreSuccess": "Restauration planifiée annulée.",
+      "cancelRestoreError": "Impossible d’annuler la restauration."
     },
     "health": {
       "allClear": "Rawkoon peut trouver, récupérer et importer en ce moment.",
