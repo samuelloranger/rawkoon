@@ -22,7 +22,9 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
  * Handles both standard base64 and base64url (URL-safe) formats
  * Also handles PEM format by extracting the base64 content
  */
-export function urlBase64ToUint8Array(base64String: string): Uint8Array {
+export function urlBase64ToUint8Array(
+  base64String: string,
+): Uint8Array<ArrayBuffer> {
   // Remove any whitespace
   let cleanedString = base64String.trim();
 

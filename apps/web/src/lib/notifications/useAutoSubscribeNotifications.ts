@@ -93,11 +93,8 @@ export function useAutoSubscribeNotifications() {
               }
               const deviceInfo = getDeviceInfo();
               await subscribeMutation.mutateAsync({
-                subscription: subscription as unknown as Record<
-                  string,
-                  unknown
-                >,
-                deviceInfo: deviceInfo as unknown as Record<string, unknown>,
+                subscription,
+                deviceInfo,
               });
               queryClient.invalidateQueries({
                 queryKey: queryKeys.notifications.devices(),
@@ -114,11 +111,8 @@ export function useAutoSubscribeNotifications() {
             if (newSubscription) {
               const deviceInfo = getDeviceInfo();
               await subscribeMutation.mutateAsync({
-                subscription: newSubscription as unknown as Record<
-                  string,
-                  unknown
-                >,
-                deviceInfo: deviceInfo as unknown as Record<string, unknown>,
+                subscription: newSubscription,
+                deviceInfo,
               });
               queryClient.invalidateQueries({
                 queryKey: queryKeys.notifications.devices(),
@@ -181,8 +175,8 @@ export function useAutoSubscribeNotifications() {
 
           // Send subscription to backend with device info
           await subscribeMutation.mutateAsync({
-            subscription: subscription as unknown as Record<string, unknown>,
-            deviceInfo: deviceInfo as unknown as Record<string, unknown>,
+            subscription,
+            deviceInfo,
           });
           // Invalidate devices query to refresh the list
           queryClient.invalidateQueries({

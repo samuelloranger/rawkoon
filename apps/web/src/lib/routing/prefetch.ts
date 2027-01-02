@@ -108,7 +108,15 @@ function prefetchHomePageDataOptimistic(queryClient: QueryClient): void {
  * Query definitions for each route
  * Returns array of {queryKey, queryFn} objects
  */
-const routeQueryDefinitions = {
+type RouteQueryDef = {
+  queryKey: readonly unknown[];
+  queryFn: () => unknown;
+};
+
+const routeQueryDefinitions: Record<
+  string,
+  ((params: Record<string, unknown>) => RouteQueryDef[]) | undefined
+> = {
   "/activity/calendar": () => [
     {
       queryKey: queryKeys.dashboard.upcoming(),
@@ -127,33 +135,29 @@ const routeQueryDefinitions = {
     // with ensureQueryData due to structure mismatch if not careful.
   ],
 
-  "/activity/history": (params: { service?: string; type?: string }) => [
-    {
-      queryKey: queryKeys.dashboard.activityFeed({
-        limit: 25,
-        service: params.service,
-        type: params.type,
-      }),
-      queryFn: () => {
-        const search = new URLSearchParams({ limit: "25" });
-        if (params.service) search.set("service", params.service);
-        if (params.type) search.set("type", params.type);
-        return webFetcher(
-          `${DASHBOARD_ENDPOINTS.ACTIVITIES_FEED}?${search.toString()}`,
-        );
+  "/activity/history": (params) => {
+    const service =
+      typeof params.service === "string" ? params.service : undefined;
+    const type = typeof params.type === "string" ? params.type : undefined;
+    return [
+      {
+        queryKey: queryKeys.dashboard.activityFeed({
+          limit: 25,
+          service,
+          type,
+        }),
+        queryFn: () => {
+          const search = new URLSearchParams({ limit: "25" });
+          if (service) search.set("service", service);
+          if (type) search.set("type", type);
+          return webFetcher(
+            `${DASHBOARD_ENDPOINTS.ACTIVITIES_FEED}?${search.toString()}`,
+          );
+        },
       },
-    },
-  ],
-} as const;
-
-type RouteQueryDef = {
-  queryKey: readonly unknown[];
-  queryFn: () => unknown;
+    ];
+  },
 };
-type RouteQueryMap = Record<
-  string,
-  ((params: Record<string, unknown>) => RouteQueryDef[]) | undefined
->;
 
 /**
  * Generic helper to prefetch queries for a route using ensureQueryData
@@ -163,7 +167,7 @@ async function prefetchQueriesForRoute(
   routeId: string,
   params: Record<string, unknown> = {},
 ): Promise<void> {
-  const queryDef = (routeQueryDefinitions as unknown as RouteQueryMap)[routeId];
+  const queryDef = routeQueryDefinitions[routeId];
   if (!queryDef) return;
 
   const queries = queryDef(params);
@@ -217,9 +221,7 @@ export function prefetchRouteDataOptimistic(
     return;
   }
 
-  const queryDef = (routeQueryDefinitions as unknown as RouteQueryMap)[
-    normalizedRouteId
-  ];
+  const queryDef = routeQueryDefinitions[normalizedRouteId];
   if (!queryDef) return;
 
   const queries = queryDef(params);

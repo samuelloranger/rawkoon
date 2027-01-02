@@ -70,8 +70,8 @@ export function NotificationsTab() {
         const deviceInfo = getDeviceInfo();
 
         await subscribeMutation.mutateAsync({
-          subscription: sub as unknown as Record<string, unknown>,
-          deviceInfo: deviceInfo as unknown as Record<string, unknown>,
+          subscription: sub,
+          deviceInfo,
         });
         toast.success(t("settings.notifications.subscribeSuccess"));
         queryClient.invalidateQueries({
@@ -343,11 +343,7 @@ export function NotificationsTab() {
                               {getDeviceDisplayName(device)}
                             </span>
                             {subscription &&
-                              (
-                                subscription as unknown as {
-                                  endpoint: string;
-                                }
-                              ).endpoint === device.endpoint && (
+                              subscription.endpoint === device.endpoint && (
                                 <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-primary-500/20 text-primary-400 uppercase tracking-wide flex-shrink-0">
                                   {t("settings.notifications.thisDevice")}
                                 </span>

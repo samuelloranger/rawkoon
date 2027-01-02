@@ -4,10 +4,11 @@ import type { MappedUser } from "@rawkoon/api/honoEnv";
 import { mapUser } from "@rawkoon/api/utils/mappers";
 
 // Per-request memo so the rate limiter and the guards share one session lookup.
-const sessions = new WeakMap<
-  Request,
-  ReturnType<typeof betterAuth.api.getSession>
->();
+type RequestSession = {
+  session: { id: string };
+  user: { id: string };
+} | null;
+const sessions = new WeakMap<Request, Promise<RequestSession>>();
 export function getRequestSession(request: Request) {
   let s = sessions.get(request);
   if (!s) {
@@ -99,9 +100,7 @@ export function actAs(request: Request, user: MappedUser): void {
   // check — and instead skips via the inner-request mark above.
   sessions.set(
     request,
-    Promise.resolve({ user: { id: user.id } } as unknown as Awaited<
-      ReturnType<typeof betterAuth.api.getSession>
-    >),
+    Promise.resolve({ session: { id: "" }, user: { id: user.id } }),
   );
   users.set(request, Promise.resolve(user));
   markInnerRequest(request);

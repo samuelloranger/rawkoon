@@ -65,7 +65,7 @@ export async function processLibraryReindexLanguagesJob(
     skipped: 0,
     errors: 0,
   };
-  await job.updateProgress(progress as unknown as object);
+  await job.updateProgress(progress);
 
   type FileData = {
     sizeBytes?: bigint;
@@ -114,7 +114,7 @@ export async function processLibraryReindexLanguagesJob(
     sinceProgress += 1;
     if (sinceProgress >= PROGRESS_EVERY || progress.current >= progress.total) {
       sinceProgress = 0;
-      await job.updateProgress(progress as unknown as object);
+      await job.updateProgress(progress);
     }
   };
 
@@ -225,7 +225,7 @@ export async function processLibraryReindexLanguagesJob(
   }
 
   progress.current_file = null;
-  await job.updateProgress(progress as unknown as object);
+  await job.updateProgress(progress);
 
   return {
     updated: progress.updated,

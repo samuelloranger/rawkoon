@@ -177,9 +177,7 @@ export function usePushSubscription(
           return null;
         }
 
-        // Convert VAPID key to Uint8Array
-        const vapidKey: Uint8Array = urlBase64ToUint8Array(vapidPublicKey);
-        const applicationServerKey = vapidKey as unknown as BufferSource;
+        const applicationServerKey = urlBase64ToUint8Array(vapidPublicKey);
 
         let newSubscription: globalThis.PushSubscription;
         try {
@@ -259,9 +257,7 @@ export function usePushSubscription(
       // Also notify backend with the endpoint to unsubscribe the specific device
       try {
         await unsubscribeMutation.mutateAsync(
-          endpoint
-            ? ({ endpoint } as unknown as Record<string, unknown>)
-            : undefined,
+          endpoint ? { endpoint } : undefined,
         );
       } catch (error) {
         console.warn("Failed to notify backend of unsubscribe:", error);

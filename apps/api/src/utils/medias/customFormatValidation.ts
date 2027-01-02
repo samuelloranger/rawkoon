@@ -64,6 +64,12 @@ function valueOkForOperator(op: ConditionOperator, value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** Conditions from stored JSON; a malformed row matches nothing instead of crashing the scorer. */
+export function parseFormatConditions(value: unknown): FormatCondition[] {
+  const result = validateFormatConditions(value);
+  return result.ok ? result.conditions : [];
+}
+
 export function validateFormatConditions(value: unknown): ValidationResult {
   if (!Array.isArray(value)) return { ok: false, code: "conditions_not_array" };
   if (value.length === 0) return { ok: false, code: "conditions_empty" };

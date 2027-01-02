@@ -4,7 +4,7 @@ import {
   type DelaySettings,
   delaySettingsOf,
 } from "@rawkoon/api/services/grab/grabDelay";
-import type { AssignedCustomFormat } from "@rawkoon/api/utils/medias/customFormatTypes";
+import { parseFormatConditions } from "@rawkoon/api/utils/medias/customFormatValidation";
 import type { QualityProfileScoreInput } from "@rawkoon/api/utils/medias/releaseScorer";
 
 /** Ids or slugs of the indexers the poll reads; empty when the integration is off. */
@@ -160,8 +160,13 @@ export async function grabProfiles(
           requireHdr: p.requireHdr,
           preferHdr: p.preferHdr,
           minSeeders: p.minSeeders,
-          // Validated when saved.
-          customFormats: p.formats as unknown as AssignedCustomFormat[],
+          customFormats: p.formats.map((format) => ({
+            name: format.name,
+            conditions: parseFormatConditions(format.conditions),
+            score: format.score,
+            required: format.required,
+            forbidden: format.forbidden,
+          })),
         },
         delay: delaySettingsOf({
           grabDelayMinutes: p.grabDelayMinutes,

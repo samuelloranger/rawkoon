@@ -101,8 +101,7 @@ const defaultDeps: SyncDeps = {
     return count;
   },
   getQueue: async () =>
-    (await import("@rawkoon/api/services/queueService"))
-      .bookPositionSyncQueue as unknown as DebounceQueue,
+    (await import("@rawkoon/api/services/queueService")).bookPositionSyncQueue,
 };
 
 async function loadEditions(

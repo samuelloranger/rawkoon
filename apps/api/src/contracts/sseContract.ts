@@ -48,6 +48,7 @@ export type SSEContractEntry = {
   ios_policy: "patch" | "invalidate" | "progress";
 };
 
+// Generated JSON widens literal ids and policies to string; validateSseContract checks the shape.
 export const sseContract =
   contractArtifact as unknown as readonly SSEContractEntry[];
 

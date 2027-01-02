@@ -74,7 +74,7 @@ async function runLibraryMigrate(
   };
 
   const result: LibraryMigrateResult = {};
-  const push = async () => job.updateProgress(progress as unknown as object);
+  const push = async () => job.updateProgress(progress);
 
   const ctx = {
     tmdbConfig,
