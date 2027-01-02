@@ -13,7 +13,7 @@ export interface SeerrIntegrationUpdateResponse {
   integration: SeerrIntegration;
 }
 
-export type SeerrImportStatus = "pending" | "approved" | "available";
+type SeerrImportStatus = "pending" | "approved" | "available";
 
 export interface SeerrUserPreview {
   seerr_user_id: number;
@@ -45,7 +45,7 @@ export interface SeerrRequestPreview {
   action: "create" | "update" | "monitor" | "skip";
 }
 
-export interface SeerrWatchlistPreview {
+interface SeerrWatchlistPreview {
   supported: boolean;
   total: number;
   by_user: Array<{
