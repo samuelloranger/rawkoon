@@ -35,6 +35,9 @@
   "workspaces": [
     "apps/*"
   ],
+  "overrides": {
+    "postcss-selector-parser": "^6.1.6"
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "knip": "^6.59.0",
