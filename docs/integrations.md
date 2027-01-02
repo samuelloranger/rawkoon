@@ -112,8 +112,8 @@ keep working everywhere except on the TV.
 ## Importing an existing library
 
 Rawkoon does not call Radarr or Sonarr during normal operation. The
-**Settings → Library import** flow uses them only for a one-time migration of
-metadata, files, and MediaInfo.
+**Settings → Imports → Radarr & Sonarr** flow uses them only for a one-time
+migration of metadata, files, and MediaInfo.
 
 If their in-container media paths differ from Rawkoon's, set
 <code>MEDIA_PATH_FROM</code> and <code>MEDIA_PATH_TO</code> to map source paths
@@ -121,9 +121,10 @@ to the mounted destination.
 
 ### Seerr (Overseerr / Jellyseerr)
 
-**Settings → Downloads → Seerr** connects a Seerr instance with its URL and
-an admin API key, beside the Radarr/Sonarr import. The key is encrypted at rest, and the Doctor runs a live
-connection check alongside the other integrations.
+**Settings → Imports → Seerr** connects a Seerr instance with its URL and an
+admin API key, on the same **Settings → Imports** page as the Radarr/Sonarr
+import. The key is encrypted at rest, and the Doctor runs a live connection
+check alongside the other integrations.
 
 Run **Preview import (dry run)** first. It reports users to create or link by
 email, requests by status, titles already in the library versus unmatched, and

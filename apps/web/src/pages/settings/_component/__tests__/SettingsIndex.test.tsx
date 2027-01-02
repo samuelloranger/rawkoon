@@ -42,7 +42,7 @@ describe("SettingsIndex", () => {
     render(<SettingsIndex isAdmin currentPath="/settings/health" />);
     expect(screen.getByText("settings.groups.server")).toBeTruthy();
     expect(screen.getByText("settings.groups.system")).toBeTruthy();
-    expect(hrefs()).toHaveLength(21);
+    expect(hrefs()).toHaveLength(22);
     expect(
       screen.getByText("settings.pages.health.title").closest("a"),
     ).toHaveAttribute("aria-current", "page");
@@ -60,6 +60,18 @@ describe("SettingsIndex", () => {
       target: { value: "zzzz" },
     });
     expect(screen.getByText("settings.search.empty")).toBeTruthy();
+  });
+
+  it("finds the import flows under Imports", () => {
+    render(
+      <SettingsIndex isAdmin currentPath="/settings/profile" searchable />,
+    );
+    for (const query of ["radarr", "seerr"]) {
+      fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: query },
+      });
+      expect(hrefs()).toEqual(["/settings/imports"]);
+    }
   });
 
   it("opens the first match on Enter and closes the sheet", () => {

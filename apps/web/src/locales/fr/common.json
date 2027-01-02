@@ -1951,10 +1951,15 @@
         "description": "Courts extraits muets affichés derrière les titres sur la TV, et leur progression.",
         "keywords": "aperçu, extraits, clips, vidéo, fond"
       },
+      "imports": {
+        "title": "Importations",
+        "description": "Migrations uniques depuis Radarr/Sonarr et Seerr : bibliothèques, utilisateurs, demandes et listes de suivi.",
+        "keywords": "importation, radarr, sonarr, migration, migrer, seerr, overseerr, jellyseerr, utilisateurs, demandes, listes de suivi"
+      },
       "downloads": {
         "title": "Téléchargements",
-        "description": "Préparation, partage, restes, historique des téléchargements et importation Radarr, Sonarr et Seerr.",
-        "keywords": "téléchargements, importation, partage, restes, historique, migration, seerr, overseerr, jellyseerr, listes de suivi"
+        "description": "Préparation, partage, restes et historique des téléchargements.",
+        "keywords": "téléchargements, importation, partage, restes, historique"
       },
       "blocklist": {
         "title": "Liste de blocage",
@@ -3226,7 +3231,11 @@
       "import": "Importer",
       "seeding": "Partage",
       "orphans": "Orphelins",
-      "history": "Historique",
+      "history": "Historique"
+    }
+  },
+  "importsPage": {
+    "tabs": {
       "arr": "Radarr et Sonarr",
       "seerr": "Seerr"
     }

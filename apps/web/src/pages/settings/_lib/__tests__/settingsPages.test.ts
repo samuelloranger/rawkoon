@@ -27,6 +27,7 @@ describe("settings page registry", () => {
       "jobs",
       "reencode",
       "clips",
+      "imports",
       "downloads",
       "blocklist",
       "ai-usage",
@@ -61,5 +62,25 @@ describe("settings page registry", () => {
       false,
     );
     expect(matchesSettingsQuery(page("profile"), "Profile", "  ")).toBe(true);
+  });
+
+  it("finds both import flows under Imports, not Downloads", () => {
+    const page = (id: string) => SETTINGS_PAGES.find((p) => p.id === id)!;
+    for (const query of [
+      "radarr",
+      "sonarr",
+      "migrate",
+      "seerr",
+      "overseerr",
+      "jellyseerr",
+      "watchlists",
+    ]) {
+      expect(
+        matchesSettingsQuery(page("imports"), titleOf("imports"), query),
+      ).toBe(true);
+      expect(
+        matchesSettingsQuery(page("downloads"), titleOf("downloads"), query),
+      ).toBe(false);
+    }
   });
 });
