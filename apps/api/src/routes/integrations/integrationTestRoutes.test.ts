@@ -18,6 +18,7 @@ const { jackettIntegrationRoutes } = await import("./jackett");
 const { prowlarrIntegrationRoutes } = await import("./prowlarr");
 const { jellyfinIntegrationRoutes } = await import("./jellyfin");
 const { tmdbIntegrationRoutes } = await import("./tmdb");
+const { seerrIntegrationRoutes } = await import("./seerr");
 
 const KEY = "super-secret-key";
 
@@ -45,6 +46,12 @@ const cases = [
     routes: tmdbIntegrationRoutes,
     body: { api_key: KEY },
     ok: () => Response.json({}),
+  },
+  {
+    name: "seerr",
+    routes: seerrIntegrationRoutes,
+    body: { website_url: "http://seerr.test", api_key: KEY },
+    ok: () => Response.json({ id: 1, email: "admin@example.com" }),
   },
 ] as const;
 

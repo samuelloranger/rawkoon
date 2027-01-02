@@ -973,6 +973,70 @@
       "sonarrResultLine": "{{shows}} shows · {{episodes}} episodes · {{scanned}} MediaInfo scans",
       "runAgain": "Run again"
     },
+    "seerrImport": {
+      "title": "Import from Seerr / Overseerr / Jellyseerr",
+      "description": "Move users, requests and watchlists from an existing Seerr instance. Safe to run again: existing accounts and requests are updated instead of duplicated.",
+      "preview": "Preview import (dry run)",
+      "previewing": "Reading Seerr…",
+      "previewFailed": "Could not read Seerr",
+      "apply": "Apply import",
+      "applying": "Importing…",
+      "applyFailed": "Import failed",
+      "applySuccess": "Import finished",
+      "confirmTitle": "Apply the Seerr import?",
+      "confirmDescription": "Users, requests and watchlists from Seerr will be written to Rawkoon. Approved titles missing from the library become monitored.",
+      "version": "Seerr {{version}}",
+      "sections": {
+        "users": "Users",
+        "requests": "Requests",
+        "watchlists": "Watchlists"
+      },
+      "users": {
+        "summary": "{{total}} users · {{create}} new · {{link}} linked by email · {{linked}} already linked · {{conflict}} conflict(s) · {{admins}} admin(s)",
+        "differences": "{{count}} user(s) with permission differences",
+        "admin": "Seerr admin — mapped to Rawkoon admin",
+        "action": {
+          "create": "create",
+          "link": "link",
+          "linked": "already linked",
+          "conflict": "conflict — skipped"
+        },
+        "noDifferences": "Permissions carry over",
+        "existing": "Existing Rawkoon user"
+      },
+      "requests": {
+        "summary": "{{total}} requests · {{pending}} pending · {{approved}} approved · {{available}} available",
+        "library": "{{matched}} already in library · {{unmatched}} unmatched · {{declined}} declined/failed skipped · {{fourk}} 4K skipped · {{blocklisted}} blocklisted title(s) in Seerr · {{duplicates}} duplicate request(s) merged",
+        "action": {
+          "create": "create",
+          "update": "update",
+          "monitor": "add + monitor",
+          "skip": "skip"
+        },
+        "status": {
+          "pending": "pending",
+          "approved": "approved",
+          "available": "available"
+        },
+        "unmatchedTitle": "Unmatched titles",
+        "requester": "by {{name}}",
+        "seasons_one": "{{count}} season",
+        "seasons_other": "{{count}} seasons",
+        "inLibrary": "in library"
+      },
+      "watchlists": {
+        "unsupported": "This Seerr instance does not expose watchlists; no watchlist items will be imported.",
+        "summary": "{{total}} watchlist item(s) across {{users}} user(s)",
+        "byUser": "{{name}}: {{count}}"
+      },
+      "result": {
+        "users": "Users: {{created}} created · {{linked}} linked · {{skipped}} skipped",
+        "requests": "Requests: {{created}} created · {{updated}} updated · {{monitored}} monitored titles added · {{skipped}} skipped · {{fourk}} 4K skipped · {{blocklisted}} blocklisted title(s) in Seerr",
+        "watchlists": "Watchlists: {{imported}} imported · {{updated}} updated · {{skipped}} skipped",
+        "errors": "Errors ({{count}})",
+        "warnings": "Warnings ({{count}})"
+      }
+    },
     "jobs": {
       "title": "Background Jobs",
       "description": "Monitor and manage scheduled server jobs, queue health, and recent job history.",
@@ -1448,6 +1512,13 @@
         "apiKeyPlaceholder": "Your fanart.tv personal API key",
         "apiKeySetPlaceholder": "A key is saved — type a new one to replace it",
         "apiKeyHelp": "Get a free personal key from fanart.tv. Leave blank to keep the saved one."
+      },
+      "seerr": {
+        "help": "Connect an existing Seerr (Overseerr/Jellyseerr) instance to import its users, requests and watchlists.",
+        "websiteUrl": "Seerr URL",
+        "apiKey": "API key",
+        "apiKeyPlaceholder": "Seerr API key",
+        "apiKeySetPlaceholder": "API key saved — leave blank to keep it"
       }
     },
     "ai": {
@@ -1882,8 +1953,8 @@
       },
       "downloads": {
         "title": "Downloads",
-        "description": "Staging, seeding, leftovers, download history and the Radarr and Sonarr import.",
-        "keywords": "import, seeding, orphans, history, radarr, sonarr, migrate"
+        "description": "Staging, seeding, leftovers, download history and the Radarr, Sonarr and Seerr imports.",
+        "keywords": "import, seeding, orphans, history, radarr, sonarr, migrate, seerr, overseerr, jellyseerr, watchlists"
       },
       "blocklist": {
         "title": "Blocklist",
@@ -3156,7 +3227,8 @@
       "seeding": "Seeding",
       "orphans": "Orphans",
       "history": "History",
-      "arr": "Radarr & Sonarr"
+      "arr": "Radarr & Sonarr",
+      "seerr": "Seerr"
     }
   },
   "seeding": {

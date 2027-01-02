@@ -200,6 +200,10 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     "radarr",
     "sonarr",
     "migrate",
+    "seerr",
+    "overseerr",
+    "jellyseerr",
+    "watchlists",
   ]),
   page("blocklist", "system", ShieldBan, ["block", "banned", "releases"]),
   page("ai-usage", "system", Brain, [

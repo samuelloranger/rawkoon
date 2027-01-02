@@ -39,4 +39,6 @@ export const INTEGRATION_ENDPOINTS = {
   NYT_BOOKS_TEST: "/api/integrations/nyt/test",
   AUDNEXUS: "/api/integrations/audnexus",
   AUDNEXUS_TEST: "/api/integrations/audnexus/test",
+  SEERR: "/api/integrations/seerr",
+  SEERR_TEST: "/api/integrations/seerr/test",
 } as const;

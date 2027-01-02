@@ -13,6 +13,7 @@ import { aiProviderIntegrationRoutes } from "./ai-provider";
 import { googleBooksIntegrationRoutes } from "./googlebooks";
 import { nytBooksIntegrationRoutes } from "./nyt";
 import { audnexusIntegrationRoutes } from "./audnexus";
+import { seerrIntegrationRoutes } from "./seerr";
 
 // Mounted at /api/integrations by the edge.
 // Every integration is admin-only, so one requireAdmin here propagates to all
@@ -30,5 +31,6 @@ export const integrationsRoutes = new Hono<Env>()
   .route("/", googleBooksIntegrationRoutes)
   .route("/", nytBooksIntegrationRoutes)
   .route("/", audnexusIntegrationRoutes)
+  .route("/", seerrIntegrationRoutes)
   .notFound(() => notFound("Not found"))
   .onError(honoOnError);

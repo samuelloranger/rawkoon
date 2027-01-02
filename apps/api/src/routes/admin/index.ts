@@ -10,6 +10,7 @@ import { adminDoctorRoutes } from "./adminDoctorRoutes";
 import { adminBackupRoutes } from "./adminBackupRoutes";
 import { adminApiKeyRoutes } from "./apiKeyRoutes";
 import { sseTestRoutes } from "./sseTestRoutes";
+import { adminSeerrRoutes } from "./adminSeerrRoutes";
 
 // Mounted at /api/admin by the edge. One
 // requireAdmin guard here propagates to every merged child; onError keeps an
@@ -24,5 +25,6 @@ export const adminRoutes = new Hono<Env>()
   .route("/", adminApiKeyRoutes)
   .route("/", adminMiscRoutes)
   .route("/", sseTestRoutes)
+  .route("/", adminSeerrRoutes)
   .notFound(() => notFound("Not found"))
   .onError(honoOnError);

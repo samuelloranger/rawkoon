@@ -148,5 +148,5 @@ jobs:
           bun src/db/migrate.ts
           # The committed types must describe the migrated database.
           bun run db:types:generate --verify
-          bun test src/db/migrate.test.ts test/createKyselyTimeZone.test.ts test/endUpgradeIfIdle.test.ts
+          bun test src/db/migrate.test.ts test/createKyselyTimeZone.test.ts test/endUpgradeIfIdle.test.ts test/seerrImportPostgres.test.ts
           bun run e2e:endpoints

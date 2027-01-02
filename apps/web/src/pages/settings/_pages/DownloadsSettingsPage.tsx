@@ -8,12 +8,14 @@ import { useOrphans } from "@/features/seeding/hooks/useOrphans";
 import { useSeeding } from "@/features/seeding/hooks/useSeeding";
 import { LibraryHistoryTab } from "@/pages/medias/_component/LibraryHistoryTab";
 import { ArrLibraryImportPanel } from "@/pages/settings/_component/ArrLibraryImportPanel";
+import { SeerrImportPanel } from "@/pages/settings/_component/SeerrImportPanel";
+import { SeerrIntegrationSection } from "@/pages/settings/_component/integrations/SeerrIntegrationSection";
 import { SettingsPageShell } from "@/pages/settings/_component/SettingsPageShell";
 
 export type DownloadsView =
-  "import" | "seeding" | "orphans" | "history" | "arr";
+  "import" | "seeding" | "orphans" | "history" | "arr" | "seerr";
 
-/** Everything about what the download client holds: staging, seeding, leftovers, history, and the Radarr/Sonarr import. */
+/** Everything about what the download client holds: staging, seeding, leftovers, history, and the Radarr/Sonarr and Seerr imports. */
 export function DownloadsSettingsPage() {
   const { t } = useTranslation("common");
   const navigate = useNavigate();
@@ -39,6 +41,7 @@ export function DownloadsSettingsPage() {
           },
           { id: "history" as const, label: t("downloadsPage.tabs.history") },
           { id: "arr" as const, label: t("downloadsPage.tabs.arr") },
+          { id: "seerr" as const, label: t("downloadsPage.tabs.seerr") },
         ]}
         value={view}
         onChange={(next) =>
@@ -55,6 +58,12 @@ export function DownloadsSettingsPage() {
         {view === "orphans" && <OrphansView />}
         {view === "history" && <LibraryHistoryTab />}
         {view === "arr" && <ArrLibraryImportPanel />}
+        {view === "seerr" && (
+          <div className="space-y-4">
+            <SeerrIntegrationSection />
+            <SeerrImportPanel />
+          </div>
+        )}
       </div>
     </SettingsPageShell>
   );

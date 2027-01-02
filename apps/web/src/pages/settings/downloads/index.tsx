@@ -9,6 +9,7 @@ const VIEWS: DownloadsView[] = [
   "orphans",
   "history",
   "arr",
+  "seerr",
 ];
 
 export const Route = createFileRoute("/settings/downloads/")({
