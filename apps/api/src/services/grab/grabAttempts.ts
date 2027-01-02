@@ -1,5 +1,4 @@
-import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
+import { recordSearchMiss } from "@rawkoon/api/services/library/libraryStatus";
 import {
   LIBRARY_FAST_GRAB_ATTEMPTS,
   LIBRARY_SLOW_GRAB_INTERVAL_MS,
@@ -30,15 +29,12 @@ export async function recordMovieMiss(
 ): Promise<void> {
   const next = m.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-  await touch(db, "libraryMedia")
-    .set({
-      searchAttempts: next,
-      lastMissAt: new Date(),
-      ...(reachedCap ? { status: "skipped" } : {}),
-    })
-    .where("id", "=", m.id)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  await recordSearchMiss({
+    mediaId: m.id,
+    searchAttempts: next,
+    lastMissAt: new Date(),
+    reachedCap,
+  });
   if (reachedCap) {
     await notifyAdminsLibraryGrabSkipped({
       mediaId: m.id,
@@ -55,16 +51,13 @@ export async function recordEpisodeMiss(
 ): Promise<void> {
   const next = ep.searchAttempts + 1;
   const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-  await db
-    .updateTable("libraryEpisodes")
-    .set({
-      searchAttempts: next,
-      lastMissAt: new Date(),
-      ...(reachedCap ? { status: "skipped" } : {}),
-    })
-    .where("id", "=", ep.id)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  await recordSearchMiss({
+    mediaId: ep.mediaId,
+    episodeId: ep.id,
+    searchAttempts: next,
+    lastMissAt: new Date(),
+    reachedCap,
+  });
   if (reachedCap) {
     await notifyAdminsLibraryGrabSkipped({
       mediaId: ep.mediaId,
@@ -86,16 +79,13 @@ export async function recordSeasonPackMiss(
   for (const ep of episodes) {
     const next = ep.searchAttempts + 1;
     const reachedCap = next >= MAX_LIBRARY_GRAB_ATTEMPTS;
-    await db
-      .updateTable("libraryEpisodes")
-      .set({
-        searchAttempts: next,
-        lastMissAt: new Date(),
-        ...(reachedCap ? { status: "skipped" } : {}),
-      })
-      .where("id", "=", ep.id)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    await recordSearchMiss({
+      mediaId,
+      episodeId: ep.id,
+      searchAttempts: next,
+      lastMissAt: new Date(),
+      reachedCap,
+    });
     if (reachedCap) anySkipped = true;
   }
   if (anySkipped) {

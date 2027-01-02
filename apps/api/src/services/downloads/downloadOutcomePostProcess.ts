@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
 import {
   type OutcomeEffects,
   productionOutcomeEffects,
@@ -8,6 +7,7 @@ import { postProcess } from "@rawkoon/api/services/postProcessor/postProcessorSi
 import { postProcessBookDownload } from "@rawkoon/api/services/postProcessor/postProcessorBookDownload";
 import type { PostProcessOutcome } from "@rawkoon/api/services/postProcessor/postProcessOutcome";
 import type { MediaPostProcessRow } from "@rawkoon/api/services/postProcessor/postProcessorSingle";
+import { setRejected } from "@rawkoon/api/services/library/libraryStatus";
 
 /**
  * A show-level grab that placed nothing must not leave the show downloaded.
@@ -22,11 +22,7 @@ async function revertShowWithoutFiles(mediaId: number): Promise<void> {
     .limit(1)
     .executeTakeFirst();
   if (file) return;
-  await touch(db, "libraryMedia")
-    .set({ status: "wanted" })
-    .where("id", "=", mediaId)
-    .where("status", "=", "downloaded")
-    .execute();
+  await setRejected({ mediaId });
 }
 
 /**
@@ -45,30 +41,20 @@ async function revertRejectedImport(
 ): Promise<void> {
   if (isUpgrade) return;
   if (dh.bookEditionId != null) {
-    await touch(db, "bookEditions")
-      .set({ status: "wanted" })
-      .where("id", "=", dh.bookEditionId)
-      .where("status", "=", "downloaded")
-      .execute();
+    await setRejected({ bookEditionId: dh.bookEditionId });
     return;
   }
   if (dh.episodeId != null) {
-    await db
-      .updateTable("libraryEpisodes")
-      .set({ status: "wanted" })
-      .where("id", "=", dh.episodeId)
-      .where("status", "=", "downloaded")
-      .execute();
+    await setRejected({
+      episodeId: dh.episodeId,
+      mediaId: dh.mediaId ?? undefined,
+    });
     return;
   }
   if (showPackId != null) return revertShowWithoutFiles(showPackId);
   // Movie: undo the status the completion transition writes.
   if (dh.mediaId != null) {
-    await touch(db, "libraryMedia")
-      .set({ status: "wanted" })
-      .where("id", "=", dh.mediaId)
-      .where("status", "=", "downloaded")
-      .execute();
+    await setRejected({ mediaId: dh.mediaId });
   }
 }
 

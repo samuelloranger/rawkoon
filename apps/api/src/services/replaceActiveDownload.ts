@@ -1,8 +1,7 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
-import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
+import { clearStaleDownloading } from "@rawkoon/api/services/library/libraryStatus";
 import { emitLibraryUpdate } from "@rawkoon/api/services/libraryEvents";
 import { REPLACED_FAIL_REASON } from "@rawkoon/api/services/replacedDownload";
 import { infoHashFromMagnet } from "@rawkoon/api/utils/medias/prowlarrSearchUtils";
@@ -148,12 +147,7 @@ export async function cancelActiveMovieDownloads(
   }
 
   // A stale "downloading" status with no active row would still block the grab.
-  const status = await reopenedStatus({ mediaId, episodeId: null });
-  await touch(db, "libraryMedia")
-    .set({ status })
-    .where("id", "=", mediaId)
-    .where("status", "=", "downloading")
-    .execute();
+  await clearStaleDownloading(mediaId);
   emitLibraryUpdate(mediaId);
   return { status: "cancelled", cancelled: removed.length };
 }

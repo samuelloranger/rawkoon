@@ -1,4 +1,5 @@
 import { db } from "@rawkoon/api/db/kysely";
+import { setManualMediaStatus } from "@rawkoon/api/services/library/libraryStatus";
 import {
   scanMediaInfo,
   remapPath,
@@ -116,22 +117,27 @@ export async function migrateFromRadarr(
               title: movie.title,
               year: movie.year || null,
               posterUrl: poster,
-              status: existing
-                ? existing.status === "wanted" ||
-                  existing.status === "downloaded"
-                  ? movie.hasFile
-                    ? "downloaded"
-                    : "wanted"
-                  : existing.status
-                : movie.hasFile
-                  ? "downloaded"
-                  : "wanted",
               digitalReleaseDate,
               updatedAt: new Date(),
             }),
           )
           .returning("id")
           .executeTakeFirstOrThrow();
+
+        if (existing) {
+          const nextStatus =
+            existing.status === "wanted" || existing.status === "downloaded"
+              ? movie.hasFile
+                ? "downloaded"
+                : "wanted"
+              : null;
+          if (nextStatus && nextStatus !== existing.status) {
+            await setManualMediaStatus(mediaRow.id, nextStatus, {
+              resolveWanted: false,
+              resetSearchAttempts: false,
+            });
+          }
+        }
 
         if (existing) {
           progress.radarr.already_existed++;

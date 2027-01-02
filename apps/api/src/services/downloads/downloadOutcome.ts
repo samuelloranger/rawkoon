@@ -1,10 +1,13 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
-import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import {
   type OutcomeEffects,
   productionOutcomeEffects,
 } from "@rawkoon/api/services/downloads/outcomeEffects";
+import {
+  setCompleted,
+  setFailed,
+  setGrabbed,
+} from "@rawkoon/api/services/library/libraryStatus";
 
 /**
  * The only place a DownloadHistory row reaches a terminal state, and the only writer of the
@@ -29,89 +32,31 @@ export async function revertToWantedIfNoActiveGrabs(
 ): Promise<void> {
   // Books first: a book row has no mediaId, so a failed book download would stay "downloading".
   if (dh.bookEditionId != null) {
-    const { count: otherBookPending } = await db
-      .selectFrom("downloadHistory")
-      .select((eb) => eb.fn.countAll().as("count"))
-      .where("id", "!=", dh.id)
-      .where("failed", "=", false)
-      .where("completedAt", "is", null)
-      .where("bookEditionId", "=", dh.bookEditionId)
-      .executeTakeFirstOrThrow();
-    if (Number(otherBookPending) > 0) return;
-
-    await touch(db, "bookEditions")
-      .set({ status: "wanted" })
-      .where("id", "=", dh.bookEditionId)
-      .where("status", "=", "downloading")
-      .execute();
-    await touch(db, "bookEditions")
-      .set({ status: "downloaded" })
-      .where("id", "=", dh.bookEditionId)
-      .where("status", "=", "upgrading")
-      .execute();
-
     const reverted = await db
       .selectFrom("bookEditions")
       .select("bookId")
       .where("id", "=", dh.bookEditionId)
       .executeTakeFirst();
-    if (reverted) effects.bookChanged(reverted.bookId);
+    const changed = await setFailed({
+      bookEditionId: dh.bookEditionId,
+      downloadHistoryId: dh.id,
+    });
+    if (changed && reverted) effects.bookChanged(reverted.bookId);
     return;
   }
 
   if (dh.episodeId == null && dh.mediaId == null) return;
 
-  const { count: otherPending } = await db
-    .selectFrom("downloadHistory")
-    .select((eb) => eb.fn.countAll().as("count"))
-    .where("id", "!=", dh.id)
-    .where("failed", "=", false)
-    .where("completedAt", "is", null)
-    .where((eb) =>
-      dh.episodeId != null
-        ? eb("episodeId", "=", dh.episodeId)
-        : eb.and([
-            dh.mediaId == null
-              ? eb("mediaId", "is", null)
-              : eb("mediaId", "=", dh.mediaId),
-            eb("episodeId", "is", null),
-          ]),
-    )
-    .executeTakeFirstOrThrow();
-  if (Number(otherPending) > 0) return;
-
   if (dh.episodeId != null) {
-    const episodeStatus = await reopenedStatus({
-      mediaId: dh.mediaId,
+    await setFailed({
       episodeId: dh.episodeId,
+      mediaId: dh.mediaId ?? undefined,
+      downloadHistoryId: dh.id,
     });
-    await db
-      .updateTable("libraryEpisodes")
-      .set({ status: episodeStatus })
-      .where("id", "=", dh.episodeId)
-      .where("status", "=", "downloading")
-      .execute();
-    await db
-      .updateTable("libraryEpisodes")
-      .set({ status: "downloaded" })
-      .where("id", "=", dh.episodeId)
-      .where("status", "=", "upgrading")
-      .execute();
-  } else if (dh.mediaId != null) {
-    const mediaStatus = await reopenedStatus({
-      mediaId: dh.mediaId,
-      episodeId: null,
-    });
-    await touch(db, "libraryMedia")
-      .set({ status: mediaStatus })
-      .where("id", "=", dh.mediaId)
-      .where("status", "=", "downloading")
-      .execute();
-    await touch(db, "libraryMedia")
-      .set({ status: "downloaded" })
-      .where("id", "=", dh.mediaId)
-      .where("status", "=", "upgrading")
-      .execute();
+    return;
+  }
+  if (dh.mediaId != null) {
+    await setFailed({ mediaId: dh.mediaId, downloadHistoryId: dh.id });
   }
 }
 
@@ -126,22 +71,12 @@ async function applyCompletionTransition(dh: DownloadRef): Promise<void> {
     .executeTakeFirstOrThrow();
 
   if (dh.episodeId != null) {
-    await db
-      .updateTable("libraryEpisodes")
-      .set({
-        status: "downloaded",
-        downloadedAt: completedAt,
-        searchAttempts: 0,
-      })
-      .where("id", "=", dh.episodeId)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    await setCompleted({
+      episodeId: dh.episodeId,
+      mediaId: dh.mediaId ?? undefined,
+    });
   } else if (dh.mediaId != null) {
-    await touch(db, "libraryMedia")
-      .set({ status: "downloaded", searchAttempts: 0 })
-      .where("id", "=", dh.mediaId)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    await setCompleted({ mediaId: dh.mediaId });
   }
 }
 
@@ -294,29 +229,28 @@ export async function adoptDownload(ctx: {
     return;
   }
 
-  const nextStatus = isUpgrade ? "upgrading" : "downloading";
   if (dh.bookEditionId != null) {
-    const edition = await touch(db, "bookEditions")
-      .set({ status: nextStatus, searchAttempts: 0 })
-      .where("id", "=", dh.bookEditionId)
-      .returning("bookId")
-      .executeTakeFirstOrThrow();
-    effects.bookChanged(edition.bookId);
-  } else if (dh.episodeId != null) {
-    await db
-      .updateTable("libraryEpisodes")
-      .set({ status: nextStatus, searchAttempts: 0 })
-      .where("id", "=", dh.episodeId)
-      .returning("id")
-      .executeTakeFirstOrThrow();
-  } else if (dh.mediaId != null) {
-    await touch(db, "libraryMedia")
-      .set({ status: nextStatus, searchAttempts: 0 })
-      .where("id", "=", dh.mediaId)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    const updated = await setGrabbed({
+      bookEditionId: dh.bookEditionId,
+      isUpgrade,
+      resetSearchAttempts: true,
+    });
+    if (updated) effects.bookChanged(updated.bookId);
+    return;
   }
-  if (dh.mediaId != null) effects.libraryChanged(dh.mediaId);
+  if (dh.episodeId != null) {
+    await setGrabbed({
+      episodeId: dh.episodeId,
+      mediaId: dh.mediaId ?? undefined,
+      isUpgrade,
+    });
+    if (dh.mediaId != null) effects.libraryChanged(dh.mediaId);
+    return;
+  }
+  if (dh.mediaId != null) {
+    await setGrabbed({ mediaId: dh.mediaId, isUpgrade });
+    effects.libraryChanged(dh.mediaId);
+  }
 }
 
 /** Hyphens, not colons: BullMQ rejects custom job ids containing `:`. */

@@ -1,4 +1,8 @@
 import { db } from "@rawkoon/api/db/kysely";
+import {
+  setManualEpisodeStatus,
+  setManualMediaStatus,
+} from "@rawkoon/api/services/library/libraryStatus";
 import type { LibraryMediaStatus } from "@rawkoon/shared/types";
 import {
   scanMediaInfo,
@@ -116,21 +120,26 @@ export async function migrateFromSonarr(
               title: series.title,
               year: series.year || null,
               posterUrl: poster,
-              status: existing
-                ? existing.status === "wanted" ||
-                  existing.status === "downloaded"
-                  ? hasAnyFile
-                    ? "downloaded"
-                    : "wanted"
-                  : existing.status
-                : hasAnyFile
-                  ? "downloaded"
-                  : "wanted",
               updatedAt: new Date(),
             }),
           )
           .returning("id")
           .executeTakeFirstOrThrow();
+
+        if (existing) {
+          const nextStatus =
+            existing.status === "wanted" || existing.status === "downloaded"
+              ? hasAnyFile
+                ? "downloaded"
+                : "wanted"
+              : null;
+          if (nextStatus && nextStatus !== existing.status) {
+            await setManualMediaStatus(mediaRow.id, nextStatus, {
+              resolveWanted: false,
+              resetSearchAttempts: false,
+            });
+          }
+        }
 
         progress.sonarr.imported_shows++;
         result.sonarr!.imported_shows++;
@@ -181,7 +190,7 @@ export async function migrateFromSonarr(
               : existingEpStatus
             : newEpStatus;
 
-          await db
+          const epRow = await db
             .insertInto("libraryEpisodes")
             .values({
               mediaId: mediaRow.id,
@@ -196,10 +205,16 @@ export async function migrateFromSonarr(
               oc.columns(["mediaId", "season", "episode"]).doUpdateSet({
                 title: ep.title || null,
                 airDate: ep.airDate ? new Date(ep.airDate) : null,
-                status: epStatusToSet,
               }),
             )
-            .execute();
+            .returning("id")
+            .executeTakeFirstOrThrow();
+          if (existingEpStatus && existingEpStatus !== epStatusToSet) {
+            await setManualEpisodeStatus(mediaRow.id, epRow.id, epStatusToSet, {
+              resolveWanted: false,
+              resetSearchAttempts: false,
+            });
+          }
           progress.sonarr.imported_episodes++;
           result.sonarr!.imported_episodes++;
         }

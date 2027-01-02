@@ -17,7 +17,7 @@
     "e2e:manifest": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/genManifest.ts",
     "e2e:endpoints": "env -u NODE_ENV bun --preload ./e2e/mocks/preload.ts ./e2e/run.ts",
     "db:types": "set -a && . ../../.env && set +a && bun run db:types:generate",
-    "db:types:generate": "kysely-codegen --dialect postgres --camel-case --out-file src/db/types.ts --exclude-pattern _prisma_migrations --type-mapping '{\"int8\":\"bigint\"}' --custom-imports '{\"LibraryMediaStatus\":\"@rawkoon/shared/types\",\"BookEditionStatus\":\"@rawkoon/shared/types\"}' --overrides '{\"columns\":{\"library_media.status\":\"Generated<LibraryMediaStatus>\",\"library_episodes.status\":\"Generated<LibraryMediaStatus>\",\"book_editions.status\":\"Generated<BookEditionStatus>\"}}'",
+    "db:types:generate": "node scripts/db-types-generate.mjs",
     "db:migrate": "bun --env-file=../../.env src/db/migrate.ts",
     "db:migrate:new": "bun src/db/migrate.ts new",
     "qbittorrent:client-debug": "bun src/scripts/qbittorrentClientDebug.ts",

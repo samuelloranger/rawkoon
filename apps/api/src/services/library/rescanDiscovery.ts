@@ -3,7 +3,10 @@ import { join, extname } from "node:path";
 import { db } from "@rawkoon/api/db/kysely";
 import { jsonb } from "@rawkoon/api/db/rows";
 import type { JsonArray } from "@rawkoon/api/db/types";
-import { touch } from "@rawkoon/api/db/touch";
+import {
+  markEpisodeDownloaded,
+  markMediaDownloaded,
+} from "@rawkoon/api/services/library/libraryStatus";
 import {
   scanMediaInfo,
   remapPath,
@@ -188,11 +191,7 @@ export async function discoverMovieFiles({
       }
 
       if (imported > 0 && media.status === "wanted") {
-        await touch(db, "libraryMedia")
-          .set({ status: "downloaded" })
-          .where("id", "=", mediaId)
-          .returning("id")
-          .executeTakeFirstOrThrow();
+        await markMediaDownloaded({ mediaId, from: ["wanted"] });
       }
     }
   }
@@ -302,12 +301,11 @@ export async function discoverShowEpisodes({
                   }))
                 )
                   return false;
-                await db
-                  .updateTable("libraryEpisodes")
-                  .set({ status: "downloaded", downloadedAt: new Date() })
-                  .where("id", "=", epId)
-                  .returning("id")
-                  .executeTakeFirstOrThrow();
+                await markEpisodeDownloaded({
+                  mediaId,
+                  episodeId: epId,
+                  downloadedAt: new Date(),
+                });
                 validEpisodeIds.add(epId);
                 // Intentionally do NOT set hasValidFile: it gates the requeue of
                 // null-episode (season-pack / full-series) download histories.

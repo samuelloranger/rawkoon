@@ -10,10 +10,12 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
-import { db } from "@rawkoon/api/db/kysely";
 import type { Json, JsonArray } from "@rawkoon/api/db/types";
 import { jsonb } from "@rawkoon/api/db/rows";
-import { touch } from "@rawkoon/api/db/touch";
+import {
+  markEpisodeDownloaded,
+  markMediaDownloaded,
+} from "@rawkoon/api/services/library/libraryStatus";
 import { parseReleaseTitle } from "@rawkoon/api/utils/medias/filenameParser";
 import {
   removeStalePartials,
@@ -231,18 +233,19 @@ export async function markItemDownloaded(dh: {
   episode: { id: number } | null;
 }): Promise<void> {
   if (dh.episode) {
-    await db
-      .updateTable("libraryEpisodes")
-      .set({ status: "downloaded", downloadedAt: new Date() })
-      .where("id", "=", dh.episode.id)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    const updated = await markEpisodeDownloaded({
+      mediaId: dh.media.id,
+      episodeId: dh.episode.id,
+      downloadedAt: new Date(),
+    });
+    if (!updated) {
+      throw new Error(`library_episodes ${dh.episode.id} is missing`);
+    }
   } else {
-    await touch(db, "libraryMedia")
-      .set({ status: "downloaded" })
-      .where("id", "=", dh.media.id)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    const updated = await markMediaDownloaded({ mediaId: dh.media.id });
+    if (!updated) {
+      throw new Error(`library_media ${dh.media.id} is missing`);
+    }
   }
 }
 

@@ -4,7 +4,7 @@ import { fingerprintFromStats } from "@rawkoon/api/utils/medias/fileFingerprint"
 import { basename, extname, join } from "node:path";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
+import { markBookDownloaded } from "@rawkoon/api/services/library/libraryStatus";
 import { registerBookChapters } from "@rawkoon/api/services/books/registerBookChapters";
 import { renameAudiobookChaptersFromEbook } from "@rawkoon/api/services/books/renameChaptersFromEbook";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -211,14 +211,7 @@ async function finalizeEdition(
   // Narrators come from container tags, never from the metadata provider.
   const narrators = await collectNarrators(editionId);
 
-  await touch(db, "bookEditions")
-    .set({
-      status: "downloaded",
-      ...(narrators.length > 0 ? { narrators } : {}),
-    })
-    .where("id", "=", editionId)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  await markBookDownloaded({ bookEditionId: editionId, narrators });
 
   // Without a registered timeline the edition is not offline-ready, so every
   // manifest request 400s until someone rescans it by hand.

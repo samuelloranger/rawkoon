@@ -1,5 +1,4 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
 import {
   episodeMapKey,
   resolveGrabEpisodeId,
@@ -13,7 +12,13 @@ import {
   QUEUE_NAMES,
   SCHEDULED_JOB_NAMES,
 } from "@rawkoon/api/services/queueService";
-import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
+import {
+  beginEpisodeUpgrades,
+  beginMediaUpgrade,
+  reopenEpisodeForManualSearch,
+  reopenMediaForManualSearch,
+  retrySkippedEpisodes as retrySkippedEpisodesInStatus,
+} from "@rawkoon/api/services/library/libraryStatus";
 import { downloadedEpisodesFailingProfile } from "@rawkoon/api/services/upgradeTargets";
 
 export async function findLibraryMediaRow(id: number) {
@@ -25,21 +30,8 @@ export async function findLibraryMediaRow(id: number) {
   return row ?? null;
 }
 
-// An in-flight grab keeps its status; only the search counter is reset.
-const IN_FLIGHT = ["downloading", "upgrading"] as const;
-
 export async function resetMovieForManualSearch(id: number) {
-  await touch(db, "libraryMedia")
-    .set({ searchAttempts: 0 })
-    .where("id", "=", id)
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const result = await touch(db, "libraryMedia")
-    .set({ status: await reopenedStatus({ mediaId: id, episodeId: null }) })
-    .where("id", "=", id)
-    .where("status", "not in", IN_FLIGHT)
-    .executeTakeFirstOrThrow();
-  return { count: Number(result.numUpdatedRows) };
+  return reopenMediaForManualSearch(id);
 }
 
 export async function findEpisodeOfMedia(mediaId: number, episodeId: number) {
@@ -57,48 +49,14 @@ export async function resetEpisodeForManualSearch(
   mediaId: number,
   episodeId: number,
 ) {
-  await db
-    .updateTable("libraryEpisodes")
-    .set({ searchAttempts: 0 })
-    .where("id", "=", episodeId)
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const result = await db
-    .updateTable("libraryEpisodes")
-    .set({ status: await reopenedStatus({ mediaId, episodeId }) })
-    .where("id", "=", episodeId)
-    .where("status", "not in", IN_FLIGHT)
-    .executeTakeFirstOrThrow();
-  return { count: Number(result.numUpdatedRows) };
+  return reopenEpisodeForManualSearch(mediaId, episodeId);
 }
 
 export async function retrySkippedEpisodes(
   mediaId: number,
   season: number,
 ): Promise<number> {
-  // An episode that already has a file goes back to downloaded, not the search queue.
-  const skipped = (hasFile: boolean) =>
-    db
-      .updateTable("libraryEpisodes")
-      .where("mediaId", "=", mediaId)
-      .where("season", "=", season)
-      .where("status", "=", "skipped")
-      .where((eb) => {
-        const file = eb
-          .selectFrom("mediaFiles as f")
-          .select("f.id")
-          .whereRef("f.episodeId", "=", "libraryEpisodes.id");
-        return hasFile ? eb.exists(file) : eb.not(eb.exists(file));
-      });
-  const [missing, kept] = await Promise.all([
-    skipped(false)
-      .set({ status: "wanted", searchAttempts: 0 })
-      .executeTakeFirstOrThrow(),
-    skipped(true)
-      .set({ status: "downloaded", searchAttempts: 0 })
-      .executeTakeFirstOrThrow(),
-  ]);
-  return Number(missing.numUpdatedRows) + Number(kept.numUpdatedRows);
+  return retrySkippedEpisodesInStatus(mediaId, season);
 }
 
 export async function countDownloadingEpisodes(
@@ -199,12 +157,7 @@ export async function enqueueAutoUpgrade(
   const id = media.id;
   if (media.type === "movie") {
     // Only a downloaded movie has a file to upgrade; anything else is wanted or already in flight.
-    const marked = await touch(db, "libraryMedia")
-      .set({ status: "upgrading" })
-      .where("id", "=", id)
-      .where("status", "=", "downloaded")
-      .returning("id")
-      .executeTakeFirst();
+    const marked = await beginMediaUpgrade(id);
     if (!marked) return null;
     await addJob(
       QUEUE_NAMES.SCHEDULED_TASKS,
@@ -230,15 +183,10 @@ export async function enqueueAutoUpgrade(
         .where("status", "=", "downloaded")
         .execute();
 
-  await db
-    .updateTable("libraryEpisodes")
-    .set({ status: "upgrading" })
-    .where(
-      "id",
-      "in",
-      episodes.map((ep) => ep.id),
-    )
-    .executeTakeFirstOrThrow();
+  await beginEpisodeUpgrades(
+    id,
+    episodes.map((ep) => ep.id),
+  );
 
   await Promise.all(
     episodes.map((ep) =>

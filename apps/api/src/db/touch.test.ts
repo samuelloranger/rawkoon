@@ -116,3 +116,76 @@ describe("updatedAt", () => {
     ).toEqual([]);
   });
 });
+
+describe("status single-writer guard", () => {
+  const LIBRARY_TABLES = new Set([
+    "libraryMedia",
+    "libraryEpisodes",
+    "bookEditions",
+  ]);
+
+  /** Update/upsert statements on a library table that write `status`. */
+  function statusWrites(source: string): string[] {
+    const found: string[] = [];
+    const setters = (statement: string, setter: string) => {
+      for (let i = statement.indexOf(setter); i !== -1; ) {
+        const open = i + setter.length - 1;
+        const body = argumentAt(statement, open);
+        if (/\bstatus\s*:/.test(body)) found.push(body.trim());
+        i = statement.indexOf(setter, open + 1);
+      }
+    };
+    const writes = /\.(updateTable|insertInto)\(\s*["'](\w+)["']\s*\)/g;
+    for (const write of source.matchAll(writes)) {
+      const [text, method, table] = write;
+      if (!LIBRARY_TABLES.has(table!)) continue;
+      const statement = source
+        .slice(write.index + text.length)
+        .split(/\.execute|;/)[0]!;
+      setters(statement, method === "updateTable" ? ".set(" : ".doUpdateSet(");
+    }
+    // `touch(db, "table").set({ status ... })` form.
+    const touchWrites = /touch\(\s*db\s*,\s*["'](\w+)["']\s*\)/g;
+    for (const write of source.matchAll(touchWrites)) {
+      const table = write[1]!;
+      if (!LIBRARY_TABLES.has(table)) continue;
+      const statement = source
+        .slice(write.index + write[0].length)
+        .split(/\.execute|;/)[0]!;
+      setters(statement, ".set(");
+    }
+    return found;
+  }
+
+  it("is only written by libraryStatus.ts", async () => {
+    const found: string[] = [];
+    for await (const path of new Glob("**/*.ts").scan(SRC)) {
+      if (path.endsWith(".test.ts") || path === "db/touch.ts") continue;
+      // The single-writer module is the only allowed writer.
+      if (path.endsWith("services/library/libraryStatus.ts")) continue;
+      const source = await Bun.file(join(SRC, path)).text();
+      found.push(...statusWrites(source).map((w) => `${path}: ${w}`));
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("is reported when a query writes it directly", () => {
+    const check = (source: string) => statusWrites(source);
+    expect(
+      check(
+        'db.updateTable("libraryMedia").set({ status: "wanted" }).execute()',
+      ),
+    ).toEqual(['{ status: "wanted" }']);
+    expect(
+      check(
+        'touch(db, "bookEditions").set({ status: "downloaded" }).execute()',
+      ),
+    ).toEqual(['{ status: "downloaded" }']);
+    expect(
+      check('db.updateTable("libraryEpisodes").set({ title: "x" }).execute()'),
+    ).toEqual([]);
+    expect(
+      check('db.updateTable("users").set({ status: "x" }).execute()'),
+    ).toEqual([]);
+  });
+});

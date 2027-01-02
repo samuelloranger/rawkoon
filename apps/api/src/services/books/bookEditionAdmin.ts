@@ -1,5 +1,6 @@
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
+import { setManualBookStatus } from "@rawkoon/api/services/library/libraryStatus";
 import type { BookEditionKind, BookEditionStatus } from "@rawkoon/shared/types";
 
 export const EDITION_STATUSES = [
@@ -65,26 +66,31 @@ export const updateEdition = async (
     bookQualityProfileId?: number | null;
   },
 ) => {
+  let row =
+    data.status !== undefined
+      ? await setManualBookStatus(id, data.status)
+      : undefined;
   const fields = {
     ...(data.monitored !== undefined ? { monitored: data.monitored } : {}),
-    ...(data.status !== undefined ? { status: data.status } : {}),
     ...(data.bookQualityProfileId !== undefined
       ? { bookQualityProfileId: data.bookQualityProfileId }
       : {}),
   };
+  if (Object.keys(fields).length > 0) {
+    row = await touch(db, "bookEditions")
+      .set(fields)
+      .where("id", "=", id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
   // An empty update leaves updated_at alone but still throws on a missing row.
-  const row =
-    Object.keys(fields).length === 0
-      ? await db
-          .selectFrom("bookEditions")
-          .select(editionColumns)
-          .where("id", "=", id)
-          .executeTakeFirstOrThrow()
-      : await touch(db, "bookEditions")
-          .set(fields)
-          .where("id", "=", id)
-          .returning(editionColumns)
-          .executeTakeFirstOrThrow();
+  if (!row) {
+    row = await db
+      .selectFrom("bookEditions")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+  }
   return withRelations(row);
 };
 

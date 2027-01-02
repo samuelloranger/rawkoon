@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
+import { markBookDownloaded } from "@rawkoon/api/services/library/libraryStatus";
 import { applyAfterImportAction } from "@rawkoon/api/services/downloadClient/afterImport";
 import { resolveActiveAdapter } from "@rawkoon/api/services/downloadClient/registry";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -55,11 +55,7 @@ async function adoptExistingFiles(
     // notification is suppressed. The rescan branch below, which registers
     // genuinely new files, stays a real import. Written here rather than by
     // finishPostProcess because the request notice below can throw first.
-    await touch(db, "bookEditions")
-      .set({ status: "downloaded" })
-      .where("id", "=", editionId)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    await markBookDownloaded({ bookEditionId: editionId });
     await db
       .updateTable("downloadHistory")
       .set({
