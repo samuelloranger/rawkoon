@@ -1,10 +1,18 @@
-import { WaitingError, type Job } from "bullmq";
+import type { Job } from "bullmq";
 import { QUEUE_NAMES, type QueueName } from "@rawkoon/api/services/queueNames";
 
 export class GateClosedError extends Error {
   constructor() {
     super("heavy job gate is closed");
     this.name = "GateClosedError";
+  }
+}
+
+/** BullMQ recognizes a job moved back to wait by this error name. */
+export class WaitingError extends Error {
+  constructor() {
+    super("heavy job returned to wait on shutdown");
+    this.name = "WaitingError";
   }
 }
 

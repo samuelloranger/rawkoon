@@ -1,11 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { WaitingError, type Job } from "bullmq";
+import type { Job } from "bullmq";
 import {
   CountingSemaphore,
   GateClosedError,
   gateProcessor,
   gateWorkerProcessor,
   heavyJobGate,
+  WaitingError,
 } from "@rawkoon/api/services/heavyJobGate";
 import { QUEUE_NAMES } from "@rawkoon/api/services/queueNames";
 
