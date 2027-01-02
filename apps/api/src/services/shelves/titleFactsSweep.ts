@@ -5,11 +5,11 @@ import { touch } from "@rawkoon/api/db/touch";
 import { getLibraryTmdbApiKey } from "@rawkoon/api/utils/medias/libraryHelpers";
 import { getGlobalTmdbRegion } from "@rawkoon/api/utils/medias/tmdbRegion";
 import { sleep } from "@rawkoon/shared/utils";
+import { DAY_MS } from "@rawkoon/shared/units";
 import { shelfTypeOf } from "./shelfMapping";
 import { autoJoinShelves } from "./shelfRulesService";
 import { fetchTitleFacts, type TitleFacts } from "./titleFacts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 export const STALE_AFTER_MS = 30 * DAY_MS;
 
 export interface SweepOptions {

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readdir, stat, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { HOUR_MS } from "@rawkoon/shared/units";
 
 const SUFFIX = ".rawkoon-partial";
 /** A copy still running keeps its temp file fresh; one untouched this long was killed. */
-const STALE_MS = 6 * 60 * 60 * 1000;
+const STALE_MS = 6 * HOUR_MS;
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /** Temp files being written by this process, never treated as leftovers however long they stall. */

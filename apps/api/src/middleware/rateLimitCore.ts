@@ -2,6 +2,7 @@ import {
   getRequestSession,
   isInnerRequest,
 } from "@rawkoon/api/middleware/auth";
+import { HOUR_MS, MINUTE_MS } from "@rawkoon/shared/units";
 
 /**
  * Rate-limit policy (windows, maxes, messages, skip predicates, client IP)
@@ -12,7 +13,7 @@ import {
  * needs the connecting IP.
  */
 
-export const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+export const RATE_LIMIT_WINDOW_MS = HOUR_MS;
 export const GLOBAL_RATE_LIMIT_MAX = 1000;
 export const STRICT_AUTH_RATE_LIMIT_MAX = 30;
 
@@ -129,7 +130,7 @@ export function strictAuthRateLimitSkip(req: Request): boolean {
   );
 }
 
-export const JELLYFIN_USERNAME_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+export const JELLYFIN_USERNAME_RATE_LIMIT_WINDOW_MS = 15 * MINUTE_MS;
 export const JELLYFIN_USERNAME_RATE_LIMIT_MAX = 10;
 export const JELLYFIN_USERNAME_RATE_LIMIT_MESSAGE =
   "Too many sign-in attempts for this Jellyfin user. Please try again later.";
