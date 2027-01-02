@@ -54,7 +54,7 @@ function DismissOptions({
           checked={remove}
           onChange={(e) => update(e.target.checked, deleteFiles)}
         />
-        {t("dashboard.libraryAttention.removeFailedDownload")}
+        {t("dashboard.libraryAttention.removeDownload")}
       </label>
       <label
         className={cn(

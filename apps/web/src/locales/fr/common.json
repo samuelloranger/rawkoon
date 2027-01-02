@@ -266,7 +266,7 @@
       "toastDismissOk": "Masqué",
       "toastDismissFail": "Impossible de masquer l’alerte",
       "dismissTitle": "Masquer l’alerte",
-      "removeFailedDownload": "Retirer le téléchargement en échec",
+      "removeDownload": "Retirer le téléchargement",
       "dismissReturns": "L’alerte reviendra si le problème persiste.",
       "toastRemoveFail": "Impossible de retirer le téléchargement",
       "emptyState": "Aucun problème — bibliothèque en ordre"

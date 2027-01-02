@@ -266,7 +266,7 @@
       "toastDismissOk": "Dismissed",
       "toastDismissFail": "Could not dismiss alert",
       "dismissTitle": "Dismiss warning",
-      "removeFailedDownload": "Remove the failed download",
+      "removeDownload": "Remove the download",
       "dismissReturns": "The warning returns if the problem is still there.",
       "toastRemoveFail": "Could not remove the download",
       "emptyState": "No issues — library is all clear"

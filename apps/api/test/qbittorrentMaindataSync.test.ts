@@ -179,4 +179,21 @@ describe("maindata cache is keyed to a client, not just a moment", () => {
     await fetchMaindata(config, { fetchJson: f.fetchJson });
     expect(f.paths).toHaveLength(1);
   });
+
+  it("reads the list again after a removal, even a failed one", async () => {
+    const f = recordingFetcher([
+      { rid: 1, full_update: true, torrents: {} },
+      { rid: 2, torrents: { dddd: {} } },
+    ]);
+    // Nothing listens on port 1, so the removal fails.
+    const adapter = createQbittorrentAdapter(
+      { ...config, website_url: "http://127.0.0.1:1" },
+      { maindata: { fetchJson: f.fetchJson } },
+    );
+    // The first call to a new client clears the list by itself.
+    await adapter.remove("dddd", false).catch(() => {});
+    expect(await adapter.listTorrents()).toEqual([]);
+    await adapter.remove("dddd", false).catch(() => {});
+    expect(await adapter.listTorrents()).toMatchObject([{ hash: "dddd" }]);
+  });
 });

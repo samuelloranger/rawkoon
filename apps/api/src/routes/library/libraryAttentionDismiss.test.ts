@@ -25,14 +25,17 @@ let alerts: Alert[] = [];
 let undeletable: number | null = null;
 /** What the download client holds, by hash. */
 let torrents: string[] = [];
+/** Client calls that fail, as when it is down or refuses the request. */
+let failing: ("list" | "remove")[] = [];
+let statusWrites = 0;
 const removed: [hash: string, deleteData: boolean][] = [];
 
 /** Applies a query's simple conditions to one stored row. */
 function matches(row: Record<string, unknown>, where: FakeQuery["where"]) {
   return Object.entries(where).every(([key, value]) => {
     const [, column = "", op = "="] = key.match(/^(\w+) ?(.*)$/) ?? [];
-    // Negated and OR-ed conditions, which FakeQuery flattens.
-    if (column === "fail_reason" || value === "") return true;
+    // `not (column = '')`, which FakeQuery reads as a plain `=`.
+    if (value === "") return true;
     const actual = (row[column] ?? null) as never;
     switch (op || "=") {
       case "=":
@@ -45,8 +48,11 @@ function matches(row: Record<string, unknown>, where: FakeQuery["where"]) {
         return actual >= (value as never);
       case "in":
         return (value as unknown[]).includes(actual);
+      // `is null` and `<>` on one column come from "null or not equal".
       case "is":
-        return actual === null;
+        return actual === null || `${column} <>` in where;
+      case "<>":
+        return actual === null ? `${column} is` in where : actual !== value;
       case "is not":
         return actual !== null;
       default:
@@ -108,6 +114,10 @@ mock.module("@rawkoon/api/db/kysely", () => ({
       for (const a of hit) Object.assign(a, q.values);
       return hit;
     },
+    "update library_media": () => {
+      statusWrites++;
+      return [];
+    },
   }).db,
 }));
 mock.module("@rawkoon/api/middleware/auth", () => ({
@@ -116,9 +126,12 @@ mock.module("@rawkoon/api/middleware/auth", () => ({
 mock.module("@rawkoon/api/services/downloadClient/registry", () => ({
   resolveActiveAdapter: async () => ({
     adapter: {
-      listTorrents: async () =>
-        torrents.map((hash) => ({ hash, contentPath: `/dl/${hash}` })),
+      listTorrents: async () => {
+        if (failing.includes("list")) throw new Error("unreachable");
+        return torrents.map((hash) => ({ hash, contentPath: `/dl/${hash}` }));
+      },
       remove: async (hash: string, deleteData: boolean) => {
+        if (failing.includes("remove")) throw new Error("unreachable");
         if (!torrents.includes(hash)) throw new Error("no such torrent");
         torrents = torrents.filter((h) => h !== hash);
         removed.push([hash, deleteData]);
@@ -135,6 +148,9 @@ mock.module("@rawkoon/api/workers/notifyLibraryEvents", () => ({
   notifyAdminsLibraryAttentionAlert: async () => {},
 }));
 
+const { REPLACED_FAIL_REASON } = await import(
+  "@rawkoon/api/services/replacedDownload"
+);
 const { libraryAttentionRoutes } = await import("./libraryAttentionRoutes");
 const { syncLibraryAttentionAlerts } = await import(
   "@rawkoon/api/services/libraryAttention/libraryAttentionSync"
@@ -177,6 +193,8 @@ describe("PATCH /attention/:alertId/dismiss", () => {
     alerts = [];
     undeletable = null;
     torrents = [];
+    failing = [];
+    statusWrites = 0;
     removed.length = 0;
   });
 
@@ -236,6 +254,43 @@ describe("PATCH /attention/:alertId/dismiss", () => {
 
     expect(downloadIds()).toEqual([2, 3]);
     expect(torrents).toEqual(["hash2", "hash3"]);
+  });
+
+  it("removes an import error's downloads and leaves good imports alone", async () => {
+    const imported = { failed: false, fail_reason: null };
+    addDownload(1, {
+      ...imported,
+      completed_at: hoursAgo(1),
+      post_process_error: "No video file",
+    });
+    addDownload(2, {
+      ...imported,
+      completed_at: hoursAgo(2),
+      post_process_error: "Destination not writable",
+    });
+    addDownload(3, { ...imported, completed_at: hoursAgo(3) });
+    await syncLibraryAttentionAlerts();
+    expect(open()).toMatchObject([{ kind: "post_process_error" }]);
+
+    const res = await dismiss(1, { remove_download: true, delete_files: true });
+
+    expect(res.status).toBe(200);
+    expect(downloadIds()).toEqual([3]);
+    expect(torrents).toEqual(["hash3"]);
+    expect(open()).toEqual([]);
+    expect((await syncLibraryAttentionAlerts()).created).toBe(0);
+  });
+
+  it("leaves a download that was replaced on purpose alone", async () => {
+    addDownload(1);
+    addDownload(2, { fail_reason: null });
+    addDownload(3, { fail_reason: REPLACED_FAIL_REASON });
+    await syncLibraryAttentionAlerts();
+
+    await dismiss(1, { remove_download: true, delete_files: true });
+
+    expect(downloadIds()).toEqual([3]);
+    expect(torrents).toEqual(["hash3"]);
   });
 
   it("leaves a stuck download alone once it has completed", async () => {
@@ -328,6 +383,36 @@ describe("PATCH /attention/:alertId/dismiss", () => {
     expect(downloads).toEqual([]);
     expect(open()).toEqual([]);
   });
+
+  it.each([
+    ["is unreachable", ["list", "remove"], true],
+    ["is unreachable and the files stay", ["list", "remove"], false],
+    ["refuses the removal", ["remove"], true],
+    ["cannot say who owns the files", ["list"], true],
+  ] as const)(
+    "changes nothing when the client %s, and a retry works",
+    async (_, calls, deleteFiles) => {
+      addDownload(1);
+      await syncLibraryAttentionAlerts();
+      failing = [...calls];
+      const body = { remove_download: true, delete_files: deleteFiles };
+
+      const res = await dismiss(1, body);
+
+      expect(res.status).toBe(500);
+      expect(downloadIds()).toEqual([1]);
+      expect(torrents).toEqual(["hash1"]);
+      expect(open()).toHaveLength(1);
+      expect(statusWrites).toBe(0);
+
+      failing = [];
+      expect((await dismiss(1, body)).status).toBe(200);
+      expect(downloads).toEqual([]);
+      expect(removed).toEqual([["hash1", deleteFiles]]);
+      expect(statusWrites).toBeGreaterThan(0);
+      expect(open()).toEqual([]);
+    },
+  );
 
   it("refuses a malformed body", async () => {
     addDownload(1);

@@ -6,7 +6,10 @@ import { touch } from "@rawkoon/api/db/touch";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import { pruneLibraryDirsAfterDelete } from "@rawkoon/api/services/library/pruneLibraryDirs";
-import { ownsTorrentData } from "@rawkoon/api/services/downloadClient/afterImport";
+import {
+  ownsTorrentData,
+  removeTorrent,
+} from "@rawkoon/api/services/downloadClient/afterImport";
 
 /** Newest grabs shown in the library detail history panel. */
 const MEDIA_HISTORY_LIMIT = 200;
@@ -247,7 +250,7 @@ export async function performDownloadAction(
     if (dh.torrentHash) {
       const active = await resolveActiveAdapter();
       if (active) {
-        // Best-effort: a missing torrent shouldn't block removing the row.
+        // A client error stops here, so the row stays and the removal can be retried.
         // The library's hardlinks survive a data delete; a shared torrent's data must not.
         // A regrab row with the same hash still points at this data.
         const { n } = await db
@@ -261,12 +264,8 @@ export async function performDownloadAction(
           const deleteData =
             (deleteFiles ?? dh.postProcessDestinationPath != null) &&
             !sharedWithRow &&
-            (await ownsTorrentData(active.adapter, dh.torrentHash).catch(
-              () => false,
-            ));
-          await active.adapter
-            .remove(dh.torrentHash, deleteData)
-            .catch(() => {});
+            (await ownsTorrentData(active.adapter, dh.torrentHash));
+          await removeTorrent(active.adapter, dh.torrentHash, deleteData);
         }
       }
     }

@@ -38,7 +38,7 @@ import { LibraryAttentionPanel } from "@/pages/_component/LibraryAttentionPanel"
 import { QueuePage } from "@/pages/activity/queue/QueuePage";
 
 const TEXT = "dashboard.libraryAttention";
-const REMOVE = `${TEXT}.removeFailedDownload`;
+const REMOVE = `${TEXT}.removeDownload`;
 const DELETE_FILES = "library.management.removeDownloadFiles";
 const RETURNS = `${TEXT}.dismissReturns`;
 
