@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { LibraryAttentionItem } from "@rawkoon/shared/types";
-import { useDismissLibraryAttentionAlert } from "@/features/medias/hooks/useDismissLibraryAttentionAlert";
+import { useConfirmDismissAlert } from "@/features/medias/hooks/useConfirmDismissAlert";
 import { useLibraryAttention } from "@/features/medias/hooks/useLibraryAttention";
 import { useRetryLibraryPostProcess } from "@/features/medias/hooks/useRetryLibraryPostProcess";
 import { useRetrySkippedMedia } from "@/features/medias/hooks/useRetrySkippedMedia";
@@ -102,7 +102,7 @@ function AttentionRow({
   onRetryPost: (dhId: number) => void;
   onResetWanted: (mediaId: number, episodeId?: number) => void;
   onRetrySeason: (mediaId: number, season: number) => void;
-  onDismiss: (alertId: number) => void;
+  onDismiss: () => void;
   postLoadingId: number | null;
   resetLoadingKey: string | null;
   seasonResetKey: string | null;
@@ -213,7 +213,7 @@ function AttentionRow({
           <button
             type="button"
             disabled={dismissLoadingId === item.id}
-            onClick={() => onDismiss(item.id)}
+            onClick={onDismiss}
             aria-label={t("dashboard.libraryAttention.dismiss")}
             className="inline-flex size-6 items-center justify-center rounded-md p-1 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 disabled:opacity-50"
           >
@@ -236,7 +236,7 @@ export function LibraryAttentionPanel() {
   const retryPost = useRetryLibraryPostProcess();
   const retrySkipped = useRetrySkippedMedia();
   const retrySeason = useRetrySkippedSeason();
-  const dismissAlert = useDismissLibraryAttentionAlert();
+  const { dismissAlert, dismissingId } = useConfirmDismissAlert();
 
   const items = data?.items ?? [];
 
@@ -248,9 +248,6 @@ export function LibraryAttentionPanel() {
     : null;
   const seasonResetKey = retrySeason.isPending
     ? `${retrySeason.variables?.mediaId}:s${retrySeason.variables?.season}`
-    : null;
-  const dismissLoadingId = dismissAlert.isPending
-    ? (dismissAlert.variables ?? null)
     : null;
 
   return (
@@ -316,19 +313,17 @@ export function LibraryAttentionPanel() {
               postLoadingId={postLoadingId}
               resetLoadingKey={resetLoadingKey}
               seasonResetKey={seasonResetKey}
-              dismissLoadingId={dismissLoadingId}
-              onDismiss={(id) => {
-                dismissAlert.mutate(id, {
-                  onSuccess: () =>
-                    toast.success(
-                      t("dashboard.libraryAttention.toastDismissOk"),
-                    ),
-                  onError: () =>
-                    toast.error(
-                      t("dashboard.libraryAttention.toastDismissFail"),
-                    ),
-                });
-              }}
+              dismissLoadingId={dismissingId}
+              onDismiss={() =>
+                dismissAlert({
+                  id: item.id,
+                  kind: item.kind,
+                  downloadHistoryId: item.download_history_id,
+                  label: [item.media_title, tvLabel(item)]
+                    .filter(Boolean)
+                    .join(" "),
+                })
+              }
               onRetryPost={(dhId) => {
                 retryPost.mutate(dhId, {
                   onSuccess: () =>

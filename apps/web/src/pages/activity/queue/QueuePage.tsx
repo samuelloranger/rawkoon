@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { formatEtaSeconds } from "@rawkoon/shared/utils";
 import { useLibraryAttention } from "@/features/medias/hooks/useLibraryAttention";
-import { useDismissLibraryAttentionAlert } from "@/features/medias/hooks/useDismissLibraryAttentionAlert";
+import { useConfirmDismissAlert } from "@/features/medias/hooks/useConfirmDismissAlert";
 import { useRetryLibraryPostProcess } from "@/features/medias/hooks/useRetryLibraryPostProcess";
 import { useActiveDownloads } from "@/features/medias/hooks/useActiveDownloads";
 import { useDownloadsSpeed } from "@/pages/_component/useDownloadsSpeed";
@@ -50,6 +50,9 @@ function episodeSuffix(season: number | null, episode: number | null): string {
   return ` S${pad(season)}${episode != null ? `E${pad(episode)}` : ""}`;
 }
 
+const rowLabel = (row: QueueRow) =>
+  `${row.title}${episodeSuffix(row.season, row.episode)}`;
+
 function useReasonText() {
   const { t } = useTranslation("common");
   return (reason: QueueReason): string => {
@@ -90,7 +93,7 @@ function useReasonText() {
 function AlertActions({ row }: { row: QueueRow }) {
   const { t } = useTranslation("common");
   const retryPost = useRetryLibraryPostProcess();
-  const dismiss = useDismissLibraryAttentionAlert();
+  const { dismissAlert, dismissingId } = useConfirmDismissAlert();
   const alert = row.alert;
   if (!alert) return null;
   const canRetry =
@@ -120,15 +123,8 @@ function AlertActions({ row }: { row: QueueRow }) {
       )}
       <button
         type="button"
-        disabled={dismiss.isPending}
-        onClick={() =>
-          dismiss.mutate(alert.id, {
-            onSuccess: () =>
-              toast.success(t("dashboard.libraryAttention.toastDismissOk")),
-            onError: () =>
-              toast.error(t("dashboard.libraryAttention.toastDismissFail")),
-          })
-        }
+        disabled={dismissingId !== null}
+        onClick={() => dismissAlert({ ...alert, label: rowLabel(row) })}
         aria-label={t("dashboard.libraryAttention.dismiss")}
         className="inline-flex size-6 items-center justify-center rounded-md p-1 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200 disabled:opacity-50"
       >
@@ -176,7 +172,7 @@ function QueueRowItem({
             params={{ libraryId: String(row.mediaId) }}
             className="block truncate text-sm font-medium text-neutral-100 hover:text-neutral-300"
           >
-            {`${row.title}${episodeSuffix(row.season, row.episode)}`}
+            {rowLabel(row)}
           </Link>
           <span
             className={cn(

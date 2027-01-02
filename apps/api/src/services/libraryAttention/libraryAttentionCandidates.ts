@@ -165,6 +165,68 @@ function toDhRow({
   };
 }
 
+const issueCutoff = () =>
+  new Date(
+    Date.now() - LIBRARY_ATTENTION_ISSUE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
+  );
+
+/** The downloads that raise each kind of download alert. */
+const problemDownloads = {
+  download_failed: () =>
+    downloadRows()
+      .where("dh.failed", "=", true)
+      .where("dh.grabbedAt", ">=", issueCutoff())
+      // A row stopped on purpose by a replace is not a failure.
+      .where((eb) =>
+        eb.or([
+          eb("dh.failReason", "is", null),
+          eb("dh.failReason", "<>", REPLACED_FAIL_REASON),
+        ]),
+      ),
+  post_process_error: () =>
+    downloadRows()
+      .where("dh.failed", "=", false)
+      .where("dh.postProcessError", "is not", null)
+      .where((eb) => eb.not(eb("dh.postProcessError", "=", "")))
+      .where("dh.grabbedAt", ">=", issueCutoff()),
+  download_stuck: () =>
+    downloadRows()
+      .where("dh.completedAt", "is", null)
+      .where("dh.failed", "=", false)
+      .where(
+        "dh.grabbedAt",
+        "<",
+        new Date(
+          Date.now() - LIBRARY_ATTENTION_STUCK_PENDING_HOURS * 60 * 60 * 1000,
+        ),
+      ),
+};
+
+/** Every download that would raise this alert again; an alert stores only one of them. */
+export async function findDownloadsBehindAlert(alert: {
+  kind: string;
+  scopeType: string;
+  mediaId: number;
+  episodeId: number | null;
+  season: number | null;
+}): Promise<number[]> {
+  if (!Object.hasOwn(problemDownloads, alert.kind)) return [];
+  const rows = await problemDownloads[
+    alert.kind as keyof typeof problemDownloads
+  ]()
+    .where("dh.mediaId", "=", alert.mediaId)
+    .orderBy("dh.id")
+    .execute();
+  return rows.map(toDhRow).flatMap((dh) => {
+    const scope = dhScopeFromRow(dh);
+    return scope?.scope_type === alert.scopeType &&
+      scope.episode_id === alert.episodeId &&
+      scope.season === alert.season
+      ? [dh.id]
+      : [];
+  });
+}
+
 const movieRows = () =>
   db
     .selectFrom("libraryMedia")
@@ -224,13 +286,6 @@ function toEpisodeRow({ mId, mTitle, mType, mStatus, ...row }: EpisodeRow) {
 export async function buildAttentionCandidates(): Promise<
   AttentionCandidate[]
 > {
-  const lookbackMs =
-    LIBRARY_ATTENTION_ISSUE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
-  const issueCutoff = new Date(Date.now() - lookbackMs);
-  const staleCutoff = new Date(
-    Date.now() - LIBRARY_ATTENTION_STUCK_PENDING_HOURS * 60 * 60 * 1000,
-  );
-
   const [
     failedRows,
     postProcessRows,
@@ -240,33 +295,20 @@ export async function buildAttentionCandidates(): Promise<
     stalledMovies,
     stalledEpisodes,
   ] = await Promise.all([
-    downloadRows()
-      .where("dh.failed", "=", true)
-      .where("dh.grabbedAt", ">=", issueCutoff)
-      // A row stopped on purpose by a replace is not a failure.
-      .where((eb) =>
-        eb.or([
-          eb("dh.failReason", "is", null),
-          eb("dh.failReason", "<>", REPLACED_FAIL_REASON),
-        ]),
-      )
+    problemDownloads
+      .download_failed()
       .orderBy("dh.grabbedAt", "desc")
       .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
       .execute()
       .then((rows) => rows.map(toDhRow)),
-    downloadRows()
-      .where("dh.failed", "=", false)
-      .where("dh.postProcessError", "is not", null)
-      .where((eb) => eb.not(eb("dh.postProcessError", "=", "")))
-      .where("dh.grabbedAt", ">=", issueCutoff)
+    problemDownloads
+      .post_process_error()
       .orderBy("dh.grabbedAt", "desc")
       .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
       .execute()
       .then((rows) => rows.map(toDhRow)),
-    downloadRows()
-      .where("dh.completedAt", "is", null)
-      .where("dh.failed", "=", false)
-      .where("dh.grabbedAt", "<", staleCutoff)
+    problemDownloads
+      .download_stuck()
       .orderBy("dh.grabbedAt", "asc")
       .limit(LIBRARY_ATTENTION_PER_SOURCE_DH_TAKE)
       .execute()

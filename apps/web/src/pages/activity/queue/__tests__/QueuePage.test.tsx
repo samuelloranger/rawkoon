@@ -45,11 +45,8 @@ vi.mock("@/features/medias/hooks/useLibraryAttention", () => ({
 vi.mock("@/features/medias/hooks/useRetryLibraryPostProcess", () => ({
   useRetryLibraryPostProcess: () => ({ isPending: false, mutate: vi.fn() }),
 }));
-vi.mock("@/features/medias/hooks/useDismissLibraryAttentionAlert", () => ({
-  useDismissLibraryAttentionAlert: () => ({
-    isPending: false,
-    mutate: vi.fn(),
-  }),
+vi.mock("@/features/medias/hooks/useConfirmDismissAlert", () => ({
+  useConfirmDismissAlert: () => ({ dismissAlert: vi.fn(), dismissingId: null }),
 }));
 
 const dl = (id: number, state: string, progress = 0.5) => ({

@@ -218,6 +218,8 @@ export async function performDownloadAction(
   action: DownloadAction,
   /** Undefined: delete only what was imported (the library holds its own link). */
   deleteFiles: boolean | undefined,
+  /** Leave the torrent in the client while another history row still points at it. */
+  { keepSharedTorrent = false }: { keepSharedTorrent?: boolean } = {},
 ): Promise<DownloadActionResult> {
   const dh = await db
     .selectFrom("downloadHistory")
@@ -255,13 +257,17 @@ export async function performDownloadAction(
           .where("id", "!=", dh.id)
           .executeTakeFirstOrThrow();
         const sharedWithRow = Number(n) > 0;
-        const deleteData =
-          (deleteFiles ?? dh.postProcessDestinationPath != null) &&
-          !sharedWithRow &&
-          (await ownsTorrentData(active.adapter, dh.torrentHash).catch(
-            () => false,
-          ));
-        await active.adapter.remove(dh.torrentHash, deleteData).catch(() => {});
+        if (!sharedWithRow || !keepSharedTorrent) {
+          const deleteData =
+            (deleteFiles ?? dh.postProcessDestinationPath != null) &&
+            !sharedWithRow &&
+            (await ownsTorrentData(active.adapter, dh.torrentHash).catch(
+              () => false,
+            ));
+          await active.adapter
+            .remove(dh.torrentHash, deleteData)
+            .catch(() => {});
+        }
       }
     }
     await revertToWantedIfNoActiveGrabs({
