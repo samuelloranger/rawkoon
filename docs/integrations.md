@@ -121,8 +121,8 @@ to the mounted destination.
 
 ### Seerr (Overseerr / Jellyseerr)
 
-**Settings → Seerr import** connects a Seerr instance with its URL and an
-admin API key. The key is encrypted at rest, and the Doctor runs a live
+**Settings → Downloads → Seerr** connects a Seerr instance with its URL and
+an admin API key, beside the Radarr/Sonarr import. The key is encrypted at rest, and the Doctor runs a live
 connection check alongside the other integrations.
 
 Run **Preview import (dry run)** first. It reports users to create or link by

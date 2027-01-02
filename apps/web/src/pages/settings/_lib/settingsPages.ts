@@ -158,16 +158,6 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     "single sign-on",
     "auth",
   ]),
-  page("seerr", "server", Download, [
-    "seerr",
-    "overseerr",
-    "jellyseerr",
-    "import",
-    "users",
-    "requests",
-    "watchlists",
-    "migration",
-  ]),
   page("general", "server", Globe, ["country", "upcoming", "region", "app"]),
   page("ai", "server", Sparkles, [
     "llm",
@@ -209,6 +199,10 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     "radarr",
     "sonarr",
     "migrate",
+    "seerr",
+    "overseerr",
+    "jellyseerr",
+    "watchlists",
   ]),
   page("blocklist", "system", ShieldBan, ["block", "banned", "releases"]),
   page("ai-usage", "system", Brain, [

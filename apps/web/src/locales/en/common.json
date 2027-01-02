@@ -1919,11 +1919,6 @@
         "description": "Users, invitations, single sign-on, API keys and sessions.",
         "keywords": "accounts, members, admin, invitations, sessions, login, security, api, token, keys, access, sso, oidc, single sign-on, auth"
       },
-      "seerr": {
-        "title": "Seerr import",
-        "description": "Connect Seerr (Overseerr/Jellyseerr) and import its users, requests and watchlists.",
-        "keywords": "seerr, overseerr, jellyseerr, import, users, requests, watchlists, migration"
-      },
       "general": {
         "title": "General",
         "description": "Country and upcoming releases.",
@@ -1956,8 +1951,8 @@
       },
       "downloads": {
         "title": "Downloads",
-        "description": "Staging, seeding, leftovers, download history and the Radarr and Sonarr import.",
-        "keywords": "import, seeding, orphans, history, radarr, sonarr, migrate"
+        "description": "Staging, seeding, leftovers, download history and the Radarr, Sonarr and Seerr imports.",
+        "keywords": "import, seeding, orphans, history, radarr, sonarr, migrate, seerr, overseerr, jellyseerr, watchlists"
       },
       "blocklist": {
         "title": "Blocklist",
@@ -3198,7 +3193,8 @@
       "seeding": "Seeding",
       "orphans": "Orphans",
       "history": "History",
-      "arr": "Radarr & Sonarr"
+      "arr": "Radarr & Sonarr",
+      "seerr": "Seerr"
     }
   },
   "seeding": {
