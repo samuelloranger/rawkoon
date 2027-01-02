@@ -77,6 +77,8 @@ export async function applySeerrImport(
       monitored_added: 0,
       skipped: 0,
       skipped_4k: plan.skipped4k,
+      skipped_blocklisted: plan.skippedBlocklisted,
+      warnings: plan.requestWarnings,
       errors: [],
     },
     watchlists: {
@@ -95,7 +97,7 @@ export async function applySeerrImport(
     if (user.action === "conflict") {
       result.users.skipped++;
       result.users.errors.push(
-        `${user.seerr.email}: email matches a Rawkoon account linked to another Seerr user; user and imported data skipped`,
+        `${user.accountEmail}: email matches a Rawkoon account linked to another Seerr user; user and imported data skipped`,
       );
       continue;
     }
@@ -121,7 +123,7 @@ export async function applySeerrImport(
         if (isUniqueViolation(error)) {
           result.users.skipped++;
           result.users.errors.push(
-            `${user.seerr.email}: Seerr user already linked to another Rawkoon account`,
+            `${user.accountEmail}: Seerr user already linked to another Rawkoon account`,
           );
         } else {
           throw error;
@@ -133,7 +135,7 @@ export async function applySeerrImport(
       const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
       const created = await db.transaction().execute((trx) =>
         createCredentialUser(trx, {
-          email: user.seerr.email,
+          email: user.accountEmail,
           passwordHash,
           firstName: user.seerr.displayName || undefined,
           isAdmin: user.mappedIsAdmin,
@@ -148,7 +150,7 @@ export async function applySeerrImport(
         const existing = await db
           .selectFrom("users")
           .select(["id", "seerrUserId"])
-          .where("email", "=", user.seerr.email)
+          .where("email", "=", user.accountEmail)
           .executeTakeFirst();
         if (existing) {
           if (existing.seerrUserId == null) {
@@ -162,19 +164,19 @@ export async function applySeerrImport(
           } else {
             result.users.skipped++;
             result.users.errors.push(
-              `${user.seerr.email}: email matches a Rawkoon account already linked to Seerr user ${existing.seerrUserId}`,
+              `${user.accountEmail}: email matches a Rawkoon account already linked to Seerr user ${existing.seerrUserId}`,
             );
           }
         } else {
           result.users.skipped++;
           result.users.errors.push(
-            `${user.seerr.email}: could not create account`,
+            `${user.accountEmail}: could not create account`,
           );
         }
       } else {
         result.users.skipped++;
         result.users.errors.push(
-          `${user.seerr.email}: ${error instanceof Error ? error.message : String(error)}`,
+          `${user.accountEmail}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }

@@ -133,11 +133,15 @@ Applying the import:
 
 - creates accounts for unmatched users (an admin can set their password later)
   and links existing accounts by email; an email already linked to another
-  Seerr user is reported as a conflict and that user's data is skipped;
+  Seerr user is reported as a conflict and that user's data is skipped, and
+  Seerr Jellyfin usernames stored as emails get a valid
+  `<id>@seerr.invalid` placeholder;
 - imports pending, approved and available requests with their requester and
   timestamps — approved or available titles missing from the library are added
   as monitored library items; 4K requests are counted and skipped since
-  Rawkoon has no separate 4K request model;
+  Rawkoon has no separate 4K request model; blocklisted titles hidden from
+  Seerr's request list are reported as a warning instead of disappearing
+  silently;
 - preserves an existing Rawkoon request's requester and creation time, unions
   its picked seasons instead of shrinking them, never removes a full season
   selection, and keeps season 0 (specials) in the imported request data;

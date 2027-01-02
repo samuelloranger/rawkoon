@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
+  fetchSeerrBlocklist,
   fetchSeerrRequests,
   fetchSeerrTitleMetadata,
   fetchSeerrUserWatchlist,
   fetchSeerrUsers,
+  fetchSeerrVersion,
   probeSeerr,
   SeerrUnsupportedError,
 } from "./seerrClient";
@@ -157,6 +159,35 @@ describe("Seerr client", () => {
     await expect(fetchSeerrUserWatchlist(config, 7)).rejects.toBeInstanceOf(
       SeerrUnsupportedError,
     );
+  });
+
+  it("reads version without the ineffective checkUpdateAvailable string", async () => {
+    const queryFlags: boolean[] = [];
+    stubFetch((url) => {
+      expect(url.pathname).toBe("/api/v1/status");
+      queryFlags.push(url.searchParams.has("checkUpdateAvailable"));
+      return Response.json({ version: "2.0.0" });
+    });
+    expect(await fetchSeerrVersion(config)).toBe("2.0.0");
+    expect(queryFlags[0]).toBe(false);
+  });
+
+  it("reads blocklisted titles", async () => {
+    stubFetch((url) => {
+      expect(url.pathname).toBe("/api/v1/blocklist");
+      expect(url.searchParams.get("filter")).toBe("all");
+      return Response.json({
+        pageInfo: { page: 1, pages: 1, results: 2 },
+        results: [
+          { tmdbId: 1, mediaType: "tv", title: "Blocked Show" },
+          { tmdbId: 2, type: "movie", title: "Blocked Movie" },
+        ],
+      });
+    });
+    expect(await fetchSeerrBlocklist(config)).toEqual([
+      { tmdbId: 1, type: "show", title: "Blocked Show" },
+      { tmdbId: 2, type: "movie", title: "Blocked Movie" },
+    ]);
   });
 
   it("normalizes title metadata", async () => {

@@ -13,7 +13,7 @@ import {
 function toPreview(plan: Plan): SeerrImportPreview {
   const userItems: SeerrUserPreview[] = plan.users.map((user) => ({
     seerr_user_id: user.seerr.id,
-    email: user.seerr.email,
+    email: user.accountEmail,
     display_name: user.seerr.displayName,
     action: user.action,
     rawkoon_user_id: user.rawkoonUserId,
@@ -86,6 +86,8 @@ function toPreview(plan: Plan): SeerrImportPreview {
       available: counts.available,
       skipped_declined: plan.skippedDeclined,
       skipped_4k: plan.skipped4k,
+      skipped_blocklisted: plan.skippedBlocklisted,
+      warnings: plan.requestWarnings,
       merged_duplicates: plan.mergedDuplicates,
       matched_in_library: requestItems.filter((r) => r.in_library).length,
       unmatched: unmatchedTitles.length,

@@ -1,12 +1,14 @@
 import { db } from "@rawkoon/api/db/kysely";
 import type { SeerrIntegrationConfig } from "@rawkoon/api/utils/integrations/types";
 import {
+  fetchSeerrBlocklist,
   fetchSeerrRequests,
   fetchSeerrTitleMetadata,
   fetchSeerrUserWatchlist,
   fetchSeerrUsers,
   fetchSeerrVersion,
   SeerrUnsupportedError,
+  type SeerrBlocklistItem,
   type SeerrRequest,
   type SeerrTitleMetadata,
   type SeerrUser,
@@ -65,6 +67,7 @@ export type RequestRow = {
 
 export type PlannedUser = {
   seerr: SeerrUser;
+  accountEmail: string;
   action: "create" | "link" | "linked" | "conflict";
   rawkoonUserId: string | null;
   mappedIsAdmin: boolean;
@@ -104,11 +107,21 @@ export type Plan = {
   requests: PlannedRequest[];
   skippedDeclined: number;
   skipped4k: number;
+  skippedBlocklisted: number;
+  requestWarnings: string[];
   mergedDuplicates: number;
   watchlistsSupported: boolean;
   watchlistWarnings: string[];
   watchlists: PlannedWatchlist[];
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Jellyfin users imported into Seerr carry their username as "email"; give Rawkoon a valid placeholder. */
+export function seerrAccountEmail(seerr: SeerrUser): string {
+  const email = seerr.email.trim();
+  return EMAIL_PATTERN.test(email) ? email : `seerr-${seerr.id}@seerr.invalid`;
+}
 
 export function parseDate(value: string | null): Date | null {
   if (!value) return null;
@@ -204,10 +217,14 @@ export function groupRequests(requests: SeerrRequest[]): {
 }
 
 export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
-  const [seerrUsers, seerrRequests, version] = await Promise.all([
+  const blocklistLookup = fetchSeerrBlocklist(config)
+    .then((items) => ({ ok: true as const, items }))
+    .catch((error: unknown) => ({ ok: false as const, error }));
+  const [seerrUsers, seerrRequests, version, blocklist] = await Promise.all([
     fetchSeerrUsers(config),
     fetchSeerrRequests(config),
     fetchSeerrVersion(config).catch(() => null),
+    blocklistLookup,
   ]);
 
   const [rawkoonUsers, libraryRows, requestRows] = await Promise.all([
@@ -260,8 +277,9 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
   for (const seerr of seerrUsers) {
     if (seenSeerrIds.has(seerr.id)) continue;
     seenSeerrIds.add(seerr.id);
+    const accountEmail = seerrAccountEmail(seerr);
     const bySeerr = userBySeerrId.get(seerr.id);
-    const byEmail = userByEmail.get(seerr.email.toLowerCase());
+    const byEmail = userByEmail.get(accountEmail.toLowerCase());
     const existing = bySeerr ?? byEmail ?? null;
     const linkConflict =
       byEmail != null &&
@@ -283,8 +301,14 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
         `Email matches Rawkoon account already linked to Seerr user ${byEmail.seerrUserId}; this user and their imported data will be skipped.`,
       );
     }
+    if (accountEmail !== seerr.email.trim()) {
+      permissionDiffs.push(
+        `Seerr email "${seerr.email || "(empty)"}" is not a valid address; the Rawkoon account will use ${accountEmail}.`,
+      );
+    }
     users.push({
       seerr,
+      accountEmail,
       action,
       rawkoonUserId: action === "conflict" ? null : (existing?.id ?? null),
       mappedIsAdmin: isSeerrAdmin(seerr.permissions),
@@ -426,12 +450,40 @@ export async function loadPlan(config: SeerrIntegrationConfig): Promise<Plan> {
     );
   }
 
+  const requestWarnings: string[] = [];
+  let skippedBlocklisted = 0;
+  if (blocklist.ok) {
+    skippedBlocklisted = blocklist.items.length;
+    if (blocklist.items.length > 0) {
+      const shown = blocklist.items
+        .slice(0, 10)
+        .map((item) => item.title ?? `TMDB #${item.tmdbId}`);
+      const more =
+        blocklist.items.length > shown.length
+          ? ` (+${blocklist.items.length - shown.length} more)`
+          : "";
+      requestWarnings.push(
+        `${blocklist.items.length} blocklisted title(s) in Seerr are hidden from its request API and were not imported: ${shown.join(", ")}${more}.`,
+      );
+    }
+  } else {
+    requestWarnings.push(
+      `Could not check the Seerr blocklist, so blocklisted titles hidden from its request API may be missing: ${
+        blocklist.error instanceof Error
+          ? blocklist.error.message
+          : String(blocklist.error)
+      }`,
+    );
+  }
+
   return {
     version,
     users,
     requests,
     skippedDeclined,
     skipped4k,
+    skippedBlocklisted,
+    requestWarnings,
     mergedDuplicates,
     watchlistsSupported,
     watchlistWarnings,

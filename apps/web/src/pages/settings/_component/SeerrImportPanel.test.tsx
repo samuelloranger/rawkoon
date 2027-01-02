@@ -51,6 +51,8 @@ const preview: SeerrImportPreview = {
     available: 0,
     skipped_declined: 1,
     skipped_4k: 0,
+    skipped_blocklisted: 0,
+    warnings: [],
     merged_duplicates: 0,
     matched_in_library: 0,
     unmatched: 2,
@@ -122,6 +124,8 @@ const result: SeerrImportResult = {
     monitored_added: 1,
     skipped: 0,
     skipped_4k: 0,
+    skipped_blocklisted: 0,
+    warnings: [],
     errors: [],
   },
   watchlists: {

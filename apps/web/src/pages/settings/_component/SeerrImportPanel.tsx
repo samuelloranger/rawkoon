@@ -104,6 +104,7 @@ function PreviewBody({ preview }: { preview: SeerrImportPreview }) {
               unmatched: requests.unmatched,
               declined: requests.skipped_declined,
               fourk: requests.skipped_4k,
+              blocklisted: requests.skipped_blocklisted,
               duplicates: requests.merged_duplicates,
             })}
           </p>
@@ -156,6 +157,13 @@ function PreviewBody({ preview }: { preview: SeerrImportPreview }) {
               </ul>
             </div>
           )}
+          {requests.warnings.length > 0 && (
+            <ul className="list-disc space-y-1 pl-4 text-amber-400">
+              {requests.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          )}
         </SectionCard>
       </div>
 
@@ -201,6 +209,7 @@ function PreviewBody({ preview }: { preview: SeerrImportPreview }) {
 
 function ResultBody({ result }: { result: SeerrImportResult }) {
   const { t } = useTranslation("common");
+  const warnings = [...result.requests.warnings, ...result.watchlists.warnings];
   const errors = [
     ...result.users.errors,
     ...result.requests.errors,
@@ -225,6 +234,7 @@ function ResultBody({ result }: { result: SeerrImportResult }) {
           monitored: result.requests.monitored_added,
           skipped: result.requests.skipped,
           fourk: result.requests.skipped_4k,
+          blocklisted: result.requests.skipped_blocklisted,
         })}
       </p>
       <p>
@@ -234,15 +244,15 @@ function ResultBody({ result }: { result: SeerrImportResult }) {
           skipped: result.watchlists.skipped,
         })}
       </p>
-      {result.watchlists.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <div>
           <p className="font-medium text-amber-400">
             {t("settings.seerrImport.result.warnings", {
-              count: result.watchlists.warnings.length,
+              count: warnings.length,
             })}
           </p>
           <ul className="mt-1 list-disc pl-4 text-amber-300">
-            {result.watchlists.warnings.map((warning) => (
+            {warnings.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
           </ul>

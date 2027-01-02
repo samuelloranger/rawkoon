@@ -1006,7 +1006,7 @@
       },
       "requests": {
         "summary": "{{total}} demandes · {{pending}} en attente · {{approved}} approuvées · {{available}} disponibles",
-        "library": "{{matched}} déjà dans la bibliothèque · {{unmatched}} sans correspondance · {{declined}} refusées/échouées ignorées · {{fourk}} 4K ignorées · {{duplicates}} demande(s) en double fusionnée(s)",
+        "library": "{{matched}} déjà dans la bibliothèque · {{unmatched}} sans correspondance · {{declined}} refusées/échouées ignorées · {{fourk}} 4K ignorées · {{blocklisted}} titres bloqués ignorés · {{duplicates}} demande(s) en double fusionnée(s)",
         "action": {
           "create": "créer",
           "update": "mettre à jour",
@@ -1031,7 +1031,7 @@
       },
       "result": {
         "users": "Utilisateurs : {{created}} créés · {{linked}} reliés · {{skipped}} ignorés",
-        "requests": "Demandes : {{created}} créées · {{updated}} mises à jour · {{monitored}} titres suivis ajoutés · {{skipped}} ignorées · {{fourk}} 4K ignorées",
+        "requests": "Demandes : {{created}} créées · {{updated}} mises à jour · {{monitored}} titres suivis ajoutés · {{skipped}} ignorées · {{fourk}} 4K ignorées · {{blocklisted}} titres bloqués ignorés",
         "watchlists": "Listes de suivi : {{imported}} importés · {{updated}} mis à jour · {{skipped}} ignorés",
         "errors": "Erreurs ({{count}})",
         "warnings": "Avertissements ({{count}})"

@@ -76,6 +76,8 @@ export interface SeerrImportPreview {
     available: number;
     skipped_declined: number;
     skipped_4k: number;
+    skipped_blocklisted: number;
+    warnings: string[];
     merged_duplicates: number;
     matched_in_library: number;
     unmatched: number;
@@ -102,6 +104,8 @@ export interface SeerrImportResult {
     monitored_added: number;
     skipped: number;
     skipped_4k: number;
+    skipped_blocklisted: number;
+    warnings: string[];
     errors: string[];
   };
   watchlists: {

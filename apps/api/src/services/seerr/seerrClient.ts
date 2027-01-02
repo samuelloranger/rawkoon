@@ -98,6 +98,12 @@ export interface SeerrWatchlistItem {
   title: string | null;
 }
 
+export interface SeerrBlocklistItem {
+  tmdbId: number;
+  type: "movie" | "show";
+  title: string | null;
+}
+
 export interface SeerrTitleMetadata {
   title: string;
   year: number | null;
@@ -307,6 +313,56 @@ export async function fetchSeerrRequests(
     }
   }
   return requests;
+}
+
+function parseBlocklistItem(value: unknown): SeerrBlocklistItem | null {
+  const raw = asRecord(value);
+  if (!raw) return null;
+  const media = asRecord(raw.media);
+  const tmdbId = numberField(raw, "tmdbId") ?? numberField(media, "tmdbId");
+  const type =
+    mediaTypeOf(raw.mediaType) ??
+    mediaTypeOf(raw.type) ??
+    mediaTypeOf(media?.mediaType);
+  if (tmdbId == null || !type) return null;
+  return {
+    tmdbId,
+    type,
+    title: stringField(raw, "title", "name"),
+  };
+}
+
+/**
+ * Seerr's `/request?filter=all` hides media whose status is BLOCKLISTED, so
+ * read the blocklist separately to report titles the request import cannot see.
+ */
+export async function fetchSeerrBlocklist(
+  config: SeerrIntegrationConfig,
+): Promise<SeerrBlocklistItem[]> {
+  const items: SeerrBlocklistItem[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const skip = page * PAGE_SIZE;
+    const rawBody = await seerrApi<unknown>(config, "blocklist", {
+      take: PAGE_SIZE,
+      skip,
+      filter: "all",
+    });
+    const body = asRecord(rawBody);
+    const results = Array.isArray(body?.results) ? body.results : [];
+    for (const entry of results) {
+      const item = parseBlocklistItem(entry);
+      if (item) items.push(item);
+    }
+    const info = asRecord(body?.pageInfo);
+    const total = numberField(info, "results");
+    if (
+      results.length < PAGE_SIZE ||
+      (total != null && skip + results.length >= total)
+    ) {
+      break;
+    }
+  }
+  return items;
 }
 
 function parseWatchlistItem(value: unknown): SeerrWatchlistItem | null {
