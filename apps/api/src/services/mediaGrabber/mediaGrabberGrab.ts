@@ -1,7 +1,6 @@
-import { emitLibraryUpdate } from "@rawkoon/api/services/libraryEvents";
 import { clearPending } from "@rawkoon/api/services/grab/grabDelay";
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
+import { setGrabbed } from "@rawkoon/api/services/library/libraryStatus";
 import { targetHasFileOnDisk } from "@rawkoon/api/services/library/targetHasFileOnDisk";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
 import {
@@ -114,25 +113,13 @@ export async function grabRelease(opts: {
             isUpgrade,
           })),
         markGrabbed: async () => {
-          const status = isUpgrade ? "upgrading" : "downloading";
-          if (episodeId != null) {
-            await db
-              .updateTable("libraryEpisodes")
-              .set({ status, searchAttempts: 0 })
-              .where("id", "=", episodeId)
-              .returning("id")
-              .executeTakeFirstOrThrow();
-          } else {
-            await touch(db, "libraryMedia")
-              .set({ status, searchAttempts: 0 })
-              .where("id", "=", mediaId)
-              .returning("id")
-              .executeTakeFirstOrThrow();
-          }
+          await setGrabbed({
+            mediaId,
+            episodeId: episodeId ?? null,
+            isUpgrade,
+          });
         },
         announce: async (dhRowId) => {
-          // Open pages drop progress for downloads they have not fetched yet.
-          emitLibraryUpdate(mediaId);
           await logActivity({
             type: "media_grab",
             payload: {

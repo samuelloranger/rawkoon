@@ -58,14 +58,20 @@ async function migrate(episodeFileCount: number): Promise<string> {
     result: {} as never,
     push: async () => {},
   } as never);
-  // The status written when the show already exists: the ON CONFLICT update.
-  const upsertQuery = fake.queries.findLast((query) =>
+  // The status written when the show already exists: a libraryStatus transition.
+  const upsertIndex = fake.queries.findLastIndex((query) =>
     query.sql.startsWith('insert into "library_media"'),
   );
-  const index = upsertQuery?.sql.match(
-    /do update set .*"status" = \$(\d+)/,
-  )?.[1];
-  return String(upsertQuery?.parameters[Number(index) - 1]);
+  const statusQuery = fake.queries
+    .slice(upsertIndex + 1)
+    .find(
+      (query) =>
+        query.sql.startsWith('update "library_media"') &&
+        query.sql.includes('"status"'),
+    );
+  if (!statusQuery) return String(existing?.status);
+  const index = statusQuery.sql.match(/"status" = \$(\d+)/)?.[1];
+  return String(statusQuery.parameters[Number(index) - 1]);
 }
 
 describe("migrateFromSonarr show status", () => {

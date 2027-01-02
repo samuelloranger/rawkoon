@@ -5,6 +5,10 @@ import { basename, dirname, join } from "node:path";
 
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
+import {
+  markBookDownloaded,
+  resetBookToWanted,
+} from "@rawkoon/api/services/library/libraryStatus";
 import { registerBookChapters } from "@rawkoon/api/services/books/registerBookChapters";
 import { renameAudiobookChaptersFromEbook } from "@rawkoon/api/services/books/renameChaptersFromEbook";
 import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
@@ -258,11 +262,7 @@ export async function rescanBookEdition(editionId: number): Promise<{
     // Nothing on disk: if rows were removed, put the edition back to wanted.
     if (removed > 0) {
       await invalidateChapterTimeline(editionId);
-      await touch(db, "bookEditions")
-        .set({ status: "wanted" })
-        .where("id", "=", editionId)
-        .returning("id")
-        .executeTakeFirstOrThrow();
+      await resetBookToWanted({ bookEditionId: editionId });
       emitBookUpdate(edition.bookId);
     }
     return { registered: 0, refreshed: 0, removed, directory: null };
@@ -278,11 +278,7 @@ export async function rescanBookEdition(editionId: number): Promise<{
   let shouldEmitBookUpdate = false;
 
   if (registered + refreshed > 0) {
-    await touch(db, "bookEditions")
-      .set({ status: "downloaded" })
-      .where("id", "=", editionId)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    await markBookDownloaded({ bookEditionId: editionId });
     shouldEmitBookUpdate = true;
   }
 

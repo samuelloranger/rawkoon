@@ -19,15 +19,6 @@ export function loadMediaFilesWithEpisode(mediaId: number) {
     .execute();
 }
 
-export function markEpisodesDownloaded(ids: number[]) {
-  return db
-    .updateTable("libraryEpisodes")
-    .set({ status: "downloaded" })
-    .where("id", "in", ids)
-    .where("status", "<>", "downloaded")
-    .execute();
-}
-
 export function findFileOwnerEpisode(filePath: string) {
   return db
     .selectFrom("mediaFiles")
@@ -35,14 +26,4 @@ export function findFileOwnerEpisode(filePath: string) {
     .where("filePath", "=", filePath)
     .limit(1)
     .executeTakeFirst();
-}
-
-/** Marks one pack episode downloaded; throws when the episode row is gone. */
-export function markEpisodeImported(id: number) {
-  return db
-    .updateTable("libraryEpisodes")
-    .set({ status: "downloaded", downloadedAt: new Date() })
-    .where("id", "=", id)
-    .returning("id")
-    .executeTakeFirstOrThrow();
 }

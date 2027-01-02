@@ -4,6 +4,7 @@
  */
 
 import type { ColumnType } from "kysely";
+import type { BookEditionStatus, LibraryMediaStatus } from "@rawkoon/shared/types";
 
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
@@ -213,7 +214,7 @@ export interface BookEditions {
   narrators: Generated<string[]>;
   offlineReady: Generated<boolean>;
   searchAttempts: Generated<number>;
-  status: Generated<string>;
+  status: ColumnType<BookEditionStatus, BookEditionStatus | undefined, BookEditionStatus>;
   totalSizeBytes: bigint | null;
   updatedAt: Timestamp;
 }
@@ -468,7 +469,7 @@ export interface LibraryEpisodes {
   monitored: Generated<boolean>;
   searchAttempts: Generated<number>;
   season: number;
-  status: Generated<string>;
+  status: ColumnType<LibraryMediaStatus, LibraryMediaStatus | undefined, LibraryMediaStatus>;
   title: string | null;
   tmdbEpisodeId: number | null;
 }
@@ -528,7 +529,7 @@ export interface LibraryMedia {
   searchTitleLanguage: string | null;
   seasonCount: number | null;
   sortTitle: string | null;
-  status: Generated<string>;
+  status: ColumnType<LibraryMediaStatus, LibraryMediaStatus | undefined, LibraryMediaStatus>;
   title: string;
   tmdbCollectionId: number | null;
   tmdbId: number;

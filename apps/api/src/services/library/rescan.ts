@@ -2,7 +2,10 @@ import { stat as statFile } from "node:fs/promises";
 import { db } from "@rawkoon/api/db/kysely";
 import { jsonb } from "@rawkoon/api/db/rows";
 import type { JsonArray } from "@rawkoon/api/db/types";
-import { touch } from "@rawkoon/api/db/touch";
+import {
+  resetEpisodesMissingFiles,
+  resetMediaMissingFiles,
+} from "@rawkoon/api/services/library/libraryStatus";
 import {
   scanMediaInfo,
   remapPath,
@@ -374,23 +377,7 @@ async function rescanLibraryItemInner(
   // episode doesn't leave the show's other missing episodes stuck as
   // downloaded/upgrading.
   if (requeued === 0 && media.type === "show") {
-    const result = await db
-      .updateTable("libraryEpisodes")
-      .set({ status: "wanted", searchAttempts: 0, downloadedAt: null })
-      .where("mediaId", "=", mediaId)
-      .where("status", "not in", ["wanted", "skipped"])
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom("mediaFiles as f")
-              .select("f.id")
-              .whereRef("f.episodeId", "=", "libraryEpisodes.id"),
-          ),
-        ),
-      )
-      .executeTakeFirstOrThrow();
-    episodesReset = Number(result.numUpdatedRows);
+    episodesReset = await resetEpisodesMissingFiles(mediaId);
   }
 
   if (imported === 0 && requeued === 0) {
@@ -405,12 +392,7 @@ async function rescanLibraryItemInner(
       media.status !== "wanted" &&
       media.status !== "skipped"
     ) {
-      await touch(db, "libraryMedia")
-        .set({ status: "wanted", searchAttempts: 0 })
-        .where("id", "=", mediaId)
-        .returning("id")
-        .executeTakeFirstOrThrow();
-      mediaReset = true;
+      if (await resetMediaMissingFiles(mediaId)) mediaReset = true;
     }
   }
 

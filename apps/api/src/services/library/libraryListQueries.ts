@@ -13,11 +13,11 @@ import {
   DEFAULT_TITLE_LANGUAGE,
   type TitleLanguage,
 } from "@rawkoon/shared/constants";
-import type { AiringState } from "@rawkoon/shared/types";
+import type { AiringState, LibraryMediaStatus } from "@rawkoon/shared/types";
 
 export type LibraryListParams = {
   type?: string;
-  status?: string;
+  status?: LibraryMediaStatus;
   airing?: AiringState;
   q?: string;
   language?: string;

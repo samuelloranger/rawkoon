@@ -1,4 +1,4 @@
-import { healWantedWithFiles } from "@rawkoon/api/services/library/healWantedWithFiles";
+import { healWantedWithFiles } from "@rawkoon/api/services/library/libraryStatus";
 import { syncLibraryAttentionAlerts } from "@rawkoon/api/services/libraryAttention/libraryAttentionSync";
 
 export async function runSyncLibraryAttentionAlerts(): Promise<void> {

@@ -48,7 +48,9 @@ export const bookEditionRoutes = new Hono<Env>()
     jsonV(
       z.object({
         monitored: z.boolean().optional(),
-        status: z.string().optional(),
+        status: z
+          .enum(["wanted", "downloading", "downloaded", "skipped", "upgrading"])
+          .optional(),
         book_quality_profile_id: dbIdParam.nullable().optional(),
       }),
     ),

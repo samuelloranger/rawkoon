@@ -1,10 +1,9 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
 import { getActiveIndexerManager } from "@rawkoon/api/services/indexerManager";
 import type { GrabResult } from "@rawkoon/api/services/mediaGrabber/mediaGrabberConflicts";
 import { grabTarget } from "@rawkoon/api/services/grab/grabPipeline";
 import { logActivity } from "@rawkoon/api/utils/activityLogs";
-import { emitBookUpdate } from "@rawkoon/api/services/libraryEvents";
+import { setGrabbed } from "@rawkoon/api/services/library/libraryStatus";
 import type { BookEditionKind, BookRelease } from "@rawkoon/shared/types";
 import {
   scoreBookRelease,
@@ -307,17 +306,10 @@ export async function grabBookRelease(opts: {
           isUpgrade: opts.isUpgrade,
         })),
       markGrabbed: async () => {
-        const updated = await touch(db, "bookEditions")
-          .set({
-            // An upgrade keeps its old file; revertToWantedIfNoActiveGrabs relies on this to restore downloaded, not wanted.
-            status: opts.isUpgrade ? "upgrading" : "downloading",
-            // Kept (media resets to 0): nothing resets it on revert-to-wanted, so this caps a grab-then-fail loop at MAX_CRON_GRAB_ATTEMPTS.
-            searchAttempts: (eb) => eb("searchAttempts", "+", 1),
-          })
-          .where("id", "=", opts.editionId)
-          .returning("bookId")
-          .executeTakeFirstOrThrow();
-        emitBookUpdate(updated.bookId);
+        await setGrabbed({
+          bookEditionId: opts.editionId,
+          isUpgrade: opts.isUpgrade,
+        });
       },
       announce: async (dhRowId) => {
         try {

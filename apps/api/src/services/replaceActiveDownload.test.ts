@@ -48,6 +48,7 @@ mock.module("@rawkoon/api/services/downloads/downloadOutcome", () => ({
 }));
 mock.module("@rawkoon/api/services/libraryEvents", () => ({
   emitLibraryUpdate: () => {},
+  emitBookUpdate: () => {},
 }));
 
 const { cancelActiveMovieDownloads } = await import("./replaceActiveDownload");

@@ -2,7 +2,10 @@ import { db } from "@rawkoon/api/db/kysely";
 import { jsonb } from "@rawkoon/api/db/rows";
 import type { JsonObject } from "@rawkoon/api/db/types";
 import { touch } from "@rawkoon/api/db/touch";
-import { reopenedStatus } from "@rawkoon/api/services/library/targetHasFileOnDisk";
+import {
+  setManualEpisodeStatus,
+  setManualMediaStatus,
+} from "@rawkoon/api/services/library/libraryStatus";
 import { upgradeFileSelect } from "@rawkoon/api/services/upgradeTargets";
 
 export type LibraryStatusValue =
@@ -65,18 +68,7 @@ export async function updateLibraryStatus(
   id: number,
   status: LibraryStatusValue,
 ) {
-  const next =
-    status === "wanted"
-      ? await reopenedStatus({ mediaId: id, episodeId: null })
-      : status;
-  await touch(db, "libraryMedia")
-    .set({
-      status: next,
-      ...(status === "wanted" ? { searchAttempts: 0 } : {}),
-    })
-    .where("id", "=", id)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  await setManualMediaStatus(id, status);
   return reloadLibraryMedia(id);
 }
 
@@ -175,18 +167,7 @@ export async function setEpisodeStatus(
   episodeId: number,
   status: LibraryStatusValue,
 ) {
-  const next =
-    status === "wanted" ? await reopenedStatus({ mediaId, episodeId }) : status;
-  return await db
-    .updateTable("libraryEpisodes")
-    .set({
-      status: next,
-      ...(status === "wanted" ? { searchAttempts: 0 } : {}),
-    })
-    .where("id", "=", episodeId)
-    .where("mediaId", "=", mediaId)
-    .returningAll()
-    .executeTakeFirstOrThrow();
+  return setManualEpisodeStatus(mediaId, episodeId, status);
 }
 
 export async function findLibraryOverrides(id: number) {

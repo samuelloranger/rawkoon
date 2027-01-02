@@ -4,7 +4,7 @@ import type { MediaRequestStatus } from "./request";
 
 export type BookEditionKind = "ebook" | "audiobook";
 
-type BookEditionStatus =
+export type BookEditionStatus =
   "wanted" | "downloading" | "downloaded" | "skipped" | "upgrading";
 
 export type EbookFormat = "epub" | "azw3" | "mobi" | "pdf" | "cbz";

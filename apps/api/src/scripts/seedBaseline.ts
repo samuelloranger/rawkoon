@@ -21,6 +21,7 @@
 
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
+import { markBookDownloaded } from "@rawkoon/api/services/library/libraryStatus";
 
 /** Reserved id space so seed rows never touch real ones. */
 const TMDB_BASE = 990_000_000;
@@ -272,12 +273,12 @@ async function seedBooks(count: number): Promise<void> {
           })
           .onConflict((oc) =>
             oc.columns(["bookId", "kind"]).doUpdateSet({
-              status: "downloaded",
               updatedAt: new Date(),
             }),
           )
           .returning("id")
           .executeTakeFirstOrThrow();
+        await markBookDownloaded({ bookEditionId: edition.id });
         await db
           .deleteFrom("bookFiles")
           .where("editionId", "=", edition.id)

@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
+import { setMediaTmdbStatus } from "@rawkoon/api/services/library/libraryStatus";
 import { TMDB_LANGUAGE_LIBRARY_PERSISTENCE } from "@rawkoon/api/utils/medias/tmdbFetcherTypes";
 import {
   getLibraryTmdbApiKey,
@@ -93,14 +94,11 @@ export async function syncLibraryShowEpisodes(mediaId: number): Promise<void> {
       : "wanted"
     : null;
 
-  await touch(db, "libraryMedia")
-    .set({
-      tmdbStatus: newTmdbStatus,
-      ...(nextStatus ? { status: nextStatus } : {}),
-    })
-    .where("id", "=", mediaId)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  await setMediaTmdbStatus({
+    mediaId,
+    tmdbStatus: newTmdbStatus,
+    status: nextStatus,
+  });
   await sql`
     UPDATE "library_media"
     SET "tmdb_status_refreshed_at" = NOW()

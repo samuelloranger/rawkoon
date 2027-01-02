@@ -1,4 +1,4 @@
-import { endUpgradeIfIdle } from "@rawkoon/api/services/library/endUpgradeIfIdle";
+import { endUpgradeIfIdle } from "@rawkoon/api/services/library/libraryStatus";
 import { isUniqueViolation } from "@rawkoon/api/db/errors";
 import { db } from "@rawkoon/api/db/kysely";
 import { jsonb } from "@rawkoon/api/db/rows";

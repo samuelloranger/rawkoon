@@ -96,6 +96,17 @@
       }
     },
     {
+      // One module owns every acquisition-status write (#579), so its size is intentional.
+      "includes": ["apps/api/src/services/library/libraryStatus.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/api/src/routes/**", "!**/*.test.ts"],
       "linter": {
         "rules": {

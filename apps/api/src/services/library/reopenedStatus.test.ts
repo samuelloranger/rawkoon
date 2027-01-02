@@ -58,7 +58,7 @@ const { updateLibraryStatus, setEpisodeStatus } = await import(
 const { revertToWantedIfNoActiveGrabs } = await import(
   "@rawkoon/api/services/downloads/downloadOutcome"
 );
-const { healWantedWithFiles } = await import("./healWantedWithFiles");
+const { healWantedWithFiles } = await import("./libraryStatus");
 
 // stat() succeeds for the test runner's own entry point.
 const onDisk = [{ filePath: import.meta.path }];

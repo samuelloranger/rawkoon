@@ -2,7 +2,10 @@ import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
+import {
+  markEpisodeDownloaded,
+  markMediaDownloaded,
+} from "@rawkoon/api/services/library/libraryStatus";
 import { mediaFileColumns } from "@rawkoon/api/services/postProcessor/postProcessorHelpers";
 import { classifyLanguageTags, type LibraryAudioTrack } from "@rawkoon/shared";
 import { parseFilenameMetadata } from "@rawkoon/api/utils/medias/filenameParser";
@@ -107,19 +110,22 @@ export async function persistMediaAndStatuses(opts: {
   }
 
   if (opts.episodeId != null) {
-    await db
-      .updateTable("libraryEpisodes")
-      .set({ status: "downloaded", downloadedAt: new Date() })
-      .where("id", "=", opts.episodeId)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    const updated = await markEpisodeDownloaded({
+      mediaId: opts.mediaId,
+      episodeId: opts.episodeId,
+      downloadedAt: new Date(),
+    });
+    if (!updated) {
+      throw new Error(`library_episodes ${opts.episodeId} is missing`);
+    }
   }
 
-  await touch(db, "libraryMedia")
-    .set({ status: "downloaded" })
-    .where("id", "=", opts.mediaId)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  if (opts.mediaId != null) {
+    const updated = await markMediaDownloaded({ mediaId: opts.mediaId });
+    if (!updated) {
+      throw new Error(`library_media ${opts.mediaId} is missing`);
+    }
+  }
 
   return mfRow;
 }

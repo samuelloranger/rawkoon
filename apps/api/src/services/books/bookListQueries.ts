@@ -7,12 +7,12 @@ import {
   resetBookProgress,
   setBookRead,
 } from "@rawkoon/api/services/books/setBookRead";
-import type { BookEditionKind } from "@rawkoon/shared/types";
+import type { BookEditionKind, BookEditionStatus } from "@rawkoon/shared/types";
 
 type ListQuery = {
   q?: string;
   kind?: BookEditionKind;
-  status?: string;
+  status?: BookEditionStatus;
   page?: number;
   limit?: number;
   sort_by?: string;
@@ -23,7 +23,7 @@ type ListQuery = {
 function matchingBooks(
   q: string | undefined,
   kind: BookEditionKind | undefined,
-  status: string | undefined,
+  status: BookEditionStatus | undefined,
 ) {
   let query = db.selectFrom("libraryBooks");
   const pattern = q ? containsLikePattern(q) : null;

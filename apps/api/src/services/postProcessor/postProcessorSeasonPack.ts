@@ -6,13 +6,15 @@ import type {
 import { stat, rm } from "node:fs/promises";
 
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
+import {
+  markEpisodeDownloaded,
+  markEpisodesDownloaded,
+  markMediaDownloaded,
+} from "@rawkoon/api/services/library/libraryStatus";
 import {
   findFileOwnerEpisode,
   loadMediaEpisodes,
   loadMediaFilesWithEpisode,
-  markEpisodeImported,
-  markEpisodesDownloaded,
 } from "@rawkoon/api/services/postProcessor/postProcessorSeasonPackQueries";
 import {
   cleanupPackUpgrade,
@@ -213,12 +215,11 @@ export async function postProcessSeasonPack(
   );
   if (placements.length === 0) {
     // A harmless duplicate, not a failure: record why, keep the torrent seeding, blocklist nothing.
-    await markEpisodesDownloaded(mapping.placements.map((p) => p.episode.id));
-    await touch(db, "libraryMedia")
-      .set({ status: "downloaded" })
-      .where("id", "=", dh.media.id)
-      .returning("id")
-      .executeTakeFirstOrThrow();
+    await markEpisodesDownloaded({
+      mediaId: dh.media.id,
+      episodeIds: mapping.placements.map((p) => p.episode.id),
+    });
+    await markMediaDownloaded({ mediaId: dh.media.id });
     const destinationPath = existingFiles[0]!.filePath;
     return {
       success: true,
@@ -375,7 +376,14 @@ export async function postProcessSeasonPack(
             searchRoot: contentRoot,
           });
         try {
-          await markEpisodeImported(ep.id);
+          const updated = await markEpisodeDownloaded({
+            mediaId: dh.media.id,
+            episodeId: ep.id,
+            downloadedAt: new Date(),
+          });
+          if (!updated) {
+            throw new Error(`library_episodes ${ep.id} is missing`);
+          }
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           return {
@@ -435,11 +443,7 @@ export async function postProcessSeasonPack(
     };
   }
 
-  await touch(db, "libraryMedia")
-    .set({ status: "downloaded" })
-    .where("id", "=", dh.media.id)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  await markMediaDownloaded({ mediaId: dh.media.id });
   await db
     .updateTable("downloadHistory")
     .set({

@@ -56,7 +56,9 @@ export const bookListRoutes = new Hono<Env>()
       z.object({
         q: z.string().optional(),
         kind: z.union([z.literal("ebook"), z.literal("audiobook")]).optional(),
-        status: z.string().optional(),
+        status: z
+          .enum(["wanted", "downloading", "downloaded", "skipped", "upgrading"])
+          .optional(),
         page: z.coerce.number().optional(),
         limit: z.coerce.number().optional(),
         sort_by: z.string().optional(),

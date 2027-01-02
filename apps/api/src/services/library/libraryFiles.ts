@@ -4,6 +4,10 @@ import type { ParsedQualityFields } from "@rawkoon/shared/types";
 import { db } from "@rawkoon/api/db/kysely";
 import { touch } from "@rawkoon/api/db/touch";
 import { revertToWantedIfNoActiveGrabs } from "@rawkoon/api/services/downloads/downloadOutcome";
+import {
+  resetEpisodeAfterFileRemoval,
+  resetMediaAfterFileRemoval,
+} from "@rawkoon/api/services/library/libraryStatus";
 import { estimateEtaSeconds } from "@rawkoon/api/services/downloadClient/eta";
 import { pruneLibraryDirsAfterDelete } from "@rawkoon/api/services/library/pruneLibraryDirs";
 import {
@@ -390,11 +394,7 @@ async function resetMediaToWantedIfNoFiles(mediaId: number) {
     .where("mediaId", "=", mediaId)
     .executeTakeFirstOrThrow();
   if (Number(n) === 0) {
-    await touch(db, "libraryMedia")
-      .set({ status: "wanted", searchAttempts: 0 })
-      .where("id", "=", mediaId)
-      .where("status", "not in", ["wanted", "skipped"])
-      .executeTakeFirstOrThrow();
+    await resetMediaAfterFileRemoval(mediaId);
   }
 }
 
@@ -480,12 +480,7 @@ export async function deleteEpisodeFiles(
       .executeTakeFirstOrThrow();
   }
 
-  await db
-    .updateTable("libraryEpisodes")
-    .set({ status: "wanted", searchAttempts: 0, downloadedAt: null })
-    .where("id", "=", episodeId)
-    .returning("id")
-    .executeTakeFirstOrThrow();
+  await resetEpisodeAfterFileRemoval(mediaId, episodeId);
 
   await resetMediaToWantedIfNoFiles(mediaId);
   return true;

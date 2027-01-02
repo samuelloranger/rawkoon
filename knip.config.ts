@@ -8,6 +8,9 @@ const config: KnipConfig = {
     },
     "apps/api": {
       project: ["src/**/*.ts"],
+      // kysely-codegen is used only via its CLI binary (scripts/db-types-generate.mjs),
+      // not via JS imports — knip can't see that usage.
+      ignoreDependencies: ["kysely-codegen"],
     },
     "apps/web": {
       // index.html -> main.tsx is auto-detected by knip's Vite plugin. The

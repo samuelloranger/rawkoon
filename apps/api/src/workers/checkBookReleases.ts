@@ -1,6 +1,6 @@
 import { db } from "@rawkoon/api/db/kysely";
-import { touch } from "@rawkoon/api/db/touch";
 import { MAX_CRON_GRAB_ATTEMPTS } from "@rawkoon/api/constants/libraryGrab";
+import { recordSearchMiss } from "@rawkoon/api/services/library/libraryStatus";
 import {
   describeBookRelease,
   grabBookRelease,
@@ -78,14 +78,11 @@ export async function searchWantedBookEditions(): Promise<void> {
       // permanently unavailable title would be searched forever.
       const next = edition.searchAttempts + 1;
       const reachedCap = next >= MAX_CRON_GRAB_ATTEMPTS;
-      await touch(db, "bookEditions")
-        .set({
-          searchAttempts: next,
-          ...(reachedCap ? { status: "skipped" } : {}),
-        })
-        .where("id", "=", edition.id)
-        .returning("id")
-        .executeTakeFirstOrThrow();
+      await recordSearchMiss({
+        bookEditionId: edition.id,
+        searchAttempts: next,
+        reachedCap,
+      });
 
       if (reachedCap) {
         await notifyAdminsBookSearchSkipped(
