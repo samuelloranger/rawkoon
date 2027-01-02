@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import type { Job } from "bullmq";
+import { WaitingError, type Job } from "bullmq";
 import {
+  CountingSemaphore,
+  GateClosedError,
+  gateProcessor,
   gateWorkerProcessor,
   heavyJobGate,
 } from "@rawkoon/api/services/heavyJobGate";
@@ -84,6 +87,59 @@ describe("heavy job gate", () => {
       await heavyRun;
     }
     expect(heavyJobGate.activeCount).toBe(0);
+  });
+
+  it("cancels parked tasks when the gate closes", async () => {
+    const gate = new CountingSemaphore(1);
+    let release!: () => void;
+    const running = gate.run(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    let parkedRan = false;
+    const parked = gate.run(async () => {
+      parkedRan = true;
+    });
+    gate.close();
+    await expect(parked).rejects.toBeInstanceOf(GateClosedError);
+    release();
+    await running;
+    expect(parkedRan).toBe(false);
+    expect(gate.activeCount).toBe(0);
+    await expect(gate.run(async () => undefined)).rejects.toBeInstanceOf(
+      GateClosedError,
+    );
+  });
+
+  it("hands a cancelled waiter back to the queue instead of starting it", async () => {
+    const gate = new CountingSemaphore(1);
+    let release!: () => void;
+    const running = gate.run(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const moved: string[] = [];
+    const job = {
+      moveToWait: async (token: string) => {
+        moved.push(token);
+      },
+    } as unknown as Job;
+    let started = false;
+    const processor = gateProcessor(gate, async () => {
+      started = true;
+    });
+    const parked = processor(job, "token-1");
+    gate.close();
+    await expect(parked).rejects.toBeInstanceOf(WaitingError);
+    expect(moved).toEqual(["token-1"]);
+    expect(started).toBe(false);
+    release();
+    await running;
+    expect(gate.activeCount).toBe(0);
   });
 
   it("releases the gate when a heavy job fails", async () => {

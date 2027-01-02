@@ -7,7 +7,10 @@ import {
 } from "bullmq";
 import { rssPollCron } from "@rawkoon/shared/utils";
 import { valkeyConnection } from "@rawkoon/api/db/valkey";
-import { gateWorkerProcessor } from "@rawkoon/api/services/heavyJobGate";
+import {
+  gateWorkerProcessor,
+  heavyJobGate,
+} from "@rawkoon/api/services/heavyJobGate";
 import { buildScheduledJobs } from "@rawkoon/api/services/scheduledJobs";
 import {
   PERF_TIMING_ENABLED,
@@ -165,7 +168,7 @@ function registerWorker(worker: Worker, queueName: string): Worker {
 
 function startWorker(
   queueName: QueueName,
-  processor: (job: Job) => Promise<unknown>,
+  processor: (job: Job, token?: string) => Promise<unknown>,
   concurrency: number,
 ): Worker {
   return registerWorker(
@@ -181,7 +184,11 @@ export async function closeAllWorkers(): Promise<void> {
   await import("./transcode").then(({ transcodeDispatcher }) =>
     transcodeDispatcher.stop(),
   );
-  await Promise.all(workers.map((w) => w.close()));
+  // Workers must be closing before the gate cancels waiters, so a cancelled
+  // processor throws WaitingError while fetchNext is already false.
+  const closing = Promise.all(workers.map((w) => w.close()));
+  heavyJobGate.close();
+  await closing;
   workers.length = 0;
 }
 
