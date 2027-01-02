@@ -64,11 +64,15 @@ struct CollectionsView: View {
             .padding(.top, 16)
             .transition(.rawkoonSwap)
         case .error:
-            ContentUnavailableView(
-                "Couldn't load collections",
-                systemImage: "wifi.slash",
-                description: Text(error ?? "")
-            )
+            ContentUnavailableView {
+                Label("Couldn't load collections", systemImage: "wifi.slash")
+            } description: {
+                Text(error ?? "")
+            } actions: {
+                Button("Try again") { Task { await load() } }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.apricot)
+            }
             .rawkoonLivingSymbol(.error)
             .padding(.top, 16)
             .transition(.rawkoonSwap)
@@ -105,6 +109,9 @@ struct CollectionsView: View {
             loading = false
             return
         }
+        loading = true
+        error = nil
+        defer { loading = false }
         do {
             collections = try await client.missingCollections().collections
             error = nil
@@ -115,7 +122,6 @@ struct CollectionsView: View {
         } catch {
             self.error = String(localized: "Can't reach the server. Try again in a moment.")
         }
-        loading = false
     }
 }
 

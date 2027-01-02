@@ -325,7 +325,8 @@ struct HomeHero<Greeting: View>: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(primary ? Theme.onAccent : Theme.textStrong)
             .padding(.horizontal, 20)
-            .frame(height: 40)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
             .background(Capsule().fill(primary ? Theme.apricot : Color.white.opacity(0.16)))
     }
 

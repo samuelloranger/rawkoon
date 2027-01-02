@@ -43,7 +43,7 @@ private func searchFieldStack(
         }
     }
     .padding(.horizontal, 12)
-    .frame(height: 40)
+    .frame(minHeight: 40)
     .background(Theme.inset, in: RoundedRectangle(cornerRadius: 12))
     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border, lineWidth: 1))
 }

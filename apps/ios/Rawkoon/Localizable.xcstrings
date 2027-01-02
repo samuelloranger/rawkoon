@@ -18733,16 +18733,6 @@
         }
       }
     },
-    "Couldn't load requests. Pull to retry.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de charger les demandes. Tire pour réessayer."
-          }
-        }
-      }
-    },
     "Couldn't send that request. Try again.": {
       "localizations": {
         "fr": {
@@ -18759,6 +18749,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Impossible de terminer cette action. Réessaie."
+          }
+        }
+      }
+    },
+    "Couldn't load this list": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de charger cette liste."
+          }
+        }
+      }
+    },
+    "Check your connection and try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifie ta connexion et réessaie."
           }
         }
       }

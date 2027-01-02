@@ -115,11 +115,23 @@ struct BookDiscoveryView: View {
             .padding(.top, 16)
             .transition(.rawkoonSwap)
         } else if items.isEmpty, let error {
-            ContentUnavailableView(
-                "Couldn't load this list",
-                systemImage: "wifi.slash",
-                description: Text(error)
-            )
+            ContentUnavailableView {
+                Label("Couldn't load this list", systemImage: "wifi.slash")
+            } description: {
+                Text(error)
+            } actions: {
+                Button("Try again") {
+                    Task {
+                        if sources.isEmpty {
+                            await loadSources()
+                        } else {
+                            await loadList()
+                        }
+                    }
+                }
+                .buttonStyle(.bordered)
+                .tint(Theme.apricot)
+            }
             .rawkoonLivingSymbol(.error)
             .padding(.top, 16)
             .transition(.rawkoonSwap)
@@ -216,6 +228,7 @@ struct BookDiscoveryView: View {
 
     private func loadSources() async {
         guard let client = model.api() else { return }
+        error = nil
         if sources.isEmpty, let cached = client.cached(Endpoints.bookDiscoverySources) {
             applySources(cached.value.sources)
             paintListFromCache(client: client)

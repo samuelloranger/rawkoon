@@ -33,7 +33,7 @@ struct LibraryFilterChip<Content: View>: View {
                     }
                     .foregroundStyle(isActive ? Theme.apricot : Theme.textStrong)
                     .padding(.horizontal, 12)
-                    .frame(height: 40)
+                    .frame(minHeight: 44)
                     .glassEffect(.regular.interactive(), in: .capsule)
                 }
                 .accessibilityLabel(isActive ? Text("Filters: \(activeLabels.joined(separator: ", "))") : Text("Filters"))
@@ -43,7 +43,7 @@ struct LibraryFilterChip<Content: View>: View {
                         Image(systemName: "xmark")
                             .font(.scaled(11, weight: .bold))
                             .foregroundStyle(Theme.textStrong)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .glassEffect(.regular.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)

@@ -84,11 +84,15 @@ struct ShelfDetailView: View {
             .padding(.horizontal, 16)
             .allowsHitTesting(false)
         } else {
-            ContentUnavailableView(
-                "Couldn't load this shelf",
-                systemImage: "wifi.slash",
-                description: Text(error ?? "")
-            )
+            ContentUnavailableView {
+                Label("Couldn't load this shelf", systemImage: "wifi.slash")
+            } description: {
+                Text(error ?? "")
+            } actions: {
+                Button("Try again") { Task { await load() } }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.apricot)
+            }
             .rawkoonLivingSymbol(.error)
             .padding(.top, 24)
         }
@@ -197,6 +201,9 @@ struct ShelfDetailView: View {
             loading = false
             return
         }
+        loading = true
+        error = nil
+        defer { loading = false }
         do {
             detail = try await client.shelf(id: shelfId)
             error = nil
@@ -207,7 +214,6 @@ struct ShelfDetailView: View {
         } catch {
             self.error = String(localized: "Can't reach the server. Try again in a moment.")
         }
-        loading = false
     }
 }
 
